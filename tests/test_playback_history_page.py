@@ -51,12 +51,37 @@ try:
                 "hdr": True,
                 "dolby_vision": False,
                 "video_codec": "hevc",
+                "video_profile": "Main 10",
+                "pixel_format": "yuv420p10le",
+                "video_bit_depth": 10,
+                "chroma_subsampling": "4:2:0",
+                "color_range": "tv",
+                "color_space": "bt2020nc",
+                "color_transfer": "smpte2084",
+                "color_primaries": "BT.2020",
+                "dynamic_range": "HDR10",
+                "video_signal_source": "stream_metadata",
                 "audio_codec": "Dolby TrueHD",
                 "audio_channels": "7.1",
                 "audio_sample_rate": 48000,
                 "audio_bitrate": 4000000,
                 "immersive_audio": "Dolby Atmos",
                 "source": "UsenetStreamer",
+            },
+            "video_signal": {
+                "status": "healthy",
+                "dynamic_range": "HDR10",
+                "signal_source": "stream_metadata",
+                "video_bit_depth": 10,
+                "chroma_subsampling": "4:2:0",
+                "color_primaries": "BT.2020",
+                "display_hdr_capable": True,
+                "compatibility": "configured",
+                "output_verified": False,
+                "summary": "The source is compatible.",
+                "guidance": "No action is required.",
+                "detail": "10-bit · 4:2:0 · BT.2020",
+                "scope": "Source/profile evidence only.",
             },
             "audio_output": {
                 "name": "DENON-AVR HDMI",
@@ -104,6 +129,7 @@ try:
         legacy_session["session_id"] = "legacy-page-test"
         legacy_session.pop("audio_control")
         legacy_session.pop("audio_restored")
+        legacy_session.pop("video_signal")
 
         assert test_history._append(
             legacy_session
@@ -132,6 +158,12 @@ try:
         assert "The Matrix (1999)" in page
         assert "UsenetStreamer" in page
         assert "23.976 fps" in page
+        assert "HDR10" in page
+        assert "10-bit" in page
+        assert "4:2:0" in page
+        assert "BT.2020" in page
+        assert "Compatible with configured HDR capability" in page
+        assert "TV output not measured" in page
         assert "Dolby TrueHD" in page
         assert "Dolby Atmos" in page
         assert "7.1" in page

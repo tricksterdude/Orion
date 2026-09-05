@@ -10,6 +10,12 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- FFprobe-backed Dolby Vision, HDR10+, HDR10 and HLG classification with
+  video profile, pixel format, bit depth, chroma and colour metadata
+- Source-picture compatibility evidence in Playback History and Cinema
+  Checkup, kept explicitly separate from unmeasured Windows/television output
+- Live homepage picture-signal facts alongside the existing audio-path guidance
+- Recent settled audio-path evidence in Cinema Checkup
 - One-button, read-only Cinema Checkup covering the configured profile,
   services, player detection, FFprobe, desktop baseline, recovery state,
   audio path and AVR monitoring

@@ -52,15 +52,21 @@ cinema engine.
 
 ### Technical analysis
 
-FFprobe resolves the selected stream’s resolution, video codec, frame rate,
-audio codec/profile, channel layout, sample rate and bitrate. The Windows
+FFprobe resolves the selected stream’s resolution, video codec/profile,
+frame rate, Dolby Vision/HDR10+/HDR10/HLG metadata, bit depth, chroma,
+colour characteristics, audio codec/profile, channel layout, sample rate and bitrate. The Windows
 Core Audio observer reports the active default multimedia output without
 changing it. A vendor-neutral receiver boundary supports optional read-only
 Denon/Marantz monitoring while keeping its network protocol out of cinema
 logic. An opt-in spatial-audio coordinator can use separately installed
 SoundVolume helpers to checkpoint, switch, verify and restore the Windows
 endpoint's Atmos/DTS:X GUID. Guided mode remains the default. Stronger
-signal-format and HDR/Dolby Vision identification remain later analysis layers.
+signal-format observation remains a later hardware-specific analysis layer.
+
+Source-signal classification is deliberately distinct from output
+verification. Orion can compare source metadata with the configured display
+capability, but it does not claim that Windows, the GPU, HDMI path or television
+rendered HDR until a future output adapter can measure that independently.
 
 ### Cinema and display
 

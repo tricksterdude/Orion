@@ -152,9 +152,45 @@ class FakeHistory:
                 "playback": {
                     "source": "AIOStreams",
                     "fps": 23.976,
+                    "dynamic_range": "Dolby Vision",
+                    "video_signal_source": "stream_metadata",
+                    "video_bit_depth": 10,
+                    "chroma_subsampling": "4:2:0",
+                    "color_primaries": "BT.2020",
                     "audio_profile": (
                         "Dolby TrueHD + Dolby Atmos"
                     ),
+                    "immersive_audio": "Dolby Atmos",
+                },
+                "video_signal": {
+                    "status": "healthy",
+                    "dynamic_range": "Dolby Vision",
+                    "signal_source": "stream_metadata",
+                    "video_bit_depth": 10,
+                    "chroma_subsampling": "4:2:0",
+                    "color_primaries": "BT.2020",
+                    "display_hdr_capable": True,
+                    "compatibility": "configured",
+                    "output_verified": False,
+                    "summary": (
+                        "The Dolby Vision source is compatible with the "
+                        "configured HDR display capability."
+                    ),
+                    "guidance": "No profile change is required.",
+                    "detail": "10-bit · 4:2:0 · BT.2020",
+                    "scope": (
+                        "Source metadata and configured capability only; "
+                        "actual output is not measured."
+                    ),
+                },
+                "audio_output": {
+                    "name": "DENON-AVR HDMI",
+                },
+                "receiver": {
+                    "available": True,
+                    "sound_mode": "DOLBY AUDIO-DSUR",
+                    "matches_expected_audio": True,
+                    "match_quality": "compatible",
                 },
                 "display_restored": True,
                 "audio_restored": True,
@@ -199,7 +235,7 @@ with TemporaryDirectory() as directory:
 
     assert result["status"] == "healthy"
     assert result["label"] == "Ready"
-    assert result["counts"]["healthy"] == 12
+    assert result["counts"]["healthy"] == 14
     assert diagnostics.calls == [
         {
             "services": services,
@@ -211,6 +247,8 @@ with TemporaryDirectory() as directory:
     assert find_check(result, "docker")["category"] == "Foundation"
     assert find_check(result, "audio_output")["category"] == "Audio"
     assert find_check(result, "docker")["label"] == "Ready"
+    assert find_check(result, "picture_signal")["status"] == "healthy"
+    assert find_check(result, "audio_signal")["status"] == "healthy"
 
     print("✓ Complete cinema path produces a saved Ready result")
     print("✓ Existing diagnostics are refreshed and grouped clearly")
@@ -286,6 +324,36 @@ with TemporaryDirectory() as directory:
     )
 
     print("✓ Missing and failed playback recovery evidence is explained")
+
+    history.sessions = [
+        {
+            "playback": {
+                "source": "AIOStreams",
+                "fps": 23.976,
+                "dynamic_range": "SDR",
+                "video_signal_source": "stream_metadata",
+                "audio_codec": "Dolby TrueHD",
+                "immersive_audio": "Dolby Atmos",
+            },
+            "audio_output": {"name": "DENON-AVR HDMI"},
+            "receiver": {
+                "available": True,
+                "sound_mode": "DTS:X MSTR",
+                "matches_expected_audio": False,
+                "match_quality": "mismatch",
+            },
+            "display_restored": True,
+            "audio_restored": True,
+        }
+    ]
+    result = checkup.run()
+
+    assert result["status"] == "action_required"
+    assert find_check(result, "audio_signal")["status"] == (
+        "action_required"
+    )
+
+    print("✓ Settled immersive-audio mismatches require attention")
 
     path.write_text("not-json", encoding="utf-8")
     assert checkup.latest() is None

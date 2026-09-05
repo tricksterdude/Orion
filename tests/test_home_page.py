@@ -212,7 +212,8 @@ try:
 
     print("✓ Playback history link displayed")
 
-    assert "Live audio guidance" in page
+    assert "Live cinema signal" in page
+    assert 'id="audio-guidance-picture"' in page
     assert 'id="audio-guidance"' in page
     assert 'action="/audio-guidance/open-settings"' in page
     assert routes.audio_guidance_token in page

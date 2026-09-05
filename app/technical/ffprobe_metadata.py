@@ -5,12 +5,26 @@ from fractions import Fraction
 
 FFPROBE_ENTRIES = (
     "stream=codec_type,codec_name,codec_long_name,profile,"
-    "width,height,r_frame_rate,avg_frame_rate,color_transfer,"
-    "color_primaries,channels,channel_layout,sample_rate,bit_rate:"
+    "width,height,r_frame_rate,avg_frame_rate,pix_fmt,"
+    "bits_per_raw_sample,bits_per_coded_sample,color_range,"
+    "color_space,color_transfer,color_primaries,channels,"
+    "channel_layout,sample_rate,bit_rate:"
     "stream_tags=title,handler_name:"
     "stream_disposition=default:"
     "stream_side_data=side_data_type:format=bit_rate"
 )
+
+
+SDR_TRANSFERS = {
+    "bt709",
+    "bt470m",
+    "bt470bg",
+    "gamma22",
+    "gamma28",
+    "smpte170m",
+    "smpte240m",
+    "iec61966-2-1",
+}
 
 
 def _positive_integer(value):
@@ -140,6 +154,165 @@ def _audio_label(stream, filename):
     return label, immersive
 
 
+def _video_markers(video, filename):
+
+    return (
+        json.dumps(
+            video or {},
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        + " "
+        + str(filename or "")
+    ).casefold()
+
+
+def _filename_marker(filename, pattern):
+
+    return bool(
+        re.search(
+            pattern,
+            str(filename or ""),
+            flags=re.IGNORECASE,
+        )
+    )
+
+
+def _dynamic_range(video, filename):
+
+    markers = _video_markers(video, None)
+    transfer = str(
+        video.get("color_transfer") or ""
+    ).casefold()
+    primaries = str(
+        video.get("color_primaries") or ""
+    ).casefold()
+    dovi_stream = (
+        "dovi configuration record" in markers
+        or "dolby vision" in markers
+        or '"dv_profile"' in markers
+    )
+    hdr10_plus_stream = (
+        "hdr10+" in markers
+        or "smpte2094-40" in markers
+    )
+    dovi_filename = _filename_marker(
+        filename,
+        r"(?:^|[. _-])(?:dv|dovi)(?:[. _-]|$)|dolby[. _-]?vision",
+    )
+    hdr10_plus_filename = _filename_marker(
+        filename,
+        r"(?:^|[. _-])hdr10(?:\+|plus)(?:[. _-]|$)",
+    )
+
+    if dovi_stream or dovi_filename:
+        return (
+            "Dolby Vision",
+            True,
+            "stream_metadata" if dovi_stream else "filename_hint",
+        )
+
+    if hdr10_plus_stream or hdr10_plus_filename:
+        return (
+            "HDR10+",
+            True,
+            (
+                "stream_metadata"
+                if hdr10_plus_stream
+                else "filename_hint"
+            ),
+        )
+
+    if transfer == "arib-std-b67":
+        return "HLG", True, "stream_metadata"
+
+    if transfer == "smpte2084":
+        return "HDR10", True, "stream_metadata"
+
+    if _filename_marker(
+        filename,
+        r"(?:^|[. _-])hdr(?:[. _-]|$)",
+    ):
+        return "HDR", True, "filename_hint"
+
+    if transfer in SDR_TRANSFERS or primaries == "bt709":
+        return "SDR", False, "stream_metadata"
+
+    return "Unknown", False, "unknown"
+
+
+def _video_bit_depth(video):
+
+    for field in (
+        "bits_per_raw_sample",
+        "bits_per_coded_sample",
+    ):
+        depth = _positive_integer(video.get(field))
+
+        if depth:
+            return depth
+
+    pixel_format = str(
+        video.get("pix_fmt") or ""
+    ).casefold()
+    match = re.search(
+        r"(?:p|p0)(10|12|14|16)(?:le|be)?$",
+        pixel_format,
+    )
+
+    if match:
+        return int(match.group(1))
+
+    profile = str(video.get("profile") or "")
+    match = re.search(r"\b(10|12|14|16)\b", profile)
+
+    if match:
+        return int(match.group(1))
+
+    if pixel_format in {
+        "nv12",
+        "nv21",
+        "yuv420p",
+        "yuv422p",
+        "yuv444p",
+        "gbrp",
+    }:
+        return 8
+
+    return None
+
+
+def _chroma_subsampling(pixel_format):
+
+    value = str(pixel_format or "").casefold()
+
+    if (
+        "420" in value
+        or value in {"nv12", "nv21"}
+        or value.startswith(("p010", "p012"))
+    ):
+        return "4:2:0"
+
+    if "422" in value:
+        return "4:2:2"
+
+    if "444" in value or value.startswith("gbr"):
+        return "4:4:4"
+
+    return None
+
+
+def _colour_label(value):
+
+    normalised = str(value or "").casefold()
+
+    return {
+        "bt2020": "BT.2020",
+        "bt709": "BT.709",
+        "smpte170m": "BT.601",
+    }.get(normalised, str(value or "").strip() or None)
+
+
 def analyse_ffprobe_document(
     data,
     filename=None,
@@ -183,15 +356,15 @@ def analyse_ffprobe_document(
     transfer = str(
         video.get("color_transfer") or ""
     ).casefold()
-    filename_upper = str(filename or "").upper()
-    dolby_vision = (
-        ".DV." in filename_upper
-        or "DOLBY.VISION" in filename_upper
+    dynamic_range, hdr, video_signal_source = (
+        _dynamic_range(video, filename)
     )
-    hdr = transfer in {
-        "smpte2084",
-        "arib-std-b67",
-    }
+    dolby_vision = dynamic_range == "Dolby Vision"
+    hdr10_plus = dynamic_range == "HDR10+"
+    pixel_format = (
+        str(video.get("pix_fmt") or "").strip()
+        or None
+    )
 
     audio_codec, immersive_audio = _audio_label(
         audio,
@@ -230,10 +403,32 @@ def analyse_ffprobe_document(
         "width": video.get("width"),
         "height": video.get("height"),
         "codec": video.get("codec_name"),
+        "video_profile": (
+            str(video.get("profile") or "").strip()
+            or None
+        ),
+        "pixel_format": pixel_format,
+        "video_bit_depth": _video_bit_depth(video),
+        "chroma_subsampling": _chroma_subsampling(
+            pixel_format
+        ),
+        "color_range": (
+            str(video.get("color_range") or "").strip()
+            or None
+        ),
+        "color_space": (
+            str(video.get("color_space") or "").strip()
+            or None
+        ),
         "color_transfer": transfer,
-        "color_primaries": video.get("color_primaries"),
+        "color_primaries": _colour_label(
+            video.get("color_primaries")
+        ),
+        "dynamic_range": dynamic_range,
+        "video_signal_source": video_signal_source,
         "hdr": hdr,
         "dolby_vision": dolby_vision,
+        "hdr10_plus": hdr10_plus,
         "audio_codec": audio_codec,
         "audio_profile": audio_profile,
         "audio_channels": channels or None,

@@ -487,6 +487,7 @@
     <section class="history">
         {% for session in sessions %}
             {% set media = session.playback or {} %}
+            {% set video_signal = session.video_signal or {} %}
             {% set cinema = session.cinema or {} %}
             {% set current = cinema.current_mode or {} %}
             {% set target = cinema.target_mode or {} %}
@@ -594,13 +595,48 @@
 
                     <div class="detail">
                         <span class="detail-label">
-                            Video
+                            Source picture
                         </span>
 
                         <span class="detail-value">
                             {{ media.resolution or "Unknown" }}
                             &middot;
                             {{ media.video_codec or "Unknown codec" }}
+                            {% if media.video_profile %}
+                                &middot; {{ media.video_profile }}
+                            {% endif %}
+                            <br>
+                            {{ media.dynamic_range or
+                               video_signal.dynamic_range or
+                               ("Dolby Vision" if media.dolby_vision else
+                                "HDR" if media.hdr else "Unknown range") }}
+                            {% if media.video_bit_depth %}
+                                &middot; {{ media.video_bit_depth }}-bit
+                            {% endif %}
+                            {% if media.chroma_subsampling %}
+                                &middot; {{ media.chroma_subsampling }}
+                            {% endif %}
+                            {% if media.color_primaries %}
+                                &middot; {{ media.color_primaries }}
+                            {% endif %}
+                            {% if video_signal.compatibility == 'configured' %}
+                                <br><span class="yes">
+                                    Compatible with configured HDR capability
+                                </span>
+                            {% elif video_signal.compatibility == 'not_supported' %}
+                                <br><span class="status-bad">
+                                    Display profile does not confirm HDR support
+                                </span>
+                            {% elif video_signal.compatibility == 'hint_only' %}
+                                <br><span class="no">
+                                    Format inferred from filename only
+                                </span>
+                            {% endif %}
+                            {% if video_signal.scope %}
+                                <br><span class="no">
+                                    Source/profile evidence; TV output not measured
+                                </span>
+                            {% endif %}
                         </span>
                     </div>
 
@@ -711,22 +747,21 @@
 
                     <div class="detail">
                         <span class="detail-label">
-                            Features / duration
+                            Dynamic range / duration
                         </span>
 
                         <span class="detail-value">
-                            {% if media.dolby_vision %}
+                            {% if media.dynamic_range and
+                                  media.dynamic_range != 'Unknown' %}
                                 <span class="yes">
-                                    Dolby Vision
+                                    {{ media.dynamic_range }}
                                 </span>
+                            {% elif media.dolby_vision %}
+                                <span class="yes">Dolby Vision</span>
                             {% elif media.hdr %}
-                                <span class="yes">
-                                    HDR
-                                </span>
+                                <span class="yes">HDR</span>
                             {% else %}
-                                <span class="no">
-                                    SDR
-                                </span>
+                                <span class="no">Unknown / SDR</span>
                             {% endif %}
 
                             &middot;

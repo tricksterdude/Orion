@@ -15,12 +15,23 @@ document = {
         {
             "codec_type": "video",
             "codec_name": "hevc",
+            "profile": "Main 10",
             "width": 3840,
             "height": 2160,
             "avg_frame_rate": "24000/1001",
             "r_frame_rate": "24000/1001",
+            "pix_fmt": "yuv420p10le",
+            "color_range": "tv",
+            "color_space": "bt2020nc",
             "color_transfer": "smpte2084",
             "color_primaries": "bt2020",
+            "side_data_list": [
+                {
+                    "side_data_type": "DOVI configuration record",
+                    "dv_profile": 8,
+                    "dv_level": 6,
+                }
+            ],
         },
         {
             "codec_type": "audio",
@@ -51,6 +62,14 @@ assert metadata["fps"] == 23.976
 assert metadata["codec"] == "hevc"
 assert metadata["hdr"] is True
 assert metadata["dolby_vision"] is True
+assert metadata["dynamic_range"] == "Dolby Vision"
+assert metadata["video_signal_source"] == "stream_metadata"
+assert metadata["video_profile"] == "Main 10"
+assert metadata["pixel_format"] == "yuv420p10le"
+assert metadata["video_bit_depth"] == 10
+assert metadata["chroma_subsampling"] == "4:2:0"
+assert metadata["color_primaries"] == "BT.2020"
+assert metadata["hdr10_plus"] is False
 assert metadata["audio_codec"] == "Dolby TrueHD"
 assert metadata["audio_profile"] == (
     "Dolby TrueHD + Dolby Atmos"
@@ -61,7 +80,75 @@ assert metadata["audio_sample_rate"] == 48000
 assert metadata["audio_bitrate"] == 4800000
 assert metadata["bitrate"] == 61500000
 
-print("✓ Video and lossless Atmos metadata extracted")
+print("✓ Dolby Vision, colour and lossless Atmos metadata extracted")
+
+
+hdr10_plus = analyse_ffprobe_document(
+    {
+        "streams": [
+            {
+                "codec_type": "video",
+                "codec_name": "hevc",
+                "profile": "Main 10",
+                "pix_fmt": "p010le",
+                "avg_frame_rate": "24/1",
+                "color_transfer": "smpte2084",
+                "color_primaries": "bt2020",
+                "side_data_list": [
+                    {
+                        "side_data_type": (
+                            "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)"
+                        )
+                    }
+                ],
+            }
+        ]
+    }
+)
+
+assert hdr10_plus["dynamic_range"] == "HDR10+"
+assert hdr10_plus["hdr10_plus"] is True
+assert hdr10_plus["video_bit_depth"] == 10
+assert hdr10_plus["chroma_subsampling"] == "4:2:0"
+
+hlg = analyse_ffprobe_document(
+    {
+        "streams": [
+            {
+                "codec_type": "video",
+                "codec_name": "hevc",
+                "avg_frame_rate": "50/1",
+                "pix_fmt": "yuv420p10le",
+                "color_transfer": "arib-std-b67",
+                "color_primaries": "bt2020",
+            }
+        ]
+    }
+)
+
+assert hlg["dynamic_range"] == "HLG"
+assert hlg["hdr"] is True
+
+print("✓ HDR10+ and HLG are distinguished from generic HDR")
+
+
+filename_hint = analyse_ffprobe_document(
+    {
+        "streams": [
+            {
+                "codec_type": "video",
+                "codec_name": "hevc",
+                "avg_frame_rate": "24/1",
+            }
+        ]
+    },
+    filename="Film.2160p.DV.mkv",
+)
+
+assert filename_hint["dynamic_range"] == "Dolby Vision"
+assert filename_hint["video_signal_source"] == "filename_hint"
+
+print("✓ Filename fallback is retained but explicitly marked as a hint")
 
 
 dtsx = analyse_ffprobe_document(
@@ -133,6 +220,9 @@ without_audio = analyse_ffprobe_document(
                 "width": 1280,
                 "height": 720,
                 "avg_frame_rate": "0/0",
+                "pix_fmt": "yuv420p",
+                "color_transfer": "bt709",
+                "color_primaries": "bt709",
             }
         ]
     }
@@ -141,6 +231,9 @@ without_audio = analyse_ffprobe_document(
 assert without_audio["audio_codec"] is None
 assert without_audio["audio_channels"] is None
 assert without_audio["fps"] is None
+assert without_audio["dynamic_range"] == "SDR"
+assert without_audio["video_bit_depth"] == 8
+assert without_audio["color_primaries"] == "BT.709"
 assert parse_frame_rate("invalid") is None
 
 print("✓ Missing or invalid metadata fails safely")

@@ -287,6 +287,40 @@ class AIOStreamsPlaybackProvider(PlaybackProvider):
                         "dolby_vision"
                     ],
                     video_codec=technical["codec"],
+                    video_profile=technical.get(
+                        "video_profile"
+                    ),
+                    pixel_format=technical.get(
+                        "pixel_format"
+                    ),
+                    video_bit_depth=technical.get(
+                        "video_bit_depth"
+                    ),
+                    chroma_subsampling=technical.get(
+                        "chroma_subsampling"
+                    ),
+                    color_range=technical.get(
+                        "color_range"
+                    ),
+                    color_space=technical.get(
+                        "color_space"
+                    ),
+                    color_transfer=technical.get(
+                        "color_transfer"
+                    ),
+                    color_primaries=technical.get(
+                        "color_primaries"
+                    ),
+                    dynamic_range=technical.get(
+                        "dynamic_range"
+                    ),
+                    video_signal_source=technical.get(
+                        "video_signal_source"
+                    ),
+                    hdr10_plus=technical.get(
+                        "hdr10_plus",
+                        False,
+                    ),
                     audio_codec=technical.get(
                         "audio_codec"
                     ),
@@ -346,6 +380,24 @@ class AIOStreamsPlaybackProvider(PlaybackProvider):
                 print(
                     f"DV    : "
                     f"{request.dolby_vision}"
+                )
+                print(
+                    f"Signal: {request.dynamic_range}"
+                )
+                colour = [
+                    (
+                        f"{request.video_bit_depth}-bit"
+                        if request.video_bit_depth
+                        else None
+                    ),
+                    request.chroma_subsampling,
+                    request.color_primaries,
+                ]
+                print(
+                    "Colour: "
+                    + " · ".join(
+                        item for item in colour if item
+                    )
                 )
                 print()
 

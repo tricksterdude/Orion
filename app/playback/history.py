@@ -11,6 +11,7 @@ from app.audio.guidance_status import audio_guidance_status
 from app.audio.spatial_processors import SpatialAudioProcessors
 from app.audio.windows_output import WindowsAudioOutput
 from app.receivers.manager import ReceiverManager
+from app.technical.video_signal import VideoSignalVerifier
 
 
 class PlaybackHistory:
@@ -26,6 +27,7 @@ class PlaybackHistory:
         spatial_processors=None,
         receiver_manager=None,
         guidance_status=None,
+        video_signal=None,
     ):
 
         self.path = Path(path)
@@ -42,6 +44,9 @@ class PlaybackHistory:
         )
         self.guidance_status = (
             guidance_status or audio_guidance_status
+        )
+        self.video_signal = (
+            video_signal or VideoSignalVerifier()
         )
         self._receiver_request = None
         self._receiver_attached_monotonic = None
@@ -85,6 +90,7 @@ class PlaybackHistory:
             "ended_at": None,
             "duration_seconds": None,
             "playback": None,
+            "video_signal": None,
             "audio_output": None,
             "audio_processing": None,
             "audio_control": None,
@@ -107,6 +113,16 @@ class PlaybackHistory:
         self.current["playback"] = asdict(
             request
         )
+
+        try:
+            self.current["video_signal"] = (
+                self.video_signal.assess(request)
+            )
+
+        # Source-signal assessment must never interrupt playback.
+        except Exception:
+            self.current["video_signal"] = None
+
         self._receiver_request = request
         self._receiver_attached_monotonic = time.monotonic()
         self._receiver_settled = False

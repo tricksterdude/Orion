@@ -5,6 +5,8 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
+from app.technical.video_signal import VideoSignalVerifier
+
 
 class CinemaCheckupError(RuntimeError):
     pass
@@ -37,6 +39,7 @@ class CinemaCheckup:
         display_recovery,
         spatial_audio,
         history,
+        video_signal=None,
         path="data/cinema_checkup.json",
     ):
 
@@ -46,6 +49,9 @@ class CinemaCheckup:
         self.display_recovery = display_recovery
         self.spatial_audio = spatial_audio
         self.history = history
+        self.video_signal = (
+            video_signal or VideoSignalVerifier()
+        )
         self.path = Path(path)
         self._lock = threading.Lock()
 
@@ -334,6 +340,167 @@ class CinemaCheckup:
             " · ".join(evidence),
         )
 
+    def _picture_signal_check(self, profile):
+
+        try:
+            sessions = self.history.read(limit=1)
+        except Exception:
+            sessions = []
+
+        if not sessions:
+            return self._check(
+                "picture_signal",
+                "Picture",
+                "Recent picture signal",
+                "warning",
+                "No completed playback signal is available yet.",
+                "Play and stop one title, then run Cinema Checkup again.",
+            )
+
+        session = sessions[0]
+        playback = session.get("playback") or {}
+        assessment = self.video_signal.assess(
+            playback,
+            display_hdr_capable=profile[
+                "media"
+            ]["display"]["hdr"],
+        )
+
+        status = assessment.get("status", "warning")
+
+        if status not in self.STATUS_LABELS:
+            status = "warning"
+
+        detail = [
+            str(
+                assessment.get("dynamic_range")
+                or "Unknown signal"
+            )
+        ]
+
+        if assessment.get("detail"):
+            detail.append(str(assessment["detail"]))
+
+        if assessment.get("scope"):
+            detail.append(str(assessment["scope"]))
+
+        return self._check(
+            "picture_signal",
+            "Picture",
+            "Recent picture signal",
+            status,
+            str(
+                assessment.get("summary")
+                or "The recent source signal could not be assessed."
+            ),
+            str(
+                assessment.get("guidance")
+                or "Review Playback History for the source details."
+            ),
+            " · ".join(detail),
+        )
+
+    def _audio_signal_check(self):
+
+        try:
+            sessions = self.history.read(limit=1)
+        except Exception:
+            sessions = []
+
+        if not sessions:
+            return self._check(
+                "audio_signal",
+                "Audio",
+                "Recent audio path",
+                "warning",
+                "No completed playback audio path is available yet.",
+                "Play and stop one title, then run Cinema Checkup again.",
+            )
+
+        session = sessions[0]
+        playback = session.get("playback") or {}
+        output = session.get("audio_output") or {}
+        receiver = session.get("receiver") or {}
+        audio = (
+            playback.get("audio_profile")
+            or playback.get("audio_codec")
+        )
+        immersive = playback.get("immersive_audio")
+        receiver_mode = receiver.get("sound_mode")
+        match_quality = receiver.get("match_quality")
+        matches = receiver.get("matches_expected_audio")
+        details = []
+
+        if audio:
+            details.append(str(audio))
+
+        if output.get("name"):
+            details.append(str(output["name"]))
+
+        if receiver_mode:
+            details.append("Receiver: " + str(receiver_mode))
+
+        if not audio:
+            status = "warning"
+            summary = "The recent source audio format was not identified."
+            guidance = (
+                "This does not block playback. Review another title if "
+                "an audio format should have been detected."
+            )
+        elif immersive and (
+            matches is True
+            or match_quality in {"exact", "compatible"}
+        ):
+            status = "healthy"
+            summary = (
+                "The settled receiver mode matched the recent immersive "
+                "audio family."
+            )
+            guidance = "No action is required."
+        elif immersive and matches is False:
+            status = "action_required"
+            summary = (
+                "The settled receiver mode did not match the recent "
+                "immersive audio family."
+            )
+            guidance = (
+                "Review Playback History and the Windows spatial-audio "
+                "setting before the next title."
+            )
+        elif immersive:
+            status = "warning"
+            summary = (
+                "The immersive source audio was identified, but receiver "
+                "confirmation was unavailable."
+            )
+            guidance = (
+                "Confirm receiver monitoring in Setup if end-to-end audio "
+                "evidence is required."
+            )
+        elif output.get("name"):
+            status = "healthy"
+            summary = (
+                "The recent source audio and Windows output were observed."
+            )
+            guidance = "No action is required."
+        else:
+            status = "warning"
+            summary = (
+                "The source audio was identified, but Windows output was "
+                "not observed."
+            )
+            guidance = "Confirm the default Windows audio output."
+
+        return self._check(
+            "audio_signal",
+            "Audio",
+            "Recent audio path",
+            status,
+            summary,
+            guidance,
+            " · ".join(details) or None,
+        )
+
     @staticmethod
     def _diagnostic_checks(snapshot):
 
@@ -448,6 +615,8 @@ class CinemaCheckup:
                     self._baseline_check(profile),
                     self._recovery_check(profile),
                     self._playback_evidence_check(),
+                    self._picture_signal_check(profile),
+                    self._audio_signal_check(),
                 ]
             )
             status, counts = self._summary(checks)

@@ -18,10 +18,13 @@ PROBE_DOCUMENT = {
         {
             "codec_type": "video",
             "codec_name": "hevc",
+            "profile": "Main 10",
             "width": 3840,
             "height": 2160,
             "avg_frame_rate": "24000/1001",
+            "pix_fmt": "yuv420p10le",
             "color_transfer": "smpte2084",
+            "color_primaries": "bt2020",
         },
         {
             "codec_type": "audio",
@@ -77,6 +80,9 @@ try:
     assert stremio["immersive_audio"] == "Dolby Atmos"
     assert stremio["audio_channels"] == "5.1(side)"
     assert stremio["audio_sample_rate"] == 48000
+    assert stremio["dynamic_range"] == "HDR10"
+    assert stremio["video_bit_depth"] == 10
+    assert stremio["chroma_subsampling"] == "4:2:0"
 
     nzbdav = NZBDAVProbe.__new__(NZBDAVProbe)
     nzbdav.username = "user"
@@ -88,6 +94,7 @@ try:
     assert usenet["audio_codec"] == "Dolby Digital Plus"
     assert usenet["immersive_audio"] == "Dolby Atmos"
     assert usenet["audio_bitrate"] == 768000
+    assert usenet["dynamic_range"] == "HDR10"
 
     for command, options in commands:
 
@@ -98,6 +105,9 @@ try:
         ]
         assert "codec_type" in entries
         assert "channel_layout" in entries
+        assert "pix_fmt" in entries
+        assert "bits_per_raw_sample" in entries
+        assert "stream_side_data" in entries
         assert "sample_rate" in entries
         assert "stream_tags" in entries
         assert options["timeout"] == 60

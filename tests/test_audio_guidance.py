@@ -12,6 +12,11 @@ print()
 
 request = SimpleNamespace(
     title="Atmos Test",
+    dynamic_range="Dolby Vision",
+    video_signal_source="stream_metadata",
+    video_bit_depth=10,
+    chroma_subsampling="4:2:0",
+    color_primaries="BT.2020",
     audio_codec="Dolby TrueHD",
     audio_profile="Dolby TrueHD + Dolby Atmos",
     immersive_audio="Dolby Atmos",
@@ -61,6 +66,10 @@ mismatch = status.update(
 
 assert mismatch["state"] == "mismatch"
 assert mismatch["expected_audio"] == "Dolby Atmos"
+assert mismatch["stream_picture"] == (
+    "Dolby Vision · 10-bit · 4:2:0 · BT.2020"
+)
+assert mismatch["picture_signal_source"] == "stream_metadata"
 assert mismatch["receiver_mode"] == "DTS:X MSTR"
 assert mismatch["matches"] is False
 
