@@ -13,7 +13,7 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 ### Added
 
 - Safe Nuvio Desktop installation detection, version reporting, setup guidance
-  and a protected homepage launch action
+  and a protected homepage launch/focus action
 - A Nuvio-aware Cinema Checkup note that clearly separates application
   readiness from unavailable Windows playback telemetry
 - Opt-in Cinema Session Coordinator for Denon/Marantz receivers, with

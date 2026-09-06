@@ -12,11 +12,24 @@ print()
 
 class Process:
 
-    def __init__(self, name=None, executable=None):
+    def __init__(self, name=None, executable=None, process_id=None):
         self.info = {
             "name": name,
             "exe": executable,
+            "pid": process_id,
         }
+
+
+class Activator:
+
+    def __init__(self):
+
+        self.calls = []
+
+    def activate(self, **options):
+
+        self.calls.append(options)
+        return True
 
 
 with TemporaryDirectory() as directory:
@@ -31,6 +44,7 @@ with TemporaryDirectory() as directory:
         encoding="utf-8",
     )
     launched = []
+    activator = Activator()
 
     controller = NuvioController(
         executable=executable,
@@ -38,6 +52,7 @@ with TemporaryDirectory() as directory:
         process_launcher=lambda command, **options: launched.append(
             (command, options)
         ),
+        window_activator=activator,
     )
 
     status = controller.status()
@@ -51,21 +66,29 @@ with TemporaryDirectory() as directory:
     assert result["ok"] is True
     assert launched[0][0] == [str(executable)]
     assert launched[0][1]["cwd"] == str(executable.parent)
+    assert result["foregrounded"] is True
+    assert activator.calls
 
     print("✓ Installed Nuvio is detected and launched safely")
 
     running = NuvioController(
         executable=executable,
-        process_iter=lambda fields: [Process(name="Nuvio.exe")],
+        process_iter=lambda fields: [
+            Process(name="Nuvio.exe", process_id=42)
+        ],
         process_launcher=lambda *args, **kwargs: (_ for _ in ()).throw(
             AssertionError("A second Nuvio process was launched")
         ),
+        window_activator=activator,
     )
 
     status = running.status()
     assert status["state"] == "running"
     assert status["can_launch"] is False
-    assert running.launch()["ok"] is True
+    result = running.launch()
+    assert result["ok"] is True
+    assert result["foregrounded"] is True
+    assert 42 in activator.calls[-1]["process_ids"]
 
     print("✓ Existing Nuvio sessions are not duplicated")
 

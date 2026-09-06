@@ -18,7 +18,8 @@ can verify safely:
 - detect a machine-wide or per-user Nuvio Desktop installation;
 - report the packaged application version;
 - detect whether Nuvio is already running;
-- launch Nuvio from Orion without starting a duplicate process; and
+- launch, restore and foreground Nuvio without starting a duplicate process;
+  and
 - suggest Nuvio Desktop during first-time setup when Stremio is unavailable.
 
 Orion does not read Nuvio credentials, account data, add-ons, local storage or

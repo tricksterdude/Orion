@@ -1030,11 +1030,10 @@
                         <button
                             class="launch-stremio-button"
                             type="submit"
-                            {% if nuvio_status.running %}disabled{% endif %}
                             title="{{ nuvio_status.message }}"
                         >
                             {% if nuvio_status.running %}
-                                Nuvio running
+                                Open Nuvio
                             {% else %}
                                 Launch Nuvio
                             {% endif %}

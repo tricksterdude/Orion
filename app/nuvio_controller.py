@@ -1,9 +1,213 @@
 import os
 import re
 import subprocess
+import time
+from ctypes import (
+    POINTER,
+    WINFUNCTYPE,
+    byref,
+    create_unicode_buffer,
+    windll,
+)
+from ctypes import wintypes
 from pathlib import Path
 
 import psutil
+
+
+class WindowsWindowActivator:
+
+    SW_RESTORE = 9
+
+    @staticmethod
+    def _windows_api():
+
+        if os.name != "nt":
+            return None
+
+        try:
+            user32 = windll.user32
+            kernel32 = windll.kernel32
+        except (AttributeError, OSError):
+            return None
+
+        callback = WINFUNCTYPE(
+            wintypes.BOOL,
+            wintypes.HWND,
+            wintypes.LPARAM,
+        )
+        user32.EnumWindows.argtypes = [
+            callback,
+            wintypes.LPARAM,
+        ]
+        user32.GetWindowThreadProcessId.argtypes = [
+            wintypes.HWND,
+            POINTER(wintypes.DWORD),
+        ]
+        user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+        user32.GetWindowTextLengthW.argtypes = [
+            wintypes.HWND,
+        ]
+        user32.GetWindowTextLengthW.restype = wintypes.INT
+        user32.GetWindowTextW.argtypes = [
+            wintypes.HWND,
+            wintypes.LPWSTR,
+            wintypes.INT,
+        ]
+        user32.IsWindowVisible.argtypes = [wintypes.HWND]
+        user32.IsWindowVisible.restype = wintypes.BOOL
+        user32.ShowWindowAsync.argtypes = [
+            wintypes.HWND,
+            wintypes.INT,
+        ]
+        user32.ShowWindowAsync.restype = wintypes.BOOL
+        user32.BringWindowToTop.argtypes = [wintypes.HWND]
+        user32.BringWindowToTop.restype = wintypes.BOOL
+        user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+        user32.SetForegroundWindow.restype = wintypes.BOOL
+        user32.GetForegroundWindow.restype = wintypes.HWND
+        user32.AttachThreadInput.argtypes = [
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.BOOL,
+        ]
+        user32.AttachThreadInput.restype = wintypes.BOOL
+        switch = getattr(user32, "SwitchToThisWindow", None)
+
+        if switch is not None:
+            switch.argtypes = [wintypes.HWND, wintypes.BOOL]
+
+        kernel32.GetCurrentThreadId.restype = wintypes.DWORD
+        return user32, kernel32, callback
+
+    @staticmethod
+    def _window_title(user32, handle):
+
+        length = user32.GetWindowTextLengthW(handle)
+
+        if length <= 0:
+            return ""
+
+        buffer = create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(handle, buffer, length + 1)
+        return buffer.value
+
+    def _find_window(self, api, process_ids, title_hint):
+
+        user32, _, callback_type = api
+        process_ids = set(process_ids)
+        title_hint = str(title_hint or "").casefold()
+        matches = []
+
+        @callback_type
+        def visit(handle, _):
+
+            if not user32.IsWindowVisible(handle):
+                return True
+
+            process_id = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(
+                handle,
+                byref(process_id),
+            )
+            title = self._window_title(user32, handle)
+
+            if (
+                process_id.value in process_ids
+                or (
+                    title_hint
+                    and title_hint in title.casefold()
+                )
+            ):
+                matches.append(handle)
+                return False
+
+            return True
+
+        user32.EnumWindows(visit, 0)
+        return matches[0] if matches else None
+
+    @staticmethod
+    def _bring_forward(api, handle):
+
+        user32, kernel32, _ = api
+        current_thread = kernel32.GetCurrentThreadId()
+        target_thread = user32.GetWindowThreadProcessId(
+            handle,
+            None,
+        )
+        foreground = user32.GetForegroundWindow()
+        foreground_thread = (
+            user32.GetWindowThreadProcessId(foreground, None)
+            if foreground
+            else 0
+        )
+        attached = []
+
+        try:
+            for thread in (foreground_thread, target_thread):
+                if thread and thread != current_thread:
+                    if user32.AttachThreadInput(
+                        current_thread,
+                        thread,
+                        True,
+                    ):
+                        attached.append(thread)
+
+            user32.ShowWindowAsync(
+                handle,
+                WindowsWindowActivator.SW_RESTORE,
+            )
+            user32.BringWindowToTop(handle)
+            user32.SetForegroundWindow(handle)
+
+            if user32.GetForegroundWindow() != handle:
+                switch = getattr(
+                    user32,
+                    "SwitchToThisWindow",
+                    None,
+                )
+
+                if switch is not None:
+                    switch(handle, True)
+
+            return user32.GetForegroundWindow() == handle
+        finally:
+            for thread in reversed(attached):
+                user32.AttachThreadInput(
+                    current_thread,
+                    thread,
+                    False,
+                )
+
+    def activate(
+        self,
+        process_ids=None,
+        title_hint="Nuvio",
+        timeout=10.0,
+    ):
+
+        api = self._windows_api()
+
+        if api is None:
+            return False
+
+        deadline = time.monotonic() + max(float(timeout), 0.0)
+
+        while True:
+            handle = self._find_window(
+                api,
+                process_ids or (),
+                title_hint,
+            )
+
+            if handle is not None and self._bring_forward(api, handle):
+                return True
+
+            if time.monotonic() >= deadline:
+                return False
+
+            time.sleep(0.2)
 
 
 class NuvioController:
@@ -19,6 +223,7 @@ class NuvioController:
         process_launcher=None,
         executable=None,
         environment=None,
+        window_activator=None,
     ):
 
         self.process_iter = (
@@ -31,6 +236,9 @@ class NuvioController:
             dict(environment)
             if environment is not None
             else os.environ
+        )
+        self.window_activator = (
+            window_activator or WindowsWindowActivator()
         )
         self.executable = (
             Path(executable)
@@ -138,6 +346,74 @@ class NuvioController:
 
         return False
 
+    def _running_process_ids(self):
+
+        identifiers = set()
+
+        try:
+            processes = self.process_iter(
+                ["name", "exe", "pid"]
+            )
+
+            for process in processes:
+                try:
+                    name = str(
+                        process.info.get("name") or ""
+                    ).casefold()
+                    executable = str(
+                        process.info.get("exe") or ""
+                    ).casefold()
+                    matches = (
+                        name == self.PROCESS_NAME
+                        or (
+                            executable
+                            and executable
+                            == str(self.executable).casefold()
+                        )
+                    )
+
+                    if not matches:
+                        continue
+
+                    process_id = process.info.get("pid")
+
+                    if process_id:
+                        identifiers.add(int(process_id))
+
+                    children = getattr(process, "children", None)
+
+                    if callable(children):
+                        for child in children(recursive=True):
+                            identifiers.add(int(child.pid))
+                except (
+                    psutil.NoSuchProcess,
+                    psutil.AccessDenied,
+                    KeyError,
+                    TypeError,
+                    ValueError,
+                ):
+                    continue
+        except (psutil.Error, OSError):
+            pass
+
+        return identifiers
+
+    def _activate(self, process_ids=None):
+
+        try:
+            return bool(
+                self.window_activator.activate(
+                    process_ids=(
+                        set(process_ids or ())
+                        | self._running_process_ids()
+                    ),
+                    title_hint="Nuvio",
+                    timeout=10.0,
+                )
+            )
+        except (OSError, RuntimeError, TypeError, ValueError):
+            return False
+
     def installed_version(self):
 
         configuration = (
@@ -202,9 +478,15 @@ class NuvioController:
         status = self.status()
 
         if status["running"]:
+            foregrounded = self._activate()
             return {
                 "ok": True,
-                "message": "Nuvio Desktop is already running.",
+                "foregrounded": foregrounded,
+                "message": (
+                    "Nuvio Desktop brought to the foreground."
+                    if foregrounded
+                    else "Nuvio Desktop is already running."
+                ),
             }
 
         if not status["can_launch"]:
@@ -214,7 +496,7 @@ class NuvioController:
             }
 
         try:
-            self.process_launcher(
+            process = self.process_launcher(
                 [str(self.executable)],
                 cwd=str(self.executable.parent),
                 creationflags=getattr(
@@ -229,7 +511,17 @@ class NuvioController:
                 "message": "Orion could not launch Nuvio Desktop.",
             }
 
+        process_id = getattr(process, "pid", None)
+        foregrounded = self._activate(
+            {process_id} if process_id else None
+        )
+
         return {
             "ok": True,
-            "message": "Nuvio Desktop launched.",
+            "foregrounded": foregrounded,
+            "message": (
+                "Nuvio Desktop launched in the foreground."
+                if foregrounded
+                else "Nuvio Desktop launched."
+            ),
         }
