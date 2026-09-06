@@ -35,47 +35,9 @@ class StremioProbe:
 
         page = self._page_target()
 
-        socket = websocket.create_connection(
-            page["webSocketDebuggerUrl"],
-            timeout=5,
-            suppress_origin=True,
-        )
-
-        try:
-
-            socket.send(
-                json.dumps(
-                    {
-                        "id": 1,
-                        "method": "Runtime.evaluate",
-                        "params": {
-                            "expression": (
-                                "window.location.href"
-                            ),
-                            "returnByValue": True,
-                        },
-                    }
-                )
-            )
-
-            while True:
-
-                response = json.loads(
-                    socket.recv()
-                )
-
-                if response.get("id") == 1:
-
-                    break
-
-        finally:
-
-            socket.close()
-
-        location = (
-            response["result"]
-            ["result"]
-            ["value"]
+        location = self._evaluate(
+            page,
+            "window.location.href",
         )
 
         fragment = urlparse(location).fragment
@@ -130,6 +92,83 @@ class StremioProbe:
                 stream_url
             ).hostname,
         }
+
+    def playback_active(self):
+
+        page = self._page_target()
+
+        return bool(
+            self._evaluate(
+                page,
+                """
+                (() => {
+                    const media = Array.from(
+                        document.querySelectorAll(
+                            'video, audio'
+                        )
+                    );
+
+                    if (media.some(element => (
+                        !element.paused
+                        && !element.ended
+                        && element.readyState >= 2
+                    ))) {
+                        return true;
+                    }
+
+                    return Boolean(
+                        navigator.mediaSession
+                        && navigator.mediaSession.playbackState
+                            === 'playing'
+                    );
+                })()
+                """,
+            )
+        )
+
+    @staticmethod
+    def _evaluate(page, expression):
+
+        socket = websocket.create_connection(
+            page["webSocketDebuggerUrl"],
+            timeout=5,
+            suppress_origin=True,
+        )
+
+        try:
+
+            socket.send(
+                json.dumps(
+                    {
+                        "id": 1,
+                        "method": "Runtime.evaluate",
+                        "params": {
+                            "expression": expression,
+                            "returnByValue": True,
+                        },
+                    }
+                )
+            )
+
+            while True:
+
+                response = json.loads(
+                    socket.recv()
+                )
+
+                if response.get("id") == 1:
+
+                    break
+
+        finally:
+
+            socket.close()
+
+        return (
+            response["result"]
+            ["result"]
+            ["value"]
+        )
 
     def analyse(self, selected):
 

@@ -1,5 +1,7 @@
 # Changelog
 
+- Delay AIOStreams FFprobe inspection until Stremio reports active playback, avoiding startup contention with updated AIOStreams streams.
+
 All notable changes to Orion will be documented in this file.
 
 The format is based on **Keep a Changelog** and follows **Semantic Versioning** where practical.

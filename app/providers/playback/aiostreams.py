@@ -197,6 +197,20 @@ class AIOStreamsPlaybackProvider(PlaybackProvider):
             in self._local_aiostreams_ports()
         )
 
+    def _ready_for_initial_analysis(self):
+
+        if self._playing:
+
+            return True
+
+        try:
+
+            return self.probe.playback_active()
+
+        except Exception:
+
+            return False
+
     def _watch(self):
 
         while not self._stop_event.is_set():
@@ -230,6 +244,11 @@ class AIOStreamsPlaybackProvider(PlaybackProvider):
                 self._notify_stopped()
                 self._wait()
 
+                continue
+
+            if not self._ready_for_initial_analysis():
+
+                self._wait()
                 continue
 
             self._playing = True

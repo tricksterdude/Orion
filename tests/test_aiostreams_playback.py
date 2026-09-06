@@ -83,5 +83,51 @@ with tempfile.TemporaryDirectory() as folder:
     )
 
 print("✓ Missing service configuration fails closed")
+
+
+class FakePlaybackProbe:
+
+    def __init__(self, active):
+
+        self.active = active
+
+    def playback_active(self):
+
+        return self.active
+
+
+with tempfile.TemporaryDirectory() as folder:
+
+    provider = AIOStreamsPlaybackProvider(
+        session=object(),
+        services_path=(
+            Path(folder) / "services.json"
+        ),
+    )
+    provider.probe = FakePlaybackProbe(False)
+
+    assert not provider._ready_for_initial_analysis()
+
+    provider.probe.active = True
+
+    assert provider._ready_for_initial_analysis()
+
+    provider._playing = True
+    provider.probe.active = False
+
+    assert provider._ready_for_initial_analysis()
+
+    class BrokenPlaybackProbe:
+
+        def playback_active(self):
+
+            raise ConnectionError()
+
+    provider._playing = False
+    provider.probe = BrokenPlaybackProbe()
+
+    assert not provider._ready_for_initial_analysis()
+
+print("✓ FFprobe waits for active Stremio playback")
 print()
 print("✓ AIOStreams local playback test passed")

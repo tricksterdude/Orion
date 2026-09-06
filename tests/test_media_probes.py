@@ -63,6 +63,23 @@ original_nzbdav_ffprobe = nzbdav_module.ffprobe_executable
 
 try:
 
+    probe = StremioProbe()
+    evaluations = []
+
+    probe._page_target = lambda: {
+        "webSocketDebuggerUrl": "ws://example"
+    }
+    probe._evaluate = (
+        lambda page, expression: (
+            evaluations.append(expression),
+            True,
+        )[1]
+    )
+
+    assert probe.playback_active() is True
+    assert "readyState" in evaluations[0]
+    assert "mediaSession" in evaluations[0]
+
     stremio_module.subprocess.run = run
     stremio_module.ffprobe_executable = lambda: "ffprobe.exe"
     nzbdav_module.subprocess.run = run
@@ -118,6 +135,7 @@ try:
     )
 
     print("✓ AIOStreams probe requests video and audio streams")
+    print("✓ Stremio playback readiness can be queried safely")
     print("✓ UsenetStreamer probe preserves authenticated access")
     print("✓ Both probes return shared audio metadata")
 
