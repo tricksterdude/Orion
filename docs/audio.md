@@ -106,6 +106,9 @@ control, or change the receiver. When exactly one compatible receiver is found
 during first-time setup, its family and address are pre-filled; the user still
 confirms the profile and separately opts into any automatic actions. Existing
 profiles are never overwritten, and manual address entry remains available.
+When a saved address already exists, an explicit search can confirm it with
+the same read-only status query even if multicast discovery is temporarily
+silent.
 
 ### 3. Add vendor adapters — Denon/Marantz implemented
 

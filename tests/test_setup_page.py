@@ -185,6 +185,7 @@ class FakeOnboarding:
                     "model": "AVR-X1700H",
                     "host": "192.168.1.203",
                     "source": "SSDP / UPnP",
+                    "verified": False,
                 }
             ],
             "receiver_discovery_errors": [],

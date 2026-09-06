@@ -13,7 +13,8 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 ### Added
 
 - Bounded, read-only receiver discovery across active Windows network
-  interfaces, with safe first-run prefill and no automatic control opt-in
+  interfaces, with safe first-run prefill, configured-address verification
+  when multicast is silent, and no automatic control opt-in
 - Safe Nuvio Desktop installation detection, version reporting, setup guidance
   and a protected homepage launch/focus action
 - A Nuvio-aware Cinema Checkup note that clearly separates application

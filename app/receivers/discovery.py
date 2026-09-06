@@ -6,6 +6,12 @@ import urllib.request
 import xml.etree.ElementTree as ElementTree
 from urllib.parse import urlsplit
 
+from app.receivers.base import (
+    ReceiverConfigurationError,
+    ReceiverUnavailableError,
+)
+from app.receivers.denon_marantz import DenonMarantzReceiver
+
 
 class ReceiverDiscovery:
 
@@ -27,7 +33,8 @@ class ReceiverDiscovery:
         url_opener=None,
         monotonic=None,
         interface_addresses=None,
-        timeout=1.25,
+        receiver_factory=None,
+        timeout=2.5,
         description_timeout=0.75,
     ):
 
@@ -36,6 +43,9 @@ class ReceiverDiscovery:
         self.monotonic = monotonic or time.monotonic
         self.interface_addresses = (
             interface_addresses or self._interface_addresses
+        )
+        self.receiver_factory = (
+            receiver_factory or DenonMarantzReceiver
         )
         self.timeout = float(timeout)
         self.description_timeout = float(description_timeout)
@@ -245,9 +255,48 @@ class ReceiverDiscovery:
             f"ST: {target}\r\n\r\n"
         ).encode("ascii")
 
-    def discover(self):
+    def _configured_candidate(self, configured):
+
+        configured = configured or {}
+        adapter = str(configured.get("adapter") or "none").strip()
+        host = str(configured.get("host") or "").strip()
+
+        if adapter != "denon_marantz" or not host:
+            return None
+
+        try:
+            status = self.receiver_factory(host).status().as_dict()
+        except (
+            ReceiverConfigurationError,
+            ReceiverUnavailableError,
+            OSError,
+        ):
+            return None
+
+        if not status.get("available"):
+            return None
+
+        name = str(configured.get("name") or "").strip()
+
+        if name.casefold() in {"", "not configured"}:
+            name = status.get("name") or "Denon / Marantz receiver"
+
+        return {
+            "id": f"denon_marantz-{host}",
+            "adapter": "denon_marantz",
+            "family": "Denon / Marantz",
+            "name": name[:120],
+            "manufacturer": None,
+            "model": None,
+            "host": host,
+            "source": "Configured address · status verified",
+            "verified": True,
+        }
+
+    def discover(self, configured_receiver=None):
 
         candidates = {}
+        announcements = {}
         errors = []
 
         try:
@@ -304,22 +353,16 @@ class ReceiverDiscovery:
                 if not headers:
                     continue
 
-                description = self._description(
-                    headers.get("location"),
+                announcement_key = (
+                    host,
+                    headers.get("location")
+                    or headers.get("usn")
+                    or headers.get("st"),
+                )
+                announcements[announcement_key] = (
+                    headers,
                     host,
                 )
-                identity = self._identity(headers, description)
-
-                if identity is None:
-                    continue
-
-                key = (identity["adapter"], host)
-                candidates[key] = {
-                    "id": f'{identity["adapter"]}-{host}',
-                    **identity,
-                    "host": host,
-                    "source": "SSDP / UPnP",
-                }
         except OSError as error:
             errors.append(str(error))
         finally:
@@ -327,6 +370,50 @@ class ReceiverDiscovery:
                 connection.close()
             except (NameError, OSError):
                 pass
+
+        for headers, host in announcements.values():
+            identity = self._identity(headers, {})
+            description = {}
+
+            if identity is None:
+                description = self._description(
+                    headers.get("location"),
+                    host,
+                )
+                identity = self._identity(
+                    headers,
+                    description,
+                )
+
+            if identity is None:
+                continue
+
+            if not description and headers.get("location"):
+                description = self._description(
+                    headers.get("location"),
+                    host,
+                )
+                enriched = self._identity(headers, description)
+
+                if enriched is not None:
+                    identity = enriched
+
+            key = (identity["adapter"], host)
+            candidates[key] = {
+                "id": f'{identity["adapter"]}-{host}',
+                **identity,
+                "host": host,
+                "source": "SSDP / UPnP",
+                "verified": False,
+            }
+
+        configured = self._configured_candidate(
+            configured_receiver
+        )
+
+        if configured is not None:
+            key = (configured["adapter"], configured["host"])
+            candidates.setdefault(key, configured)
 
         return {
             "candidates": sorted(

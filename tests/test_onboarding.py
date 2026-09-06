@@ -140,7 +140,7 @@ class ReceiverDiscovery:
     def __init__(self):
         self.calls = 0
 
-    def discover(self):
+    def discover(self, configured_receiver=None):
         self.calls += 1
         return {
             "candidates": [
@@ -153,6 +153,7 @@ class ReceiverDiscovery:
                     "model": "AVR-X1700H",
                     "host": "192.168.1.203",
                     "source": "SSDP / UPnP",
+                    "verified": False,
                 }
             ],
             "errors": [],
@@ -267,8 +268,8 @@ print("✓ Existing profiles can run discovery without being overwritten")
 
 class MultipleReceivers(ReceiverDiscovery):
 
-    def discover(self):
-        result = super().discover()
+    def discover(self, configured_receiver=None):
+        result = super().discover(configured_receiver)
         second = dict(result["candidates"][0])
         second.update(
             {

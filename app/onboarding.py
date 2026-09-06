@@ -161,7 +161,17 @@ class OnboardingAssistant:
         if should_find_receiver:
             try:
                 receiver_discovery = (
-                    self.receiver_discovery.discover()
+                    self.receiver_discovery.discover(
+                        configured_receiver={
+                            "adapter": receiver_audio.get(
+                                "receiver_adapter"
+                            ),
+                            "host": receiver_audio.get(
+                                "receiver_host"
+                            ),
+                            "name": receiver_audio.get("receiver"),
+                        }
+                    )
                 )
             except Exception as error:
                 receiver_discovery = {

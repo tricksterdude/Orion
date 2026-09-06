@@ -127,10 +127,12 @@ assert candidate == {
     "model": "AVR-X1700H",
     "host": "192.168.1.203",
     "source": "SSDP / UPnP",
+    "verified": False,
 }
 assert opened
+assert len(opened) == 1
 
-print("✓ Denon/Marantz UPnP announcements are identified and deduplicated")
+print("✓ Announcements are collected before descriptions and deduplicated")
 
 
 unsafe_calls = []
@@ -157,6 +159,46 @@ assert safe["candidates"] == []
 assert unsafe_calls == []
 
 print("✓ Description URLs cannot redirect discovery to another host")
+
+
+class ReceiverStatus:
+
+    def as_dict(self):
+        return {
+            "name": "Denon / Marantz",
+            "available": True,
+        }
+
+
+class ConfiguredReceiver:
+
+    def __init__(self, host):
+        assert host == "192.168.1.203"
+
+    def status(self):
+        return ReceiverStatus()
+
+
+configured_network = Socket([])
+configured = ReceiverDiscovery(
+    socket_factory=lambda *_: configured_network,
+    interface_addresses=lambda: ["192.168.1.10"],
+    receiver_factory=ConfiguredReceiver,
+    timeout=0.1,
+).discover(
+    configured_receiver={
+        "adapter": "denon_marantz",
+        "host": "192.168.1.203",
+        "name": "Living Room",
+    }
+)
+
+assert configured["candidates"][0]["host"] == "192.168.1.203"
+assert configured["candidates"][0]["name"] == "Living Room"
+assert configured["candidates"][0]["verified"] is True
+assert "status verified" in configured["candidates"][0]["source"]
+
+print("✓ A configured receiver remains discoverable when multicast is silent")
 
 
 class BrokenSocket:
