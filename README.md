@@ -90,7 +90,7 @@ version numbers.
 
 - ✅ Define one AVR capability interface for power, input, volume, mute,
   listening mode and status
-- Add network discovery and a safe manual-address fallback
+- ✅ Add read-only local-network discovery with a safe manual-address fallback
 - ✅ Build read-only Denon/Marantz monitoring as the first adapter
 - ✅ Add opt-in Denon/Marantz power-on, approved-input and unmute actions
   with command verification and a recovery checkpoint

@@ -98,6 +98,15 @@ Adapters will expose only capabilities actually supported by a receiver:
 Orion’s cinema logic will call this common interface. Vendor command formats,
 authentication and discovery remain inside individual adapters.
 
+Orion can find compatible Denon/Marantz receivers through their standard
+SSDP/UPnP announcements. Discovery is bounded to active local interfaces,
+accepts only local addresses, and reads a device description only when its
+host matches the announcing device. It does not scan every address, enable
+control, or change the receiver. When exactly one compatible receiver is found
+during first-time setup, its family and address are pre-filled; the user still
+confirms the profile and separately opts into any automatic actions. Existing
+profiles are never overwritten, and manual address entry remains available.
+
 ### 3. Add vendor adapters — Denon/Marantz implemented
 
 - Denon/Marantz status is read through its documented network-control protocol

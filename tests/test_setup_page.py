@@ -112,6 +112,7 @@ class FakeOnboarding:
         profile,
         completed=False,
         playback_active=False,
+        force_receiver_discovery=False,
     ):
 
         return {
@@ -174,6 +175,19 @@ class FakeOnboarding:
                 }
             ],
             "discovery_errors": [],
+            "discovered_receivers": [
+                {
+                    "id": "denon_marantz-192.168.1.203",
+                    "adapter": "denon_marantz",
+                    "family": "Denon / Marantz",
+                    "name": "Living Room AVR",
+                    "manufacturer": "Denon",
+                    "model": "AVR-X1700H",
+                    "host": "192.168.1.203",
+                    "source": "SSDP / UPnP",
+                }
+            ],
+            "receiver_discovery_errors": [],
             "detected_providers": ["AIOStreams"],
         }
 
@@ -239,6 +253,11 @@ try:
     assert '<option value="Nuvio Desktop"></option>' in page
     assert "Denon / Marantz" in page
     assert "192.168.1.50" in page
+    assert "Find receivers on this network" in page
+    assert "Living Room AVR" in page
+    assert "AVR-X1700H" in page
+    assert 'data-host="192.168.1.203"' in page
+    assert "Use this receiver" in page
     assert 'name="spatial_control"' in page
     assert "Automatic — switch and restore with a checkpoint" in page
     assert 'name="receiver_control"' in page
