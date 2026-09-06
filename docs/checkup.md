@@ -12,6 +12,9 @@ existing system checks into one clear result before a film starts.
 - No display or spatial-audio recovery checkpoint is still pending
 - Automatic spatial-audio helpers are available when automatic mode is enabled
 - The most recent completed playback confirmed display and audio restoration
+- The most recent source picture format matches the configured HDR capability
+- The most recent source audio and settled receiver mode agree where the AVR
+  can report that evidence
 - The configured Windows audio output and optional AVR monitor are available
 
 ## Safety

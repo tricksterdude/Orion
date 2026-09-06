@@ -297,7 +297,7 @@
 
         .audio-guidance-grid {
             display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
+            grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 1px;
             background: var(--border);
             border-top: 1px solid var(--border);
@@ -1010,7 +1010,7 @@
                 <div>
                     <span class="label">Active playback</span>
                     <h2 id="audio-guidance-title">
-                        Live audio guidance
+                        Live cinema signal
                     </h2>
                 </div>
 
@@ -1045,7 +1045,17 @@
 
             <div class="audio-guidance-grid">
                 <div class="audio-guidance-detail">
-                    <span class="label">Stream</span>
+                    <span class="label">Source picture</span>
+                    <span
+                        id="audio-guidance-picture"
+                        class="audio-guidance-value"
+                    >
+                        {{ audio_guidance.stream_picture or "Analysing" }}
+                    </span>
+                </div>
+
+                <div class="audio-guidance-detail">
+                    <span class="label">Stream audio</span>
                     <span
                         id="audio-guidance-stream"
                         class="audio-guidance-value"
@@ -1593,6 +1603,9 @@
             const stream = document.getElementById(
                 "audio-guidance-stream"
             );
+            const picture = document.getElementById(
+                "audio-guidance-picture"
+            );
             const receiver = document.getElementById(
                 "audio-guidance-receiver"
             );
@@ -1665,6 +1678,7 @@
                 stateText.textContent = labels[data.state] || "Monitoring";
                 summary.textContent = describe(data);
                 stream.textContent = data.stream_audio || "Analysing";
+                picture.textContent = data.stream_picture || "Analysing";
                 receiver.textContent = data.receiver_mode || "Checking";
                 processor.textContent = data.processor || "Automatic";
                 action.hidden = !["mismatch", "recovery_failed"].includes(data.state);

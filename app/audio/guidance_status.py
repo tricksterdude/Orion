@@ -15,6 +15,8 @@ class AudioGuidanceStatus:
             "active": False,
             "state": "inactive",
             "title": None,
+            "stream_picture": None,
+            "picture_signal_source": None,
             "stream_audio": None,
             "expected_audio": None,
             "processor": None,
@@ -92,12 +94,51 @@ class AudioGuidanceStatus:
                 getattr(request, "audio_codec", None)
             )
         )
+        dynamic_range = self._text(
+            getattr(request, "dynamic_range", None)
+        )
+
+        if not dynamic_range:
+            if getattr(request, "dolby_vision", False):
+                dynamic_range = "Dolby Vision"
+            elif getattr(request, "hdr10_plus", False):
+                dynamic_range = "HDR10+"
+            elif getattr(request, "hdr", False):
+                dynamic_range = "HDR"
+
+        picture = [
+            dynamic_range,
+            (
+                f"{getattr(request, 'video_bit_depth', None)}-bit"
+                if getattr(request, "video_bit_depth", None)
+                else None
+            ),
+            self._text(
+                getattr(request, "chroma_subsampling", None)
+            ),
+            self._text(
+                getattr(request, "color_primaries", None)
+            ),
+        ]
 
         result = {
             "active": True,
             "state": state,
             "title": self._text(
                 getattr(request, "title", None)
+            ),
+            "stream_picture": (
+                " · ".join(
+                    item for item in picture if item
+                )
+                or None
+            ),
+            "picture_signal_source": self._text(
+                getattr(
+                    request,
+                    "video_signal_source",
+                    None,
+                )
             ),
             "stream_audio": stream_audio,
             "expected_audio": expected,

@@ -13,6 +13,9 @@ the Docker services that support the cinema system.
 
 - AIOStreams/Stremio and UsenetStreamer playback detection
 - FFprobe stream analysis for resolution, codec and frame rate
+- Dolby Vision, HDR10+, HDR10 and HLG source classification with bit depth,
+  chroma and colour metadata when the stream exposes it
+- Live source-picture facts beside receiver-aware audio guidance
 - Automatic display refresh-rate switching
 - Restoration to the configured desktop mode when playback ends
 - Crash-safe display recovery after an interrupted Orion session
@@ -62,7 +65,9 @@ version numbers.
 - ✅ Add a one-button, read-only cinema preflight that verifies the profile,
   playback dependencies, desktop baseline, recovery state, audio and AVR path
 - ✅ Extract audio codec, profile, channel layout, sample rate and bitrate
-- Improve HDR and Dolby Vision identification
+- ✅ Improve HDR, HDR10+, HLG and Dolby Vision source identification
+- ✅ Record picture-signal and configured display-capability evidence without
+  claiming that Windows or the television output was directly measured
 - ✅ Observe the default Windows audio output without changing it
 - ✅ Compare the configured receiver with the Windows output
 - ✅ Detect Dolby Access and DTS Sound Unbound and map immersive content

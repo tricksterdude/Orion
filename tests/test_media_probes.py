@@ -18,10 +18,13 @@ PROBE_DOCUMENT = {
         {
             "codec_type": "video",
             "codec_name": "hevc",
+            "profile": "Main 10",
             "width": 3840,
             "height": 2160,
             "avg_frame_rate": "24000/1001",
+            "pix_fmt": "yuv420p10le",
             "color_transfer": "smpte2084",
+            "color_primaries": "bt2020",
         },
         {
             "codec_type": "audio",
@@ -60,6 +63,23 @@ original_nzbdav_ffprobe = nzbdav_module.ffprobe_executable
 
 try:
 
+    probe = StremioProbe()
+    evaluations = []
+
+    probe._page_target = lambda: {
+        "webSocketDebuggerUrl": "ws://example"
+    }
+    probe._evaluate = (
+        lambda page, expression: (
+            evaluations.append(expression),
+            True,
+        )[1]
+    )
+
+    assert probe.playback_active() is True
+    assert "readyState" in evaluations[0]
+    assert "mediaSession" in evaluations[0]
+
     stremio_module.subprocess.run = run
     stremio_module.ffprobe_executable = lambda: "ffprobe.exe"
     nzbdav_module.subprocess.run = run
@@ -77,6 +97,9 @@ try:
     assert stremio["immersive_audio"] == "Dolby Atmos"
     assert stremio["audio_channels"] == "5.1(side)"
     assert stremio["audio_sample_rate"] == 48000
+    assert stremio["dynamic_range"] == "HDR10"
+    assert stremio["video_bit_depth"] == 10
+    assert stremio["chroma_subsampling"] == "4:2:0"
 
     nzbdav = NZBDAVProbe.__new__(NZBDAVProbe)
     nzbdav.username = "user"
@@ -88,6 +111,7 @@ try:
     assert usenet["audio_codec"] == "Dolby Digital Plus"
     assert usenet["immersive_audio"] == "Dolby Atmos"
     assert usenet["audio_bitrate"] == 768000
+    assert usenet["dynamic_range"] == "HDR10"
 
     for command, options in commands:
 
@@ -98,6 +122,9 @@ try:
         ]
         assert "codec_type" in entries
         assert "channel_layout" in entries
+        assert "pix_fmt" in entries
+        assert "bits_per_raw_sample" in entries
+        assert "stream_side_data" in entries
         assert "sample_rate" in entries
         assert "stream_tags" in entries
         assert options["timeout"] == 60
@@ -108,6 +135,7 @@ try:
     )
 
     print("✓ AIOStreams probe requests video and audio streams")
+    print("✓ Stremio playback readiness can be queried safely")
     print("✓ UsenetStreamer probe preserves authenticated access")
     print("✓ Both probes return shared audio metadata")
 
