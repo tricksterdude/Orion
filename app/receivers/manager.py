@@ -56,6 +56,55 @@ class ReceiverManager:
 
         return selected, factory.validate_host(address)
 
+    @classmethod
+    def validate_input(cls, adapter_id, source):
+
+        selected = str(adapter_id or "none").strip()
+        value = str(source or "").strip()
+
+        if not value:
+
+            return ""
+
+        factory = cls.ADAPTERS.get(selected)
+
+        if factory is None:
+
+            raise ReceiverConfigurationError(
+                "Select a supported receiver before configuring its input."
+            )
+
+        validator = getattr(factory, "validate_input", None)
+
+        if validator is None:
+
+            raise ReceiverConfigurationError(
+                "The selected receiver does not support input control."
+            )
+
+        return validator(value)
+
+    def adapter(self, adapter_id, host):
+
+        selected, address = self.validate_configuration(
+            adapter_id,
+            host,
+        )
+
+        if selected == "none":
+
+            return None
+
+        factory = self.adapter_factories.get(selected)
+
+        if factory is None:
+
+            raise ReceiverConfigurationError(
+                "The configured receiver family is not supported."
+            )
+
+        return factory(address)
+
     def configured(self):
 
         try:
@@ -76,15 +125,7 @@ class ReceiverManager:
 
             return None
 
-        factory = self.adapter_factories.get(adapter_id)
-
-        if factory is None:
-
-            raise ReceiverConfigurationError(
-                "The configured receiver family is not supported."
-            )
-
-        return factory(host)
+        return self.adapter(adapter_id, host)
 
     def observe(self, request=None):
 

@@ -16,6 +16,7 @@ the Docker services that support the cinema system.
 - Dolby Vision, HDR10+, HDR10 and HLG source classification with bit depth,
   chroma and colour metadata when the stream exposes it
 - Live source-picture facts beside receiver-aware audio guidance
+- One-click Stremio launch directly from the homepage
 - Automatic display refresh-rate switching
 - Restoration to the configured desktop mode when playback ends
 - Crash-safe display recovery after an interrupted Orion session
@@ -43,6 +44,7 @@ the Docker services that support the cinema system.
 - Atomic configuration updates with backups where appropriate
 - Windows-protected storage for private settings
 - Display recovery checkpoints before temporary mode changes
+- Opt-in, verified AVR preparation with crash-safe handling of reversible state
 
 ## Evolution roadmap
 
@@ -90,10 +92,13 @@ version numbers.
   listening mode and status
 - Add network discovery and a safe manual-address fallback
 - ✅ Build read-only Denon/Marantz monitoring as the first adapter
+- ✅ Add opt-in Denon/Marantz power-on, approved-input and unmute actions
+  with command verification and a recovery checkpoint
 - Add Yamaha, Onkyo/Pioneer and other vendors without changing Orion’s
   cinema logic
 - ✅ Allow read-only monitoring before users opt into control
-- Restore AVR state after playback where that is safe and supported
+- ✅ Restore reversible input/mute state safely, preserve manual changes,
+  and leave an AVR powered on for the next title
 
 ### 4. More playback providers
 
@@ -137,5 +142,7 @@ version numbers.
 - Configuration should describe the user’s system; the code should not be
   tied to one installation.
 
-See [the architecture guide](docs/architecture.md) for subsystem boundaries
-and [the audio roadmap](docs/audio.md) for the planned AVR design.
+See [the architecture guide](docs/architecture.md) for subsystem boundaries,
+[the audio guide](docs/audio.md) for the wider audio path, and
+[the Cinema Session Coordinator](docs/cinema-coordinator.md) for AVR safety
+and restoration behaviour.

@@ -168,6 +168,95 @@ class SetupProfileManager:
                 "The spatial-audio control mode is invalid."
             )
 
+        receiver_control = str(
+            audio.get("receiver_control") or "observe"
+        ).strip()
+
+        if receiver_control not in {
+            "observe",
+            "automatic",
+        }:
+
+            raise SetupProfileError(
+                "The AVR coordination mode is invalid."
+            )
+
+        receiver_power_control = audio.get(
+            "receiver_power_control",
+            False,
+        )
+        receiver_input_control = audio.get(
+            "receiver_input_control",
+            False,
+        )
+        receiver_unmute_control = audio.get(
+            "receiver_unmute_control",
+            False,
+        )
+
+        if not all(
+            isinstance(value, bool)
+            for value in (
+                receiver_power_control,
+                receiver_input_control,
+                receiver_unmute_control,
+            )
+        ):
+
+            raise SetupProfileError(
+                "The AVR coordination switches are invalid."
+            )
+
+        receiver_input = str(
+            audio.get("receiver_input") or ""
+        ).strip()
+
+        if receiver_adapter == "none":
+
+            if receiver_control == "automatic":
+
+                raise SetupProfileError(
+                    "Configure a receiver before enabling automatic AVR coordination."
+                )
+
+            receiver_power_control = False
+            receiver_input_control = False
+            receiver_input = ""
+            receiver_unmute_control = False
+
+        elif receiver_input:
+
+            try:
+
+                receiver_input = ReceiverManager.validate_input(
+                    receiver_adapter,
+                    receiver_input,
+                )
+
+            except ReceiverConfigurationError as error:
+
+                raise SetupProfileError(str(error))
+
+        if receiver_input_control and not receiver_input:
+
+            raise SetupProfileError(
+                "Enter the receiver input Orion should select."
+            )
+
+        if receiver_control == "automatic":
+
+            if not any(
+                (
+                    receiver_power_control,
+                    receiver_input_control,
+                    receiver_unmute_control,
+                )
+            ):
+
+                raise SetupProfileError(
+                    "Select at least one automatic AVR action."
+                )
+
         return {
             "display": {
                 "name": cls._text(
@@ -195,6 +284,11 @@ class SetupProfileManager:
                 "receiver_adapter": receiver_adapter,
                 "receiver_host": receiver_host,
                 "spatial_control": spatial_control,
+                "receiver_control": receiver_control,
+                "receiver_power_control": receiver_power_control,
+                "receiver_input_control": receiver_input_control,
+                "receiver_input": receiver_input,
+                "receiver_unmute_control": receiver_unmute_control,
             },
             "playback": {
                 "player": cls._text(

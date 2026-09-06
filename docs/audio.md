@@ -21,9 +21,20 @@ Guided mode does not change the Windows spatial-sound mode. An explicitly
 enabled automatic mode can coordinate the endpoint through separately
 installed NirSoft helpers.
 
-This is an observation layer, not proof of the signal received or decoded by
-the AVR. That comparison requires a receiver adapter capable of reporting its
-input and output formats. AVR control remains planned and is not enabled.
+Receiver listening-mode observation is not proof of the signal received or
+decoded by the AVR. That comparison requires a receiver adapter capable of
+reporting its input and output formats.
+
+An opt-in Cinema Session Coordinator can prepare a Denon/Marantz receiver by
+powering it on, selecting one configured input and unmuting it. Each action is
+enabled separately. Orion saves the previous receiver state before the first
+command, verifies every change, and restores only reversible input or mute
+values it changed. If the user changes a value during playback, Orion leaves
+that manual choice alone.
+Power-on is intentionally retained when playback ends so another title can be
+started immediately. Volume and listening mode are never controlled by this
+first version.
+
 Receiver listening-mode observation is not proof of the exact input signal.
 Orion therefore distinguishes an exact immersive mode from a compatible
 Dolby or DTS family. A Denon without configured height speakers may report
@@ -87,22 +98,25 @@ Adapters will expose only capabilities actually supported by a receiver:
 Orion’s cinema logic will call this common interface. Vendor command formats,
 authentication and discovery remain inside individual adapters.
 
-### 3. Add vendor adapters — Denon/Marantz observation implemented
+### 3. Add vendor adapters — Denon/Marantz implemented
 
 - Denon/Marantz status is read through its documented network-control protocol
-- The first adapter reports power, input, volume, mute and sound mode without
-  sending state-changing commands
+- The first adapter reports power, input, volume, mute and sound mode
+- Explicit opt-in control supports power, input and mute; volume and listening
+  mode remain read-only
 - Playback history distinguishes exact immersive modes, compatible Dolby/DTS
   family modes and confirmed cross-family mismatches
 - Yamaha and Onkyo/Pioneer next where their network APIs permit
 - Additional manufacturers without changes to the playback pipeline
 - Manual IP configuration whenever automatic discovery is unavailable
 
-### 4. Optional cinema coordination
+### 4. Optional cinema coordination — first safe version implemented
 
-- Let the user opt into power, input or listening-mode changes separately
-- Record the previous receiver state before making a reversible change
-- Restore only settings Orion changed and only when safe
+- Let the user opt into power-on, approved-input and unmute changes separately
+- Record the previous receiver state before the first reversible change
+- Verify each command and restore only settings Orion changed when still safe
+- Preserve any manual receiver change made during playback
+- Leave a receiver powered on after playback so it is ready for the next title
 - Keep read-only verification available when control is disabled
 
 ## Formats to recognise
@@ -119,6 +133,6 @@ authentication and discovery remain inside individual adapters.
 - Guided audio handling remains the default; automatic spatial switching is
   explicit and requires locally installed helpers
 - Every automatic endpoint change is checkpointed, verified and recoverable
-- Conservative volume handling with configurable limits
+- No volume or listening-mode control in the first automatic version
 - Timeouts and fail-safe behaviour for network loss
 - Credentials stored through Orion’s private settings layer

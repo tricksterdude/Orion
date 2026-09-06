@@ -495,6 +495,7 @@
             {% set audio_processing = session.audio_processing or {} %}
             {% set audio_control = session.audio_control or {} %}
             {% set receiver = session.receiver or {} %}
+            {% set receiver_control = session.receiver_control or {} %}
 
             <article class="session">
                 <div class="session-heading">
@@ -733,6 +734,29 @@
                                 {% elif receiver.matches_expected_audio is sameas false %}
                                     <br><span class="status-bad">
                                         Does not match stream audio
+                                    </span>
+                                {% endif %}
+                                {% if receiver_control.status == 'prepared' %}
+                                    <br><span class="yes">
+                                        AVR prepared automatically
+                                        {% if receiver_control.actions %}
+                                            &middot;
+                                            {{ receiver_control.actions | join(', ') }}
+                                        {% endif %}
+                                    </span>
+                                {% elif receiver_control.status == 'failed' %}
+                                    <br><span class="status-bad">
+                                        Automatic AVR preparation failed
+                                    </span>
+                                {% endif %}
+                                {% if session.receiver_restored is sameas true and
+                                      receiver_control.changed %}
+                                    <br><span class="yes">
+                                        AVR session completed safely
+                                    </span>
+                                {% elif session.receiver_restored is sameas false %}
+                                    <br><span class="status-bad">
+                                        AVR restoration needs attention
                                     </span>
                                 {% endif %}
                             {% elif receiver.error %}

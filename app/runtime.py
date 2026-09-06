@@ -12,6 +12,7 @@ from app.media.session import MediaSession
 from app.orion import OrionEngine
 from app.playback.detector import PlaybackDetector
 from app.playback.history import PlaybackHistory
+from app.receivers.coordinator import ReceiverCoordinator
 from app.recovery_status import display_recovery_status
 
 
@@ -34,6 +35,7 @@ class OrionRuntime:
         self.engine = OrionEngine()
         self.history = PlaybackHistory()
         self.spatial_audio = SpatialAudioController()
+        self.receiver_coordinator = ReceiverCoordinator()
         self.display_checkpoint_ready = False
 
         self.playback_requests = Queue()
@@ -141,6 +143,47 @@ class OrionRuntime:
 
         self.history.start()
 
+        receiver_control = {
+            "status": "observe",
+            "changed": False,
+            "actions": [],
+            "message": "Automatic AVR coordination is unavailable.",
+        }
+        receiver_coordinator = getattr(
+            self,
+            "receiver_coordinator",
+            None,
+        )
+
+        if receiver_coordinator is not None:
+
+            receiver_control = receiver_coordinator.begin()
+
+        if receiver_control["status"] == "prepared":
+
+            actions = ", ".join(
+                receiver_control.get("actions") or []
+            )
+            print(
+                "✓ Receiver prepared"
+                + (f": {actions}" if actions else "")
+            )
+
+        elif receiver_control["status"] == "failed":
+
+            print("✗ Receiver preparation was skipped")
+            print(receiver_control["message"])
+
+        attach_receiver_control = getattr(
+            self.history,
+            "attach_receiver_control",
+            None,
+        )
+
+        if attach_receiver_control is not None:
+
+            attach_receiver_control(receiver_control)
+
         return self.display_checkpoint_ready
 
     def recover_display_if_needed(self):
@@ -169,6 +212,28 @@ class OrionRuntime:
                 audio_guidance_status.recovery_failed()
                 print("✗ Spatial-audio recovery requires attention")
                 print(audio_recovery["message"])
+                print()
+
+        receiver_coordinator = getattr(
+            self,
+            "receiver_coordinator",
+            None,
+        )
+
+        if receiver_coordinator is not None:
+
+            receiver_recovery = receiver_coordinator.recover_pending()
+
+            if receiver_recovery["status"] == "restored":
+
+                print("✓ Interrupted AVR session recovered")
+                print(receiver_recovery["message"])
+                print()
+
+            elif receiver_recovery["status"] == "failed":
+
+                print("✗ AVR recovery requires attention")
+                print(receiver_recovery["message"])
                 print()
 
         display_recovery_status.set(result)
@@ -314,6 +379,26 @@ class OrionRuntime:
                 "The recovery checkpoint was retained for the next Orion startup."
             )
 
+        receiver_restored = True
+        receiver_coordinator = getattr(
+            self,
+            "receiver_coordinator",
+            None,
+        )
+
+        if receiver_coordinator is not None:
+
+            receiver_restored = receiver_coordinator.restore()
+
+        if not receiver_restored:
+
+            print(
+                "✗ The previous receiver state could not be restored"
+            )
+            print(
+                "The AVR recovery checkpoint was retained for the next Orion startup."
+            )
+
         if restored and checkpoint_was_ready:
 
             print(
@@ -356,6 +441,18 @@ class OrionRuntime:
 
             attach_audio_restoration(
                 audio_restored
+            )
+
+        attach_receiver_restoration = getattr(
+            self.history,
+            "attach_receiver_restoration",
+            None,
+        )
+
+        if attach_receiver_restoration is not None:
+
+            attach_receiver_restoration(
+                receiver_restored
             )
 
         self.history.finish(restored)

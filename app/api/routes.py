@@ -48,6 +48,7 @@ from app.onboarding import OnboardingAssistant, OnboardingError
 from app.playback.history import PlaybackHistory
 from app.recovery_status import display_recovery_status
 from app.receivers.manager import ReceiverManager
+from app.receivers.coordinator import ReceiverCoordinator
 from app.secure_settings import (
     SecureSettingsError,
     SecureSettingsStore,
@@ -92,6 +93,7 @@ secure_settings_store = SecureSettingsStore()
 setup_profile_manager = SetupProfileManager()
 windows_sound_settings = WindowsSoundSettings()
 spatial_audio_controller = SpatialAudioController()
+receiver_coordinator = ReceiverCoordinator()
 onboarding_assistant = OnboardingAssistant(
     display=DisplayAdapter(),
     audio_output=WindowsAudioOutput(),
@@ -105,6 +107,7 @@ cinema_checkup = CinemaCheckup(
     display_recovery=DisplayRestore(),
     spatial_audio=spatial_audio_controller,
     history=history_store,
+    receiver_coordinator=receiver_coordinator,
 )
 
 container_update_token = (
@@ -292,6 +295,7 @@ def home_route():
         setup_profile=_setup_profile_status(),
         audio_guidance=audio_guidance_status.get(),
         audio_guidance_token=audio_guidance_token,
+        service_control_token=service_control_token,
     )
 
 
@@ -487,6 +491,32 @@ def setup_save_route():
                     "spatial_control": request.form.get(
                         "spatial_control",
                         "guided",
+                    ),
+                    "receiver_control": request.form.get(
+                        "receiver_control",
+                        "observe",
+                    ),
+                    "receiver_power_control": (
+                        request.form.get(
+                            "receiver_power_control"
+                        )
+                        == "on"
+                    ),
+                    "receiver_input_control": (
+                        request.form.get(
+                            "receiver_input_control"
+                        )
+                        == "on"
+                    ),
+                    "receiver_input": request.form.get(
+                        "receiver_input",
+                        "",
+                    ),
+                    "receiver_unmute_control": (
+                        request.form.get(
+                            "receiver_unmute_control"
+                        )
+                        == "on"
                     ),
                 },
                 "playback": {
@@ -1139,7 +1169,52 @@ def stremio_launch_route():
 
         abort(404)
 
+    stremio_status = stremio_controller.status()
+    receiver_result = {
+        "status": "observe",
+        "changed": False,
+        "actions": [],
+    }
+
+    if stremio_status.get("can_launch"):
+
+        try:
+
+            receiver_result = receiver_coordinator.begin()
+
+        except Exception:
+
+            receiver_result = {
+                "status": "failed",
+                "changed": False,
+                "actions": [],
+            }
+
     result = stremio_controller.launch()
+
+    if not result["ok"]:
+
+        receiver_coordinator.restore()
+
+    elif receiver_result.get("status") == "failed":
+
+        result["message"] += (
+            " Stremio opened, but Orion could not prepare the AVR."
+        )
+
+    if request.form.get("return_to") == "home":
+
+        return redirect(
+            url_for(
+                "home.home_route",
+                update_status=(
+                    "updated"
+                    if result["ok"]
+                    else "failed"
+                ),
+                update_message=result["message"],
+            )
+        )
 
     return redirect(
         url_for(

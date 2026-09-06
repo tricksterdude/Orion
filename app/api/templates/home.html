@@ -123,11 +123,48 @@
         }
 
         .orion-status {
-            margin-top: 32px;
             text-decoration: none;
             transition:
                 border-color 160ms ease,
                 transform 160ms ease;
+        }
+
+        .status-actions {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 32px;
+        }
+
+        .launch-stremio-form {
+            margin: 0;
+        }
+
+        .launch-stremio-button {
+            display: inline-flex;
+            align-items: center;
+            min-height: 43px;
+            padding: 10px 18px;
+            border: 1px solid rgba(56, 207, 255, 0.45);
+            border-radius: 999px;
+            background: rgba(56, 207, 255, 0.12);
+            color: var(--cyan);
+            cursor: pointer;
+            font-weight: 850;
+            transition:
+                background 160ms ease,
+                transform 160ms ease;
+        }
+
+        .launch-stremio-button:hover {
+            background: rgba(56, 207, 255, 0.20);
+            transform: translateY(-2px);
+        }
+
+        .launch-stremio-button:focus-visible {
+            outline: 3px solid var(--cyan);
+            outline-offset: 4px;
         }
 
         .quick-nav {
@@ -932,22 +969,47 @@
                 <a href="{{ url_for('history.history_view_route') }}">History</a>
             </nav>
 
-            <a
-                class="
-                    pill orion-status
-                    {% if diagnostics.status == 'healthy' %}
-                        pill-healthy
-                    {% elif diagnostics.status == 'warning' %}
-                        pill-warning
-                    {% else %}
-                        pill-offline
-                    {% endif %}
-                "
-                href="{{ url_for('home.diagnostics_route') }}"
-            >
-                <span class="dot"></span>
-                Orion is running · {{ diagnostics.label }}
-            </a>
+            <div class="status-actions">
+                <a
+                    class="
+                        pill orion-status
+                        {% if diagnostics.status == 'healthy' %}
+                            pill-healthy
+                        {% elif diagnostics.status == 'warning' %}
+                            pill-warning
+                        {% else %}
+                            pill-offline
+                        {% endif %}
+                    "
+                    href="{{ url_for('home.diagnostics_route') }}"
+                >
+                    <span class="dot"></span>
+                    Orion is running · {{ diagnostics.label }}
+                </a>
+
+                <form
+                    class="launch-stremio-form"
+                    method="post"
+                    action="{{ url_for('home.stremio_launch_route') }}"
+                >
+                    <input
+                        type="hidden"
+                        name="token"
+                        value="{{ service_control_token }}"
+                    >
+                    <input
+                        type="hidden"
+                        name="return_to"
+                        value="home"
+                    >
+                    <button
+                        class="launch-stremio-button"
+                        type="submit"
+                    >
+                        Launch Stremio
+                    </button>
+                </form>
+            </div>
 
             {% if update_result %}
                 <div

@@ -563,7 +563,7 @@
                             class="advanced"
                             {% if profile.media.audio.receiver_adapter != 'none' %}open{% endif %}
                         >
-                            <summary>Optional network receiver monitoring</summary>
+                            <summary>Network receiver monitoring and coordination</summary>
                             <div class="grid">
                                 <div>
                                     <label for="receiver-adapter">
@@ -602,9 +602,85 @@
                                         value="{{ profile.media.audio.receiver_host }}"
                                     >
                                     <p class="hint">
-                                        Optional. Orion currently makes only
-                                        read-only status requests to configured
-                                        receivers.
+                                        Optional. Orion always begins with
+                                        read-only status checks. Automatic
+                                        actions require a separate opt-in below.
+                                        Denon/Marantz standby power-on also
+                                        requires Network Control to be set to
+                                        Always On in the receiver.
+                                    </p>
+                                </div>
+                                <div>
+                                    <label for="receiver-control">
+                                        AVR coordination
+                                    </label>
+                                    <select
+                                        id="receiver-control"
+                                        name="receiver_control"
+                                    >
+                                        <option
+                                            value="observe"
+                                            {% if profile.media.audio.receiver_control == 'observe' %}selected{% endif %}
+                                        >
+                                            Observe only — never change the AVR
+                                        </option>
+                                        <option
+                                            value="automatic"
+                                            {% if profile.media.audio.receiver_control == 'automatic' %}selected{% endif %}
+                                        >
+                                            Automatic — prepare and restore safely
+                                        </option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label for="receiver-input">
+                                        Cinema input
+                                    </label>
+                                    <input
+                                        id="receiver-input"
+                                        name="receiver_input"
+                                        type="text"
+                                        maxlength="32"
+                                        placeholder="For example: AUX1, TV or GAME"
+                                        value="{{ profile.media.audio.receiver_input }}"
+                                    >
+                                </div>
+                                <div class="field-full">
+                                    <label>Allowed automatic actions</label>
+                                    <div class="choice-list">
+                                        <label class="choice">
+                                            <input
+                                                type="checkbox"
+                                                name="receiver_power_control"
+                                                {% if profile.media.audio.receiver_power_control %}checked{% endif %}
+                                            >
+                                            Power on for playback
+                                        </label>
+                                        <label class="choice">
+                                            <input
+                                                type="checkbox"
+                                                name="receiver_input_control"
+                                                {% if profile.media.audio.receiver_input_control %}checked{% endif %}
+                                            >
+                                            Select the cinema input
+                                        </label>
+                                        <label class="choice">
+                                            <input
+                                                type="checkbox"
+                                                name="receiver_unmute_control"
+                                                {% if profile.media.audio.receiver_unmute_control %}checked{% endif %}
+                                            >
+                                            Unmute for playback
+                                        </label>
+                                    </div>
+                                    <p class="hint">
+                                        Orion checkpoints the previous state,
+                                        verifies each requested change and
+                                        restores reversible input and mute
+                                        changes when safe. Power-on remains on
+                                        for the next title. A manual AVR change
+                                        during playback is respected. Volume
+                                        and listening mode are never changed.
                                     </p>
                                 </div>
                             </div>
@@ -623,7 +699,9 @@
                                 expected content with the reported sound mode.
                                 Optional spatial switching changes only the
                                 Windows endpoint format; it never changes AVR
-                                volume, input or listening mode.
+                                volume or listening mode. Optional AVR
+                                coordination can power on, select one approved
+                                input and unmute independently.
                             </p>
                         </div>
                         <div class="field-full">

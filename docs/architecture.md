@@ -54,11 +54,12 @@ cinema engine.
 
 FFprobe resolves the selected stream’s resolution, video codec/profile,
 frame rate, Dolby Vision/HDR10+/HDR10/HLG metadata, bit depth, chroma,
-colour characteristics, audio codec/profile, channel layout, sample rate and bitrate. The Windows
-Core Audio observer reports the active default multimedia output without
-changing it. A vendor-neutral receiver boundary supports optional read-only
-Denon/Marantz monitoring while keeping its network protocol out of cinema
-logic. An opt-in spatial-audio coordinator can use separately installed
+colour characteristics, audio codec/profile, channel layout, sample rate and
+bitrate. The Windows Core Audio observer reports the active default multimedia
+output without changing it. A vendor-neutral receiver boundary supports
+optional Denon/Marantz monitoring and narrowly scoped cinema-session control
+while keeping its network protocol out of cinema logic. An opt-in
+spatial-audio coordinator can use separately installed
 SoundVolume helpers to checkpoint, switch, verify and restore the Windows
 endpoint's Atmos/DTS:X GUID. Guided mode remains the default. Stronger
 signal-format observation remains a later hardware-specific analysis layer.
@@ -75,6 +76,14 @@ media. Orion saves a recovery checkpoint before switching and restores the
 configured desktop baseline after normal, manual or interrupted playback
 termination.
 
+The receiver coordinator follows the same recovery model. In automatic mode,
+it can power on, select one configured input and unmute a supported receiver.
+It writes an atomic checkpoint first, verifies each command, restores only
+reversible input or mute values Orion changed, and does not overwrite manual
+changes made during the session. A receiver powered on by Orion remains on for
+the next title.
+Observe-only mode is the default; volume and listening mode are not controlled.
+
 ### Private settings
 
 Non-secret defaults remain in tracked JSON configuration. Private settings
@@ -86,10 +95,11 @@ back into a page or included in diagnostic reports.
 
 ### AVR adapters
 
-Cinema logic will depend on a common AVR interface, not a Denon-specific
-implementation. Each adapter will report supported capabilities such as
-status, power, input, mute, volume and listening mode. Denon/Marantz is the
-first intended adapter because it can be tested on the original system.
+Cinema logic depends on a common AVR interface, not a Denon-specific
+implementation. Each adapter reports supported capabilities such as status,
+power, input, mute, volume and listening mode. Denon/Marantz is the first
+adapter and supports read-only observation plus explicitly enabled, verified
+power, input and mute commands.
 
 ### Installation profiles
 

@@ -6,6 +6,7 @@ import time
 from app.receivers.base import (
     ReceiverAdapter,
     ReceiverConfigurationError,
+    ReceiverControlError,
     ReceiverUnavailableError,
 )
 from app.receivers.models import (
@@ -31,7 +32,10 @@ class DenonMarantzReceiver(ReceiverAdapter):
         mute=True,
         sound_mode=True,
         signal_format=False,
-        control=False,
+        control=True,
+    )
+    INPUT_PATTERN = re.compile(
+        r"^[A-Z0-9][A-Z0-9./_-]{0,31}$"
     )
     QUERIES = (
         "PW?",
@@ -134,6 +138,19 @@ class DenonMarantzReceiver(ReceiverAdapter):
             )
 
         return host
+
+    @classmethod
+    def validate_input(cls, value):
+
+        source = str(value or "").strip().upper()
+
+        if not cls.INPUT_PATTERN.fullmatch(source):
+
+            raise ReceiverConfigurationError(
+                "The receiver input must be a short source name such as AUX1, TV or GAME."
+            )
+
+        return source
 
     @staticmethod
     def _volume(value):
@@ -273,6 +290,75 @@ class DenonMarantzReceiver(ReceiverAdapter):
                 "ascii",
                 errors="ignore",
             )
+        )
+
+    def _send(self, command):
+
+        value = str(command or "")
+
+        if (
+            not value
+            or len(value) > 40
+            or any(character in value for character in "\r\n")
+        ):
+
+            raise ReceiverControlError(
+                "Orion refused an invalid receiver command."
+            )
+
+        try:
+
+            connection = self.connection_factory(
+                (self.host, self.port),
+                timeout=self.timeout,
+            )
+
+            with connection:
+
+                if hasattr(connection, "settimeout"):
+
+                    connection.settimeout(self.timeout)
+
+                connection.sendall(
+                    (value + "\r").encode("ascii")
+                )
+
+        except (OSError, ValueError, TypeError, UnicodeError) as error:
+
+            raise ReceiverControlError(
+                "The receiver did not accept Orion's control request."
+            ) from error
+
+        return True
+
+    def set_power(self, enabled):
+
+        if not isinstance(enabled, bool):
+
+            raise ReceiverControlError(
+                "Orion refused an invalid receiver power request."
+            )
+
+        return self._send(
+            "PWON" if enabled else "PWSTANDBY"
+        )
+
+    def select_input(self, source):
+
+        return self._send(
+            "SI" + self.validate_input(source)
+        )
+
+    def set_muted(self, muted):
+
+        if not isinstance(muted, bool):
+
+            raise ReceiverControlError(
+                "Orion refused an invalid receiver mute request."
+            )
+
+        return self._send(
+            "MUON" if muted else "MUOFF"
         )
 
     def status(self):

@@ -73,6 +73,10 @@ original_stremio_controller = (
     routes.stremio_controller
 )
 
+original_receiver_coordinator = (
+    routes.receiver_coordinator
+)
+
 original_template_updates = (
     routes.aiostreams_template_updates
 )
@@ -106,6 +110,28 @@ class TestStremioController:
         }
 
 
+class TestReceiverCoordinator:
+
+    def __init__(self):
+
+        self.begins = 0
+        self.restores = 0
+
+    def begin(self):
+
+        self.begins += 1
+        return {
+            "status": "observe",
+            "changed": False,
+            "actions": [],
+        }
+
+    def restore(self):
+
+        self.restores += 1
+        return True
+
+
 class TestTemplateUpdates:
 
     def status(self, _base_url, force=False):
@@ -129,6 +155,9 @@ try:
     )
     routes.stremio_controller = (
         TestStremioController()
+    )
+    routes.receiver_coordinator = (
+        TestReceiverCoordinator()
     )
     routes.aiostreams_template_updates = (
         TestTemplateUpdates()
@@ -205,6 +234,21 @@ try:
 
     assert launch_response.status_code == 302
     assert routes.stremio_controller.launches == 1
+
+    home_launch_response = client.post(
+        "/services/aiostreams/stremio/launch",
+        data={
+            "token": routes.service_control_token,
+            "return_to": "home",
+        },
+    )
+
+    assert home_launch_response.status_code == 302
+    assert home_launch_response.location.startswith("/")
+    assert "update_status=updated" in home_launch_response.location
+    assert routes.stremio_controller.launches == 2
+    assert routes.receiver_coordinator.begins == 2
+    assert routes.receiver_coordinator.restores == 0
 
     print("✓ AIOStreams launch control secured")
 
@@ -287,6 +331,10 @@ finally:
 
     routes.stremio_controller = (
         original_stremio_controller
+    )
+
+    routes.receiver_coordinator = (
+        original_receiver_coordinator
     )
 
     routes.aiostreams_template_updates = (
