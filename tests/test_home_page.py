@@ -177,6 +177,10 @@ try:
     assert response.status_code == 200
     assert "<title>Orion</title>" in page
     assert "Orion is running" in page
+    assert "Launch Stremio" in page
+    assert 'action="/services/aiostreams/stremio/launch"' in page
+    assert 'name="return_to"' in page
+    assert routes.service_control_token in page
     assert "Health &amp; Diagnostics" in page
     assert "System assurance" in page
     assert "7/7" in page

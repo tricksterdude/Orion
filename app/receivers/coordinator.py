@@ -199,6 +199,51 @@ class ReceiverCoordinator:
             "message": message,
         }
 
+    def _prepared_checkpoint(self):
+
+        checkpoint = self._read_checkpoint()
+        adapter = self.manager.adapter(
+            checkpoint["adapter"],
+            checkpoint["host"],
+        )
+        current = adapter.status()
+        targets = checkpoint["targets"]
+        actions = []
+
+        if "power" in targets:
+
+            if current.power != targets["power"]:
+
+                return None
+
+            actions.append("power")
+
+        if "selected_input" in targets:
+
+            if (
+                str(current.selected_input or "").upper()
+                != str(targets["selected_input"]).upper()
+            ):
+
+                return None
+
+            actions.append("input")
+
+        if "muted" in targets:
+
+            if current.muted is not targets["muted"]:
+
+                return None
+
+            actions.append("unmute")
+
+        return {
+            "status": "prepared",
+            "changed": True,
+            "actions": actions,
+            "message": "The receiver is already prepared for playback.",
+        }
+
     def begin(self, request=None):
 
         settings = self._settings()
@@ -215,6 +260,18 @@ class ReceiverCoordinator:
         with self._lock:
 
             if self.checkpoint_path.exists():
+
+                try:
+
+                    prepared = self._prepared_checkpoint()
+
+                except ReceiverError:
+
+                    prepared = None
+
+                if prepared is not None:
+
+                    return prepared
 
                 return self._configuration_error(
                     "A previous AVR recovery checkpoint is pending."
@@ -446,22 +503,6 @@ class ReceiverCoordinator:
 
                         return False
 
-                if (
-                    "power" in targets
-                    and current.power == targets["power"]
-                    and previous.get("power") == "standby"
-                ):
-
-                    adapter.set_power(False)
-                    current = self._wait_for(
-                        adapter,
-                        lambda result: result.power == "standby",
-                    )
-
-                    if current is None:
-
-                        return False
-
                 return self._clear_checkpoint()
 
             except (
@@ -488,7 +529,7 @@ class ReceiverCoordinator:
             return {
                 "status": "restored",
                 "message": (
-                    "Orion restored the receiver state from an interrupted playback session."
+                    "Orion resolved the receiver checkpoint from an interrupted session."
                 ),
             }
 

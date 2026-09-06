@@ -186,7 +186,7 @@ try:
         assert "Previous spatial format restored" in page
         assert "AVR prepared automatically" in page
         assert "input, unmute" in page
-        assert "Previous AVR state restored" in page
+        assert "AVR session completed safely" in page
         assert "available" in page
         assert "Display restored" in page
         assert 'href="/"' in page

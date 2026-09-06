@@ -79,9 +79,10 @@ termination.
 The receiver coordinator follows the same recovery model. In automatic mode,
 it can power on, select one configured input and unmute a supported receiver.
 It writes an atomic checkpoint first, verifies each command, restores only
-values Orion changed, and does not overwrite manual changes made during the
-session. Observe-only mode is the default; volume and listening mode are not
-controlled.
+reversible input or mute values Orion changed, and does not overwrite manual
+changes made during the session. A receiver powered on by Orion remains on for
+the next title.
+Observe-only mode is the default; volume and listening mode are not controlled.
 
 ### Private settings
 

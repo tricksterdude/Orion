@@ -111,7 +111,7 @@ class FakeSpatialAudio:
 
 class FakeReceiverCoordinator:
 
-    def begin(self, request):
+    def begin(self, request=None):
 
         events.append("receiver:prepared")
 
@@ -160,9 +160,9 @@ assert events == [
     "playback:started",
     "checkpoint:120",
     "history:started",
-    "audio:Dolby Atmos",
     "receiver:prepared",
     "receiver-control:prepared",
+    "audio:Dolby Atmos",
     "display:23.976",
     "metadata:AIOStreams:23.976",
     "audio-control:switched",
@@ -183,7 +183,7 @@ print("✓ 120 Hz desktop checkpoint is saved before switching")
 print("✓ AIOStreams 23.976 FPS metadata drives cinema mode")
 print("✓ Playback stop restores 120 Hz and records restoration")
 print("✓ Spatial audio switches per stream and restores afterwards")
-print("✓ AVR preparation is recorded and restored afterwards")
+print("✓ AVR preparation is recorded before stream analysis")
 print("✓ Provider and playback state are reset cleanly")
 print()
 print("✓ Orion simulated playback cycle test passed")

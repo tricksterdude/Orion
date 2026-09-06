@@ -132,8 +132,22 @@ with TemporaryDirectory() as directory:
     assert adapter.muted is False
     assert checkpoint.is_file()
 
+    resumed = ReceiverCoordinator(
+        configuration=FakeConfiguration(),
+        manager=FakeManager(adapter),
+        checkpoint_path=checkpoint,
+        sleeper=lambda seconds: None,
+    ).begin()
+
+    assert resumed["status"] == "prepared"
+    assert resumed["actions"] == [
+        "power",
+        "input",
+        "unmute",
+    ]
+
     assert coordinator.restore() is True
-    assert adapter.power == "standby"
+    assert adapter.power == "on"
     assert adapter.selected_input == "TV"
     assert adapter.muted is True
     assert adapter.actions == [
@@ -142,11 +156,12 @@ with TemporaryDirectory() as directory:
         ("mute", False),
         ("input", "TV"),
         ("mute", True),
-        ("power", False),
     ]
     assert not checkpoint.exists()
 
-    print("✓ Receiver state checkpointed, prepared, verified and restored")
+    print("✓ Receiver prepared and reversible input/mute state restored")
+    print("✓ Prepared state is shared safely with the playback runtime")
+    print("✓ Receiver remains powered on for the next title")
 
     adapter.power = "on"
     adapter.selected_input = "TV"
@@ -174,7 +189,7 @@ with TemporaryDirectory() as directory:
 
     assert failed["status"] == "failed"
     assert failed["restored"] is True
-    assert adapter.power == "standby"
+    assert adapter.power == "on"
     assert not checkpoint.exists()
 
     print("✓ Partial preparation failures roll back safely")

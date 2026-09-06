@@ -1,8 +1,12 @@
 # Cinema Session Coordinator
 
 The Cinema Session Coordinator prepares explicitly supported equipment for a
-playback session and restores it afterwards. It is local, optional and disabled
-by default.
+playback session and safely cleans up reversible changes afterwards. It is
+local, optional and disabled by default.
+
+When Stremio is launched from Orion's homepage, receiver preparation happens
+before the player opens. This gives power-on and HDMI input handshaking time to
+settle before a title starts.
 
 ## Denon/Marantz first version
 
@@ -15,6 +19,10 @@ Setup offers three independent actions:
 Orion does not change volume or listening mode. Windows spatial-audio
 selection remains a separate opt-in system with its own checkpoint.
 
+Power-on is a persistent preparation action: Orion checks the receiver first,
+powers it on only when it is in standby, and leaves it on after playback so the
+next title can start without another power cycle.
+
 ## Safety and restoration
 
 Before sending the first command, Orion atomically records the receiver's
@@ -22,10 +30,11 @@ confirmed power, input and mute state in `data/receiver_recovery.json`. Every
 command is followed by a status query and must be confirmed. A partially
 completed preparation is rolled back when possible.
 
-At playback end, Orion restores only values it changed and only if the current
-value still equals Orion's target. This means a manual input, mute or power
-change made during playback is preserved. An unfinished checkpoint is retried
-at the next Orion startup and is surfaced by Cinema Checkup.
+At playback end, Orion restores reversible input and mute values only when the
+current value still equals Orion's target. Power is not switched back to
+standby. A manual input, mute or power change made during playback is
+preserved. An unfinished checkpoint is retried at the next Orion startup and
+is surfaced by Cinema Checkup.
 
 For standby power-on and recovery, Denon/Marantz Network Control should be set
 to **Always On**. The receiver address and cinema input remain explicit Setup

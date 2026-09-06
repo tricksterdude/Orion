@@ -14,8 +14,11 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 - Opt-in Cinema Session Coordinator for Denon/Marantz receivers, with
   separately enabled power-on, approved-input and unmute actions
+- Protected Launch Stremio shortcut beside Orion's homepage health indicator
+- AVR preparation before Stremio opens so HDMI handshaking precedes playback
 - Atomic AVR recovery checkpoints, command verification and safe restoration
-  that preserves manual receiver changes made during playback
+  of reversible settings that preserves manual receiver changes and leaves an
+  AVR powered on for the next title
 - FFprobe-backed Dolby Vision, HDR10+, HDR10 and HLG classification with
   video profile, pixel format, bit depth, chroma and colour metadata
 - Source-picture compatibility evidence in Playback History and Cinema

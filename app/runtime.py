@@ -143,6 +143,47 @@ class OrionRuntime:
 
         self.history.start()
 
+        receiver_control = {
+            "status": "observe",
+            "changed": False,
+            "actions": [],
+            "message": "Automatic AVR coordination is unavailable.",
+        }
+        receiver_coordinator = getattr(
+            self,
+            "receiver_coordinator",
+            None,
+        )
+
+        if receiver_coordinator is not None:
+
+            receiver_control = receiver_coordinator.begin()
+
+        if receiver_control["status"] == "prepared":
+
+            actions = ", ".join(
+                receiver_control.get("actions") or []
+            )
+            print(
+                "✓ Receiver prepared"
+                + (f": {actions}" if actions else "")
+            )
+
+        elif receiver_control["status"] == "failed":
+
+            print("✗ Receiver preparation was skipped")
+            print(receiver_control["message"])
+
+        attach_receiver_control = getattr(
+            self.history,
+            "attach_receiver_control",
+            None,
+        )
+
+        if attach_receiver_control is not None:
+
+            attach_receiver_control(receiver_control)
+
         return self.display_checkpoint_ready
 
     def recover_display_if_needed(self):
@@ -234,32 +275,6 @@ class OrionRuntime:
         if spatial_audio is not None:
 
             audio_control = spatial_audio.begin(request)
-
-        receiver_control = {
-            "status": "observe",
-            "changed": False,
-            "actions": [],
-            "message": "Automatic AVR coordination is unavailable.",
-        }
-        receiver_coordinator = getattr(
-            self,
-            "receiver_coordinator",
-            None,
-        )
-
-        if receiver_coordinator is not None:
-
-            receiver_control = receiver_coordinator.begin(request)
-
-        attach_receiver_control = getattr(
-            self.history,
-            "attach_receiver_control",
-            None,
-        )
-
-        if attach_receiver_control is not None:
-
-            attach_receiver_control(receiver_control)
 
         if request.fps is None:
 

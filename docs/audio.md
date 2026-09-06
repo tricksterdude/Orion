@@ -28,9 +28,12 @@ reporting its input and output formats.
 An opt-in Cinema Session Coordinator can prepare a Denon/Marantz receiver by
 powering it on, selecting one configured input and unmuting it. Each action is
 enabled separately. Orion saves the previous receiver state before the first
-command, verifies every change, and restores only values it changed. If the
-user changes a value during playback, Orion leaves that manual choice alone.
-Volume and listening mode are never controlled by this first version.
+command, verifies every change, and restores only reversible input or mute
+values it changed. If the user changes a value during playback, Orion leaves
+that manual choice alone.
+Power-on is intentionally retained when playback ends so another title can be
+started immediately. Volume and listening mode are never controlled by this
+first version.
 
 Receiver listening-mode observation is not proof of the exact input signal.
 Orion therefore distinguishes an exact immersive mode from a compatible
@@ -113,6 +116,7 @@ authentication and discovery remain inside individual adapters.
 - Record the previous receiver state before the first reversible change
 - Verify each command and restore only settings Orion changed when still safe
 - Preserve any manual receiver change made during playback
+- Leave a receiver powered on after playback so it is ready for the next title
 - Keep read-only verification available when control is disabled
 
 ## Formats to recognise
