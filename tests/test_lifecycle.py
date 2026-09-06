@@ -1,0 +1,161 @@
+from app.lifecycle import (
+    OrionLifecycleController,
+    RuntimeStopSignal,
+    StartupRegistration,
+    runtime_is_running,
+    signal_runtime_stop,
+)
+
+
+print("=" * 60)
+print("ORION LIFECYCLE TEST")
+print("=" * 60)
+print()
+
+
+class Kernel:
+
+    def __init__(self, already_exists=False):
+        self.already_exists = already_exists
+        self.closed = []
+        self.signalled = []
+        self.reset = []
+
+    def CreateEventW(self, *_):
+        return 11
+
+    def ResetEvent(self, handle):
+        self.reset.append(handle)
+        return True
+
+    def WaitForSingleObject(self, handle, timeout):
+        return 0 if self.signalled else 258
+
+    def OpenEventW(self, *_):
+        return 11
+
+    def SetEvent(self, handle):
+        self.signalled.append(handle)
+        return True
+
+    def CreateMutexW(self, *_):
+        return 12
+
+    def GetLastError(self):
+        return 183 if self.already_exists else 0
+
+    def CloseHandle(self, handle):
+        self.closed.append(handle)
+        return True
+
+
+kernel = Kernel(already_exists=True)
+signal = RuntimeStopSignal(kernel32=kernel)
+assert signal.requested() is False
+assert signal_runtime_stop(kernel32=kernel) is True
+assert signal.requested() is True
+signal.close()
+assert kernel.reset == [11]
+assert kernel.closed == [11, 11]
+assert runtime_is_running(kernel32=kernel) is True
+assert kernel.closed[-1] == 12
+
+print("✓ Runtime stop requests use a cooperative Windows signal")
+
+
+class RuntimeState:
+
+    def __init__(self):
+        self.running = False
+        self.launches = 0
+        self.stops = 0
+        self.opened = []
+
+    def launch(self):
+        self.launches += 1
+        self.running = True
+
+    def stop(self):
+        self.stops += 1
+        self.running = False
+        return True
+
+
+state = RuntimeState()
+controller = OrionLifecycleController(
+    running=lambda: state.running,
+    launcher=state.launch,
+    stop_request=state.stop,
+    opener=lambda url: state.opened.append(url) or True,
+    sleeper=lambda _: None,
+)
+
+assert controller.start()["ok"] is True
+assert state.launches == 1
+assert controller.start()["message"] == "Orion is already running."
+assert state.launches == 1
+assert controller.restart()["ok"] is True
+assert state.stops == 1
+assert state.launches == 2
+assert controller.open_dashboard()["ok"] is True
+assert state.opened == ["http://127.0.0.1:8765"]
+assert controller.stop()["ok"] is True
+assert state.running is False
+
+print("✓ Start, open, restart and safe stop are coordinated externally")
+
+
+class RegistryKey:
+
+    def __init__(self, registry):
+        self.registry = registry
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+
+class Registry:
+
+    HKEY_CURRENT_USER = object()
+    REG_SZ = 1
+
+    def __init__(self):
+        self.values = {}
+
+    def OpenKey(self, *_):
+        if not self.values:
+            raise FileNotFoundError
+        return RegistryKey(self)
+
+    def CreateKey(self, *_):
+        return RegistryKey(self)
+
+    def QueryValueEx(self, key, name):
+        if name not in self.values:
+            raise FileNotFoundError
+        return self.values[name], self.REG_SZ
+
+    def SetValueEx(self, key, name, reserved, value_type, value):
+        self.values[name] = value
+
+    def DeleteValue(self, key, name):
+        if name not in self.values:
+            raise FileNotFoundError
+        del self.values[name]
+
+
+registry = Registry()
+startup = StartupRegistration(registry=registry)
+assert startup.enabled() is False
+assert startup.set_enabled(True) is True
+assert startup.enabled() is True
+assert "orion-tray.ps1" in registry.values["OrionHomeCinema"]
+assert startup.set_enabled(False) is True
+assert startup.enabled() is False
+
+print("✓ Start-with-Windows registration is explicit and reversible")
+print()
+print("✓ Orion lifecycle test passed")

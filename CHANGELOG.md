@@ -12,6 +12,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- Windows notification-area lifecycle controller with Open, Start, Stop,
+  Restart and an explicit per-user Start with Windows option
+- Cooperative cross-process shutdown so tray actions allow active display,
+  spatial-audio and AVR recovery to finish before Orion exits
 - Bounded, read-only receiver discovery across active Windows network
   interfaces, with safe first-run prefill, configured-address verification
   when multicast is silent, and no automatic control opt-in

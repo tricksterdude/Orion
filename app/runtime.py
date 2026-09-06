@@ -20,7 +20,7 @@ class OrionRuntime:
 
     PLAYBACK_REQUEST_MAX_AGE = 60
 
-    def __init__(self):
+    def __init__(self, stop_requested=None):
 
         self.detector = PlaybackDetector()
         self.media_manager = MediaManager()
@@ -37,6 +37,7 @@ class OrionRuntime:
         self.spatial_audio = SpatialAudioController()
         self.receiver_coordinator = ReceiverCoordinator()
         self.display_checkpoint_ready = False
+        self.stop_requested = stop_requested or (lambda: False)
 
         self.playback_requests = Queue()
         self.provider_stop_event = Event()
@@ -552,7 +553,7 @@ class OrionRuntime:
 
         try:
 
-            while True:
+            while not self.stop_requested():
 
                 playback = self.detector.update()
 
@@ -616,6 +617,11 @@ class OrionRuntime:
 
             print()
             print("Stopping Orion...")
+
+        else:
+
+            print()
+            print("Stopping Orion safely...")
 
         finally:
 
