@@ -76,6 +76,18 @@ class FakeHistory:
             f"audio-restored:{restored}"
         )
 
+    def attach_receiver_control(self, result):
+
+        events.append(
+            f"receiver-control:{result['status']}"
+        )
+
+    def attach_receiver_restoration(self, restored):
+
+        events.append(
+            f"receiver-restored:{restored}"
+        )
+
 
 class FakeSpatialAudio:
 
@@ -97,6 +109,24 @@ class FakeSpatialAudio:
         return True
 
 
+class FakeReceiverCoordinator:
+
+    def begin(self, request):
+
+        events.append("receiver:prepared")
+
+        return {
+            "status": "prepared",
+            "changed": True,
+            "actions": ["input"],
+        }
+
+    def restore(self):
+
+        events.append("receiver:previous")
+        return True
+
+
 class FakeProviders:
 
     def reset(self):
@@ -109,6 +139,7 @@ runtime.restore = FakeRestore()
 runtime.engine = FakeEngine()
 runtime.history = FakeHistory()
 runtime.spatial_audio = FakeSpatialAudio()
+runtime.receiver_coordinator = FakeReceiverCoordinator()
 runtime.providers = FakeProviders()
 runtime.display_checkpoint_ready = False
 runtime.clear_playback_requests = (
@@ -130,12 +161,16 @@ assert events == [
     "checkpoint:120",
     "history:started",
     "audio:Dolby Atmos",
+    "receiver:prepared",
+    "receiver-control:prepared",
     "display:23.976",
     "metadata:AIOStreams:23.976",
     "audio-control:switched",
     "display:120",
     "audio:previous",
+    "receiver:previous",
     "audio-restored:True",
+    "receiver-restored:True",
     "history:restored:True",
     "playback:stopped",
     "requests:cleared",
@@ -148,6 +183,7 @@ print("✓ 120 Hz desktop checkpoint is saved before switching")
 print("✓ AIOStreams 23.976 FPS metadata drives cinema mode")
 print("✓ Playback stop restores 120 Hz and records restoration")
 print("✓ Spatial audio switches per stream and restores afterwards")
+print("✓ AVR preparation is recorded and restored afterwards")
 print("✓ Provider and playback state are reset cleanly")
 print()
 print("✓ Orion simulated playback cycle test passed")

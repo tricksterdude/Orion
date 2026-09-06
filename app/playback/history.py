@@ -96,6 +96,8 @@ class PlaybackHistory:
             "audio_control": None,
             "audio_restored": None,
             "receiver": None,
+            "receiver_control": None,
+            "receiver_restored": None,
             "cinema": None,
             "display_restored": None,
         }
@@ -216,6 +218,22 @@ class PlaybackHistory:
         if self.current is not None:
 
             self.current["audio_restored"] = bool(restored)
+
+    def attach_receiver_control(self, result):
+
+        if self.current is not None:
+
+            self.current["receiver_control"] = (
+                dict(result)
+                if isinstance(result, dict)
+                else None
+            )
+
+    def attach_receiver_restoration(self, restored):
+
+        if self.current is not None:
+
+            self.current["receiver_restored"] = bool(restored)
 
     def refresh_receiver(self):
 

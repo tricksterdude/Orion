@@ -40,6 +40,7 @@ class CinemaCheckup:
         spatial_audio,
         history,
         video_signal=None,
+        receiver_coordinator=None,
         path="data/cinema_checkup.json",
     ):
 
@@ -52,6 +53,7 @@ class CinemaCheckup:
         self.video_signal = (
             video_signal or VideoSignalVerifier()
         )
+        self.receiver_coordinator = receiver_coordinator
         self.path = Path(path)
         self._lock = threading.Lock()
 
@@ -182,7 +184,23 @@ class CinemaCheckup:
             }
             audio_error = True
 
-        if display_error or audio_error:
+        receiver_error = False
+        receiver = {
+            "mode": "observe",
+            "checkpoint_pending": False,
+        }
+
+        if self.receiver_coordinator is not None:
+
+            try:
+
+                receiver = self.receiver_coordinator.status()
+
+            except Exception:
+
+                receiver_error = True
+
+        if display_error or audio_error or receiver_error:
             unavailable = []
 
             if display_error:
@@ -190,6 +208,9 @@ class CinemaCheckup:
 
             if audio_error:
                 unavailable.append("spatial-audio recovery")
+
+            if receiver_error:
+                unavailable.append("AVR recovery")
 
             return self._check(
                 "recovery",
@@ -204,8 +225,11 @@ class CinemaCheckup:
         audio_pending = bool(
             audio.get("checkpoint_pending")
         )
+        receiver_pending = bool(
+            receiver.get("checkpoint_pending")
+        )
 
-        if display_pending or audio_pending:
+        if display_pending or audio_pending or receiver_pending:
             pending = []
 
             if display_pending:
@@ -213,6 +237,9 @@ class CinemaCheckup:
 
             if audio_pending:
                 pending.append("spatial audio")
+
+            if receiver_pending:
+                pending.append("AVR state")
 
             return self._check(
                 "recovery",
@@ -222,7 +249,7 @@ class CinemaCheckup:
                 "An unfinished cinema recovery checkpoint is present.",
                 (
                     "Restart Orion and confirm the desktop and Windows "
-                    "spatial format are restored before playback."
+                    "spatial format and receiver state are restored before playback."
                 ),
                 "Pending: " + ", ".join(pending) + ".",
             )
@@ -253,7 +280,7 @@ class CinemaCheckup:
             "Safety",
             "Recovery checkpoints",
             "healthy",
-            "No unfinished display or spatial-audio recovery is pending.",
+            "No unfinished display, spatial-audio or AVR recovery is pending.",
             "No action is required.",
             (
                 "Spatial audio: "
@@ -261,6 +288,13 @@ class CinemaCheckup:
                     "automatic switching ready"
                     if spatial_mode == "automatic"
                     else "guided mode"
+                )
+                + "."
+                + " AVR coordination: "
+                + (
+                    "automatic"
+                    if receiver.get("mode") == "automatic"
+                    else "observe only"
                 )
                 + "."
             ),
@@ -290,14 +324,22 @@ class CinemaCheckup:
         playback = session.get("playback") or {}
         display_restored = session.get("display_restored")
         audio_restored = session.get("audio_restored")
+        receiver_restored = session.get("receiver_restored")
 
-        if display_restored is not True or audio_restored is False:
+        if (
+            display_restored is not True
+            or audio_restored is False
+            or receiver_restored is False
+        ):
             failed = [
                 "display"
                 if display_restored is not True
                 else None,
                 "spatial audio"
                 if audio_restored is False
+                else None,
+                "AV receiver"
+                if receiver_restored is False
                 else None,
             ]
             failed = [item for item in failed if item]

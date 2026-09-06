@@ -27,6 +27,11 @@ PROFILE = {
             "receiver_adapter": "denon_marantz",
             "receiver_host": "192.168.1.50",
             "spatial_control": "automatic",
+            "receiver_control": "automatic",
+            "receiver_power_control": True,
+            "receiver_input_control": True,
+            "receiver_input": "AUX1",
+            "receiver_unmute_control": True,
         },
         "playback": {
             "player": "Stremio",
@@ -233,6 +238,12 @@ try:
     assert "192.168.1.50" in page
     assert 'name="spatial_control"' in page
     assert "Automatic — switch and restore with a checkpoint" in page
+    assert 'name="receiver_control"' in page
+    assert "Automatic — prepare and restore safely" in page
+    assert 'name="receiver_input"' in page
+    assert 'name="receiver_power_control"' in page
+    assert 'name="receiver_input_control"' in page
+    assert 'name="receiver_unmute_control"' in page
     assert routes.settings_management_token in page
     assert "no-store" in response.headers["Cache-Control"]
 
@@ -255,6 +266,11 @@ try:
             "receiver_adapter": "denon_marantz",
             "receiver_host": "192.168.1.60",
             "spatial_control": "automatic",
+            "receiver_control": "automatic",
+            "receiver_power_control": "on",
+            "receiver_input_control": "on",
+            "receiver_input": "AUX1",
+            "receiver_unmute_control": "on",
             "preferred_audio_format": "Atmos",
             "providers": [
                 "AIOStreams",
@@ -290,6 +306,21 @@ try:
     assert manager.saved["media"]["audio"][
         "spatial_control"
     ] == "automatic"
+    assert manager.saved["media"]["audio"][
+        "receiver_control"
+    ] == "automatic"
+    assert manager.saved["media"]["audio"][
+        "receiver_power_control"
+    ] is True
+    assert manager.saved["media"]["audio"][
+        "receiver_input_control"
+    ] is True
+    assert manager.saved["media"]["audio"][
+        "receiver_input"
+    ] == "AUX1"
+    assert manager.saved["media"]["audio"][
+        "receiver_unmute_control"
+    ] is True
 
     print("✓ Setup changes require a token and preserve services")
 

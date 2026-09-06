@@ -313,6 +313,7 @@ with TemporaryDirectory() as directory:
             "playback": {"source": "AIOStreams"},
             "display_restored": False,
             "audio_restored": True,
+            "receiver_restored": True,
         }
     ]
     result = checkup.run()
@@ -324,6 +325,17 @@ with TemporaryDirectory() as directory:
     )
 
     print("✓ Missing and failed playback recovery evidence is explained")
+
+    history.sessions[0]["display_restored"] = True
+    history.sessions[0]["receiver_restored"] = False
+    result = checkup.run()
+
+    assert result["status"] == "action_required"
+    assert "AV receiver" in (
+        find_check(result, "playback_evidence")["detail"]
+    )
+
+    print("✓ Failed AVR restoration is included in recovery evidence")
 
     history.sessions = [
         {
@@ -344,6 +356,7 @@ with TemporaryDirectory() as directory:
             },
             "display_restored": True,
             "audio_restored": True,
+            "receiver_restored": True,
         }
     ]
     result = checkup.run()

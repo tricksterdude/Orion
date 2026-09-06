@@ -109,6 +109,12 @@ try:
                 "changed": True,
             },
             "audio_restored": True,
+            "receiver_control": {
+                "status": "prepared",
+                "changed": True,
+                "actions": ["input", "unmute"],
+            },
+            "receiver_restored": True,
             "cinema": {
                 "current_mode": {
                     "refresh": 120,
@@ -130,6 +136,8 @@ try:
         legacy_session.pop("audio_control")
         legacy_session.pop("audio_restored")
         legacy_session.pop("video_signal")
+        legacy_session.pop("receiver_control")
+        legacy_session.pop("receiver_restored")
 
         assert test_history._append(
             legacy_session
@@ -176,6 +184,9 @@ try:
         assert "Exact immersive mode" in page
         assert "Spatial format switched automatically" in page
         assert "Previous spatial format restored" in page
+        assert "AVR prepared automatically" in page
+        assert "input, unmute" in page
+        assert "Previous AVR state restored" in page
         assert "available" in page
         assert "Display restored" in page
         assert 'href="/"' in page

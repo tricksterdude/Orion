@@ -9,9 +9,10 @@ existing system checks into one clear result before a film starts.
 - Orion configuration, Docker, FFprobe and single-instance protection
 - Configured cinema services and supported player detection
 - The current Windows display matches the saved desktop restoration baseline
-- No display or spatial-audio recovery checkpoint is still pending
+- No display, spatial-audio or AVR recovery checkpoint is still pending
 - Automatic spatial-audio helpers are available when automatic mode is enabled
-- The most recent completed playback confirmed display and audio restoration
+- The most recent completed playback confirmed display, spatial-audio and any
+  automatic AVR restoration
 - The most recent source picture format matches the configured HDR capability
 - The most recent source audio and settled receiver mode agree where the AVR
   can report that evidence

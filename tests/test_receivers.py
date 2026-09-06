@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 from app.receivers.base import (
     ReceiverConfigurationError,
+    ReceiverControlError,
     ReceiverUnavailableError,
 )
 from app.receivers.denon_marantz import DenonMarantzReceiver
@@ -81,9 +82,33 @@ assert status.selected_input == "GAME"
 assert status.volume_db == -39.5
 assert status.muted is False
 assert status.sound_mode == "DOLBY ATMOS"
-assert status.capabilities.control is False
+assert status.capabilities.control is True
 
 print("✓ Denon/Marantz status read through the documented protocol")
+
+receiver.set_power(True)
+receiver.select_input("aux1")
+receiver.set_muted(False)
+
+assert connection.sent[-3:] == [
+    b"PWON\r",
+    b"SIAUX1\r",
+    b"MUOFF\r",
+]
+
+try:
+    receiver.select_input("AUX1\rPWSTANDBY")
+    raise AssertionError("Unsafe receiver input was accepted")
+except ReceiverConfigurationError:
+    pass
+
+try:
+    receiver.set_power("yes")
+    raise AssertionError("Invalid receiver power request was accepted")
+except ReceiverControlError:
+    pass
+
+print("✓ Denon/Marantz control commands are explicit and validated")
 
 
 for invalid_host in (

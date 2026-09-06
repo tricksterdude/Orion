@@ -31,6 +31,11 @@ PROFILE = {
             "receiver_adapter": "denon_marantz",
             "receiver_host": "192.168.1.50",
             "spatial_control": "automatic",
+            "receiver_control": "automatic",
+            "receiver_power_control": True,
+            "receiver_input_control": True,
+            "receiver_input": "AUX1",
+            "receiver_unmute_control": True,
         },
         "playback": {
             "player": "Stremio",
@@ -85,13 +90,36 @@ with TemporaryDirectory() as directory:
     legacy["media"]["audio"].pop("receiver_adapter")
     legacy["media"]["audio"].pop("receiver_host")
     legacy["media"]["audio"].pop("spatial_control")
+    legacy["media"]["audio"].pop("receiver_control")
+    legacy["media"]["audio"].pop("receiver_power_control")
+    legacy["media"]["audio"].pop("receiver_input_control")
+    legacy["media"]["audio"].pop("receiver_input")
+    legacy["media"]["audio"].pop("receiver_unmute_control")
     migrated = manager.validate(legacy)
 
     assert migrated["media"]["audio"]["receiver_adapter"] == "none"
     assert migrated["media"]["audio"]["receiver_host"] == ""
     assert migrated["media"]["audio"]["spatial_control"] == "guided"
+    assert migrated["media"]["audio"]["receiver_control"] == "observe"
+    assert migrated["media"]["audio"]["receiver_power_control"] is False
+    assert migrated["media"]["audio"]["receiver_input_control"] is False
+    assert migrated["media"]["audio"]["receiver_input"] == ""
+    assert migrated["media"]["audio"]["receiver_unmute_control"] is False
 
     print("✓ Earlier profiles keep receiver networking disabled")
+
+    receiver_disabled = json.loads(json.dumps(PROFILE))
+    receiver_disabled["media"]["audio"]["receiver_adapter"] = "none"
+    receiver_disabled["media"]["audio"]["receiver_host"] = ""
+    receiver_disabled["media"]["audio"]["receiver_control"] = "observe"
+    disabled = manager.validate(receiver_disabled)["media"]["audio"]
+
+    assert disabled["receiver_power_control"] is False
+    assert disabled["receiver_input_control"] is False
+    assert disabled["receiver_input"] == ""
+    assert disabled["receiver_unmute_control"] is False
+
+    print("✓ Disabling a receiver clears stale automatic actions")
 
     invalid_spatial = json.loads(json.dumps(PROFILE))
     invalid_spatial["media"]["audio"]["spatial_control"] = "forced"
@@ -103,6 +131,28 @@ with TemporaryDirectory() as directory:
         assert "spatial-audio" in str(error).casefold()
 
     print("✓ Spatial-audio automation is explicitly allow-listed")
+
+    invalid_coordination = json.loads(json.dumps(PROFILE))
+    invalid_coordination["media"]["audio"]["receiver_control"] = "forced"
+
+    try:
+        manager.validate(invalid_coordination)
+        raise AssertionError("Invalid AVR coordination mode was accepted")
+    except SetupProfileError as error:
+        assert "coordination mode" in str(error).casefold()
+
+    no_actions = json.loads(json.dumps(PROFILE))
+    no_actions["media"]["audio"]["receiver_power_control"] = False
+    no_actions["media"]["audio"]["receiver_input_control"] = False
+    no_actions["media"]["audio"]["receiver_unmute_control"] = False
+
+    try:
+        manager.validate(no_actions)
+        raise AssertionError("Automatic AVR mode without actions was accepted")
+    except SetupProfileError as error:
+        assert "at least one" in str(error).casefold()
+
+    print("✓ AVR coordination requires explicit safe actions")
 
     unsafe_receiver = json.loads(json.dumps(PROFILE))
     unsafe_receiver["media"]["audio"]["receiver_host"] = "example.com"

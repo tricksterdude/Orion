@@ -176,6 +176,14 @@ with TemporaryDirectory() as temporary_directory:
         }
     )
     history.attach_audio_restoration(True)
+    history.attach_receiver_control(
+        {
+            "status": "prepared",
+            "changed": True,
+            "actions": ["input", "unmute"],
+        }
+    )
+    history.attach_receiver_restoration(True)
 
     saved = history.finish(restored=True)
 
@@ -240,6 +248,9 @@ with TemporaryDirectory() as temporary_directory:
     assert record["receiver"]["matches_expected_audio"] is True
     assert record["audio_control"]["status"] == "switched"
     assert record["audio_restored"] is True
+    assert record["receiver_control"]["status"] == "prepared"
+    assert record["receiver_control"]["actions"] == ["input", "unmute"]
+    assert record["receiver_restored"] is True
 
     print("\u2713 Receiver status refreshed after playback settled")
 

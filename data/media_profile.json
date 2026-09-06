@@ -10,7 +10,12 @@
         "preferred_format": "Automatic",
         "receiver_adapter": "none",
         "receiver_host": "",
-        "spatial_control": "guided"
+        "spatial_control": "guided",
+        "receiver_control": "observe",
+        "receiver_power_control": false,
+        "receiver_input_control": false,
+        "receiver_input": "",
+        "receiver_unmute_control": false
     },
     "playback": {
         "player": "Stremio",

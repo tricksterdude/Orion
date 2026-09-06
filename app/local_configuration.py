@@ -37,6 +37,11 @@ class LocalConfiguration:
                     "receiver_adapter": "none",
                     "receiver_host": "",
                     "spatial_control": "guided",
+                    "receiver_control": "observe",
+                    "receiver_power_control": False,
+                    "receiver_input_control": False,
+                    "receiver_input": "",
+                    "receiver_unmute_control": False,
                 },
                 "playback": {
                     "player": "Stremio",

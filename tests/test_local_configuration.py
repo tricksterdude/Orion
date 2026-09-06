@@ -124,6 +124,11 @@ with TemporaryDirectory() as directory:
     assert media["audio"]["receiver_adapter"] == "none"
     assert media["audio"]["receiver_host"] == ""
     assert media["audio"]["spatial_control"] == "guided"
+    assert media["audio"]["receiver_control"] == "observe"
+    assert media["audio"]["receiver_power_control"] is False
+    assert media["audio"]["receiver_input_control"] is False
+    assert media["audio"]["receiver_input"] == ""
+    assert media["audio"]["receiver_unmute_control"] is False
     assert "movie_refresh_rate" not in media["display"]
     assert "tv_refresh_rate" not in media["display"]
     assert configuration.local_path("media").is_file()
