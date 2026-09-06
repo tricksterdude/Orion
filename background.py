@@ -5,6 +5,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from app.runtime import OrionRuntime
+from app.lifecycle import RuntimeStopSignal
 from app.single_instance import (
     acquire_single_instance,
     release_single_instance,
@@ -141,9 +142,13 @@ def main():
         "Orion background runtime starting."
     )
 
+    stop_signal = RuntimeStopSignal()
+
     try:
 
-        runtime = OrionRuntime()
+        runtime = OrionRuntime(
+            stop_requested=stop_signal.requested,
+        )
         runtime.run()
 
     except Exception:
@@ -160,6 +165,7 @@ def main():
             "Orion background runtime stopped."
         )
 
+        stop_signal.close()
         release_single_instance(mutex)
 
 

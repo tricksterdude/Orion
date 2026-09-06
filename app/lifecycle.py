@@ -1,0 +1,405 @@
+import ctypes
+import os
+import subprocess
+import sys
+import time
+import webbrowser
+from pathlib import Path
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+BACKGROUND_SCRIPT = PROJECT_ROOT / "background.py"
+TRAY_SCRIPT = PROJECT_ROOT / "scripts" / "orion-tray.ps1"
+ORION_URL = "http://127.0.0.1:8765"
+STOP_EVENT_NAME = "Local\\OrionHomeCinemaStop"
+STARTUP_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+STARTUP_VALUE = "OrionHomeCinema"
+
+EVENT_MODIFY_STATE = 0x0002
+WAIT_OBJECT_0 = 0
+ERROR_ALREADY_EXISTS = 183
+CREATE_NEW_PROCESS_GROUP = 0x00000200
+DETACHED_PROCESS = 0x00000008
+
+
+def _kernel32():
+
+    if os.name != "nt":
+        return None
+
+    return ctypes.windll.kernel32
+
+
+def _configure_kernel32(selected):
+
+    if selected is None:
+        return
+
+    signatures = {
+        "CreateEventW": (
+            [
+                ctypes.c_void_p,
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.c_wchar_p,
+            ],
+            ctypes.c_void_p,
+        ),
+        "OpenEventW": (
+            [
+                ctypes.c_uint32,
+                ctypes.c_int,
+                ctypes.c_wchar_p,
+            ],
+            ctypes.c_void_p,
+        ),
+        "CreateMutexW": (
+            [
+                ctypes.c_void_p,
+                ctypes.c_int,
+                ctypes.c_wchar_p,
+            ],
+            ctypes.c_void_p,
+        ),
+        "WaitForSingleObject": (
+            [ctypes.c_void_p, ctypes.c_uint32],
+            ctypes.c_uint32,
+        ),
+        "ResetEvent": ([ctypes.c_void_p], ctypes.c_int),
+        "SetEvent": ([ctypes.c_void_p], ctypes.c_int),
+        "CloseHandle": ([ctypes.c_void_p], ctypes.c_int),
+    }
+
+    for name, (arguments, result) in signatures.items():
+        function = getattr(selected, name, None)
+
+        try:
+            function.argtypes = arguments
+            function.restype = result
+        except (AttributeError, TypeError):
+            pass
+
+
+class RuntimeStopSignal:
+
+    def __init__(self, kernel32=None):
+
+        self.kernel32 = kernel32 or _kernel32()
+        self.handle = None
+
+        _configure_kernel32(self.kernel32)
+
+        if self.kernel32 is None:
+            return
+
+        self.handle = self.kernel32.CreateEventW(
+            None,
+            True,
+            False,
+            STOP_EVENT_NAME,
+        )
+
+        if not self.handle:
+            raise ctypes.WinError()
+
+        self.kernel32.ResetEvent(self.handle)
+
+    def requested(self):
+
+        if self.handle is None:
+            return False
+
+        return (
+            self.kernel32.WaitForSingleObject(
+                self.handle,
+                0,
+            )
+            == WAIT_OBJECT_0
+        )
+
+    def close(self):
+
+        if self.handle is None:
+            return
+
+        self.kernel32.CloseHandle(self.handle)
+        self.handle = None
+
+
+def signal_runtime_stop(kernel32=None):
+
+    selected = kernel32 or _kernel32()
+
+    _configure_kernel32(selected)
+
+    if selected is None:
+        return False
+
+    handle = selected.OpenEventW(
+        EVENT_MODIFY_STATE,
+        False,
+        STOP_EVENT_NAME,
+    )
+
+    if not handle:
+        return False
+
+    try:
+        return bool(selected.SetEvent(handle))
+    finally:
+        selected.CloseHandle(handle)
+
+
+def runtime_is_running(kernel32=None):
+
+    selected = kernel32 or _kernel32()
+
+    _configure_kernel32(selected)
+
+    if selected is None:
+        return False
+
+    handle = selected.CreateMutexW(
+        None,
+        False,
+        "Local\\OrionHomeCinema",
+    )
+
+    if not handle:
+        return False
+
+    try:
+        return (
+            selected.GetLastError()
+            == ERROR_ALREADY_EXISTS
+        )
+    finally:
+        selected.CloseHandle(handle)
+
+
+def pythonw_executable():
+
+    executable = Path(sys.executable).resolve()
+
+    if executable.name.casefold() == "pythonw.exe":
+        return executable
+
+    candidate = executable.with_name("pythonw.exe")
+
+    if candidate.is_file():
+        return candidate
+
+    return executable
+
+
+def launch_runtime():
+
+    creationflags = 0
+
+    if os.name == "nt":
+        creationflags = (
+            CREATE_NEW_PROCESS_GROUP
+            | DETACHED_PROCESS
+        )
+
+    return subprocess.Popen(
+        [
+            str(pythonw_executable()),
+            str(BACKGROUND_SCRIPT),
+        ],
+        cwd=str(PROJECT_ROOT),
+        close_fds=True,
+        creationflags=creationflags,
+    )
+
+
+class OrionLifecycleController:
+
+    def __init__(
+        self,
+        running=None,
+        launcher=None,
+        stop_request=None,
+        opener=None,
+        sleeper=None,
+        monotonic=None,
+        timeout=15.0,
+    ):
+
+        self.running = running or runtime_is_running
+        self.launcher = launcher or launch_runtime
+        self.stop_request = (
+            stop_request or signal_runtime_stop
+        )
+        self.opener = opener or webbrowser.open
+        self.sleeper = sleeper or time.sleep
+        self.monotonic = monotonic or time.monotonic
+        self.timeout = float(timeout)
+
+    def status(self):
+
+        return "running" if self.running() else "stopped"
+
+    def _wait_for(self, expected):
+
+        deadline = self.monotonic() + self.timeout
+
+        while self.monotonic() < deadline:
+            if bool(self.running()) is expected:
+                return True
+            self.sleeper(0.1)
+
+        return bool(self.running()) is expected
+
+    def start(self):
+
+        if self.running():
+            return {
+                "ok": True,
+                "status": "running",
+                "message": "Orion is already running.",
+            }
+
+        try:
+            self.launcher()
+        except OSError as error:
+            return {
+                "ok": False,
+                "status": "stopped",
+                "message": f"Orion could not start: {error}",
+            }
+
+        ready = self._wait_for(True)
+
+        return {
+            "ok": ready,
+            "status": "running" if ready else "stopped",
+            "message": (
+                "Orion started."
+                if ready
+                else "Orion did not start within the expected time."
+            ),
+        }
+
+    def stop(self):
+
+        if not self.running():
+            return {
+                "ok": True,
+                "status": "stopped",
+                "message": "Orion is already stopped.",
+            }
+
+        if not self.stop_request():
+            return {
+                "ok": False,
+                "status": "running",
+                "message": "Orion did not accept the safe stop request.",
+            }
+
+        stopped = self._wait_for(False)
+
+        return {
+            "ok": stopped,
+            "status": "stopped" if stopped else "running",
+            "message": (
+                "Orion stopped safely."
+                if stopped
+                else "Orion is still finishing its current recovery work."
+            ),
+        }
+
+    def restart(self):
+
+        stopped = self.stop()
+
+        if not stopped["ok"]:
+            return stopped
+
+        return self.start()
+
+    def open_dashboard(self):
+
+        started = self.start()
+
+        if not started["ok"]:
+            return started
+
+        opened = bool(self.opener(ORION_URL))
+
+        return {
+            "ok": opened,
+            "status": "running",
+            "message": (
+                "Orion opened."
+                if opened
+                else "Orion is running, but the browser could not be opened."
+            ),
+        }
+
+
+class StartupRegistration:
+
+    def __init__(self, registry=None):
+
+        if registry is None and os.name == "nt":
+            import winreg
+            registry = winreg
+
+        self.registry = registry
+
+    @staticmethod
+    def command():
+
+        return (
+            'powershell.exe -NoProfile -WindowStyle Hidden '
+            '-ExecutionPolicy Bypass -File '
+            f'"{TRAY_SCRIPT}"'
+        )
+
+    def enabled(self):
+
+        if self.registry is None:
+            return False
+
+        try:
+            with self.registry.OpenKey(
+                self.registry.HKEY_CURRENT_USER,
+                STARTUP_KEY,
+            ) as key:
+                value, _ = self.registry.QueryValueEx(
+                    key,
+                    STARTUP_VALUE,
+                )
+        except (FileNotFoundError, OSError):
+            return False
+
+        return str(value).strip() == self.command()
+
+    def set_enabled(self, enabled):
+
+        if self.registry is None:
+            return False
+
+        with self.registry.CreateKey(
+            self.registry.HKEY_CURRENT_USER,
+            STARTUP_KEY,
+        ) as key:
+            if enabled:
+                self.registry.SetValueEx(
+                    key,
+                    STARTUP_VALUE,
+                    0,
+                    self.registry.REG_SZ,
+                    self.command(),
+                )
+            else:
+                try:
+                    self.registry.DeleteValue(
+                        key,
+                        STARTUP_VALUE,
+                    )
+                except FileNotFoundError:
+                    pass
+
+        return self.enabled() is bool(enabled)

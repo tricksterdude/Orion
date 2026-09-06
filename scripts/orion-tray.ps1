@@ -1,0 +1,297 @@
+param(
+    [switch]$SmokeTest
+)
+
+$ErrorActionPreference = "Stop"
+$script:ProjectRoot = [System.IO.Path]::GetFullPath(
+    (Join-Path $PSScriptRoot "..")
+)
+$script:Pythonw = Join-Path $script:ProjectRoot ".venv\Scripts\pythonw.exe"
+$script:Background = Join-Path $script:ProjectRoot "background.py"
+$script:OrionUrl = "http://127.0.0.1:8765"
+$script:RuntimeMutex = "Local\OrionHomeCinema"
+$script:StopEvent = "Local\OrionHomeCinemaStop"
+$script:StartupPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+$script:StartupName = "OrionHomeCinema"
+$script:LogDirectory = Join-Path $script:ProjectRoot "logs"
+$script:LogFile = Join-Path $script:LogDirectory "orion-tray.log"
+
+function Write-TrayLog {
+    param([string]$Message)
+
+    try {
+        New-Item -ItemType Directory -Path $script:LogDirectory -Force |
+            Out-Null
+        $line = "{0} | {1}" -f (
+            [DateTime]::Now.ToString("yyyy-MM-dd HH:mm:ss")
+        ), $Message
+        Add-Content -LiteralPath $script:LogFile -Value $line -Encoding UTF8
+    }
+    catch {
+    }
+}
+
+function Test-OrionRuntime {
+    try {
+        $mutex = [System.Threading.Mutex]::OpenExisting(
+            $script:RuntimeMutex
+        )
+        $mutex.Dispose()
+        return $true
+    }
+    catch [System.Threading.WaitHandleCannotBeOpenedException] {
+        return $false
+    }
+    catch {
+        return $false
+    }
+}
+
+function Wait-OrionRuntime {
+    param(
+        [bool]$Expected,
+        [int]$TimeoutSeconds = 15
+    )
+
+    $timer = [System.Diagnostics.Stopwatch]::StartNew()
+
+    while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+        if ((Test-OrionRuntime) -eq $Expected) {
+            return $true
+        }
+        Start-Sleep -Milliseconds 100
+    }
+
+    return (Test-OrionRuntime) -eq $Expected
+}
+
+function Start-OrionRuntime {
+    if (Test-OrionRuntime) {
+        return $true
+    }
+
+    if (-not (Test-Path -LiteralPath $script:Pythonw -PathType Leaf)) {
+        Write-TrayLog "The local Python environment was not found."
+        return $false
+    }
+
+    Start-Process `
+        -FilePath $script:Pythonw `
+        -ArgumentList ('"{0}"' -f $script:Background) `
+        -WorkingDirectory $script:ProjectRoot `
+        -WindowStyle Hidden
+
+    $started = Wait-OrionRuntime -Expected $true
+    Write-TrayLog $(
+        if ($started) { "Orion started." }
+        else { "Orion did not start within 15 seconds." }
+    )
+    return $started
+}
+
+function Stop-OrionRuntime {
+    if (-not (Test-OrionRuntime)) {
+        return $true
+    }
+
+    try {
+        $signal = [System.Threading.EventWaitHandle]::OpenExisting(
+            $script:StopEvent
+        )
+        $signal.Set() | Out-Null
+        $signal.Dispose()
+    }
+    catch {
+        Write-TrayLog "Orion did not accept the safe stop request: $($_.Exception.Message)"
+        return $false
+    }
+
+    $stopped = Wait-OrionRuntime -Expected $false
+    Write-TrayLog $(
+        if ($stopped) { "Orion stopped safely." }
+        else { "Orion is still completing recovery after 15 seconds." }
+    )
+    return $stopped
+}
+
+function Restart-OrionRuntime {
+    if (-not (Stop-OrionRuntime)) {
+        return $false
+    }
+    return Start-OrionRuntime
+}
+
+function Open-OrionDashboard {
+    if (Start-OrionRuntime) {
+        Start-Process $script:OrionUrl
+        return $true
+    }
+    return $false
+}
+
+function Get-StartupCommand {
+    return (
+        'powershell.exe -NoProfile -WindowStyle Hidden ' +
+        '-ExecutionPolicy Bypass -File "{0}"' -f $PSCommandPath
+    )
+}
+
+function Test-StartupEnabled {
+    try {
+        $value = Get-ItemPropertyValue `
+            -Path $script:StartupPath `
+            -Name $script:StartupName `
+            -ErrorAction Stop
+        return ([string]$value).Trim() -eq (Get-StartupCommand)
+    }
+    catch {
+        return $false
+    }
+}
+
+function Set-StartupEnabled {
+    param([bool]$Enabled)
+
+    if ($Enabled) {
+        New-Item -Path $script:StartupPath -Force | Out-Null
+        New-ItemProperty `
+            -Path $script:StartupPath `
+            -Name $script:StartupName `
+            -PropertyType String `
+            -Value (Get-StartupCommand) `
+            -Force | Out-Null
+    }
+    else {
+        Remove-ItemProperty `
+            -Path $script:StartupPath `
+            -Name $script:StartupName `
+            -ErrorAction SilentlyContinue
+    }
+}
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+
+$createdNew = $false
+$trayMutex = [System.Threading.Mutex]::new(
+    $true,
+    "Local\OrionHomeCinemaTray",
+    [ref]$createdNew
+)
+
+if (-not $createdNew) {
+    if (-not $SmokeTest) {
+        Open-OrionDashboard | Out-Null
+    }
+    $trayMutex.Dispose()
+    exit 0
+}
+
+$notify = $null
+$menu = $null
+
+try {
+    if (-not $SmokeTest) {
+        Start-OrionRuntime | Out-Null
+    }
+
+    $notify = [System.Windows.Forms.NotifyIcon]::new()
+    $notify.Icon = [System.Drawing.SystemIcons]::Application
+    $notify.Text = "Orion Home Cinema"
+    $notify.Visible = $true
+
+    $menu = [System.Windows.Forms.ContextMenuStrip]::new()
+    $openItem = $menu.Items.Add("Open Orion")
+    $statusItem = $menu.Items.Add("Status")
+    $statusItem.Enabled = $false
+    $menu.Items.Add("-") | Out-Null
+    $restartItem = $menu.Items.Add("Restart Orion")
+    $stopItem = $menu.Items.Add("Stop Orion")
+    $menu.Items.Add("-") | Out-Null
+    $startupItem = $menu.Items.Add("Start with Windows")
+    $startupItem.CheckOnClick = $false
+    $menu.Items.Add("-") | Out-Null
+    $exitItem = $menu.Items.Add("Exit Orion")
+    $notify.ContextMenuStrip = $menu
+
+    $menu.add_Opening({
+        $running = Test-OrionRuntime
+        $statusItem.Text = $(
+            if ($running) { "Status: Running" }
+            else { "Status: Stopped" }
+        )
+        $restartItem.Text = $(
+            if ($running) { "Restart Orion" }
+            else { "Start Orion" }
+        )
+        $stopItem.Enabled = $running
+        $startupItem.Checked = Test-StartupEnabled
+        $notify.Text = $(
+            if ($running) { "Orion Home Cinema - Running" }
+            else { "Orion Home Cinema - Stopped" }
+        )
+    })
+
+    $openItem.add_Click({
+        Open-OrionDashboard | Out-Null
+    })
+
+    $restartItem.add_Click({
+        if (Test-OrionRuntime) {
+            Restart-OrionRuntime | Out-Null
+        }
+        else {
+            Start-OrionRuntime | Out-Null
+        }
+    })
+
+    $stopItem.add_Click({
+        Stop-OrionRuntime | Out-Null
+    })
+
+    $startupItem.add_Click({
+        Set-StartupEnabled -Enabled (-not (Test-StartupEnabled))
+        $startupItem.Checked = Test-StartupEnabled
+    })
+
+    $exitItem.add_Click({
+        Stop-OrionRuntime | Out-Null
+        [System.Windows.Forms.Application]::ExitThread()
+    })
+
+    $notify.add_MouseClick({
+        param($sender, $eventArgs)
+        if ($eventArgs.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
+            Open-OrionDashboard | Out-Null
+        }
+    })
+
+    if ($SmokeTest) {
+        $smokeTimer = [System.Windows.Forms.Timer]::new()
+        $smokeTimer.Interval = 500
+        $smokeTimer.add_Tick({
+            $smokeTimer.Stop()
+            [System.Windows.Forms.Application]::ExitThread()
+        })
+        $smokeTimer.Start()
+    }
+
+    [System.Windows.Forms.Application]::Run()
+}
+catch {
+    Write-TrayLog "Tray controller failed: $($_.Exception.ToString())"
+    throw
+}
+finally {
+    if ($null -ne $notify) {
+        $notify.Visible = $false
+        $notify.Dispose()
+    }
+    if ($null -ne $menu) {
+        $menu.Dispose()
+    }
+    if ($createdNew) {
+        $trayMutex.ReleaseMutex()
+    }
+    $trayMutex.Dispose()
+}
