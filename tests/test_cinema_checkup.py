@@ -92,10 +92,11 @@ class FakeProfile:
     def __init__(self):
 
         self.is_completed = True
+        self.profile = json.loads(json.dumps(PROFILE))
 
     def snapshot(self):
 
-        return json.loads(json.dumps(PROFILE))
+        return json.loads(json.dumps(self.profile))
 
     def completed(self):
 
@@ -141,6 +142,21 @@ class FakeSpatialAudio:
     def status(self):
 
         return dict(self.result)
+
+
+class FakeNuvio:
+
+    def __init__(self):
+
+        self.installed = True
+
+    def status(self):
+
+        return {
+            "installed": self.installed,
+            "running": False,
+            "version": "1.1.22",
+        }
 
 
 class FakeHistory:
@@ -218,6 +234,7 @@ with TemporaryDirectory() as directory:
     display = FakeDisplay()
     display_recovery = FakeDisplayRecovery()
     spatial_audio = FakeSpatialAudio()
+    nuvio = FakeNuvio()
     history = FakeHistory()
     path = Path(directory) / "cinema_checkup.json"
     checkup = CinemaCheckup(
@@ -227,6 +244,7 @@ with TemporaryDirectory() as directory:
         display_recovery=display_recovery,
         spatial_audio=spatial_audio,
         history=history,
+        nuvio=nuvio,
         path=path,
     )
     services = [{"name": "AIOStreams"}]
@@ -252,6 +270,28 @@ with TemporaryDirectory() as directory:
 
     print("✓ Complete cinema path produces a saved Ready result")
     print("✓ Existing diagnostics are refreshed and grouped clearly")
+
+    profile.profile["media"]["playback"]["player"] = "Nuvio Desktop"
+    result = checkup.run(services=services)
+
+    assert result["status"] == "warning"
+    assert find_check(result, "nuvio")["status"] == "warning"
+    assert "1.1.22" in find_check(result, "nuvio")["detail"]
+    assert not any(
+        check["id"] == "stremio"
+        for check in result["checks"]
+    )
+
+    nuvio.installed = False
+    result = checkup.run(services=services)
+
+    assert result["status"] == "action_required"
+    assert find_check(result, "nuvio")["status"] == "action_required"
+
+    profile.profile["media"]["playback"]["player"] = "Stremio"
+    nuvio.installed = True
+
+    print("✓ Nuvio readiness is kept separate from playback telemetry")
 
     saved = path.read_text(encoding="utf-8")
 

@@ -41,6 +41,7 @@ class CinemaCheckup:
         history,
         video_signal=None,
         receiver_coordinator=None,
+        nuvio=None,
         path="data/cinema_checkup.json",
     ):
 
@@ -54,6 +55,7 @@ class CinemaCheckup:
             video_signal or VideoSignalVerifier()
         )
         self.receiver_coordinator = receiver_coordinator
+        self.nuvio = nuvio
         self.path = Path(path)
         self._lock = threading.Lock()
 
@@ -102,6 +104,56 @@ class CinemaCheckup:
                 f"{len(profile['providers'])} playback provider(s) and "
                 f"{len(profile['services'])} service(s) are configured."
             ),
+        )
+
+    def _nuvio_check(self, profile):
+
+        playback = profile.get("media", {}).get("playback", {})
+        player = str(playback.get("player") or "")
+
+        if "nuvio" not in player.casefold():
+            return None
+
+        if self.nuvio is None:
+            return self._check(
+                "nuvio",
+                "Playback",
+                "Nuvio Desktop",
+                "action_required",
+                "Nuvio Desktop detection is unavailable.",
+                "Restart Orion and run Cinema Checkup again.",
+            )
+
+        try:
+            status = self.nuvio.status()
+        except Exception:
+            status = {}
+
+        if not status.get("installed"):
+            return self._check(
+                "nuvio",
+                "Playback",
+                "Nuvio Desktop",
+                "action_required",
+                "The selected Nuvio Desktop application was not found.",
+                "Install Nuvio Desktop or select another playback app in Setup.",
+            )
+
+        version = status.get("version")
+        detail = f"Installed version: {version}." if version else None
+
+        return self._check(
+            "nuvio",
+            "Playback",
+            "Nuvio Desktop",
+            "warning",
+            "Nuvio Desktop is installed and can be launched by Orion.",
+            (
+                "Automatic stream, refresh-rate and audio analysis remains "
+                "off until the Windows app exposes a supported playback "
+                "signal."
+            ),
+            detail,
         )
 
     def _baseline_check(self, profile):
@@ -649,9 +701,21 @@ class CinemaCheckup:
                 ) from error
 
             checks = [self._profile_check(profile)]
-            checks.extend(
-                self._diagnostic_checks(diagnostics)
-            )
+            nuvio_check = self._nuvio_check(profile)
+
+            if nuvio_check is not None:
+                checks.append(nuvio_check)
+
+            diagnostic_checks = self._diagnostic_checks(diagnostics)
+
+            if nuvio_check is not None:
+                diagnostic_checks = [
+                    check
+                    for check in diagnostic_checks
+                    if check.get("id") != "stremio"
+                ]
+
+            checks.extend(diagnostic_checks)
             checks.extend(
                 [
                     self._baseline_check(profile),

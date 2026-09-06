@@ -234,6 +234,9 @@ try:
     assert 'name="movie_refresh_rate"' not in page
     assert 'name="tv_refresh_rate"' not in page
     assert "AIOStreams" in page
+    assert 'list="playback-applications"' in page
+    assert '<option value="Stremio"></option>' in page
+    assert '<option value="Nuvio Desktop"></option>' in page
     assert "Denon / Marantz" in page
     assert "192.168.1.50" in page
     assert 'name="spatial_control"' in page

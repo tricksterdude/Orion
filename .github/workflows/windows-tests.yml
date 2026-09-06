@@ -74,6 +74,8 @@ jobs:
             "tests/test_home_page.py",
             "tests/test_service_status.py",
             "tests/test_stremio_controller.py",
+            "tests/test_nuvio_controller.py",
+            "tests/test_nuvio_routes.py",
             "tests/test_aiostreams_playback.py",
             "tests/test_playback_history.py",
             "tests/test_playback_history_page.py",
