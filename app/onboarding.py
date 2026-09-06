@@ -26,6 +26,7 @@ class OnboardingAssistant:
         stremio,
         service_discovery,
         nuvio=None,
+        receiver_discovery=None,
     ):
 
         self.display = display
@@ -33,6 +34,7 @@ class OnboardingAssistant:
         self.stremio = stremio
         self.nuvio = nuvio
         self.service_discovery = service_discovery
+        self.receiver_discovery = receiver_discovery
 
     @staticmethod
     def _service_text(service):
@@ -88,6 +90,7 @@ class OnboardingAssistant:
         profile,
         completed=False,
         playback_active=False,
+        force_receiver_discovery=False,
     ):
 
         suggested = copy.deepcopy(profile)
@@ -133,6 +136,75 @@ class OnboardingAssistant:
                     )
         except Exception:
             pass
+
+        receiver_discovery = {
+            "candidates": [],
+            "errors": [],
+        }
+        receiver_audio = suggested["media"]["audio"]
+        receiver_missing = (
+            str(
+                receiver_audio.get("receiver_adapter")
+                or "none"
+            ).strip()
+            == "none"
+        )
+        should_find_receiver = bool(
+            self.receiver_discovery is not None
+            and not playback_active
+            and (
+                force_receiver_discovery
+                or (not completed and receiver_missing)
+            )
+        )
+
+        if should_find_receiver:
+            try:
+                receiver_discovery = (
+                    self.receiver_discovery.discover(
+                        configured_receiver={
+                            "adapter": receiver_audio.get(
+                                "receiver_adapter"
+                            ),
+                            "host": receiver_audio.get(
+                                "receiver_host"
+                            ),
+                            "name": receiver_audio.get("receiver"),
+                        }
+                    )
+                )
+            except Exception as error:
+                receiver_discovery = {
+                    "candidates": [],
+                    "errors": [str(error)],
+                }
+
+        receiver_candidates = list(
+            receiver_discovery.get("candidates", [])
+        )
+
+        if (
+            not completed
+            and receiver_missing
+            and len(receiver_candidates) == 1
+        ):
+            receiver_candidate = receiver_candidates[0]
+            receiver_audio["receiver_adapter"] = (
+                receiver_candidate["adapter"]
+            )
+            receiver_audio["receiver_host"] = (
+                receiver_candidate["host"]
+            )
+
+            if str(
+                receiver_audio.get("receiver") or ""
+            ).strip().casefold() in {
+                "",
+                "not configured",
+            }:
+                receiver_audio["receiver"] = (
+                    receiver_candidate["name"]
+                )
 
         try:
             endpoint = self.audio_output.default_endpoint()
@@ -296,6 +368,10 @@ class OnboardingAssistant:
             "audio": audio,
             "stremio": stremio,
             "nuvio": nuvio,
+            "discovered_receivers": receiver_candidates,
+            "receiver_discovery_errors": list(
+                receiver_discovery.get("errors", [])
+            ),
             "areas": areas,
             "detected_count": sum(
                 1 for area in areas if area["ready"]

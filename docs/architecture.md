@@ -105,6 +105,12 @@ power, input, mute, volume and listening mode. Denon/Marantz is the first
 adapter and supports read-only observation plus explicitly enabled, verified
 power, input and mute commands.
 
+Receiver discovery is a separate read-only boundary. It uses short SSDP/UPnP
+searches on active local interfaces and returns adapter suggestions to setup;
+it never enables control or mutates a saved profile by itself. This allows
+future receiver families to add their own identification evidence without
+changing the cinema coordinator.
+
 ### Installation profiles
 
 Service identities, ports, player choices and display baselines are stored

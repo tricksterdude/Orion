@@ -296,6 +296,10 @@
 
         .discovered-service input { accent-color: var(--green); }
 
+        .discovered-service.receiver-result {
+            grid-template-columns: minmax(0, 1fr) auto;
+        }
+
         .discovered-copy {
             min-width: 0;
         }
@@ -354,6 +358,14 @@
             color: var(--cyan);
             font-weight: 750;
             text-decoration: none;
+        }
+
+        button.secondary {
+            padding: 0;
+            border: 0;
+            background: none;
+            cursor: pointer;
+            font: inherit;
         }
 
         @media (max-width: 760px) {
@@ -698,6 +710,56 @@
                                     </p>
                                 </div>
                             </div>
+                            <div class="actions">
+                                <a
+                                    class="secondary"
+                                    href="{{ url_for('home.setup_route', find_receiver=1) }}"
+                                >
+                                    Find receivers on this network →
+                                </a>
+                                <span class="hint">
+                                    Read-only search; no receiver settings are changed.
+                                </span>
+                            </div>
+                            {% if onboarding and onboarding.discovered_receivers %}
+                                <div class="discovered-list">
+                                    {% for receiver_candidate in onboarding.discovered_receivers %}
+                                        <div class="discovered-service receiver-result">
+                                            <span class="discovered-copy">
+                                                <strong>{{ receiver_candidate.name }}</strong>
+                                                <span>
+                                                    {{ receiver_candidate.family }} ·
+                                                    {{ receiver_candidate.host }}
+                                                    {% if receiver_candidate.model %}
+                                                        · {{ receiver_candidate.model }}
+                                                    {% endif %}
+                                                    · {{ receiver_candidate.source }}
+                                                </span>
+                                            </span>
+                                            <button
+                                                class="secondary receiver-choice"
+                                                type="button"
+                                                data-adapter="{{ receiver_candidate.adapter }}"
+                                                data-host="{{ receiver_candidate.host }}"
+                                                data-name="{{ receiver_candidate.name }}"
+                                            >
+                                                Use this receiver
+                                            </button>
+                                        </div>
+                                    {% endfor %}
+                                </div>
+                            {% elif onboarding and onboarding.receiver_discovery_errors %}
+                                <p class="hint">
+                                    Receiver discovery is unavailable right now.
+                                    The address can still be entered manually.
+                                </p>
+                            {% elif request.args.get('find_receiver') == '1' %}
+                                <p class="hint">
+                                    No supported receiver announced itself. Confirm
+                                    that it is on the same network and that Network
+                                    Control is enabled, or enter its address manually.
+                                </p>
+                            {% endif %}
                         </details>
                         <div class="field-full">
                             <label for="audio-format">Audio handling</label>
@@ -862,5 +924,26 @@
             </form>
         {% endif %}
     </main>
+    <script>
+        document.querySelectorAll(".receiver-choice").forEach((button) => {
+            button.addEventListener("click", () => {
+                const adapter = document.getElementById("receiver-adapter");
+                const host = document.getElementById("receiver-host");
+                const receiver = document.getElementById("receiver");
+
+                adapter.value = button.dataset.adapter;
+                host.value = button.dataset.host;
+
+                if (!receiver.value.trim() || receiver.value === "Not configured") {
+                    receiver.value = button.dataset.name;
+                }
+
+                document.querySelectorAll(".receiver-choice").forEach((choice) => {
+                    choice.textContent = "Use this receiver";
+                });
+                button.textContent = "Selected";
+            });
+        });
+    </script>
 </body>
 </html>

@@ -50,6 +50,7 @@ from app.playback.history import PlaybackHistory
 from app.recovery_status import display_recovery_status
 from app.receivers.manager import ReceiverManager
 from app.receivers.coordinator import ReceiverCoordinator
+from app.receivers.discovery import ReceiverDiscovery
 from app.secure_settings import (
     SecureSettingsError,
     SecureSettingsStore,
@@ -96,12 +97,14 @@ setup_profile_manager = SetupProfileManager()
 windows_sound_settings = WindowsSoundSettings()
 spatial_audio_controller = SpatialAudioController()
 receiver_coordinator = ReceiverCoordinator()
+receiver_discovery = ReceiverDiscovery()
 onboarding_assistant = OnboardingAssistant(
     display=DisplayAdapter(),
     audio_output=WindowsAudioOutput(),
     stremio=stremio_controller,
     nuvio=nuvio_controller,
     service_discovery=service_discovery,
+    receiver_discovery=receiver_discovery,
 )
 cinema_checkup = CinemaCheckup(
     diagnostics=system_diagnostics,
@@ -401,6 +404,9 @@ def setup_route():
             completed=setup_profile_manager.completed(),
             playback_active=bool(
                 audio_guidance_status.get().get("active")
+            ),
+            force_receiver_discovery=(
+                request.args.get("find_receiver") == "1"
             ),
         )
         profile = onboarding["profile"]

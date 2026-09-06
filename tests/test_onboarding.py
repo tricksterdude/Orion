@@ -135,12 +135,39 @@ class Discovery:
         }
 
 
+class ReceiverDiscovery:
+
+    def __init__(self):
+        self.calls = 0
+
+    def discover(self, configured_receiver=None):
+        self.calls += 1
+        return {
+            "candidates": [
+                {
+                    "id": "denon_marantz-192.168.1.203",
+                    "adapter": "denon_marantz",
+                    "family": "Denon / Marantz",
+                    "name": "Living Room AVR",
+                    "manufacturer": "Denon",
+                    "model": "AVR-X1700H",
+                    "host": "192.168.1.203",
+                    "source": "SSDP / UPnP",
+                    "verified": False,
+                }
+            ],
+            "errors": [],
+        }
+
+
+receiver_discovery = ReceiverDiscovery()
 assistant = OnboardingAssistant(
     display=Display(),
     audio_output=Audio(),
     stremio=Stremio(),
     service_discovery=Discovery(),
     nuvio=Nuvio(),
+    receiver_discovery=receiver_discovery,
 )
 
 snapshot = assistant.snapshot(PROFILE, completed=False)
@@ -155,7 +182,16 @@ assert snapshot["profile"]["media"]["display"][
 ] == 120
 assert snapshot["profile"]["media"]["audio"][
     "receiver"
-] == "DENON-AVR (HDMI)"
+] == "Living Room AVR"
+assert snapshot["profile"]["media"]["audio"][
+    "receiver_adapter"
+] == "denon_marantz"
+assert snapshot["profile"]["media"]["audio"][
+    "receiver_host"
+] == "192.168.1.203"
+assert snapshot["discovered_receivers"][0]["model"] == (
+    "AVR-X1700H"
+)
 assert snapshot["profile"]["providers"] == [
     "AIOStreams"
 ]
@@ -172,6 +208,7 @@ print("✓ Installed Nuvio is detected without becoming a stream probe")
 print("✓ Display, audio, playback and Docker choices detected")
 print("✓ Safe first-run values pre-filled")
 print("✓ Known cinema services recommended")
+print("✓ A single announced receiver is safely pre-filled")
 
 
 class MissingStremio:
@@ -209,8 +246,57 @@ assert completed["profile"]["media"]["audio"][
     "receiver"
 ] == "Not configured"
 assert completed["profile"]["providers"] == []
+assert completed["discovered_receivers"] == []
 
 print("✓ Completed profiles are never overwritten by detection")
+
+found_again = assistant.snapshot(
+    PROFILE,
+    completed=True,
+    force_receiver_discovery=True,
+)
+
+assert found_again["discovered_receivers"][0]["host"] == (
+    "192.168.1.203"
+)
+assert found_again["profile"]["media"]["audio"][
+    "receiver_adapter"
+] == "none"
+
+print("✓ Existing profiles can run discovery without being overwritten")
+
+
+class MultipleReceivers(ReceiverDiscovery):
+
+    def discover(self, configured_receiver=None):
+        result = super().discover(configured_receiver)
+        second = dict(result["candidates"][0])
+        second.update(
+            {
+                "id": "denon_marantz-192.168.1.204",
+                "name": "Bedroom AVR",
+                "host": "192.168.1.204",
+            }
+        )
+        result["candidates"].append(second)
+        return result
+
+
+multiple = OnboardingAssistant(
+    display=Display(),
+    audio_output=Audio(),
+    stremio=Stremio(),
+    service_discovery=Discovery(),
+    nuvio=Nuvio(),
+    receiver_discovery=MultipleReceivers(),
+).snapshot(PROFILE, completed=False)
+
+assert len(multiple["discovered_receivers"]) == 2
+assert multiple["profile"]["media"]["audio"][
+    "receiver_adapter"
+] == "none"
+
+print("✓ Multiple receivers require an explicit user choice")
 
 playing = assistant.snapshot(
     PROFILE,
