@@ -44,6 +44,7 @@ from app.cinema_checkup import CinemaCheckup, CinemaCheckupError
 from app.display.adapter import DisplayAdapter
 from app.display.restore import DisplayRestore
 from app.media.title import friendly_media_title
+from app.nuvio_controller import NuvioController
 from app.onboarding import OnboardingAssistant, OnboardingError
 from app.playback.history import PlaybackHistory
 from app.recovery_status import display_recovery_status
@@ -82,6 +83,7 @@ service_discovery = ContainerServiceDiscovery()
 service_registry = ServiceRegistry()
 service_controller = ServiceController()
 stremio_controller = StremioController()
+nuvio_controller = NuvioController()
 aiostreams_template_updates = (
     AIOStreamsTemplateUpdates()
 )
@@ -98,6 +100,7 @@ onboarding_assistant = OnboardingAssistant(
     display=DisplayAdapter(),
     audio_output=WindowsAudioOutput(),
     stremio=stremio_controller,
+    nuvio=nuvio_controller,
     service_discovery=service_discovery,
 )
 cinema_checkup = CinemaCheckup(
@@ -108,6 +111,7 @@ cinema_checkup = CinemaCheckup(
     spatial_audio=spatial_audio_controller,
     history=history_store,
     receiver_coordinator=receiver_coordinator,
+    nuvio=nuvio_controller,
 )
 
 container_update_token = (
@@ -296,6 +300,7 @@ def home_route():
         audio_guidance=audio_guidance_status.get(),
         audio_guidance_token=audio_guidance_token,
         service_control_token=service_control_token,
+        nuvio_status=nuvio_controller.status(),
     )
 
 
@@ -421,6 +426,10 @@ def setup_route():
             detected_display=detected_display,
             supported_providers=(
                 setup_profile_manager.SUPPORTED_PROVIDERS
+            ),
+            playback_applications=(
+                "Stremio",
+                "Nuvio Desktop",
             ),
             receiver_adapters=ReceiverManager.options(),
             spatial_audio_setup=spatial_audio_controller.status(),
@@ -1226,6 +1235,43 @@ def stremio_launch_route():
                 else "failed"
             ),
             service_message=result["message"],
+        )
+    )
+
+
+@home.post("/players/nuvio/launch")
+def nuvio_launch_route():
+
+    submitted_token = request.form.get(
+        "token",
+        "",
+    )
+
+    if not hmac.compare_digest(
+        submitted_token,
+        service_control_token,
+    ):
+
+        abort(403)
+
+    result = nuvio_controller.launch()
+
+    if result["ok"]:
+        result["message"] += (
+            " Orion can detect whether the application is running; "
+            "automatic stream analysis remains disabled until Nuvio "
+            "provides a supported playback signal."
+        )
+
+    return redirect(
+        url_for(
+            "home.home_route",
+            update_status=(
+                "updated"
+                if result["ok"]
+                else "failed"
+            ),
+            update_message=result["message"],
         )
     )
 

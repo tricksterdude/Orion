@@ -167,6 +167,12 @@
             outline-offset: 4px;
         }
 
+        .launch-stremio-button:disabled {
+            cursor: default;
+            opacity: 0.72;
+            transform: none;
+        }
+
         .quick-nav {
             display: flex;
             flex-wrap: wrap;
@@ -1009,6 +1015,32 @@
                         Launch Stremio
                     </button>
                 </form>
+
+                {% if nuvio_status.installed %}
+                    <form
+                        class="launch-stremio-form"
+                        method="post"
+                        action="{{ url_for('home.nuvio_launch_route') }}"
+                    >
+                        <input
+                            type="hidden"
+                            name="token"
+                            value="{{ service_control_token }}"
+                        >
+                        <button
+                            class="launch-stremio-button"
+                            type="submit"
+                            {% if nuvio_status.running %}disabled{% endif %}
+                            title="{{ nuvio_status.message }}"
+                        >
+                            {% if nuvio_status.running %}
+                                Nuvio running
+                            {% else %}
+                                Launch Nuvio
+                            {% endif %}
+                        </button>
+                    </form>
+                {% endif %}
             </div>
 
             {% if update_result %}

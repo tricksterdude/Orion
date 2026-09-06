@@ -1,0 +1,96 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from app.nuvio_controller import NuvioController
+
+
+print("=" * 60)
+print("NUVIO CONTROLLER TEST")
+print("=" * 60)
+print()
+
+
+class Process:
+
+    def __init__(self, name=None, executable=None):
+        self.info = {
+            "name": name,
+            "exe": executable,
+        }
+
+
+with TemporaryDirectory() as directory:
+    root = Path(directory)
+    executable = root / "Nuvio" / "Nuvio.exe"
+    executable.parent.mkdir(parents=True)
+    executable.write_bytes(b"nuvio")
+    configuration = executable.parent / "app" / "nuvio.cfg"
+    configuration.parent.mkdir()
+    configuration.write_text(
+        "java-options=-Djpackage.app-version=1.1.22\n",
+        encoding="utf-8",
+    )
+    launched = []
+
+    controller = NuvioController(
+        executable=executable,
+        process_iter=lambda fields: [],
+        process_launcher=lambda command, **options: launched.append(
+            (command, options)
+        ),
+    )
+
+    status = controller.status()
+    assert status["state"] == "stopped"
+    assert status["installed"] is True
+    assert status["can_launch"] is True
+    assert status["version"] == "1.1.22"
+    assert status["playback_detection"] is False
+
+    result = controller.launch()
+    assert result["ok"] is True
+    assert launched[0][0] == [str(executable)]
+    assert launched[0][1]["cwd"] == str(executable.parent)
+
+    print("✓ Installed Nuvio is detected and launched safely")
+
+    running = NuvioController(
+        executable=executable,
+        process_iter=lambda fields: [Process(name="Nuvio.exe")],
+        process_launcher=lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("A second Nuvio process was launched")
+        ),
+    )
+
+    status = running.status()
+    assert status["state"] == "running"
+    assert status["can_launch"] is False
+    assert running.launch()["ok"] is True
+
+    print("✓ Existing Nuvio sessions are not duplicated")
+
+    missing = NuvioController(
+        executable=root / "missing" / "Nuvio.exe",
+        process_iter=lambda fields: [],
+    )
+    assert missing.status()["state"] == "unavailable"
+    assert missing.launch()["ok"] is False
+
+    print("✓ Missing Nuvio installations fail closed")
+
+    environment = {
+        "ProgramFiles": str(root / "Program Files"),
+        "LOCALAPPDATA": str(root / "Local"),
+    }
+    candidates = NuvioController.candidate_paths(environment)
+    assert candidates[0] == (
+        root / "Program Files" / "Nuvio" / "Nuvio.exe"
+    )
+    assert candidates[1] == (
+        root / "Local" / "Programs" / "Nuvio" / "Nuvio.exe"
+    )
+
+    print("✓ Machine-wide and per-user installs are supported")
+
+print()
+print("✓ Nuvio controller test passed")

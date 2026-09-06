@@ -543,10 +543,24 @@
                                 id="player"
                                 name="player"
                                 type="text"
+                                list="playback-applications"
                                 maxlength="80"
                                 required
                                 value="{{ profile.media.playback.player }}"
                             >
+                            <datalist id="playback-applications">
+                                {% for application in playback_applications %}
+                                    <option value="{{ application }}"></option>
+                                {% endfor %}
+                            </datalist>
+                            {% if onboarding and onboarding.get('nuvio') and onboarding.nuvio.installed %}
+                                <p class="hint">
+                                    Nuvio Desktop {{ onboarding.nuvio.version or '' }}
+                                    was detected. Orion can launch it now;
+                                    automatic stream analysis will remain off
+                                    until Nuvio exposes a supported playback signal.
+                                </p>
+                            {% endif %}
                         </div>
                         <div>
                             <label for="receiver">Receiver/output</label>

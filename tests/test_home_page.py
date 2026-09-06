@@ -28,11 +28,32 @@ original_system_diagnostics = (
     routes.system_diagnostics
 )
 
+original_nuvio_controller = (
+    routes.nuvio_controller
+)
+
 original_recovery_status = (
     display_recovery_status.get()
 )
 
 try:
+
+    class HomeNuvio:
+
+        def status(self):
+
+            return {
+                "state": "stopped",
+                "installed": True,
+                "running": False,
+                "ready": True,
+                "can_launch": True,
+                "version": "1.1.22",
+                "playback_detection": False,
+                "message": "Nuvio Desktop is installed.",
+            }
+
+    routes.nuvio_controller = HomeNuvio()
 
     class HomeDiagnostics:
 
@@ -181,6 +202,8 @@ try:
     assert 'action="/services/aiostreams/stremio/launch"' in page
     assert 'name="return_to"' in page
     assert routes.service_control_token in page
+    assert "Launch Nuvio" in page
+    assert 'action="/players/nuvio/launch"' in page
     assert "Health &amp; Diagnostics" in page
     assert "System assurance" in page
     assert "7/7" in page
@@ -393,6 +416,10 @@ finally:
 
     routes.system_diagnostics = (
         original_system_diagnostics
+    )
+
+    routes.nuvio_controller = (
+        original_nuvio_controller
     )
 
     display_recovery_status.set(

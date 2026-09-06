@@ -12,6 +12,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- Safe Nuvio Desktop installation detection, version reporting, setup guidance
+  and a protected homepage launch action
+- A Nuvio-aware Cinema Checkup note that clearly separates application
+  readiness from unavailable Windows playback telemetry
 - Opt-in Cinema Session Coordinator for Denon/Marantz receivers, with
   separately enabled power-on, approved-input and unmute actions
 - Protected Launch Stremio shortcut beside Orion's homepage health indicator

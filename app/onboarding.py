@@ -25,11 +25,13 @@ class OnboardingAssistant:
         audio_output,
         stremio,
         service_discovery,
+        nuvio=None,
     ):
 
         self.display = display
         self.audio_output = audio_output
         self.stremio = stremio
+        self.nuvio = nuvio
         self.service_discovery = service_discovery
 
     @staticmethod
@@ -171,6 +173,48 @@ class OnboardingAssistant:
             }
 
         try:
+            nuvio = (
+                self.nuvio.status()
+                if self.nuvio is not None
+                else {
+                    "state": "unavailable",
+                    "installed": False,
+                    "running": False,
+                    "ready": False,
+                    "can_launch": False,
+                    "version": None,
+                    "playback_detection": False,
+                    "message": "Nuvio detection is unavailable.",
+                }
+            )
+        except Exception:
+            nuvio = {
+                "state": "unavailable",
+                "installed": False,
+                "running": False,
+                "ready": False,
+                "can_launch": False,
+                "version": None,
+                "playback_detection": False,
+                "message": "Nuvio detection is unavailable.",
+            }
+
+        stremio_available = bool(
+            stremio.get("ready")
+            or stremio.get("can_launch")
+            or stremio.get("state") == "restart_required"
+        )
+
+        if (
+            not completed
+            and not stremio_available
+            and nuvio.get("installed")
+        ):
+            suggested["media"]["playback"]["player"] = (
+                "Nuvio Desktop"
+            )
+
+        try:
             discovery = self.service_discovery.discover(
                 configured_services=profile["services"]
             )
@@ -251,6 +295,7 @@ class OnboardingAssistant:
             "display": display,
             "audio": audio,
             "stremio": stremio,
+            "nuvio": nuvio,
             "areas": areas,
             "detected_count": sum(
                 1 for area in areas if area["ready"]

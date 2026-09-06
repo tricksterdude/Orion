@@ -69,6 +69,22 @@ class Stremio:
         }
 
 
+class Nuvio:
+
+    def status(self):
+
+        return {
+            "state": "stopped",
+            "installed": True,
+            "running": False,
+            "ready": True,
+            "can_launch": True,
+            "version": "1.1.22",
+            "playback_detection": False,
+            "message": "Nuvio Desktop is installed.",
+        }
+
+
 class Discovery:
 
     CANDIDATES = [
@@ -124,6 +140,7 @@ assistant = OnboardingAssistant(
     audio_output=Audio(),
     stremio=Stremio(),
     service_discovery=Discovery(),
+    nuvio=Nuvio(),
 )
 
 snapshot = assistant.snapshot(PROFILE, completed=False)
@@ -148,10 +165,40 @@ assert snapshot["discovered_services"][0][
 assert snapshot["discovered_services"][1][
     "recommended"
 ] is False
+assert snapshot["nuvio"]["installed"] is True
+
+print("✓ Installed Nuvio is detected without becoming a stream probe")
 
 print("✓ Display, audio, playback and Docker choices detected")
 print("✓ Safe first-run values pre-filled")
 print("✓ Known cinema services recommended")
+
+
+class MissingStremio:
+
+    def status(self):
+
+        return {
+            "state": "unavailable",
+            "ready": False,
+            "can_launch": False,
+            "message": "Stremio is unavailable.",
+        }
+
+
+nuvio_first = OnboardingAssistant(
+    display=Display(),
+    audio_output=Audio(),
+    stremio=MissingStremio(),
+    service_discovery=Discovery(),
+    nuvio=Nuvio(),
+).snapshot(PROFILE, completed=False)
+
+assert nuvio_first["profile"]["media"]["playback"]["player"] == (
+    "Nuvio Desktop"
+)
+
+print("✓ Nuvio is suggested when it is the installed playback app")
 
 completed = assistant.snapshot(PROFILE, completed=True)
 
