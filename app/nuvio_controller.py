@@ -20,6 +20,7 @@ from app.nuvio_bridge import nuvio_playback_telemetry
 
 class WindowsWindowActivator:
 
+    SW_SHOWNORMAL = 1
     SW_RESTORE = 9
     HWND_TOPMOST = -1
     HWND_NOTOPMOST = -2
@@ -64,6 +65,8 @@ class WindowsWindowActivator:
         ]
         user32.IsWindowVisible.argtypes = [wintypes.HWND]
         user32.IsWindowVisible.restype = wintypes.BOOL
+        user32.IsIconic.argtypes = [wintypes.HWND]
+        user32.IsIconic.restype = wintypes.BOOL
         user32.ShowWindowAsync.argtypes = [
             wintypes.HWND,
             wintypes.INT,
@@ -246,7 +249,10 @@ class WindowsWindowActivator:
                 if switch is not None:
                     switch(handle, True)
 
-            return user32.GetForegroundWindow() == handle
+            return (
+                user32.GetForegroundWindow() == handle
+                and not user32.IsIconic(handle)
+            )
         finally:
             for thread in reversed(attached):
                 user32.AttachThreadInput(
@@ -261,6 +267,7 @@ class WindowsWindowActivator:
         process_id_supplier=None,
         title_hint="Nuvio",
         timeout=10.0,
+        settle_seconds=0.6,
     ):
 
         api = self._windows_api()
@@ -269,6 +276,8 @@ class WindowsWindowActivator:
             return False
 
         deadline = time.monotonic() + max(float(timeout), 0.0)
+        stable_handle = None
+        stable_since = None
 
         while True:
             current_process_ids = set(process_ids or ())
@@ -288,7 +297,20 @@ class WindowsWindowActivator:
             )
 
             if handle is not None and self._bring_forward(api, handle):
-                return True
+                now = time.monotonic()
+
+                if stable_handle != handle:
+                    stable_handle = handle
+                    stable_since = now
+                elif (
+                    stable_since is not None
+                    and now - stable_since
+                    >= max(float(settle_seconds), 0.0)
+                ):
+                    return True
+            else:
+                stable_handle = None
+                stable_since = None
 
             if time.monotonic() >= deadline:
                 return False

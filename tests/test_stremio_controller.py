@@ -82,6 +82,9 @@ with TemporaryDirectory() as temporary_directory:
             "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
         ]
     )
+    startupinfo = launches[0][1]["startupinfo"]
+    if startupinfo is not None:
+        assert startupinfo.wShowWindow == 1
 
     print(
         "✓ Updated Stremio launched with compatible "

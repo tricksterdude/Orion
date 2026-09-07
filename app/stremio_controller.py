@@ -258,6 +258,19 @@ class StremioController:
             "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
         ] = " ".join(arguments)
 
+        startupinfo = None
+
+        if hasattr(subprocess, "STARTUPINFO"):
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= getattr(
+                subprocess,
+                "STARTF_USESHOWWINDOW",
+                0,
+            )
+            startupinfo.wShowWindow = (
+                WindowsWindowActivator.SW_SHOWNORMAL
+            )
+
         try:
 
             process = self.process_launcher(
@@ -268,6 +281,7 @@ class StremioController:
                     "CREATE_NO_WINDOW",
                     0,
                 ),
+                startupinfo=startupinfo,
             )
 
         except (OSError, subprocess.SubprocessError):
