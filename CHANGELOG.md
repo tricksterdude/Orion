@@ -12,6 +12,7 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- Silent Windows shortcut and startup launching without a console-window flash
 - Per-user Windows Install, Repair, Check and Uninstall entry points with
   dependency verification, Start Menu integration and profile-safe removal
 - A dedicated multi-resolution Orion application and notification-area icon

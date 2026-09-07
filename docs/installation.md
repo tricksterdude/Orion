@@ -16,6 +16,9 @@ The setup process:
 7. records a non-secret installation receipt under `%LOCALAPPDATA%\Orion`;
 8. starts the notification-area controller.
 
+The Start Menu, optional Desktop and Windows-startup entries use a silent
+Windows launcher, so opening Orion does not flash a console window.
+
 No activation command is required. PowerShell execution-policy restrictions
 are handled by the small command wrapper for this Orion script only.
 

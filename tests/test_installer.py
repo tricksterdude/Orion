@@ -12,6 +12,7 @@ print()
 
 root = Path(__file__).resolve().parents[1]
 script = root / "scripts" / "orion-setup.ps1"
+launcher = root / "scripts" / "orion-launch.vbs"
 install = root / "install-orion.cmd"
 repair = root / "repair-orion.cmd"
 uninstall = root / "uninstall-orion.cmd"
@@ -19,6 +20,7 @@ icon = root / "assets" / "orion.ico"
 icon_master = root / "assets" / "orion-icon.png"
 
 assert script.is_file()
+assert launcher.is_file()
 assert install.is_file()
 assert repair.is_file()
 assert uninstall.is_file()
@@ -34,7 +36,7 @@ assert icon_master.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
 
 before = {
     path: path.stat().st_mtime_ns
-    for path in (script, install, repair, uninstall)
+    for path in (script, launcher, install, repair, uninstall)
 }
 result = subprocess.run(
     [
@@ -73,7 +75,7 @@ assert not any(
 )
 assert before == {
     path: path.stat().st_mtime_ns
-    for path in (script, install, repair, uninstall)
+    for path in (script, launcher, install, repair, uninstall)
 }
 
 print("✓ Read-only installation check reports safe dependency facts")
@@ -82,6 +84,11 @@ source = script.read_text(encoding="utf-8-sig")
 assert 'ValidateSet("Install", "Repair", "Check", "Uninstall")' in source
 assert "requirements.txt" in source
 assert "WScript.Shell" in source
+assert "wscript.exe" in source
+assert "orion-launch.vbs" in source
+launcher_source = launcher.read_text(encoding="utf-8-sig")
+assert 'shell.Run command, 0, False' in launcher_source
+assert 'orion-tray.ps1' in launcher_source
 assert "OrionHomeCinema" in source
 assert "data\\profile" not in source
 assert "secure-settings" not in source.casefold()

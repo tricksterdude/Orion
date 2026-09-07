@@ -9,6 +9,7 @@ $script:ProjectRoot = [System.IO.Path]::GetFullPath(
 $script:Pythonw = Join-Path $script:ProjectRoot ".venv\Scripts\pythonw.exe"
 $script:Background = Join-Path $script:ProjectRoot "background.py"
 $script:IconPath = Join-Path $script:ProjectRoot "assets\orion.ico"
+$script:LauncherScript = Join-Path $script:ProjectRoot "scripts\orion-launch.vbs"
 $script:OrionUrl = "http://127.0.0.1:8765"
 $script:RuntimeMutex = "Local\OrionHomeCinema"
 $script:StopEvent = "Local\OrionHomeCinemaStop"
@@ -212,10 +213,7 @@ function Invoke-OrionPlayer {
 }
 
 function Get-StartupCommand {
-    return (
-        'powershell.exe -NoProfile -WindowStyle Hidden ' +
-        '-ExecutionPolicy Bypass -File "{0}"' -f $PSCommandPath
-    )
+    return ('wscript.exe //B //Nologo "{0}"' -f $script:LauncherScript)
 }
 
 function Test-StartupEnabled {

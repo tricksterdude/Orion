@@ -17,6 +17,7 @@ $script:ProjectRoot = [System.IO.Path]::GetFullPath(
 $script:Requirements = Join-Path $script:ProjectRoot "requirements.txt"
 $script:VersionFile = Join-Path $script:ProjectRoot "config\version.py"
 $script:TrayScript = Join-Path $script:ProjectRoot "scripts\orion-tray.ps1"
+$script:LauncherScript = Join-Path $script:ProjectRoot "scripts\orion-launch.vbs"
 $script:IconPath = Join-Path $script:ProjectRoot "assets\orion.ico"
 $script:VenvDirectory = Join-Path $script:ProjectRoot ".venv"
 $script:VenvPython = Join-Path $script:VenvDirectory "Scripts\python.exe"
@@ -37,10 +38,7 @@ $script:LocalDirectory = Join-Path $env:LOCALAPPDATA "Orion"
 $script:ManifestPath = Join-Path $script:LocalDirectory "installation.json"
 
 function Get-TrayCommand {
-    return (
-        'powershell.exe -NoProfile -WindowStyle Hidden ' +
-        '-ExecutionPolicy Bypass -File "{0}"' -f $script:TrayScript
-    )
+    return ('wscript.exe //B //Nologo "{0}"' -f $script:LauncherScript)
 }
 
 function Get-OrionVersion {
@@ -107,6 +105,7 @@ function Get-InstallStatus {
         source_ready = (
             (Test-Path -LiteralPath $script:Requirements -PathType Leaf) -and
             (Test-Path -LiteralPath $script:TrayScript -PathType Leaf) -and
+            (Test-Path -LiteralPath $script:LauncherScript -PathType Leaf) -and
             (Test-Path -LiteralPath $script:IconPath -PathType Leaf)
         )
         environment_ready = Test-Path `
@@ -200,11 +199,8 @@ function New-OrionShortcut {
     New-Item -ItemType Directory -Path $directory -Force | Out-Null
     $shell = New-Object -ComObject WScript.Shell
     $shortcut = $shell.CreateShortcut($Path)
-    $shortcut.TargetPath = "powershell.exe"
-    $shortcut.Arguments = (
-        '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass ' +
-        '-File "{0}"' -f $script:TrayScript
-    )
+    $shortcut.TargetPath = Join-Path $env:SystemRoot "System32\wscript.exe"
+    $shortcut.Arguments = '//B //Nologo "{0}"' -f $script:LauncherScript
     $shortcut.WorkingDirectory = $script:ProjectRoot
     $shortcut.Description = "Open Orion Home Cinema"
     $shortcut.IconLocation = "$script:IconPath,0"
@@ -251,11 +247,8 @@ function Write-InstallManifest {
 
 function Start-OrionTray {
     Start-Process `
-        -FilePath "powershell.exe" `
-        -ArgumentList (
-            '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass ' +
-            '-File "{0}"' -f $script:TrayScript
-        ) `
+        -FilePath "wscript.exe" `
+        -ArgumentList ('//B //Nologo "{0}"' -f $script:LauncherScript) `
         -WorkingDirectory $script:ProjectRoot `
         -WindowStyle Hidden
 }
