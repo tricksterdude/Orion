@@ -37,6 +37,8 @@ the Docker services that support the cinema system.
 - Windows notification-area controller for opening, starting, safely stopping
   and restarting Orion, launching installed Stremio or Nuvio players, with an
   optional Start with Windows setting
+- Per-user Install, Repair and Uninstall entry points that create and verify
+  Orion's private environment without deleting local profiles or settings
 - One-button Cinema Checkup preflight with clear readiness guidance and no
   hardware or service changes
 - Windows pull-request regression checks for critical workflows
@@ -124,7 +126,7 @@ version numbers.
 
 ### 6. Public application experience
 
-- Guided installation and dependency checks
+- ✅ Add a safe per-user source installer with dependency checks and repair
 - ✅ Add a Windows notification-area controller with safe start, stop,
   restart, open and per-user startup controls
 - Package the controller, dependencies and shortcuts in a guided installer

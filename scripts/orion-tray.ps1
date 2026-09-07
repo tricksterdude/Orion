@@ -8,6 +8,8 @@ $script:ProjectRoot = [System.IO.Path]::GetFullPath(
 )
 $script:Pythonw = Join-Path $script:ProjectRoot ".venv\Scripts\pythonw.exe"
 $script:Background = Join-Path $script:ProjectRoot "background.py"
+$script:IconPath = Join-Path $script:ProjectRoot "assets\orion.ico"
+$script:LauncherScript = Join-Path $script:ProjectRoot "scripts\orion-launch.vbs"
 $script:OrionUrl = "http://127.0.0.1:8765"
 $script:RuntimeMutex = "Local\OrionHomeCinema"
 $script:StopEvent = "Local\OrionHomeCinemaStop"
@@ -211,6 +213,10 @@ function Invoke-OrionPlayer {
 }
 
 function Get-StartupCommand {
+    return ('wscript.exe //B //Nologo "{0}"' -f $script:LauncherScript)
+}
+
+function Get-LegacyStartupCommand {
     return (
         'powershell.exe -NoProfile -WindowStyle Hidden ' +
         '-ExecutionPolicy Bypass -File "{0}"' -f $PSCommandPath
@@ -223,7 +229,11 @@ function Test-StartupEnabled {
             -Path $script:StartupPath `
             -Name $script:StartupName `
             -ErrorAction Stop
-        return ([string]$value).Trim() -eq (Get-StartupCommand)
+        $current = ([string]$value).Trim()
+        return (
+            $current -eq (Get-StartupCommand) -or
+            $current -eq (Get-LegacyStartupCommand)
+        )
     }
     catch {
         return $false
@@ -270,6 +280,7 @@ if (-not $createdNew) {
 
 $notify = $null
 $menu = $null
+$trayIcon = $null
 
 try {
     if (-not $SmokeTest) {
@@ -277,7 +288,14 @@ try {
     }
 
     $notify = [System.Windows.Forms.NotifyIcon]::new()
-    $notify.Icon = [System.Drawing.SystemIcons]::Application
+
+    if (Test-Path -LiteralPath $script:IconPath -PathType Leaf) {
+        $trayIcon = [System.Drawing.Icon]::new($script:IconPath)
+        $notify.Icon = $trayIcon
+    }
+    else {
+        $notify.Icon = [System.Drawing.SystemIcons]::Application
+    }
     $notify.Text = "Orion Home Cinema"
     $notify.Visible = $true
 
@@ -395,6 +413,9 @@ finally {
     }
     if ($null -ne $menu) {
         $menu.Dispose()
+    }
+    if ($null -ne $trayIcon) {
+        $trayIcon.Dispose()
     }
     if ($createdNew) {
         $trayMutex.ReleaseMutex()

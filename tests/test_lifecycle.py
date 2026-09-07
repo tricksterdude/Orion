@@ -154,9 +154,16 @@ startup = StartupRegistration(registry=registry)
 assert startup.enabled() is False
 assert startup.set_enabled(True) is True
 assert startup.enabled() is True
-assert "orion-tray.ps1" in registry.values["OrionHomeCinema"]
+assert "wscript.exe" in registry.values["OrionHomeCinema"]
+assert "orion-launch.vbs" in registry.values["OrionHomeCinema"]
 assert startup.set_enabled(False) is True
 assert startup.enabled() is False
+
+registry.values["OrionHomeCinema"] = startup.legacy_command()
+assert startup.enabled() is True
+assert startup.set_enabled(True) is True
+assert "orion-launch.vbs" in registry.values["OrionHomeCinema"]
+assert "powershell.exe" not in registry.values["OrionHomeCinema"]
 
 print("✓ Start-with-Windows registration is explicit and reversible")
 
@@ -168,6 +175,8 @@ tray_script = (
 assert 'Items.Add("Launch Stremio")' in tray_script
 assert 'Items.Add("Launch Nuvio")' in tray_script
 assert "/tray/players/$PlayerId/launch" in tray_script
+assert 'assets\\orion.ico' in tray_script
+assert 'orion-launch.vbs' in tray_script
 
 print("✓ Tray exposes supported player launch actions")
 print()
