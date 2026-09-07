@@ -313,6 +313,12 @@ class OnboardingAssistant:
         )
         detected_providers = self._providers(provider_sources)
 
+        if (
+            nuvio.get("installed")
+            and "Nuvio" not in detected_providers
+        ):
+            detected_providers.append("Nuvio")
+
         if not completed and not suggested["providers"]:
             suggested["providers"] = detected_providers
 

@@ -12,6 +12,11 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- Local Nuvio/AIOStreams bridge manifest that matches the exact signed stream
+  selected by Nuvio without exposing the saved add-on credential
+- Version-gated Nuvio playback lifecycle capture and FFprobe metadata handoff
+  for display, spatial-audio, AVR and playback-history coordination
+- Homepage bridge setup with a copyable, credential-free localhost URL
 - Windows notification-area lifecycle controller with Open, Start, Stop,
   Restart and an explicit per-user Start with Windows option
 - Cooperative cross-process shutdown so tray actions allow active display,

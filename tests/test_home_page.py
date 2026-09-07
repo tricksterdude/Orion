@@ -49,7 +49,7 @@ try:
                 "ready": True,
                 "can_launch": True,
                 "version": "1.1.22",
-                "playback_detection": False,
+                "playback_detection": True,
                 "message": "Nuvio Desktop is installed.",
             }
 
@@ -204,6 +204,9 @@ try:
     assert routes.service_control_token in page
     assert "Launch Nuvio" in page
     assert 'action="/players/nuvio/launch"' in page
+    assert "Enable automatic cinema switching in Nuvio" in page
+    assert routes.nuvio_bridge.manifest_url() in page
+    assert "Copy URL" in page
     assert "Health &amp; Diagnostics" in page
     assert "System assurance" in page
     assert "7/7" in page

@@ -25,6 +25,7 @@ class SetupProfileManager:
     SUPPORTED_PROVIDERS = (
         "AIOStreams",
         "UsenetStreamer",
+        "Nuvio",
     )
     CONTAINER_PATTERN = re.compile(
         r"^[A-Za-z0-9][A-Za-z0-9_.-]*$"

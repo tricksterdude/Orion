@@ -1,0 +1,473 @@
+import json
+import re
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import quote, urlparse
+
+import requests
+
+from app.api.aiostreams_templates import (
+    AIOStreamsTemplateUpdates,
+    TemplateUpdateError,
+)
+from app.local_configuration import services_config_path
+
+
+def java_string_hash(value):
+
+    number = 0
+    encoded = value.encode(
+        "utf-16-be",
+        errors="surrogatepass",
+    )
+
+    for index in range(0, len(encoded), 2):
+        character = (
+            encoded[index] << 8
+            | encoded[index + 1]
+        )
+        number = (
+            31 * number + character
+        ) & 0xFFFFFFFF
+
+    if number >= 0x80000000:
+        number -= 0x100000000
+
+    return number
+
+
+class NuvioStreamRegistry:
+
+    MAX_QUERIES = 32
+    MAX_AGE_SECONDS = 180
+
+    def __init__(self, clock=None):
+
+        self.clock = clock or time.monotonic
+        self._lock = threading.Lock()
+        self._queries = {}
+
+    def remember(self, content_type, content_id, streams):
+
+        fingerprints = {}
+
+        for stream in streams:
+
+            if not isinstance(stream, dict):
+                continue
+
+            stream_url = stream.get("url")
+
+            if not isinstance(stream_url, str):
+                continue
+
+            fingerprint = (
+                len(stream_url),
+                java_string_hash(stream_url),
+            )
+            candidate = {
+                "url": stream_url,
+                "filename": (
+                    stream.get("behaviorHints")
+                    or {}
+                ).get("filename"),
+                "source_host": (
+                    urlparse(stream_url).hostname
+                ),
+            }
+
+            fingerprints.setdefault(
+                fingerprint,
+                [],
+            ).append(candidate)
+
+        now = self.clock()
+
+        with self._lock:
+            self._discard_expired(now)
+            self._queries[
+                (content_type, content_id)
+            ] = {
+                "saved_at": now,
+                "fingerprints": fingerprints,
+            }
+
+            while len(self._queries) > self.MAX_QUERIES:
+                oldest = min(
+                    self._queries,
+                    key=lambda key: self._queries[
+                        key
+                    ]["saved_at"],
+                )
+                self._queries.pop(oldest, None)
+
+    def resolve(
+        self,
+        content_type,
+        content_id,
+        length,
+        fingerprint_hash,
+    ):
+
+        now = self.clock()
+
+        with self._lock:
+            self._discard_expired(now)
+            query = self._queries.get(
+                (content_type, content_id)
+            )
+
+            if query is None:
+                return None
+
+            matches = query["fingerprints"].get(
+                (int(length), int(fingerprint_hash)),
+                [],
+            )
+
+            if len(matches) != 1:
+                return None
+
+            return dict(matches[0])
+
+    def _discard_expired(self, now):
+
+        expired = [
+            key
+            for key, value in self._queries.items()
+            if now - value["saved_at"]
+            > self.MAX_AGE_SECONDS
+        ]
+
+        for key in expired:
+            self._queries.pop(key, None)
+
+
+class NuvioPlaybackTelemetry:
+
+    STREAM_EVENT = re.compile(
+        r"\(StreamsRepo\) Found \d+ addons "
+        r"for stream type=(movie|series) "
+        r"id=(\S+)"
+    )
+    ATTACH_EVENT = re.compile(
+        r"\(NativePlayerControls\) attach requested "
+        r".*?length=(\d+) hash=(-?\d+)"
+    )
+    PLAYING_EVENT = re.compile(
+        r"\(NativePlayerControls\) updateControls "
+        r".*?title=(.*?) pos=(\d+) duration=(\d+)"
+    )
+    STOP_EVENT = re.compile(
+        r"\(NativePlayerControls\) "
+        r"pre-navigation dispose (?:started|completed)"
+    )
+
+    def __init__(self, registry=None):
+
+        self.registry = registry or NuvioStreamRegistry()
+        self._lock = threading.Lock()
+        self._content_type = None
+        self._content_id = None
+        self._selected = None
+        self._title = None
+        self._playing = False
+        self._selection_generation = 0
+        self._stop_generation = 0
+
+    def consume(self, line):
+
+        stream = self.STREAM_EVENT.search(line)
+
+        if stream:
+            with self._lock:
+                self._content_type = stream.group(1)
+                self._content_id = stream.group(2)
+            return
+
+        attach = self.ATTACH_EVENT.search(line)
+
+        if attach:
+            with self._lock:
+                content_type = self._content_type
+                content_id = self._content_id
+
+            if content_type and content_id:
+                selected = self.registry.resolve(
+                    content_type,
+                    content_id,
+                    int(attach.group(1)),
+                    int(attach.group(2)),
+                )
+
+                if selected is not None:
+                    selected["content_type"] = content_type
+                    selected["content_id"] = content_id
+
+                    with self._lock:
+                        self._selected = selected
+                        self._playing = True
+                        self._selection_generation += 1
+            return
+
+        playing = self.PLAYING_EVENT.search(line)
+
+        if playing:
+            duration = int(playing.group(3))
+
+            if duration > 0:
+                with self._lock:
+                    self._title = playing.group(1).strip()
+                    if self._selected is not None:
+                        self._playing = True
+            return
+
+        if self.STOP_EVENT.search(line):
+            with self._lock:
+                if self._playing or self._selected:
+                    self._playing = False
+                    self._selected = None
+                    self._stop_generation += 1
+
+    def process_stopped(self):
+
+        with self._lock:
+            if self._playing or self._selected:
+                self._playing = False
+                self._selected = None
+                self._stop_generation += 1
+
+    def snapshot(self):
+
+        with self._lock:
+            return {
+                "playing": self._playing,
+                "selected": (
+                    dict(self._selected)
+                    if self._selected is not None
+                    else None
+                ),
+                "title": self._title,
+                "selection_generation": (
+                    self._selection_generation
+                ),
+                "stop_generation": self._stop_generation,
+            }
+
+
+@dataclass(frozen=True)
+class NuvioBridgeResponse:
+
+    body: bytes
+    status_code: int
+    content_type: str
+
+
+class NuvioAIOStreamsBridge:
+
+    PATH_PATTERN = re.compile(
+        r"^[A-Za-z0-9._~!$&'()*+,;=:@%/-]+$"
+    )
+    STREAM_PATH = re.compile(
+        r"^stream/(movie|series)/(.+)\.json$"
+    )
+    MAX_QUERY_LENGTH = 4096
+    MAX_RESPONSE_BYTES = 10 * 1024 * 1024
+
+    def __init__(
+        self,
+        registry=None,
+        template_updates=None,
+        services_path=None,
+        session_factory=None,
+    ):
+
+        self.registry = registry or NuvioStreamRegistry()
+        self.template_updates = (
+            template_updates
+            or AIOStreamsTemplateUpdates()
+        )
+        self.services_path = Path(
+            services_path
+            or services_config_path()
+        )
+        self.session_factory = (
+            session_factory or requests.Session
+        )
+
+    @staticmethod
+    def manifest_url():
+
+        return (
+            "http://127.0.0.1:8765/"
+            "players/nuvio/bridge/manifest.json"
+        )
+
+    def _base_url(self):
+
+        try:
+            document = json.loads(
+                self.services_path.read_text(
+                    encoding="utf-8"
+                )
+            )
+        except (OSError, ValueError, TypeError) as error:
+            raise TemplateUpdateError(
+                "The local AIOStreams service is not configured."
+            ) from error
+
+        for service in document.get("services", []):
+
+            if not isinstance(service, dict):
+                continue
+
+            identifiers = {
+                str(service.get("name", "")).casefold(),
+                str(service.get("container", "")).casefold(),
+            }
+
+            if "aiostreams" not in identifiers:
+                continue
+
+            return self.template_updates._local_base_url(
+                str(service.get("url", ""))
+            )
+
+        raise TemplateUpdateError(
+            "The local AIOStreams service is not configured."
+        )
+
+    def _upstream_url(self, subpath, query_string=""):
+
+        if (
+            not subpath
+            or len(subpath) > 2048
+            or ".." in subpath
+            or "\\" in subpath
+            or not self.PATH_PATTERN.fullmatch(subpath)
+        ):
+            raise TemplateUpdateError(
+                "The requested AIOStreams path is invalid."
+            )
+
+        if len(query_string) > self.MAX_QUERY_LENGTH:
+            raise TemplateUpdateError(
+                "The AIOStreams query is too large."
+            )
+
+        state = self.template_updates._load_state()
+
+        if not state or not state.get("encrypted_password"):
+            raise TemplateUpdateError(
+                "Relink AIOStreams in Orion before installing "
+                "the Nuvio bridge."
+            )
+
+        target = (
+            f"{self._base_url()}/stremio/"
+            f"{quote(state['uuid'], safe='')}/"
+            f"{quote(state['encrypted_password'], safe='')}/"
+            f"{subpath}"
+        )
+
+        if query_string:
+            target += f"?{query_string}"
+
+        return target
+
+    def fetch(self, subpath, query_string=""):
+
+        target = self._upstream_url(
+            subpath,
+            query_string,
+        )
+        session = self.session_factory()
+
+        try:
+            response = session.get(
+                target,
+                timeout=20,
+                allow_redirects=False,
+            )
+            body = response.content
+
+            if len(body) > self.MAX_RESPONSE_BYTES:
+                raise TemplateUpdateError(
+                    "The AIOStreams response was too large."
+                )
+
+            content_type = response.headers.get(
+                "Content-Type",
+                "application/json",
+            )
+
+            if response.status_code == 200:
+                body = self._prepare_body(
+                    subpath,
+                    body,
+                )
+
+            return NuvioBridgeResponse(
+                body=body,
+                status_code=response.status_code,
+                content_type=content_type,
+            )
+        except requests.RequestException as error:
+            raise TemplateUpdateError(
+                "The local AIOStreams service could not be reached."
+            ) from error
+        finally:
+            session.close()
+
+    def _prepare_body(self, subpath, body):
+
+        try:
+            document = json.loads(
+                body.decode("utf-8")
+            )
+        except (UnicodeDecodeError, ValueError, TypeError):
+            return body
+
+        if subpath == "manifest.json":
+            if isinstance(document, dict):
+                identifier = str(
+                    document.get("id")
+                    or "aiostreams"
+                )
+                document["id"] = (
+                    identifier + ".orion.nuvio"
+                )
+                name = str(
+                    document.get("name")
+                    or "AIOStreams"
+                )
+                document["name"] = (
+                    name + " via Orion"
+                )
+
+            return json.dumps(document).encode("utf-8")
+
+        match = self.STREAM_PATH.fullmatch(subpath)
+
+        if match and isinstance(document, dict):
+            streams = document.get("streams", [])
+
+            if isinstance(streams, list):
+                self.registry.remember(
+                    match.group(1),
+                    match.group(2),
+                    streams,
+                )
+
+        return body
+
+
+nuvio_stream_registry = NuvioStreamRegistry()
+nuvio_playback_telemetry = NuvioPlaybackTelemetry(
+    registry=nuvio_stream_registry
+)
+nuvio_aiostreams_bridge = NuvioAIOStreamsBridge(
+    registry=nuvio_stream_registry
+)

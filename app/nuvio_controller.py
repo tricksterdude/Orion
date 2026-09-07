@@ -1,6 +1,7 @@
 import os
 import re
 import subprocess
+import threading
 import time
 from ctypes import (
     POINTER,
@@ -13,6 +14,8 @@ from ctypes import wintypes
 from pathlib import Path
 
 import psutil
+
+from app.nuvio_bridge import nuvio_playback_telemetry
 
 
 class WindowsWindowActivator:
@@ -213,6 +216,9 @@ class WindowsWindowActivator:
 class NuvioController:
 
     PROCESS_NAME = "nuvio.exe"
+    SUPPORTED_TELEMETRY_VERSIONS = {
+        "1.1.22",
+    }
     VERSION_PATTERN = re.compile(
         r"-Djpackage\.app-version=([^\r\n]+)"
     )
@@ -224,6 +230,7 @@ class NuvioController:
         executable=None,
         environment=None,
         window_activator=None,
+        telemetry=None,
     ):
 
         self.process_iter = (
@@ -240,6 +247,10 @@ class NuvioController:
         self.window_activator = (
             window_activator or WindowsWindowActivator()
         )
+        self.telemetry = (
+            telemetry or nuvio_playback_telemetry
+        )
+        self._capture_active = False
         self.executable = (
             Path(executable)
             if executable is not None
@@ -437,6 +448,13 @@ class NuvioController:
 
         return match.group(1).strip() or None
 
+    def playback_detection_supported(self):
+
+        return (
+            self.installed_version()
+            in self.SUPPORTED_TELEMETRY_VERSIONS
+        )
+
     def status(self):
 
         installed = self.is_installed()
@@ -469,7 +487,13 @@ class NuvioController:
                 if installed
                 else None
             ),
-            "playback_detection": False,
+            "playback_detection": (
+                version
+                in self.SUPPORTED_TELEMETRY_VERSIONS
+            ),
+            "playback_capture_active": (
+                self._capture_active
+            ),
             "message": message,
         }
 
@@ -479,14 +503,27 @@ class NuvioController:
 
         if status["running"]:
             foregrounded = self._activate()
-            return {
-                "ok": True,
-                "foregrounded": foregrounded,
-                "message": (
+
+            if self._capture_active:
+                message = (
                     "Nuvio Desktop brought to the foreground."
                     if foregrounded
                     else "Nuvio Desktop is already running."
+                )
+            else:
+                message = (
+                    "Nuvio Desktop was already running. Close it fully "
+                    "and launch it again from Orion to enable automatic "
+                    "cinema switching."
+                )
+
+            return {
+                "ok": True,
+                "foregrounded": foregrounded,
+                "playback_capture_active": (
+                    self._capture_active
                 ),
+                "message": message,
             }
 
         if not status["can_launch"]:
@@ -504,12 +541,20 @@ class NuvioController:
                     "CREATE_NO_WINDOW",
                     0,
                 ),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
             )
         except (OSError, subprocess.SubprocessError):
             return {
                 "ok": False,
                 "message": "Orion could not launch Nuvio Desktop.",
             }
+
+        self._capture_output(process)
 
         process_id = getattr(process, "pid", None)
         foregrounded = self._activate(
@@ -519,9 +564,43 @@ class NuvioController:
         return {
             "ok": True,
             "foregrounded": foregrounded,
+            "playback_capture_active": (
+                self._capture_active
+            ),
             "message": (
                 "Nuvio Desktop launched in the foreground."
                 if foregrounded
                 else "Nuvio Desktop launched."
             ),
         }
+
+    def _capture_output(self, process):
+
+        output = getattr(process, "stdout", None)
+
+        if output is None:
+            return
+
+        self._capture_active = True
+
+        def consume():
+
+            try:
+                for line in output:
+                    self.telemetry.consume(line)
+            except (OSError, ValueError):
+                pass
+            finally:
+                try:
+                    output.close()
+                except (OSError, ValueError):
+                    pass
+
+                self.telemetry.process_stopped()
+                self._capture_active = False
+
+        threading.Thread(
+            target=consume,
+            name="orion-nuvio-telemetry",
+            daemon=True,
+        ).start()

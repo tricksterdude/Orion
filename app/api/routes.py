@@ -45,6 +45,7 @@ from app.display.adapter import DisplayAdapter
 from app.display.restore import DisplayRestore
 from app.media.title import friendly_media_title
 from app.nuvio_controller import NuvioController
+from app.nuvio_bridge import nuvio_aiostreams_bridge
 from app.onboarding import OnboardingAssistant, OnboardingError
 from app.playback.history import PlaybackHistory
 from app.recovery_status import display_recovery_status
@@ -85,6 +86,7 @@ service_registry = ServiceRegistry()
 service_controller = ServiceController()
 stremio_controller = StremioController()
 nuvio_controller = NuvioController()
+nuvio_bridge = nuvio_aiostreams_bridge
 aiostreams_template_updates = (
     AIOStreamsTemplateUpdates()
 )
@@ -304,6 +306,7 @@ def home_route():
         audio_guidance_token=audio_guidance_token,
         service_control_token=service_control_token,
         nuvio_status=nuvio_controller.status(),
+        nuvio_bridge_url=nuvio_bridge.manifest_url(),
     )
 
 
@@ -1262,11 +1265,10 @@ def nuvio_launch_route():
 
     result = nuvio_controller.launch()
 
-    if result["ok"]:
+    if result.get("playback_capture_active"):
         result["message"] += (
-            " Orion can detect whether the application is running; "
-            "automatic stream analysis remains disabled until Nuvio "
-            "provides a supported playback signal."
+            " Automatic cinema switching is available for streams "
+            "played through Orion's Nuvio bridge."
         )
 
     return redirect(
@@ -1280,6 +1282,41 @@ def nuvio_launch_route():
             update_message=result["message"],
         )
     )
+
+
+@home.get("/players/nuvio/bridge/<path:subpath>")
+def nuvio_bridge_route(subpath):
+
+    try:
+        result = nuvio_bridge.fetch(
+            subpath,
+            request.query_string.decode(
+                "latin-1"
+            ),
+        )
+    except TemplateUpdateError as error:
+        response = make_response(
+            {
+                "error": "Nuvio bridge unavailable",
+                "message": str(error),
+            },
+            503,
+        )
+    else:
+        response = Response(
+            result.body,
+            status=result.status_code,
+            content_type=result.content_type,
+        )
+
+    response.headers["Cache-Control"] = (
+        "no-store, max-age=0"
+    )
+    response.headers["X-Content-Type-Options"] = (
+        "nosniff"
+    )
+
+    return response
 
 
 @home.post("/services/<requested_slug>/control/<action>")

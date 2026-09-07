@@ -173,6 +173,53 @@
             transform: none;
         }
 
+        .nuvio-bridge-setup {
+            max-width: 820px;
+            margin-top: 18px;
+            padding: 18px 20px;
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            background: rgba(13, 23, 40, 0.72);
+        }
+
+        .nuvio-bridge-setup summary {
+            color: var(--cyan);
+            cursor: pointer;
+            font-weight: 850;
+        }
+
+        .nuvio-bridge-setup p {
+            margin: 14px 0;
+            color: var(--muted);
+            line-height: 1.5;
+        }
+
+        .nuvio-bridge-copy {
+            display: flex;
+            gap: 10px;
+        }
+
+        .nuvio-bridge-copy input {
+            min-width: 0;
+            flex: 1;
+            padding: 11px 13px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: var(--background);
+            color: var(--text);
+            font: inherit;
+        }
+
+        .nuvio-bridge-copy button {
+            padding: 11px 18px;
+            border: 1px solid rgba(56, 207, 255, 0.45);
+            border-radius: 999px;
+            background: rgba(56, 207, 255, 0.10);
+            color: var(--cyan);
+            cursor: pointer;
+            font-weight: 850;
+        }
+
         .quick-nav {
             display: flex;
             flex-wrap: wrap;
@@ -1042,6 +1089,30 @@
                 {% endif %}
             </div>
 
+            {% if nuvio_status.installed and nuvio_status.playback_detection %}
+                <details class="nuvio-bridge-setup">
+                    <summary>Enable automatic cinema switching in Nuvio</summary>
+                    <p>
+                        Copy this local manifest into Nuvio's Addons page,
+                        then remove the direct AIOStreams entry from Nuvio.
+                        The bridge works only while Orion is running and keeps
+                        temporary stream fingerprints in memory.
+                    </p>
+                    <div class="nuvio-bridge-copy">
+                        <input
+                            id="nuvio-bridge-url"
+                            type="text"
+                            value="{{ nuvio_bridge_url }}"
+                            readonly
+                            aria-label="Orion Nuvio bridge manifest URL"
+                        >
+                        <button id="copy-nuvio-bridge" type="button">
+                            Copy URL
+                        </button>
+                    </div>
+                </details>
+            {% endif %}
+
             {% if update_result %}
                 <div
                     class="
@@ -1684,6 +1755,24 @@
     {% endif %}
 
     <script>
+        (() => {
+            const button = document.getElementById("copy-nuvio-bridge");
+            const field = document.getElementById("nuvio-bridge-url");
+
+            if (!button || !field) return;
+
+            button.addEventListener("click", async () => {
+                try {
+                    await navigator.clipboard.writeText(field.value);
+                    button.textContent = "Copied";
+                } catch (error) {
+                    field.select();
+                    document.execCommand("copy");
+                    button.textContent = "Copied";
+                }
+            });
+        })();
+
         (() => {
             const panel = document.getElementById("audio-guidance");
             const state = document.getElementById("audio-guidance-state");

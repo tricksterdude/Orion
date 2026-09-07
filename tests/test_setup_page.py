@@ -57,6 +57,7 @@ class FakeProfileManager:
     SUPPORTED_PROVIDERS = (
         "AIOStreams",
         "UsenetStreamer",
+        "Nuvio",
     )
 
     def __init__(self):
@@ -134,6 +135,13 @@ class FakeOnboarding:
                 "state": "ready",
                 "ready": True,
                 "message": "Playback detection is ready.",
+            },
+            "nuvio": {
+                "state": "stopped",
+                "installed": True,
+                "running": False,
+                "version": "1.1.22",
+                "playback_detection": True,
             },
             "areas": [
                 {
@@ -249,6 +257,8 @@ try:
     assert 'name="movie_refresh_rate"' not in page
     assert 'name="tv_refresh_rate"' not in page
     assert "AIOStreams" in page
+    assert 'value="Nuvio"' in page
+    assert "local bridge manifest" in page
     assert 'list="playback-applications"' in page
     assert '<option value="Stremio"></option>' in page
     assert '<option value="Nuvio Desktop"></option>' in page
