@@ -129,6 +129,87 @@ function Open-OrionDashboard {
     return $false
 }
 
+function Test-SupportedPlayerInstalled {
+    param([string]$PlayerId)
+
+    if ($PlayerId -eq "stremio") {
+        return Test-Path -LiteralPath (
+            Join-Path $env:LOCALAPPDATA `
+                "Programs\Stremio\stremio-shell-ng.exe"
+        ) -PathType Leaf
+    }
+
+    if ($PlayerId -eq "nuvio") {
+        $candidates = @(
+            (Join-Path $env:ProgramFiles "Nuvio\Nuvio.exe"),
+            (Join-Path $env:LOCALAPPDATA "Programs\Nuvio\Nuvio.exe"),
+            (Join-Path $env:LOCALAPPDATA "Nuvio\Nuvio.exe")
+        )
+
+        return $null -ne (
+            $candidates |
+                Where-Object {
+                    $_ -and (
+                        Test-Path -LiteralPath $_ -PathType Leaf
+                    )
+                } |
+                Select-Object -First 1
+        )
+    }
+
+    return $false
+}
+
+function Get-OrionPlayerCatalog {
+    if (-not (Start-OrionRuntime)) {
+        return $null
+    }
+
+    try {
+        return Invoke-RestMethod `
+            -Uri "$($script:OrionUrl)/tray/players" `
+            -Method Get `
+            -TimeoutSec 5
+    }
+    catch {
+        Write-TrayLog "Player list unavailable: $($_.Exception.Message)"
+        return $null
+    }
+}
+
+function Invoke-OrionPlayer {
+    param([string]$PlayerId)
+
+    $catalog = Get-OrionPlayerCatalog
+
+    if ($null -eq $catalog) {
+        return "Orion could not load the available media players."
+    }
+
+    $player = @($catalog.players) |
+        Where-Object { $_.id -eq $PlayerId } |
+        Select-Object -First 1
+
+    if ($null -eq $player -or -not $player.available) {
+        return "That media player is not available on this computer."
+    }
+
+    try {
+        $response = Invoke-RestMethod `
+            -Uri "$($script:OrionUrl)/tray/players/$PlayerId/launch" `
+            -Method Post `
+            -Body @{ token = [string]$catalog.token } `
+            -ContentType "application/x-www-form-urlencoded" `
+            -TimeoutSec 20
+        Write-TrayLog $response.message
+        return [string]$response.message
+    }
+    catch {
+        Write-TrayLog "Player launch failed: $($_.Exception.Message)"
+        return "Orion could not launch the media player."
+    }
+}
+
 function Get-StartupCommand {
     return (
         'powershell.exe -NoProfile -WindowStyle Hidden ' +
@@ -202,6 +283,9 @@ try {
 
     $menu = [System.Windows.Forms.ContextMenuStrip]::new()
     $openItem = $menu.Items.Add("Open Orion")
+    $menu.Items.Add("-") | Out-Null
+    $stremioItem = $menu.Items.Add("Launch Stremio")
+    $nuvioItem = $menu.Items.Add("Launch Nuvio")
     $statusItem = $menu.Items.Add("Status")
     $statusItem.Enabled = $false
     $menu.Items.Add("-") | Out-Null
@@ -225,6 +309,8 @@ try {
             else { "Start Orion" }
         )
         $stopItem.Enabled = $running
+        $stremioItem.Visible = Test-SupportedPlayerInstalled "stremio"
+        $nuvioItem.Visible = Test-SupportedPlayerInstalled "nuvio"
         $startupItem.Checked = Test-StartupEnabled
         $notify.Text = $(
             if ($running) { "Orion Home Cinema - Running" }
@@ -234,6 +320,26 @@ try {
 
     $openItem.add_Click({
         Open-OrionDashboard | Out-Null
+    })
+
+    $stremioItem.add_Click({
+        $message = Invoke-OrionPlayer "stremio"
+        $notify.ShowBalloonTip(
+            4000,
+            "Orion Home Cinema",
+            $message,
+            [System.Windows.Forms.ToolTipIcon]::Info
+        )
+    })
+
+    $nuvioItem.add_Click({
+        $message = Invoke-OrionPlayer "nuvio"
+        $notify.ShowBalloonTip(
+            4000,
+            "Orion Home Cinema",
+            $message,
+            [System.Windows.Forms.ToolTipIcon]::Info
+        )
     })
 
     $restartItem.add_Click({

@@ -12,6 +12,8 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- **Launch Stremio** and **Launch Nuvio** actions in the Windows tray; player
+  launches remain inside Orion so monitoring and cinema preparation stay active
 - Readiness-driven Nuvio bridge setup that recognises an existing local
   AIOStreams link, enables Nuvio monitoring safely and explains how template
   and manifest updates flow through the bridge

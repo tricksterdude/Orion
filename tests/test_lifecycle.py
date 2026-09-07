@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from app.lifecycle import (
     OrionLifecycleController,
     RuntimeStopSignal,
@@ -157,5 +159,16 @@ assert startup.set_enabled(False) is True
 assert startup.enabled() is False
 
 print("✓ Start-with-Windows registration is explicit and reversible")
+
+tray_script = (
+    Path(__file__).resolve().parents[1]
+    / "scripts"
+    / "orion-tray.ps1"
+).read_text(encoding="utf-8-sig")
+assert 'Items.Add("Launch Stremio")' in tray_script
+assert 'Items.Add("Launch Nuvio")' in tray_script
+assert "/tray/players/$PlayerId/launch" in tray_script
+
+print("✓ Tray exposes supported player launch actions")
 print()
 print("✓ Orion lifecycle test passed")
