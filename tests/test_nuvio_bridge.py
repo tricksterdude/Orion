@@ -234,6 +234,8 @@ with TemporaryDirectory() as directory:
     assert stopping["handover_pending"] is True
     assert stopping["stop_generation"] == 0
 
+    # The next episode can take longer than the basic stop grace to resolve.
+    now[0] += 8.0
     next_url = "https://media.invalid/signed/next-episode"
     registry.remember(
         "series",
@@ -244,6 +246,10 @@ with TemporaryDirectory() as directory:
         "Debug: (StreamsRepo) Found 6 addons for stream "
         "type=series id=tt1234567:1:2"
     )
+    now[0] += 20.0
+    resolving = telemetry.snapshot()
+    assert resolving["handover_pending"] is True
+    assert resolving["stop_generation"] == 0
     telemetry.consume(
         "Debug: (NativePlayerControls) attach requested "
         f"source=scheme=https length={len(next_url)} "

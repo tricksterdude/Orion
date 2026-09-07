@@ -126,6 +126,7 @@ telemetry.consume(
     "dispose completed handle=1"
 )
 
+now[0] += 8.0
 registry.remember(
     "series",
     "tt7654321:1:2",

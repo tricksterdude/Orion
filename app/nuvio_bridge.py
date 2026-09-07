@@ -147,7 +147,8 @@ class NuvioStreamRegistry:
 
 class NuvioPlaybackTelemetry:
 
-    HANDOVER_GRACE_SECONDS = 5.0
+    HANDOVER_GRACE_SECONDS = 12.0
+    NEXT_SELECTION_GRACE_SECONDS = 45.0
 
     STREAM_EVENT = re.compile(
         r"\(StreamsRepo\) Found \d+ addons "
@@ -202,8 +203,28 @@ class NuvioPlaybackTelemetry:
 
         if stream:
             with self._lock:
-                self._content_type = stream.group(1)
-                self._content_id = stream.group(2)
+                content_type = stream.group(1)
+                content_id = stream.group(2)
+                previous = (
+                    self._content_type,
+                    self._content_id,
+                )
+                incoming = (content_type, content_id)
+                self._content_type = content_type
+                self._content_id = content_id
+
+                # Stream resolution for a different episode is positive
+                # evidence that Nuvio is handing over rather than stopping.
+                # Keep the current cinema checkpoints while the new player
+                # loads; a matched attach will cancel the pending stop.
+                if (
+                    self._pending_stop_at is not None
+                    and incoming != previous
+                ):
+                    self._pending_stop_at = (
+                        self.clock()
+                        + self.NEXT_SELECTION_GRACE_SECONDS
+                    )
             return
 
         attach = self.ATTACH_EVENT.search(line)
