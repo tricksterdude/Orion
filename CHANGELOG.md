@@ -10,6 +10,13 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ## [Unreleased]
 
+### Changed
+
+- Consolidated the future roadmap around resilient playback recovery,
+  self-healing signal verification, provider failover, automatic player
+  discovery, cinema scenes, privacy-safe insights, homepage simplification and
+  an optional Oracle/private-server control plane with a PWA companion
+
 ### Added
 
 - First-click homepage opening from interactive Orion shortcuts while Windows

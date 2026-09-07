@@ -128,9 +128,18 @@ will extend this versioned schema.
 
 ### Optional remote control plane
 
-A later self-hosted component may provide remote status and notifications.
-The local Windows agent will retain all playback detection and hardware
-control. Loss of the remote service must not interrupt local playback.
+A later self-hosted component may run on Oracle Cloud or another user-managed
+private server to provide remote status, notifications and a responsive
+PWA/mobile companion. The local Windows agent will retain playback detection,
+credentials, recovery and hardware control. It will connect outward through an
+authenticated channel, so the remote service does not require inbound access
+to the home network. Stream URLs, private credentials and raw local logs remain
+local by default. Loss of the remote service must not interrupt local playback.
+
+The same boundary can support multiple rooms or homes later: each local agent
+advertises capabilities and accepts only explicitly approved actions. Remote
+coordination must never weaken the local read-only defaults, recovery rules or
+device-level permissions.
 
 ## Design rules
 

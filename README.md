@@ -117,32 +117,68 @@ version numbers.
   stable, supported playback signal
 - Retain Stremio/AIOStreams and UsenetStreamer as independent providers
 - Add Jellyfin and Plex adapters after the provider contract is stable
+- Detect installed media players through one capability registry that drives
+  setup, homepage and tray launch choices without hard-coded menus
+- Add optional health-aware provider failover, allowing a user-selected backup
+  such as UsenetStreamer when the primary AIOStreams path is unavailable
 
 ### 5. Broader cinema hardware
 
 - Display profiles and multi-display support
 - Optional television adapters, beginning with LG OLED where useful
 - Per-device capabilities so unsupported controls are never offered
+- Guided audio/video calibration with reusable room and equipment profiles
+- Add independent output-signal verification only where a supported local TV,
+  GPU or HDMI adapter can provide trustworthy evidence
 
-### 6. Public application experience
+### 6. Resilient cinema orchestration
+
+- Join an already-playing session safely after Orion starts or restarts
+- Continuously compare intended and observed display, audio and AVR state
+- Add bounded self-healing for transient mismatches without fighting manual
+  user changes or interrupting healthy playback
+- Record a plain-language session timeline explaining every automatic action,
+  skipped action, retry and restoration
+- Keep all recovery local, atomic and useful when network services are offline
+
+### 7. Frictionless daily experience
+
+- Reduce the homepage to an at-a-glance cinema control surface: health, player
+  launch, live signal and items that genuinely need attention
+- Keep Setup, Services, History and Diagnostics one clear level deeper
+- Generate player choices automatically from the shared capability registry
+- Add opt-in cinema scenes for room, player and content preferences without
+  exposing low-level device commands during ordinary use
+- Add privacy-safe local playback insights, with export or remote sharing only
+  when the user explicitly enables it
+
+### 8. Public application experience
 
 - ✅ Add a safe per-user source installer with dependency checks and repair
 - ✅ Add a Windows notification-area controller with safe start, stop,
   restart, open and per-user startup controls
-- Package the controller, dependencies and shortcuts in a guided installer
+- ✅ Add a dedicated multi-resolution Orion icon and silent, modern Start Menu,
+  taskbar, startup and tray integration
+- Package the controller and dependencies in a signed guided installer
 - User-defined services and container-update policies
 - Portable documentation for different Windows, Docker and home-cinema
   arrangements
-- Stable upgrade, backup and recovery path
+- Add signed updates with preflight checks, rollback and a stable backup and
+  recovery path
 
-### 7. Optional hybrid/self-hosted mode
+### 9. Optional hybrid/self-hosted mode
 
 - Keep playback detection, credentials and hardware control on a local
   Windows agent
 - Add an optional self-hosted control plane suitable for Oracle Cloud or
   another private server
-- Provide remote status and notifications through authenticated,
-  user-controlled connections
+- Connect the local agent outward through authenticated, user-controlled
+  channels so a private VM never needs direct access to home-cinema devices
+- Provide a responsive PWA/mobile companion for remote status, notifications
+  and explicitly approved actions
+- Keep stream URLs, playback credentials and raw local logs off the remote
+  service by default
+- Support multiple rooms or homes without weakening device-level permissions
 - Never require cloud access for local cinema operation
 
 ## Design principles
