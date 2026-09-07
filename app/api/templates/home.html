@@ -460,11 +460,20 @@
 
     <script>
         (() => {
-            document.querySelectorAll(".control-button").forEach((link) => {
+            const controls = document.querySelectorAll(".control-button");
+            const playerButtons = document.querySelectorAll(
+                ".player-actions form button"
+            );
+
+            controls.forEach((link) => {
+                const status = link.querySelector(".control-status");
+                if (status) {
+                    status.dataset.originalHtml = status.innerHTML;
+                }
+
                 link.addEventListener("click", (event) => {
                     event.preventDefault();
                     link.classList.add("opening");
-                    const status = link.querySelector(".control-status");
                     if (status) status.textContent = "Opening…";
                     window.requestAnimationFrame(() => {
                         window.setTimeout(() => {
@@ -478,8 +487,29 @@
                 form.addEventListener("submit", () => {
                     const button = form.querySelector("button");
                     if (!button) return;
+                    button.dataset.originalText = button.textContent;
+                    button.dataset.submitting = "true";
                     button.disabled = true;
                     button.textContent = "Launching…";
+                });
+            });
+
+            window.addEventListener("pageshow", () => {
+                controls.forEach((link) => {
+                    link.classList.remove("opening");
+                    const status = link.querySelector(".control-status");
+                    if (status && status.dataset.originalHtml) {
+                        status.innerHTML = status.dataset.originalHtml;
+                    }
+                });
+
+                playerButtons.forEach((button) => {
+                    if (button.dataset.submitting !== "true") return;
+                    button.disabled = false;
+                    if (button.dataset.originalText) {
+                        button.textContent = button.dataset.originalText;
+                    }
+                    delete button.dataset.submitting;
                 });
             });
         })();

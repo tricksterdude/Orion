@@ -167,6 +167,9 @@ try:
     assert "Service needs attention" in page
     assert 'window.location.assign(link.href)' in page
     assert 'button.textContent = "Launching…"' in page
+    assert 'window.addEventListener("pageshow"' in page
+    assert 'link.classList.remove("opening")' in page
+    assert "status.dataset.originalHtml" in page
 
     print("✓ Coloured controls summarise every destination and respond immediately")
 
