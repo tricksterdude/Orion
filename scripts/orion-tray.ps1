@@ -262,6 +262,55 @@ function Set-StartupEnabled {
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
+Add-Type -TypeDefinition @"
+using System;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+public static class OrionTrayDpi
+{
+    [DllImport("user32.dll")]
+    public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+}
+
+public sealed class OrionMenuColors : ProfessionalColorTable
+{
+    private readonly Color background = Color.FromArgb(250, 250, 250);
+    private readonly Color border = Color.FromArgb(218, 222, 228);
+    private readonly Color selected = Color.FromArgb(235, 242, 249);
+
+    public OrionMenuColors()
+    {
+        UseSystemColors = false;
+    }
+
+    public override Color ToolStripDropDownBackground { get { return background; } }
+    public override Color ImageMarginGradientBegin { get { return background; } }
+    public override Color ImageMarginGradientMiddle { get { return background; } }
+    public override Color ImageMarginGradientEnd { get { return background; } }
+    public override Color MenuBorder { get { return border; } }
+    public override Color MenuItemBorder { get { return selected; } }
+    public override Color MenuItemSelected { get { return selected; } }
+    public override Color SeparatorDark { get { return border; } }
+    public override Color SeparatorLight { get { return background; } }
+}
+"@ -ReferencedAssemblies System.Windows.Forms,System.Drawing
+
+try {
+    [OrionTrayDpi]::SetProcessDpiAwarenessContext([IntPtr](-4)) | Out-Null
+}
+catch {
+    try {
+        [System.Windows.Forms.Application]::SetHighDpiMode(
+            [System.Windows.Forms.HighDpiMode]::SystemAware
+        ) | Out-Null
+    }
+    catch {
+    }
+}
+
+[System.Windows.Forms.Application]::EnableVisualStyles()
 
 $createdNew = $false
 $trayMutex = [System.Threading.Mutex]::new(
@@ -301,13 +350,31 @@ try {
     $notify.Visible = $true
 
     $menu = [System.Windows.Forms.ContextMenuStrip]::new()
+    $fontName = if (
+        [System.Drawing.FontFamily]::Families.Name -contains
+            "Segoe UI Variable Text"
+    ) {
+        "Segoe UI Variable Text"
+    }
+    else {
+        "Segoe UI"
+    }
     $menuFont = [System.Drawing.Font]::new(
-        "Segoe UI",
+        $fontName,
         10.0,
         [System.Drawing.FontStyle]::Regular,
         [System.Drawing.GraphicsUnit]::Point
     )
     $menu.Font = $menuFont
+    $menu.BackColor = [System.Drawing.Color]::FromArgb(250, 250, 250)
+    $menu.ForeColor = [System.Drawing.Color]::FromArgb(31, 35, 41)
+    $menu.ShowImageMargin = $false
+    $menu.ShowCheckMargin = $false
+    $menu.Padding = [System.Windows.Forms.Padding]::new(8)
+    $menu.MinimumSize = [System.Drawing.Size]::new(280, 0)
+    $menu.Renderer = [System.Windows.Forms.ToolStripProfessionalRenderer]::new(
+        [OrionMenuColors]::new()
+    )
     $openItem = $menu.Items.Add("Open Orion")
     $menu.Items.Add("-") | Out-Null
     $stremioItem = $menu.Items.Add("Launch Stremio")
@@ -322,6 +389,15 @@ try {
     $startupItem.CheckOnClick = $false
     $menu.Items.Add("-") | Out-Null
     $exitItem = $menu.Items.Add("Exit Orion")
+
+    foreach ($item in $menu.Items) {
+        if ($item -is [System.Windows.Forms.ToolStripMenuItem]) {
+            $item.Padding = [System.Windows.Forms.Padding]::new(14, 7, 18, 7)
+        }
+        elseif ($item -is [System.Windows.Forms.ToolStripSeparator]) {
+            $item.Margin = [System.Windows.Forms.Padding]::new(8, 4, 8, 4)
+        }
+    }
     $notify.ContextMenuStrip = $menu
 
     $menu.add_Opening({
@@ -337,7 +413,14 @@ try {
         $stopItem.Enabled = $running
         $stremioItem.Visible = Test-SupportedPlayerInstalled "stremio"
         $nuvioItem.Visible = Test-SupportedPlayerInstalled "nuvio"
-        $startupItem.Checked = Test-StartupEnabled
+        $startupEnabled = Test-StartupEnabled
+        $startupItem.Checked = $false
+        $startupItem.Text = $(
+            if ($startupEnabled) {
+                ([char]0x2713).ToString() + "  Start with Windows"
+            }
+            else { "    Start with Windows" }
+        )
         $notify.Text = $(
             if ($running) { "Orion Home Cinema - Running" }
             else { "Orion Home Cinema - Stopped" }
@@ -383,7 +466,12 @@ try {
 
     $startupItem.add_Click({
         Set-StartupEnabled -Enabled (-not (Test-StartupEnabled))
-        $startupItem.Checked = Test-StartupEnabled
+        $startupItem.Text = $(
+            if (Test-StartupEnabled) {
+                ([char]0x2713).ToString() + "  Start with Windows"
+            }
+            else { "    Start with Windows" }
+        )
     })
 
     $exitItem.add_Click({

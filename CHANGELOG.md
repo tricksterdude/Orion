@@ -12,7 +12,8 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
-- Segoe UI typography for a cleaner, consistent Windows tray menu
+- High-DPI-aware Segoe UI Variable typography, spacing and modern rendering
+  for a cleaner, consistent Windows tray menu
 - Silent Windows shortcut and startup launching without a console-window flash
 - Per-user Windows Install, Repair, Check and Uninstall entry points with
   dependency verification, Start Menu integration and profile-safe removal
