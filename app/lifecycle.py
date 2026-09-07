@@ -10,6 +10,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 BACKGROUND_SCRIPT = PROJECT_ROOT / "background.py"
 TRAY_LAUNCHER = PROJECT_ROOT / "scripts" / "orion-launch.vbs"
+TRAY_SCRIPT = PROJECT_ROOT / "scripts" / "orion-tray.ps1"
 ORION_URL = "http://127.0.0.1:8765"
 STOP_EVENT_NAME = "Local\\OrionHomeCinemaStop"
 STARTUP_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -353,6 +354,15 @@ class StartupRegistration:
 
         return f'wscript.exe //B //Nologo "{TRAY_LAUNCHER}"'
 
+    @staticmethod
+    def legacy_command():
+
+        return (
+            'powershell.exe -NoProfile -WindowStyle Hidden '
+            '-ExecutionPolicy Bypass -File '
+            f'"{TRAY_SCRIPT}"'
+        )
+
     def enabled(self):
 
         if self.registry is None:
@@ -370,7 +380,10 @@ class StartupRegistration:
         except (FileNotFoundError, OSError):
             return False
 
-        return str(value).strip() == self.command()
+        return str(value).strip() in {
+            self.command(),
+            self.legacy_command(),
+        }
 
     def set_enabled(self, enabled):
 

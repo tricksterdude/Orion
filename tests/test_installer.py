@@ -86,6 +86,8 @@ assert "requirements.txt" in source
 assert "WScript.Shell" in source
 assert "wscript.exe" in source
 assert "orion-launch.vbs" in source
+assert "Test-LegacyStartupEnabled" in source
+assert "elseif ($legacyStartupEnabled)" in source
 launcher_source = launcher.read_text(encoding="utf-8-sig")
 assert 'shell.Run command, 0, False' in launcher_source
 assert 'orion-tray.ps1' in launcher_source

@@ -159,6 +159,12 @@ assert "orion-launch.vbs" in registry.values["OrionHomeCinema"]
 assert startup.set_enabled(False) is True
 assert startup.enabled() is False
 
+registry.values["OrionHomeCinema"] = startup.legacy_command()
+assert startup.enabled() is True
+assert startup.set_enabled(True) is True
+assert "orion-launch.vbs" in registry.values["OrionHomeCinema"]
+assert "powershell.exe" not in registry.values["OrionHomeCinema"]
+
 print("✓ Start-with-Windows registration is explicit and reversible")
 
 tray_script = (

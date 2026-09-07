@@ -41,6 +41,13 @@ function Get-TrayCommand {
     return ('wscript.exe //B //Nologo "{0}"' -f $script:LauncherScript)
 }
 
+function Get-LegacyTrayCommand {
+    return (
+        'powershell.exe -NoProfile -WindowStyle Hidden ' +
+        '-ExecutionPolicy Bypass -File "{0}"' -f $script:TrayScript
+    )
+}
+
 function Get-OrionVersion {
     try {
         $match = Select-String `
@@ -253,6 +260,19 @@ function Start-OrionTray {
         -WindowStyle Hidden
 }
 
+function Test-LegacyStartupEnabled {
+    try {
+        $value = Get-ItemPropertyValue `
+            -Path $script:StartupPath `
+            -Name $script:StartupName `
+            -ErrorAction Stop
+        return ([string]$value).Trim() -eq (Get-LegacyTrayCommand)
+    }
+    catch {
+        return $false
+    }
+}
+
 function Invoke-InstallOrRepair {
     if ($env:OS -ne "Windows_NT") {
         throw "Orion setup currently supports Windows only."
@@ -261,6 +281,8 @@ function Invoke-InstallOrRepair {
     if (-not (Test-Path -LiteralPath $script:Requirements -PathType Leaf)) {
         throw "Run setup from a complete Orion source folder."
     }
+
+    $legacyStartupEnabled = Test-LegacyStartupEnabled
 
     New-OrionEnvironment
     Install-OrionDependencies
@@ -284,6 +306,9 @@ function Invoke-InstallOrRepair {
     }
     elseif ($startupChoice -eq "Disabled") {
         Set-OrionStartup $false
+    }
+    elseif ($legacyStartupEnabled) {
+        Set-OrionStartup $true
     }
 
     Write-InstallManifest

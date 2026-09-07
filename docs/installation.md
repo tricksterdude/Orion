@@ -17,7 +17,8 @@ The setup process:
 8. starts the notification-area controller.
 
 The Start Menu, optional Desktop and Windows-startup entries use a silent
-Windows launcher, so opening Orion does not flash a console window.
+Windows launcher, so opening Orion does not flash a console window. Repair
+automatically migrates an enabled legacy startup entry to the silent launcher.
 
 No activation command is required. PowerShell execution-policy restrictions
 are handled by the small command wrapper for this Orion script only.

@@ -216,13 +216,24 @@ function Get-StartupCommand {
     return ('wscript.exe //B //Nologo "{0}"' -f $script:LauncherScript)
 }
 
+function Get-LegacyStartupCommand {
+    return (
+        'powershell.exe -NoProfile -WindowStyle Hidden ' +
+        '-ExecutionPolicy Bypass -File "{0}"' -f $PSCommandPath
+    )
+}
+
 function Test-StartupEnabled {
     try {
         $value = Get-ItemPropertyValue `
             -Path $script:StartupPath `
             -Name $script:StartupName `
             -ErrorAction Stop
-        return ([string]$value).Trim() -eq (Get-StartupCommand)
+        $current = ([string]$value).Trim()
+        return (
+            $current -eq (Get-StartupCommand) -or
+            $current -eq (Get-LegacyStartupCommand)
+        )
     }
     catch {
         return $false
