@@ -1,0 +1,91 @@
+import json
+import os
+import subprocess
+from pathlib import Path
+
+
+print("=" * 60)
+print("WINDOWS INSTALLER FOUNDATION TEST")
+print("=" * 60)
+print()
+
+root = Path(__file__).resolve().parents[1]
+script = root / "scripts" / "orion-setup.ps1"
+install = root / "install-orion.cmd"
+repair = root / "repair-orion.cmd"
+uninstall = root / "uninstall-orion.cmd"
+
+assert script.is_file()
+assert install.is_file()
+assert repair.is_file()
+assert uninstall.is_file()
+
+before = {
+    path: path.stat().st_mtime_ns
+    for path in (script, install, repair, uninstall)
+}
+result = subprocess.run(
+    [
+        "powershell.exe",
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        str(script),
+        "-Action",
+        "Check",
+        "-Json",
+    ],
+    cwd=root,
+    check=True,
+    capture_output=True,
+    text=True,
+    encoding="utf-8-sig",
+    env={**os.environ, "PYTHONUTF8": "1"},
+)
+status = json.loads(result.stdout)
+assert status["action"] == "check"
+assert status["orion_version"] == "0.6.0"
+assert status["windows"] is True
+assert status["source_ready"] is True
+assert Path(status["project_root"]).resolve() == root.resolve()
+assert set(status["optional"]) == {
+    "docker",
+    "ffprobe",
+    "sound_volume_view",
+    "sound_volume_command_line",
+}
+assert not any(
+    word in result.stdout.casefold()
+    for word in ("password", "api_key", "uuid", "token")
+)
+assert before == {
+    path: path.stat().st_mtime_ns
+    for path in (script, install, repair, uninstall)
+}
+
+print("✓ Read-only installation check reports safe dependency facts")
+
+source = script.read_text(encoding="utf-8-sig")
+assert 'ValidateSet("Install", "Repair", "Check", "Uninstall")' in source
+assert "requirements.txt" in source
+assert "WScript.Shell" in source
+assert "OrionHomeCinema" in source
+assert "data\\profile" not in source
+assert "secure-settings" not in source.casefold()
+assert "Remove-Item -LiteralPath $script:VenvDirectory" not in source
+assert "source, local profile and private settings were preserved" in source
+
+for wrapper, action in (
+    (install, "Install"),
+    (repair, "Repair"),
+    (uninstall, "Uninstall"),
+):
+    text = wrapper.read_text(encoding="utf-8-sig")
+    assert "-ExecutionPolicy Bypass" in text
+    assert f"-Action {action}" in text
+
+print("✓ Install, repair and safe removal entry points are present")
+print("✓ Removal preserves Orion profiles, settings and source files")
+print()
+print("✓ Windows installer foundation test passed")
