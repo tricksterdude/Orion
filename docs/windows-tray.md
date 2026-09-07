@@ -1,11 +1,12 @@
 # Windows tray controller
 
 Orion includes a small Windows notification-area controller that remains
-available when the local web server is stopped. Start it from the repository
-root with:
+available when the local web server is stopped. Its native menu uses Segoe UI
+to match Orion's browser interface and Windows. Start it silently from the
+repository root with:
 
 ```powershell
-Start-Process powershell.exe -ArgumentList '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File ".\scripts\orion-tray.ps1"' -WorkingDirectory (Get-Location) -WindowStyle Hidden
+wscript.exe //B //Nologo ".\scripts\orion-launch.vbs"
 ```
 
 Left-clicking the icon opens Orion. Right-clicking provides a compact menu:

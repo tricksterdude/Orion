@@ -177,6 +177,8 @@ assert 'Items.Add("Launch Nuvio")' in tray_script
 assert "/tray/players/$PlayerId/launch" in tray_script
 assert 'assets\\orion.ico' in tray_script
 assert 'orion-launch.vbs' in tray_script
+assert '"Segoe UI"' in tray_script
+assert "$menu.Font = $menuFont" in tray_script
 
 print("✓ Tray exposes supported player launch actions")
 print()

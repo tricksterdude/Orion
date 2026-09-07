@@ -281,6 +281,7 @@ if (-not $createdNew) {
 $notify = $null
 $menu = $null
 $trayIcon = $null
+$menuFont = $null
 
 try {
     if (-not $SmokeTest) {
@@ -300,6 +301,13 @@ try {
     $notify.Visible = $true
 
     $menu = [System.Windows.Forms.ContextMenuStrip]::new()
+    $menuFont = [System.Drawing.Font]::new(
+        "Segoe UI",
+        10.0,
+        [System.Drawing.FontStyle]::Regular,
+        [System.Drawing.GraphicsUnit]::Point
+    )
+    $menu.Font = $menuFont
     $openItem = $menu.Items.Add("Open Orion")
     $menu.Items.Add("-") | Out-Null
     $stremioItem = $menu.Items.Add("Launch Stremio")
@@ -413,6 +421,9 @@ finally {
     }
     if ($null -ne $menu) {
         $menu.Dispose()
+    }
+    if ($null -ne $menuFont) {
+        $menuFont.Dispose()
     }
     if ($null -ne $trayIcon) {
         $trayIcon.Dispose()
