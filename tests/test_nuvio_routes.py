@@ -60,15 +60,76 @@ class Bridge:
             content_type="application/json",
         )
 
+    @staticmethod
+    def manifest_url():
+        return (
+            "http://127.0.0.1:8765/players/"
+            "nuvio/bridge/manifest.json"
+        )
+
+    def readiness(
+        self,
+        nuvio_status=None,
+        enabled_providers=None,
+    ):
+        provider_enabled = (
+            "Nuvio" in (enabled_providers or [])
+        )
+        return {
+            "ready": provider_enabled,
+            "message": (
+                "AIOStreams via Orion is ready to install in Nuvio."
+                if provider_enabled
+                else "Enable Nuvio playback monitoring, then restart Orion."
+            ),
+            "service_configured": True,
+            "linked": True,
+            "nuvio_installed": True,
+            "nuvio_supported": True,
+            "provider_enabled": provider_enabled,
+            "manifest_available": True,
+            "manifest_url": self.manifest_url(),
+            "template_version": "3.2.5",
+        }
+
+
+class Profiles:
+
+    def __init__(self):
+        self.profile = {
+            "version": 1,
+            "media": {},
+            "services": [],
+            "providers": ["AIOStreams"],
+        }
+        self.saved = []
+
+    def snapshot(self):
+        return {
+            **self.profile,
+            "providers": list(self.profile["providers"]),
+        }
+
+    @staticmethod
+    def completed():
+        return True
+
+    def save(self, profile, mark_complete=True):
+        self.profile = profile
+        self.saved.append((profile, mark_complete))
+
 
 original_nuvio = routes.nuvio_controller
 original_bridge = routes.nuvio_bridge
+original_profiles = routes.setup_profile_manager
 
 try:
     controller = Nuvio()
     bridge = Bridge()
     routes.nuvio_controller = controller
     routes.nuvio_bridge = bridge
+    profiles = Profiles()
+    routes.setup_profile_manager = profiles
     client = OrionAPIServer().app.test_client()
 
     forbidden = client.post(
@@ -92,6 +153,23 @@ try:
     assert "bridge" in location
 
     print("✓ Nuvio launches through a protected homepage action")
+
+    forbidden_enable = client.post(
+        "/players/nuvio/bridge/enable",
+        data={"token": "invalid"},
+    )
+    assert forbidden_enable.status_code == 403
+
+    enabled = client.post(
+        "/players/nuvio/bridge/enable",
+        data={"token": routes.service_control_token},
+    )
+    assert enabled.status_code == 302
+    assert "Nuvio" in profiles.profile["providers"]
+    assert profiles.saved[-1][1] is True
+    assert "Restart+Orion" in enabled.headers["Location"]
+
+    print("✓ Nuvio monitoring can be enabled from the guided setup")
 
     controller.ok = False
     failed = client.post(
@@ -127,6 +205,7 @@ try:
 finally:
     routes.nuvio_controller = original_nuvio
     routes.nuvio_bridge = original_bridge
+    routes.setup_profile_manager = original_profiles
 
 print()
 print("✓ Nuvio routes test passed")

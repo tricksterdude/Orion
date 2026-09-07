@@ -183,15 +183,95 @@
         }
 
         .nuvio-bridge-setup summary {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 18px;
             color: var(--cyan);
             cursor: pointer;
             font-weight: 850;
+        }
+
+        .nuvio-bridge-setup summary::before {
+            content: "▸";
+        }
+
+        .nuvio-bridge-setup[open] summary::before {
+            content: "▾";
+        }
+
+        .nuvio-bridge-setup summary > span:first-child {
+            margin-right: auto;
         }
 
         .nuvio-bridge-setup p {
             margin: 14px 0;
             color: var(--muted);
             line-height: 1.5;
+        }
+
+        .nuvio-bridge-badge {
+            flex-shrink: 0;
+            padding: 5px 10px;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .nuvio-bridge-badge.ready {
+            border-color: rgba(81, 239, 188, 0.35);
+            background: rgba(81, 239, 188, 0.10);
+            color: var(--green);
+        }
+
+        .nuvio-bridge-steps {
+            display: grid;
+            gap: 8px;
+            margin: 16px 0;
+            padding: 0;
+            list-style: none;
+        }
+
+        .nuvio-bridge-step {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 18px;
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            color: var(--muted);
+        }
+
+        .nuvio-bridge-step strong {
+            color: var(--text);
+        }
+
+        .nuvio-bridge-step.ready span {
+            color: var(--green);
+        }
+
+        .nuvio-bridge-step.missing span {
+            color: var(--yellow);
+        }
+
+        .nuvio-bridge-action {
+            display: inline-flex;
+            margin: 2px 0 14px;
+            padding: 10px 16px;
+            border: 1px solid rgba(56, 207, 255, 0.45);
+            border-radius: 999px;
+            background: rgba(56, 207, 255, 0.10);
+            color: var(--cyan);
+            cursor: pointer;
+            font: inherit;
+            font-weight: 850;
+            text-decoration: none;
+        }
+
+        .nuvio-bridge-note {
+            font-size: 13px;
         }
 
         .nuvio-bridge-copy {
@@ -1089,27 +1169,109 @@
                 {% endif %}
             </div>
 
-            {% if nuvio_status.installed and nuvio_status.playback_detection %}
+            {% if nuvio_bridge_status.service_configured or nuvio_status.installed %}
                 <details class="nuvio-bridge-setup">
-                    <summary>Enable automatic cinema switching in Nuvio</summary>
+                    <summary>
+                        <span>Set up AIOStreams via Orion for Nuvio</span>
+                        <span class="nuvio-bridge-badge{% if nuvio_bridge_status.ready %} ready{% endif %}">
+                            {% if nuvio_bridge_status.ready %}
+                                Ready
+                            {% else %}
+                                Setup needed
+                            {% endif %}
+                        </span>
+                    </summary>
                     <p>
-                        Copy this local manifest into Nuvio's Addons page,
-                        then remove the direct AIOStreams entry from Nuvio.
-                        The bridge works only while Orion is running and keeps
-                        temporary stream fingerprints in memory.
+                        {{ nuvio_bridge_status.message }} Orion wraps the
+                        existing local AIOStreams configuration; it does not
+                        replace or reset it.
                     </p>
-                    <div class="nuvio-bridge-copy">
-                        <input
-                            id="nuvio-bridge-url"
-                            type="text"
-                            value="{{ nuvio_bridge_url }}"
-                            readonly
-                            aria-label="Orion Nuvio bridge manifest URL"
+
+                    <ol class="nuvio-bridge-steps">
+                        <li class="nuvio-bridge-step {% if nuvio_bridge_status.service_configured %}ready{% else %}missing{% endif %}">
+                            <strong>Local AIOStreams service</strong>
+                            <span>{{ "Ready" if nuvio_bridge_status.service_configured else "Missing" }}</span>
+                        </li>
+                        <li class="nuvio-bridge-step {% if nuvio_bridge_status.linked %}ready{% else %}missing{% endif %}">
+                            <strong>Existing configuration linked</strong>
+                            <span>
+                                {% if nuvio_bridge_status.linked %}
+                                    {% if nuvio_bridge_status.template_version %}
+                                        Linked · last checked {{ nuvio_bridge_status.template_version }}
+                                    {% else %}
+                                        Ready
+                                    {% endif %}
+                                {% else %}
+                                    Link required
+                                {% endif %}
+                            </span>
+                        </li>
+                        <li class="nuvio-bridge-step {% if nuvio_bridge_status.nuvio_installed and nuvio_bridge_status.nuvio_supported %}ready{% else %}missing{% endif %}">
+                            <strong>Nuvio Desktop compatibility</strong>
+                            <span>
+                                {% if not nuvio_bridge_status.nuvio_installed %}
+                                    Not installed
+                                {% elif nuvio_bridge_status.nuvio_supported %}
+                                    Version verified
+                                {% else %}
+                                    Needs verification
+                                {% endif %}
+                            </span>
+                        </li>
+                        <li class="nuvio-bridge-step {% if nuvio_bridge_status.provider_enabled %}ready{% else %}missing{% endif %}">
+                            <strong>Nuvio playback monitoring</strong>
+                            <span>{{ "Enabled" if nuvio_bridge_status.provider_enabled else "Disabled" }}</span>
+                        </li>
+                    </ol>
+
+                    {% if not nuvio_bridge_status.service_configured %}
+                        <a class="nuvio-bridge-action" href="{{ url_for('home.setup_route') }}">
+                            Configure AIOStreams
+                        </a>
+                    {% elif not nuvio_bridge_status.linked %}
+                        <a class="nuvio-bridge-action" href="{{ url_for('home.service_view_route', service_slug='aiostreams') }}">
+                            Link existing configuration
+                        </a>
+                    {% elif not nuvio_bridge_status.provider_enabled and nuvio_bridge_status.nuvio_installed and nuvio_bridge_status.nuvio_supported %}
+                        <form
+                            method="post"
+                            action="{{ url_for('home.nuvio_bridge_enable_route') }}"
                         >
-                        <button id="copy-nuvio-bridge" type="button">
-                            Copy URL
-                        </button>
-                    </div>
+                            <input
+                                type="hidden"
+                                name="token"
+                                value="{{ service_control_token }}"
+                            >
+                            <button class="nuvio-bridge-action" type="submit">
+                                Enable Nuvio monitoring
+                            </button>
+                        </form>
+                    {% endif %}
+
+                    {% if nuvio_bridge_status.manifest_available %}
+                        <p>
+                            In Nuvio Addons, remove the direct AIOStreams entry
+                            and install this local Orion manifest instead.
+                        </p>
+                        <div class="nuvio-bridge-copy">
+                            <input
+                                id="nuvio-bridge-url"
+                                type="text"
+                                value="{{ nuvio_bridge_status.manifest_url }}"
+                                readonly
+                                aria-label="Orion Nuvio bridge manifest URL"
+                            >
+                            <button id="copy-nuvio-bridge" type="button">
+                                Copy URL
+                            </button>
+                        </div>
+                        <p class="nuvio-bridge-note">
+                            Template changes flow through this linked
+                            configuration automatically. If AIOStreams says
+                            its manifest changed, reinstall this same Orion URL
+                            in Nuvio. Stremio can keep its direct manifest.
+                        </p>
+                    {% endif %}
                 </details>
             {% endif %}
 

@@ -24,12 +24,20 @@ class Updates:
         return {
             "uuid": "11111111-2222-3333-4444-555555555555",
             "encrypted_password": "opaque/session+token",
+            "applied_version": "3.2.5",
         }
 
     @staticmethod
     def _local_base_url(value):
         assert value == "http://127.0.0.1:3500"
         return value
+
+
+class UnlinkedUpdates(Updates):
+
+    @staticmethod
+    def _load_state():
+        return None
 
 
 class Response:
@@ -109,6 +117,50 @@ with TemporaryDirectory() as directory:
         services_path=services,
         session_factory=session_factory,
     )
+
+    readiness = bridge.readiness(
+        nuvio_status={
+            "installed": True,
+            "playback_detection": True,
+        },
+        enabled_providers=["AIOStreams", "Nuvio"],
+    )
+    assert readiness["ready"] is True
+    assert readiness["service_configured"] is True
+    assert readiness["linked"] is True
+    assert readiness["provider_enabled"] is True
+    assert readiness["manifest_url"] == bridge.manifest_url()
+    assert readiness["template_version"] == "3.2.5"
+
+    disabled = bridge.readiness(
+        nuvio_status={
+            "installed": True,
+            "playback_detection": True,
+        },
+        enabled_providers=["AIOStreams"],
+    )
+    assert disabled["ready"] is False
+    assert disabled["manifest_available"] is True
+    assert "Enable Nuvio" in disabled["message"]
+
+    unlinked_bridge = NuvioAIOStreamsBridge(
+        registry=registry,
+        template_updates=UnlinkedUpdates(),
+        services_path=services,
+        session_factory=session_factory,
+    )
+    unlinked = unlinked_bridge.readiness(
+        nuvio_status={
+            "installed": True,
+            "playback_detection": True,
+        },
+        enabled_providers=["Nuvio"],
+    )
+    assert unlinked["linked"] is False
+    assert unlinked["manifest_available"] is False
+    assert unlinked["manifest_url"] is None
+
+    print("✓ Existing AIOStreams links produce a safe setup checklist")
 
     manifest = bridge.fetch("manifest.json")
     manifest_document = json.loads(manifest.body)

@@ -897,6 +897,23 @@
                         {% endif %}
                     </p>
                 {% endif %}
+
+                {% if nuvio_bridge_status %}
+                    <p class="template-link-note">
+                        <strong>Nuvio bridge:</strong>
+                        {% if nuvio_bridge_status.linked %}
+                            AIOStreams via Orion follows this same linked
+                            configuration automatically. Template changes take
+                            effect through the bridge after they are saved. If
+                            AIOStreams reports that its manifest changed,
+                            reinstall the same Orion bridge URL in Nuvio.
+                        {% else %}
+                            Linking this existing configuration also prepares
+                            it for AIOStreams via Orion in Nuvio; Orion does not
+                            replace or reset the AIOStreams instance.
+                        {% endif %}
+                    </p>
+                {% endif %}
             </section>
         {% endif %}
     </main>

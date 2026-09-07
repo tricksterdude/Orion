@@ -202,6 +202,27 @@ def configure_playback_handler(handler):
     controller.set_handler(handler)
 
 
+def _nuvio_bridge_readiness(nuvio_status=None):
+
+    try:
+        enabled_providers = (
+            setup_profile_manager.snapshot()[
+                "providers"
+            ]
+        )
+    except SetupProfileError:
+        enabled_providers = []
+
+    return nuvio_bridge.readiness(
+        nuvio_status=(
+            nuvio_status
+            if nuvio_status is not None
+            else nuvio_controller.status()
+        ),
+        enabled_providers=enabled_providers,
+    )
+
+
 @home.get("/")
 def home_route():
 
@@ -272,6 +293,11 @@ def home_route():
             "message": update_message,
         }
 
+    nuvio_status = nuvio_controller.status()
+    nuvio_bridge_status = (
+        _nuvio_bridge_readiness(nuvio_status)
+    )
+
     return render_template(
         "home.html",
         session_count=len(sessions),
@@ -305,8 +331,8 @@ def home_route():
         audio_guidance=audio_guidance_status.get(),
         audio_guidance_token=audio_guidance_token,
         service_control_token=service_control_token,
-        nuvio_status=nuvio_controller.status(),
-        nuvio_bridge_url=nuvio_bridge.manifest_url(),
+        nuvio_status=nuvio_status,
+        nuvio_bridge_status=nuvio_bridge_status,
     )
 
 
@@ -985,6 +1011,7 @@ def service_view_route(service_slug):
 
     stremio_status = None
     template_status = None
+    nuvio_bridge_status = None
 
     if service["slug"] == "aiostreams":
 
@@ -1003,6 +1030,9 @@ def service_view_route(service_slug):
                 ),
             )
         )
+        nuvio_bridge_status = (
+            _nuvio_bridge_readiness()
+        )
 
     return render_template(
         "service.html",
@@ -1014,6 +1044,7 @@ def service_view_route(service_slug):
         template_update_token=(
             template_update_token
         ),
+        nuvio_bridge_status=nuvio_bridge_status,
     )
 
 
@@ -1280,6 +1311,61 @@ def nuvio_launch_route():
                 else "failed"
             ),
             update_message=result["message"],
+        )
+    )
+
+
+@home.post("/players/nuvio/bridge/enable")
+def nuvio_bridge_enable_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        service_control_token,
+    ):
+        abort(403)
+
+    try:
+        readiness = _nuvio_bridge_readiness()
+
+        if not all(
+            (
+                readiness["service_configured"],
+                readiness["linked"],
+                readiness["nuvio_installed"],
+                readiness["nuvio_supported"],
+            )
+        ):
+            raise SetupProfileError(
+                readiness["message"]
+            )
+
+        profile = setup_profile_manager.snapshot()
+
+        if "Nuvio" not in profile["providers"]:
+            profile["providers"].append("Nuvio")
+            setup_profile_manager.save(
+                profile,
+                mark_complete=(
+                    setup_profile_manager.completed()
+                ),
+            )
+            message = (
+                "Nuvio playback monitoring was enabled. "
+                "Restart Orion before launching Nuvio."
+            )
+        else:
+            message = "Nuvio playback monitoring is already enabled."
+
+        result_status = "updated"
+    except SetupProfileError as error:
+        result_status = "failed"
+        message = str(error)
+
+    return redirect(
+        url_for(
+            "home.home_route",
+            update_status=result_status,
+            update_message=message,
         )
     )
 
