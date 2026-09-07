@@ -12,6 +12,9 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- Readiness-driven Nuvio bridge setup that recognises an existing local
+  AIOStreams link, enables Nuvio monitoring safely and explains how template
+  and manifest updates flow through the bridge
 - Local Nuvio/AIOStreams bridge manifest that matches the exact signed stream
   selected by Nuvio without exposing the saved add-on credential
 - Version-gated Nuvio playback lifecycle capture and FFprobe metadata handoff

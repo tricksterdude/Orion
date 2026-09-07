@@ -54,6 +54,12 @@ process alone is never treated as proof of playback. NuvioTV's Android
 MediaSession, deep links and external-player intents remain platform-specific
 and are not a Windows playback API.
 
+Bridge readiness is derived without exposing credentials from four explicit
+facts: a configured local AIOStreams service, a protected linked configuration,
+a verified Nuvio Desktop version and the enabled Nuvio provider. The dashboard
+can enable only the provider; credential linking and final add-on installation
+remain explicit user actions.
+
 ### Technical analysis
 
 FFprobe resolves the selected stream’s resolution, video codec/profile,

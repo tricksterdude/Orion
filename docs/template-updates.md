@@ -48,6 +48,15 @@ The final review and save remain inside AIOStreams. This is intentional:
 Tamtaro updates can introduce new choices or change filtering behaviour, so
 Orion does not silently overwrite personalised settings.
 
+## Nuvio bridge behaviour
+
+`AIOStreams via Orion` uses the same linked configuration as the template
+update flow. A saved template update therefore affects later bridged stream
+requests automatically; it does not require another UUID/password link. If
+AIOStreams reports that the add-on manifest changed, refresh the Nuvio
+installation by reinstalling the same Orion bridge manifest URL. Stremio's
+direct AIOStreams installation remains independent.
+
 ## Safety boundaries
 
 - Only the `tamtaro.complete` template from the official Tam-Taro GitHub

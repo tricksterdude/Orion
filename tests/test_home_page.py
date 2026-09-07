@@ -32,6 +32,8 @@ original_nuvio_controller = (
     routes.nuvio_controller
 )
 
+original_nuvio_bridge = routes.nuvio_bridge
+
 original_recovery_status = (
     display_recovery_status.get()
 )
@@ -54,6 +56,37 @@ try:
             }
 
     routes.nuvio_controller = HomeNuvio()
+
+    class HomeBridge:
+
+        @staticmethod
+        def manifest_url():
+            return (
+                "http://127.0.0.1:8765/players/"
+                "nuvio/bridge/manifest.json"
+            )
+
+        def readiness(
+            self,
+            nuvio_status=None,
+            enabled_providers=None,
+        ):
+            return {
+                "ready": True,
+                "message": (
+                    "AIOStreams via Orion is ready to install in Nuvio."
+                ),
+                "service_configured": True,
+                "linked": True,
+                "nuvio_installed": True,
+                "nuvio_supported": True,
+                "provider_enabled": True,
+                "manifest_available": True,
+                "manifest_url": self.manifest_url(),
+                "template_version": "3.2.5",
+            }
+
+    routes.nuvio_bridge = HomeBridge()
 
     class HomeDiagnostics:
 
@@ -204,9 +237,12 @@ try:
     assert routes.service_control_token in page
     assert "Launch Nuvio" in page
     assert 'action="/players/nuvio/launch"' in page
-    assert "Enable automatic cinema switching in Nuvio" in page
+    assert "Set up AIOStreams via Orion for Nuvio" in page
     assert routes.nuvio_bridge.manifest_url() in page
     assert "Copy URL" in page
+    assert "Existing configuration linked" in page
+    assert "last checked 3.2.5" in page
+    assert "Template changes flow through" in page
     assert "Health &amp; Diagnostics" in page
     assert "System assurance" in page
     assert "7/7" in page
@@ -424,6 +460,8 @@ finally:
     routes.nuvio_controller = (
         original_nuvio_controller
     )
+
+    routes.nuvio_bridge = original_nuvio_bridge
 
     display_recovery_status.set(
         original_recovery_status

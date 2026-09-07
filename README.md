@@ -32,6 +32,7 @@ the Docker services that support the cinema system.
 - Service health, start, stop and restart controls
 - Container update detection and controlled one-click updates
 - AIOStreams Tamtaro template update assistance
+- Guided AIOStreams-to-Nuvio bridge readiness and installation
 - Privacy-safe health diagnostics and downloadable support report
 - Windows notification-area controller for opening, starting, safely stopping
   and restarting Orion, with an optional Start with Windows setting
@@ -107,6 +108,8 @@ version numbers.
 - ✅ Detect and safely launch an installed Nuvio Desktop for Windows
 - ✅ Add version-gated Nuvio/AIOStreams detection through a credential-free
   local bridge manifest and short-lived in-memory URL fingerprints
+- ✅ Consolidate existing-instance linking, provider enablement, bridge
+  installation and template-update guidance into one readiness-driven flow
 - Replace the version-gated Nuvio event parser when its Windows app exposes a
   stable, supported playback signal
 - Retain Stremio/AIOStreams and UsenetStreamer as independent providers

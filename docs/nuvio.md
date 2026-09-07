@@ -39,15 +39,26 @@ more than three minutes. When the tested Nuvio player emits a matching attach
 event, Orion can recover the exact URL it already supplied and run the same
 FFprobe analysis used for Stremio.
 
-To enable it:
+Orion does not convert, clone or reset AIOStreams. It wraps an existing local
+configuration after the user links that configuration's UUID and password.
+The direct Stremio installation can remain in place.
+
+To enable it, expand **Set up AIOStreams via Orion for Nuvio** on Orion's
+homepage. Its readiness list brings the existing steps together:
 
 1. link the local AIOStreams configuration on Orion's AIOStreams page;
-2. enable the `Nuvio` playback provider in Setup;
-3. expand **Enable automatic cinema switching in Nuvio** on Orion's homepage;
-4. copy the local manifest into Nuvio's Addons page and remove Nuvio's direct
+2. enable the `Nuvio` playback provider with the protected one-click action or
+   from Setup, then restart Orion;
+3. copy the local manifest into Nuvio's Addons page and remove Nuvio's direct
    AIOStreams entry; and
-5. close Nuvio fully, then launch it from Orion so its playback-event stream is
+4. close Nuvio fully, then launch it from Orion so its playback-event stream is
    captured without saving a raw debug log.
+
+Template updates remain owned by Orion's AIOStreams service page. After a
+template is reviewed and saved, the bridge immediately uses the updated linked
+configuration for subsequent requests. If AIOStreams reports that the add-on
+manifest itself changed, reinstall the same credential-free Orion bridge URL
+in Nuvio. The URL remains stable.
 
 The bridge is loopback-only and works only while Orion is running. The manifest
 URL contains no AIOStreams UUID or credential. Raw Nuvio output is consumed and

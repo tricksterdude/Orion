@@ -309,6 +309,108 @@ class NuvioAIOStreamsBridge:
             "players/nuvio/bridge/manifest.json"
         )
 
+    def readiness(
+        self,
+        nuvio_status=None,
+        enabled_providers=None,
+    ):
+
+        nuvio_status = dict(nuvio_status or {})
+        enabled_providers = {
+            str(name).strip().casefold()
+            for name in (enabled_providers or [])
+        }
+
+        service_configured = False
+        service_error = None
+
+        try:
+            self._base_url()
+            service_configured = True
+        except TemplateUpdateError as error:
+            service_error = str(error)
+
+        linked = False
+        link_error = None
+        template_version = None
+
+        try:
+            state = self.template_updates._load_state()
+        except TemplateUpdateError as error:
+            state = None
+            link_error = str(error)
+
+        if isinstance(state, dict):
+            linked = bool(
+                state.get("uuid")
+                and state.get("encrypted_password")
+            )
+            template_version = state.get(
+                "applied_version"
+            )
+
+        installed = bool(nuvio_status.get("installed"))
+        supported = bool(
+            nuvio_status.get("playback_detection")
+        )
+        provider_enabled = (
+            "nuvio" in enabled_providers
+        )
+        manifest_available = (
+            service_configured and linked
+        )
+        ready = all(
+            (
+                manifest_available,
+                installed,
+                supported,
+                provider_enabled,
+            )
+        )
+
+        if not service_configured:
+            message = (
+                service_error
+                or "Add the local AIOStreams service first."
+            )
+        elif not linked:
+            message = (
+                link_error
+                or "Link the existing AIOStreams configuration securely."
+            )
+        elif not installed:
+            message = "Install Nuvio Desktop to continue."
+        elif not supported:
+            message = (
+                "This Nuvio Desktop version has not yet been verified "
+                "for safe playback detection."
+            )
+        elif not provider_enabled:
+            message = (
+                "Enable Nuvio playback monitoring, then restart Orion."
+            )
+        else:
+            message = (
+                "AIOStreams via Orion is ready to install in Nuvio."
+            )
+
+        return {
+            "ready": ready,
+            "message": message,
+            "service_configured": service_configured,
+            "linked": linked,
+            "nuvio_installed": installed,
+            "nuvio_supported": supported,
+            "provider_enabled": provider_enabled,
+            "manifest_available": manifest_available,
+            "manifest_url": (
+                self.manifest_url()
+                if manifest_available
+                else None
+            ),
+            "template_version": template_version,
+        }
+
     def _base_url(self):
 
         try:
