@@ -66,6 +66,10 @@ with TemporaryDirectory() as temporary_directory:
     assert result["ok"] is True
     assert result["foregrounded"] is True
     assert 321 in activator.calls[-1]["process_ids"]
+    assert (
+        activator.calls[-1]["show_command"]
+        == 3
+    )
     assert callable(
         activator.calls[-1]["process_id_supplier"]
     )
@@ -84,7 +88,7 @@ with TemporaryDirectory() as temporary_directory:
     )
     startupinfo = launches[0][1]["startupinfo"]
     if startupinfo is not None:
-        assert startupinfo.wShowWindow == 1
+        assert startupinfo.wShowWindow == 3
 
     print(
         "✓ Updated Stremio launched with compatible "

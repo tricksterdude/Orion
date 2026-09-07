@@ -151,6 +151,9 @@ class StremioController:
                     process_id_supplier=self._running_process_ids,
                     title_hint="Stremio",
                     timeout=10.0,
+                    show_command=(
+                        WindowsWindowActivator.SW_MAXIMIZE
+                    ),
                 )
             )
         except (OSError, RuntimeError, TypeError, ValueError):
@@ -268,7 +271,7 @@ class StremioController:
                 0,
             )
             startupinfo.wShowWindow = (
-                WindowsWindowActivator.SW_SHOWNORMAL
+                WindowsWindowActivator.SW_MAXIMIZE
             )
 
         try:

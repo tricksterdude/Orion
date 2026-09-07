@@ -21,6 +21,7 @@ from app.nuvio_bridge import nuvio_playback_telemetry
 class WindowsWindowActivator:
 
     SW_SHOWNORMAL = 1
+    SW_MAXIMIZE = 3
     SW_RESTORE = 9
     HWND_TOPMOST = -1
     HWND_NOTOPMOST = -2
@@ -180,7 +181,7 @@ class WindowsWindowActivator:
         return None
 
     @staticmethod
-    def _bring_forward(api, handle):
+    def _bring_forward(api, handle, show_command=None):
 
         user32, kernel32, _ = api
         current_thread = kernel32.GetCurrentThreadId()
@@ -208,7 +209,11 @@ class WindowsWindowActivator:
 
             user32.ShowWindowAsync(
                 handle,
-                WindowsWindowActivator.SW_RESTORE,
+                (
+                    WindowsWindowActivator.SW_RESTORE
+                    if show_command is None
+                    else int(show_command)
+                ),
             )
             user32.BringWindowToTop(handle)
             user32.SetForegroundWindow(handle)
@@ -268,6 +273,7 @@ class WindowsWindowActivator:
         title_hint="Nuvio",
         timeout=10.0,
         settle_seconds=0.6,
+        show_command=None,
     ):
 
         api = self._windows_api()
@@ -296,7 +302,11 @@ class WindowsWindowActivator:
                 title_hint,
             )
 
-            if handle is not None and self._bring_forward(api, handle):
+            if handle is not None and self._bring_forward(
+                api,
+                handle,
+                show_command,
+            ):
                 now = time.monotonic()
 
                 if stable_handle != handle:
