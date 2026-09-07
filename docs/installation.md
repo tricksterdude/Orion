@@ -19,6 +19,8 @@ The setup process:
 The Start Menu, optional Desktop and Windows-startup entries use a silent
 Windows launcher, so opening Orion does not flash a console window. Repair
 automatically migrates an enabled legacy startup entry to the silent launcher.
+Interactive shortcuts open the homepage on their first launch; automatic
+Windows startup keeps Orion available in the tray without opening a browser.
 
 No activation command is required. PowerShell execution-policy restrictions
 are handled by the small command wrapper for this Orion script only.

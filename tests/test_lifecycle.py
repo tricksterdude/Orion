@@ -187,6 +187,8 @@ assert "[char]0x2713" in tray_script
 assert "CreateRoundRectRgn" in tray_script
 assert "$menu.MinimumSize" in tray_script
 assert "$menu.DropShadowEnabled = $true" in tray_script
+assert "[switch]$OpenDashboard" in tray_script
+assert "if ($OpenDashboard)" in tray_script
 
 print("✓ Tray exposes supported player launch actions")
 print()

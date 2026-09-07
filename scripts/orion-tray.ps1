@@ -1,5 +1,6 @@
 param(
-    [switch]$SmokeTest
+    [switch]$SmokeTest,
+    [switch]$OpenDashboard
 )
 
 $ErrorActionPreference = "Stop"
@@ -333,7 +334,7 @@ $trayMutex = [System.Threading.Mutex]::new(
 )
 
 if (-not $createdNew) {
-    if (-not $SmokeTest) {
+    if ($OpenDashboard -and -not $SmokeTest) {
         Open-OrionDashboard | Out-Null
     }
     $trayMutex.Dispose()
@@ -348,6 +349,9 @@ $menuFont = $null
 try {
     if (-not $SmokeTest) {
         Start-OrionRuntime | Out-Null
+        if ($OpenDashboard) {
+            Open-OrionDashboard | Out-Null
+        }
     }
 
     $notify = [System.Windows.Forms.NotifyIcon]::new()
