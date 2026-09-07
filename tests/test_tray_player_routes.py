@@ -1,0 +1,125 @@
+from app.api import routes
+from app.api.server import OrionAPIServer
+
+
+print("=" * 60)
+print("TRAY PLAYER ROUTES TEST")
+print("=" * 60)
+print()
+
+
+class Player:
+
+    def __init__(self, name, installed=True):
+        self.name = name
+        self.installed = installed
+        self.launches = 0
+
+    def status(self):
+        if self.name == "Stremio":
+            return {
+                "state": "stopped" if self.installed else "unavailable",
+                "can_launch": self.installed,
+            }
+
+        return {
+            "state": "stopped" if self.installed else "unavailable",
+            "installed": self.installed,
+            "playback_capture_active": True,
+        }
+
+    def launch(self):
+        self.launches += 1
+        return {
+            "ok": True,
+            "playback_capture_active": self.name == "Nuvio",
+            "message": f"{self.name} launched.",
+        }
+
+
+class Receiver:
+
+    def __init__(self):
+        self.prepared = 0
+        self.restored = 0
+
+    def begin(self):
+        self.prepared += 1
+        return {"status": "prepared", "changed": True, "actions": []}
+
+    def restore(self):
+        self.restored += 1
+        return {"status": "restored"}
+
+
+original_stremio = routes.stremio_controller
+original_nuvio = routes.nuvio_controller
+original_receiver = routes.receiver_coordinator
+
+try:
+    stremio = Player("Stremio")
+    nuvio = Player("Nuvio")
+    receiver = Receiver()
+    routes.stremio_controller = stremio
+    routes.nuvio_controller = nuvio
+    routes.receiver_coordinator = receiver
+    client = OrionAPIServer().app.test_client()
+
+    remote = client.get(
+        "/tray/players",
+        environ_base={"REMOTE_ADDR": "192.0.2.10"},
+    )
+    assert remote.status_code == 403
+
+    catalog = client.get("/tray/players")
+    assert catalog.status_code == 200
+    assert catalog.headers["Cache-Control"] == "no-store, max-age=0"
+    document = catalog.get_json()
+    assert document["token"] == routes.service_control_token
+    assert document["players"] == [
+        {"id": "stremio", "name": "Stremio", "available": True},
+        {"id": "nuvio", "name": "Nuvio", "available": True},
+    ]
+
+    print("✓ Tray receives a loopback-only supported player list")
+
+    forbidden = client.post(
+        "/tray/players/stremio/launch",
+        data={"token": "invalid"},
+    )
+    assert forbidden.status_code == 403
+    assert stremio.launches == 0
+
+    launched = client.post(
+        "/tray/players/stremio/launch",
+        data={"token": routes.service_control_token},
+    )
+    assert launched.status_code == 200
+    assert launched.get_json()["message"] == "Stremio launched."
+    assert stremio.launches == 1
+    assert receiver.prepared == 1
+
+    launched = client.post(
+        "/tray/players/nuvio/launch",
+        data={"token": routes.service_control_token},
+    )
+    assert launched.status_code == 200
+    assert nuvio.launches == 1
+    assert "cinema switching" in launched.get_json()["message"]
+
+    print("✓ Tray launches Stremio and Nuvio through Orion safely")
+
+    unknown = client.post(
+        "/tray/players/plex/launch",
+        data={"token": routes.service_control_token},
+    )
+    assert unknown.status_code == 404
+
+    print("✓ Unknown players fail closed")
+finally:
+    routes.stremio_controller = original_stremio
+    routes.nuvio_controller = original_nuvio
+    routes.receiver_coordinator = original_receiver
+
+print()
+print("✓ Tray player routes test passed")

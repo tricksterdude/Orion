@@ -35,7 +35,8 @@ the Docker services that support the cinema system.
 - Guided AIOStreams-to-Nuvio bridge readiness and installation
 - Privacy-safe health diagnostics and downloadable support report
 - Windows notification-area controller for opening, starting, safely stopping
-  and restarting Orion, with an optional Start with Windows setting
+  and restarting Orion, launching installed Stremio or Nuvio players, with an
+  optional Start with Windows setting
 - One-button Cinema Checkup preflight with clear readiness guidance and no
   hardware or service changes
 - Windows pull-request regression checks for critical workflows

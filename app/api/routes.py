@@ -7,6 +7,7 @@ from flask import (
     Blueprint,
     Response,
     abort,
+    jsonify,
     make_response,
     redirect,
     render_template,
@@ -156,6 +157,59 @@ audio_guidance_token = (
 cinema_checkup_token = (
     secrets.token_urlsafe(32)
 )
+
+
+def _require_loopback_request():
+
+    if request.remote_addr not in {
+        "127.0.0.1",
+        "::1",
+    }:
+        abort(403)
+
+
+def _launch_stremio():
+
+    stremio_status = stremio_controller.status()
+    receiver_result = {
+        "status": "observe",
+        "changed": False,
+        "actions": [],
+    }
+
+    if stremio_status.get("can_launch"):
+        try:
+            receiver_result = receiver_coordinator.begin()
+        except Exception:
+            receiver_result = {
+                "status": "failed",
+                "changed": False,
+                "actions": [],
+            }
+
+    result = stremio_controller.launch()
+
+    if not result["ok"]:
+        receiver_coordinator.restore()
+    elif receiver_result.get("status") == "failed":
+        result["message"] += (
+            " Stremio opened, but Orion could not prepare the AVR."
+        )
+
+    return result
+
+
+def _launch_nuvio():
+
+    result = nuvio_controller.launch()
+
+    if result.get("playback_capture_active"):
+        result["message"] += (
+            " Automatic cinema switching is available for streams "
+            "played through Orion's Nuvio bridge."
+        )
+
+    return result
 
 
 def _tmdb_setting_status():
@@ -1218,38 +1272,7 @@ def stremio_launch_route():
 
         abort(404)
 
-    stremio_status = stremio_controller.status()
-    receiver_result = {
-        "status": "observe",
-        "changed": False,
-        "actions": [],
-    }
-
-    if stremio_status.get("can_launch"):
-
-        try:
-
-            receiver_result = receiver_coordinator.begin()
-
-        except Exception:
-
-            receiver_result = {
-                "status": "failed",
-                "changed": False,
-                "actions": [],
-            }
-
-    result = stremio_controller.launch()
-
-    if not result["ok"]:
-
-        receiver_coordinator.restore()
-
-    elif receiver_result.get("status") == "failed":
-
-        result["message"] += (
-            " Stremio opened, but Orion could not prepare the AVR."
-        )
+    result = _launch_stremio()
 
     if request.form.get("return_to") == "home":
 
@@ -1294,13 +1317,7 @@ def nuvio_launch_route():
 
         abort(403)
 
-    result = nuvio_controller.launch()
-
-    if result.get("playback_capture_active"):
-        result["message"] += (
-            " Automatic cinema switching is available for streams "
-            "played through Orion's Nuvio bridge."
-        )
+    result = _launch_nuvio()
 
     return redirect(
         url_for(
@@ -1313,6 +1330,61 @@ def nuvio_launch_route():
             update_message=result["message"],
         )
     )
+
+
+@home.get("/tray/players")
+def tray_players_route():
+
+    _require_loopback_request()
+    stremio = stremio_controller.status()
+    nuvio = nuvio_controller.status()
+    response = jsonify(
+        {
+            "token": service_control_token,
+            "players": [
+                {
+                    "id": "stremio",
+                    "name": "Stremio",
+                    "available": (
+                        stremio.get("state") != "unavailable"
+                    ),
+                },
+                {
+                    "id": "nuvio",
+                    "name": "Nuvio",
+                    "available": bool(nuvio.get("installed")),
+                },
+            ],
+        }
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/tray/players/<player_id>/launch")
+def tray_player_launch_route(player_id):
+
+    _require_loopback_request()
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        service_control_token,
+    ):
+        abort(403)
+
+    launcher = {
+        "stremio": _launch_stremio,
+        "nuvio": _launch_nuvio,
+    }.get(player_id.casefold())
+
+    if launcher is None:
+        abort(404)
+
+    result = launcher()
+    response = jsonify(result)
+    response.status_code = 200 if result.get("ok") else 409
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
 
 
 @home.post("/players/nuvio/bridge/enable")
