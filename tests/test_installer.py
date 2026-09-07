@@ -1,5 +1,6 @@
 import json
 import os
+import struct
 import subprocess
 from pathlib import Path
 
@@ -14,11 +15,22 @@ script = root / "scripts" / "orion-setup.ps1"
 install = root / "install-orion.cmd"
 repair = root / "repair-orion.cmd"
 uninstall = root / "uninstall-orion.cmd"
+icon = root / "assets" / "orion.ico"
+icon_master = root / "assets" / "orion-icon.png"
 
 assert script.is_file()
 assert install.is_file()
 assert repair.is_file()
 assert uninstall.is_file()
+assert icon.is_file()
+assert icon_master.is_file()
+
+header = icon.read_bytes()[:6]
+reserved, image_type, image_count = struct.unpack("<HHH", header)
+assert reserved == 0
+assert image_type == 1
+assert image_count >= 8
+assert icon_master.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
 
 before = {
     path: path.stat().st_mtime_ns
@@ -86,6 +98,7 @@ for wrapper, action in (
     assert f"-Action {action}" in text
 
 print("✓ Install, repair and safe removal entry points are present")
+print("✓ Multi-resolution Orion application icon is packaged")
 print("✓ Removal preserves Orion profiles, settings and source files")
 print()
 print("✓ Windows installer foundation test passed")

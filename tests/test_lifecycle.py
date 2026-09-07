@@ -168,6 +168,7 @@ tray_script = (
 assert 'Items.Add("Launch Stremio")' in tray_script
 assert 'Items.Add("Launch Nuvio")' in tray_script
 assert "/tray/players/$PlayerId/launch" in tray_script
+assert 'assets\\orion.ico' in tray_script
 
 print("✓ Tray exposes supported player launch actions")
 print()

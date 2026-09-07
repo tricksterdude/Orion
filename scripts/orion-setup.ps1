@@ -17,6 +17,7 @@ $script:ProjectRoot = [System.IO.Path]::GetFullPath(
 $script:Requirements = Join-Path $script:ProjectRoot "requirements.txt"
 $script:VersionFile = Join-Path $script:ProjectRoot "config\version.py"
 $script:TrayScript = Join-Path $script:ProjectRoot "scripts\orion-tray.ps1"
+$script:IconPath = Join-Path $script:ProjectRoot "assets\orion.ico"
 $script:VenvDirectory = Join-Path $script:ProjectRoot ".venv"
 $script:VenvPython = Join-Path $script:VenvDirectory "Scripts\python.exe"
 $script:VenvPythonw = Join-Path $script:VenvDirectory "Scripts\pythonw.exe"
@@ -105,7 +106,8 @@ function Get-InstallStatus {
         windows = $env:OS -eq "Windows_NT"
         source_ready = (
             (Test-Path -LiteralPath $script:Requirements -PathType Leaf) -and
-            (Test-Path -LiteralPath $script:TrayScript -PathType Leaf)
+            (Test-Path -LiteralPath $script:TrayScript -PathType Leaf) -and
+            (Test-Path -LiteralPath $script:IconPath -PathType Leaf)
         )
         environment_ready = Test-Path `
             -LiteralPath $script:VenvPython `
@@ -205,7 +207,7 @@ function New-OrionShortcut {
     )
     $shortcut.WorkingDirectory = $script:ProjectRoot
     $shortcut.Description = "Open Orion Home Cinema"
-    $shortcut.IconLocation = "$script:VenvPythonw,0"
+    $shortcut.IconLocation = "$script:IconPath,0"
     $shortcut.Save()
 }
 

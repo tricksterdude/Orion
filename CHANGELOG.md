@@ -14,6 +14,7 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 - Per-user Windows Install, Repair, Check and Uninstall entry points with
   dependency verification, Start Menu integration and profile-safe removal
+- A dedicated multi-resolution Orion application and notification-area icon
 - **Launch Stremio** and **Launch Nuvio** actions in the Windows tray; player
   launches remain inside Orion so monitoring and cinema preparation stay active
 - Readiness-driven Nuvio bridge setup that recognises an existing local

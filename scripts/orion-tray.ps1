@@ -8,6 +8,7 @@ $script:ProjectRoot = [System.IO.Path]::GetFullPath(
 )
 $script:Pythonw = Join-Path $script:ProjectRoot ".venv\Scripts\pythonw.exe"
 $script:Background = Join-Path $script:ProjectRoot "background.py"
+$script:IconPath = Join-Path $script:ProjectRoot "assets\orion.ico"
 $script:OrionUrl = "http://127.0.0.1:8765"
 $script:RuntimeMutex = "Local\OrionHomeCinema"
 $script:StopEvent = "Local\OrionHomeCinemaStop"
@@ -270,6 +271,7 @@ if (-not $createdNew) {
 
 $notify = $null
 $menu = $null
+$trayIcon = $null
 
 try {
     if (-not $SmokeTest) {
@@ -277,7 +279,14 @@ try {
     }
 
     $notify = [System.Windows.Forms.NotifyIcon]::new()
-    $notify.Icon = [System.Drawing.SystemIcons]::Application
+
+    if (Test-Path -LiteralPath $script:IconPath -PathType Leaf) {
+        $trayIcon = [System.Drawing.Icon]::new($script:IconPath)
+        $notify.Icon = $trayIcon
+    }
+    else {
+        $notify.Icon = [System.Drawing.SystemIcons]::Application
+    }
     $notify.Text = "Orion Home Cinema"
     $notify.Visible = $true
 
@@ -395,6 +404,9 @@ finally {
     }
     if ($null -ne $menu) {
         $menu.Dispose()
+    }
+    if ($null -ne $trayIcon) {
+        $trayIcon.Dispose()
     }
     if ($createdNew) {
         $trayMutex.ReleaseMutex()

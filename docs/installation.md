@@ -11,9 +11,10 @@ The setup process:
 2. creates Orion's private `.venv` environment when needed;
 3. installs and verifies the Python requirements;
 4. creates an **Orion Home Cinema** Start Menu shortcut;
-5. enables the reversible per-user **Start with Windows** entry by default;
-6. records a non-secret installation receipt under `%LOCALAPPDATA%\Orion`;
-7. starts the notification-area controller.
+5. installs Orion's multi-resolution application and tray icon;
+6. enables the reversible per-user **Start with Windows** entry by default;
+7. records a non-secret installation receipt under `%LOCALAPPDATA%\Orion`;
+8. starts the notification-area controller.
 
 No activation command is required. PowerShell execution-policy restrictions
 are handled by the small command wrapper for this Orion script only.
