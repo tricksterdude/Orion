@@ -37,10 +37,11 @@ class Activator:
 
 class WindowInventory:
 
-    handles = (101, 202)
-    process_ids = {101: 11, 202: 42}
+    handles = (101, 303, 202)
+    process_ids = {101: 11, 303: 42, 202: 42}
     titles = {
         101: "Nuvio playback notes.txt - Notepad",
+        303: "",
         202: "Nuvio",
     }
 
@@ -77,6 +78,16 @@ assert window_activator._find_window(
     "Nuvio",
 ) == 202
 
+print("✓ Main player window is preferred over an untitled helper")
+
+WindowInventory.process_ids[202] = 77
+assert window_activator._find_window(
+    window_api,
+    {42},
+    "Nuvio",
+) == 202
+
+print("✓ Exact player title survives a launcher process handover")
 print("✓ Foreground activation cannot select a similarly named document")
 
 
@@ -124,7 +135,17 @@ with TemporaryDirectory() as directory:
     running = NuvioController(
         executable=executable,
         process_iter=lambda fields: [
-            Process(name="Nuvio.exe", process_id=42)
+            Process(name="Nuvio.exe", process_id=42),
+            Process(
+                name="javaw.exe",
+                executable=str(
+                    executable.parent
+                    / "runtime"
+                    / "bin"
+                    / "javaw.exe"
+                ),
+                process_id=77,
+            ),
         ],
         process_launcher=lambda *args, **kwargs: (_ for _ in ()).throw(
             AssertionError("A second Nuvio process was launched")
@@ -139,6 +160,10 @@ with TemporaryDirectory() as directory:
     assert result["ok"] is True
     assert result["foregrounded"] is True
     assert 42 in activator.calls[-1]["process_ids"]
+    assert 77 in activator.calls[-1]["process_ids"]
+    assert callable(
+        activator.calls[-1]["process_id_supplier"]
+    )
 
     print("✓ Existing Nuvio sessions are not duplicated")
 

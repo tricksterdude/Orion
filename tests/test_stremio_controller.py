@@ -66,6 +66,9 @@ with TemporaryDirectory() as temporary_directory:
     assert result["ok"] is True
     assert result["foregrounded"] is True
     assert 321 in activator.calls[-1]["process_ids"]
+    assert callable(
+        activator.calls[-1]["process_id_supplier"]
+    )
     assert launches[0][0] == [str(executable)]
     assert (
         "--remote-debugging-port=9222"

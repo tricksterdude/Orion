@@ -148,6 +148,7 @@ class StremioController:
                         set(process_ids or ())
                         | self._running_process_ids()
                     ),
+                    process_id_supplier=self._running_process_ids,
                     title_hint="Stremio",
                     timeout=10.0,
                 )

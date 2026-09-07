@@ -115,7 +115,8 @@ class WindowsWindowActivator:
         user32, _, callback_type = api
         process_ids = set(process_ids)
         title_hint = str(title_hint or "").casefold()
-        process_matches = []
+        named_process_matches = []
+        untitled_process_matches = []
         title_matches = []
 
         @callback_type
@@ -129,27 +130,51 @@ class WindowsWindowActivator:
                 handle,
                 byref(process_id),
             )
+            title = self._window_title(user32, handle)
+
             if process_id.value in process_ids:
-                process_matches.append(handle)
+                if title.strip():
+                    named_process_matches.append(
+                        (handle, title.strip().casefold())
+                    )
+                else:
+                    untitled_process_matches.append(handle)
                 return True
 
-            # A title fallback is safe only when no process identity is
-            # available. It must never select an unrelated document whose
-            # title happens to contain the player name.
-            if not process_ids and title_hint:
-                title = self._window_title(user32, handle)
+            # An exact title remains a safe fallback while a launcher hands
+            # its window to a child process. A broader title match is allowed
+            # only when no process identity is available, so an unrelated
+            # document containing the player name can never be selected.
+            if title_hint:
+                normalised_title = title.strip().casefold()
 
-                if title_hint in title.casefold():
+                if (
+                    normalised_title == title_hint
+                    or (
+                        not process_ids
+                        and title_hint in normalised_title
+                    )
+                ):
                     title_matches.append(handle)
 
             return True
 
         user32.EnumWindows(visit, 0)
 
-        if process_matches:
-            return process_matches[0]
+        for handle, title in named_process_matches:
+            if title_hint and title_hint in title:
+                return handle
 
-        return title_matches[0] if title_matches else None
+        if named_process_matches:
+            return named_process_matches[0][0]
+
+        if title_matches:
+            return title_matches[0]
+
+        if untitled_process_matches:
+            return untitled_process_matches[0]
+
+        return None
 
     @staticmethod
     def _bring_forward(api, handle):
@@ -233,6 +258,7 @@ class WindowsWindowActivator:
     def activate(
         self,
         process_ids=None,
+        process_id_supplier=None,
         title_hint="Nuvio",
         timeout=10.0,
     ):
@@ -245,9 +271,19 @@ class WindowsWindowActivator:
         deadline = time.monotonic() + max(float(timeout), 0.0)
 
         while True:
+            current_process_ids = set(process_ids or ())
+
+            if callable(process_id_supplier):
+                try:
+                    current_process_ids.update(
+                        process_id_supplier() or ()
+                    )
+                except (OSError, RuntimeError, TypeError, ValueError):
+                    pass
+
             handle = self._find_window(
                 api,
-                process_ids or (),
+                current_process_ids,
                 title_hint,
             )
 
@@ -413,6 +449,10 @@ class NuvioController:
                 ["name", "exe", "pid"]
             )
 
+            application_root = str(
+                self.executable.parent
+            ).rstrip("\\/").casefold()
+
             for process in processes:
                 try:
                     name = str(
@@ -427,6 +467,12 @@ class NuvioController:
                             executable
                             and executable
                             == str(self.executable).casefold()
+                        )
+                        or (
+                            application_root
+                            and executable.startswith(
+                                application_root + os.sep.casefold()
+                            )
                         )
                     )
 
@@ -465,6 +511,7 @@ class NuvioController:
                         set(process_ids or ())
                         | self._running_process_ids()
                     ),
+                    process_id_supplier=self._running_process_ids,
                     title_hint="Nuvio",
                     timeout=10.0,
                 )
