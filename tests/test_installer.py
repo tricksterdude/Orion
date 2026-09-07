@@ -91,6 +91,9 @@ assert "elseif ($legacyStartupEnabled)" in source
 launcher_source = launcher.read_text(encoding="utf-8-sig")
 assert 'shell.Run command, 0, False' in launcher_source
 assert 'orion-tray.ps1' in launcher_source
+assert 'WScript.Arguments(0)' in launcher_source
+assert '" -OpenDashboard"' in launcher_source
+assert '"{0}" open' in source
 assert "OrionHomeCinema" in source
 assert "data\\profile" not in source
 assert "secure-settings" not in source.casefold()

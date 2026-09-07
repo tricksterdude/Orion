@@ -12,6 +12,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- First-click homepage opening from interactive Orion shortcuts while Windows
+  startup remains silent in the notification area
+- High-DPI-aware Segoe UI Variable typography, spacious rounded layout and
+  modern rendering for a cleaner, consistent Windows tray menu
 - Silent Windows shortcut and startup launching without a console-window flash
 - Per-user Windows Install, Repair, Check and Uninstall entry points with
   dependency verification, Start Menu integration and profile-safe removal

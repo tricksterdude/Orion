@@ -207,7 +207,7 @@ function New-OrionShortcut {
     $shell = New-Object -ComObject WScript.Shell
     $shortcut = $shell.CreateShortcut($Path)
     $shortcut.TargetPath = Join-Path $env:SystemRoot "System32\wscript.exe"
-    $shortcut.Arguments = '//B //Nologo "{0}"' -f $script:LauncherScript
+    $shortcut.Arguments = '//B //Nologo "{0}" open' -f $script:LauncherScript
     $shortcut.WorkingDirectory = $script:ProjectRoot
     $shortcut.Description = "Open Orion Home Cinema"
     $shortcut.IconLocation = "$script:IconPath,0"

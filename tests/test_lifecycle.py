@@ -177,6 +177,18 @@ assert 'Items.Add("Launch Nuvio")' in tray_script
 assert "/tray/players/$PlayerId/launch" in tray_script
 assert 'assets\\orion.ico' in tray_script
 assert 'orion-launch.vbs' in tray_script
+assert '"Segoe UI Variable Text"' in tray_script
+assert '"Segoe UI"' in tray_script
+assert "$menu.Font = $menuFont" in tray_script
+assert "SetProcessDpiAwarenessContext" in tray_script
+assert "OrionMenuColors" in tray_script
+assert "$menu.ShowCheckMargin = $false" in tray_script
+assert "[char]0x2713" in tray_script
+assert "CreateRoundRectRgn" in tray_script
+assert "$menu.MinimumSize" in tray_script
+assert "$menu.DropShadowEnabled = $true" in tray_script
+assert "[switch]$OpenDashboard" in tray_script
+assert "if ($OpenDashboard)" in tray_script
 
 print("✓ Tray exposes supported player launch actions")
 print()

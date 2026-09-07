@@ -13,4 +13,10 @@ shell.CurrentDirectory = projectRoot
 command = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File " & _
     Chr(34) & trayScript & Chr(34)
 
+If WScript.Arguments.Count > 0 Then
+    If LCase(WScript.Arguments(0)) = "open" Then
+        command = command & " -OpenDashboard"
+    End If
+End If
+
 shell.Run command, 0, False
