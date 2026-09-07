@@ -165,8 +165,10 @@ try:
     assert "state-amber" in page
     assert "state-red" in page
     assert "Service needs attention" in page
+    assert 'window.location.assign(link.href)' in page
+    assert 'button.textContent = "Launching…"' in page
 
-    print("✓ Coloured controls summarise every destination")
+    print("✓ Coloured controls summarise every destination and respond immediately")
 
     assert "Live cinema signal" in page
     assert 'id="audio-guidance"' in page

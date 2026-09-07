@@ -12,6 +12,13 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Changed
 
+- Nuvio next-episode handovers now retain the active display, Windows audio
+  and AVR recovery checkpoints instead of restoring them between titles
+- Player launch actions now target process-owned windows and use a stronger
+  Windows foreground fallback; Stremio receives the same focus handling as
+  Nuvio
+- Homepage destinations and player launches now show immediate progress while
+  slower status pages or applications open
 - Replaced the detailed homepage with a compact cinema control surface: one
   player-launch area, the live signal and colour-coded destination buttons,
   with overall health reported only once through Diagnostics

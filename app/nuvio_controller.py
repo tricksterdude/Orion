@@ -21,6 +21,11 @@ from app.nuvio_bridge import nuvio_playback_telemetry
 class WindowsWindowActivator:
 
     SW_RESTORE = 9
+    HWND_TOPMOST = -1
+    HWND_NOTOPMOST = -2
+    SWP_NOSIZE = 0x0001
+    SWP_NOMOVE = 0x0002
+    SWP_SHOWWINDOW = 0x0040
 
     @staticmethod
     def _windows_api():
@@ -75,6 +80,16 @@ class WindowsWindowActivator:
             wintypes.BOOL,
         ]
         user32.AttachThreadInput.restype = wintypes.BOOL
+        user32.SetWindowPos.argtypes = [
+            wintypes.HWND,
+            wintypes.HWND,
+            wintypes.INT,
+            wintypes.INT,
+            wintypes.INT,
+            wintypes.INT,
+            wintypes.UINT,
+        ]
+        user32.SetWindowPos.restype = wintypes.BOOL
         switch = getattr(user32, "SwitchToThisWindow", None)
 
         if switch is not None:
@@ -100,7 +115,8 @@ class WindowsWindowActivator:
         user32, _, callback_type = api
         process_ids = set(process_ids)
         title_hint = str(title_hint or "").casefold()
-        matches = []
+        process_matches = []
+        title_matches = []
 
         @callback_type
         def visit(handle, _):
@@ -113,22 +129,27 @@ class WindowsWindowActivator:
                 handle,
                 byref(process_id),
             )
-            title = self._window_title(user32, handle)
+            if process_id.value in process_ids:
+                process_matches.append(handle)
+                return True
 
-            if (
-                process_id.value in process_ids
-                or (
-                    title_hint
-                    and title_hint in title.casefold()
-                )
-            ):
-                matches.append(handle)
-                return False
+            # A title fallback is safe only when no process identity is
+            # available. It must never select an unrelated document whose
+            # title happens to contain the player name.
+            if not process_ids and title_hint:
+                title = self._window_title(user32, handle)
+
+                if title_hint in title.casefold():
+                    title_matches.append(handle)
 
             return True
 
         user32.EnumWindows(visit, 0)
-        return matches[0] if matches else None
+
+        if process_matches:
+            return process_matches[0]
+
+        return title_matches[0] if title_matches else None
 
     @staticmethod
     def _bring_forward(api, handle):
@@ -163,6 +184,32 @@ class WindowsWindowActivator:
             )
             user32.BringWindowToTop(handle)
             user32.SetForegroundWindow(handle)
+
+            if user32.GetForegroundWindow() != handle:
+                flags = (
+                    WindowsWindowActivator.SWP_NOMOVE
+                    | WindowsWindowActivator.SWP_NOSIZE
+                    | WindowsWindowActivator.SWP_SHOWWINDOW
+                )
+                user32.SetWindowPos(
+                    handle,
+                    WindowsWindowActivator.HWND_TOPMOST,
+                    0,
+                    0,
+                    0,
+                    0,
+                    flags,
+                )
+                user32.SetWindowPos(
+                    handle,
+                    WindowsWindowActivator.HWND_NOTOPMOST,
+                    0,
+                    0,
+                    0,
+                    0,
+                    flags,
+                )
+                user32.SetForegroundWindow(handle)
 
             if user32.GetForegroundWindow() != handle:
                 switch = getattr(

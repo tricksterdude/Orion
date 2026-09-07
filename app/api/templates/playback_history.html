@@ -515,7 +515,11 @@
                     </div>
 
                     <div class="session-heading-actions">
-                        {% if session.display_restored %}
+                        {% if session.continued_to_next %}
+                            <span class="status status-good">
+                                Continued to next title
+                            </span>
+                        {% elif session.display_restored %}
                             <span class="status status-good">
                                 Display restored
                             </span>

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import psutil
 
+from app.nuvio_controller import WindowsWindowActivator
 from app.technical.stremio_probe import StremioProbe
 
 
@@ -20,6 +21,7 @@ class StremioController:
         process_iter=None,
         process_launcher=None,
         executable=None,
+        window_activator=None,
     ):
 
         self.probe = probe or StremioProbe()
@@ -28,6 +30,9 @@ class StremioController:
         )
         self.process_launcher = (
             process_launcher or subprocess.Popen
+        )
+        self.window_activator = (
+            window_activator or WindowsWindowActivator()
         )
         self.executable = (
             Path(executable)
@@ -93,6 +98,63 @@ class StremioController:
 
         return False
 
+    def _running_process_ids(self):
+
+        identifiers = set()
+
+        try:
+            processes = self.process_iter(
+                ["name", "pid"]
+            )
+
+            for process in processes:
+                try:
+                    name = str(
+                        process.info.get("name") or ""
+                    ).casefold()
+
+                    if "stremio-shell-ng" not in name:
+                        continue
+
+                    process_id = process.info.get("pid")
+
+                    if process_id:
+                        identifiers.add(int(process_id))
+
+                    children = getattr(process, "children", None)
+
+                    if callable(children):
+                        for child in children(recursive=True):
+                            identifiers.add(int(child.pid))
+                except (
+                    psutil.NoSuchProcess,
+                    psutil.AccessDenied,
+                    KeyError,
+                    TypeError,
+                    ValueError,
+                ):
+                    continue
+        except (psutil.Error, OSError):
+            pass
+
+        return identifiers
+
+    def _activate(self, process_ids=None):
+
+        try:
+            return bool(
+                self.window_activator.activate(
+                    process_ids=(
+                        set(process_ids or ())
+                        | self._running_process_ids()
+                    ),
+                    title_hint="Stremio",
+                    timeout=10.0,
+                )
+            )
+        except (OSError, RuntimeError, TypeError, ValueError):
+            return False
+
     def status(self):
 
         if self.probe.debugger_available():
@@ -157,9 +219,17 @@ class StremioController:
 
         if status["ready"]:
 
+            foregrounded = self._activate()
+
             return {
                 "ok": True,
-                "message": status["message"],
+                "foregrounded": foregrounded,
+                "message": (
+                    "Stremio brought to the foreground with "
+                    "AIOStreams playback detection ready."
+                    if foregrounded
+                    else status["message"]
+                ),
             }
 
         if not status["can_launch"]:
@@ -189,7 +259,7 @@ class StremioController:
 
         try:
 
-            self.process_launcher(
+            process = self.process_launcher(
                 [str(self.executable)],
                 env=environment,
                 creationflags=getattr(
@@ -208,10 +278,21 @@ class StremioController:
                 ),
             }
 
+        process_id = getattr(process, "pid", None)
+        foregrounded = self._activate(
+            {process_id} if process_id else None
+        )
+
         return {
             "ok": True,
+            "foregrounded": foregrounded,
             "message": (
-                "Stremio launched with AIOStreams "
+                "Stremio launched in the foreground with AIOStreams "
                 "playback detection enabled."
+                if foregrounded
+                else (
+                    "Stremio launched with AIOStreams "
+                    "playback detection enabled."
+                )
             ),
         }

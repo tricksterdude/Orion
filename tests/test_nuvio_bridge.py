@@ -191,7 +191,11 @@ with TemporaryDirectory() as directory:
 
     print("✓ Exact response fingerprints are retained briefly in memory")
 
-    telemetry = NuvioPlaybackTelemetry(registry=registry)
+    now = [100.0]
+    telemetry = NuvioPlaybackTelemetry(
+        registry=registry,
+        clock=lambda: now[0],
+    )
     telemetry.consume(
         "Debug: (StreamsRepo) Found 6 addons for stream "
         "type=movie id=tt1234567"
@@ -220,13 +224,62 @@ with TemporaryDirectory() as directory:
     assert snapshot["playing"] is True
     assert snapshot["selection_generation"] == 1
 
+    now[0] += telemetry.HANDOVER_GRACE_SECONDS + 0.1
     telemetry.consume(
         "Debug: (NativePlayerControls) pre-navigation "
         "dispose started handle=1"
     )
-    assert telemetry.snapshot()["playing"] is False
+    stopping = telemetry.snapshot()
+    assert stopping["playing"] is False
+    assert stopping["handover_pending"] is True
+    assert stopping["stop_generation"] == 0
 
-    print("✓ Nuvio waits for real playback progress before detection")
+    next_url = "https://media.invalid/signed/next-episode"
+    registry.remember(
+        "series",
+        "tt1234567:1:2",
+        [{"url": next_url}],
+    )
+    telemetry.consume(
+        "Debug: (StreamsRepo) Found 6 addons for stream "
+        "type=series id=tt1234567:1:2"
+    )
+    telemetry.consume(
+        "Debug: (NativePlayerControls) attach requested "
+        f"source=scheme=https length={len(next_url)} "
+        f"hash={java_string_hash(next_url)} headers=0"
+    )
+    telemetry.consume(
+        "Debug: (NativePlayerControls) updateControls "
+        "title=Example Two pos=1 duration=7200"
+    )
+    handover = telemetry.snapshot()
+    assert handover["playing"] is True
+    assert handover["handover_pending"] is False
+    assert handover["selection_generation"] == 2
+    assert handover["stop_generation"] == 0
+
+    # A late completion event from the disposed first player must not
+    # interrupt the newly attached episode.
+    telemetry.consume(
+        "Debug: (NativePlayerControls) pre-navigation "
+        "dispose completed handle=1"
+    )
+    assert telemetry.snapshot()["playing"] is True
+    assert telemetry.snapshot()["selection_generation"] == 2
+
+    now[0] += telemetry.HANDOVER_GRACE_SECONDS + 0.1
+    telemetry.consume(
+        "Debug: (NativePlayerControls) pre-navigation "
+        "dispose completed handle=2"
+    )
+    now[0] += telemetry.HANDOVER_GRACE_SECONDS + 0.1
+    stopped = telemetry.snapshot()
+    assert stopped["playing"] is False
+    assert stopped["selected"] is None
+    assert stopped["stop_generation"] == 1
+
+    print("✓ Nuvio distinguishes next-episode handovers from real stops")
 
     try:
         bridge.fetch("../private.json")

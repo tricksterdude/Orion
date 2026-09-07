@@ -17,7 +17,8 @@ The Windows integration provides only capabilities Orion can verify safely:
 - detect a machine-wide or per-user Nuvio Desktop installation;
 - report the packaged application version;
 - detect whether Nuvio is already running;
-- launch, restore and foreground Nuvio without starting a duplicate process;
+- launch, restore and foreground the process-owned Nuvio window without
+  starting a duplicate process or selecting a similarly named document;
 - suggest Nuvio Desktop during first-time setup when Stremio is unavailable;
 - proxy a linked local AIOStreams add-on through an Orion manifest; and
 - match the exact short-lived stream selected by Nuvio to FFprobe metadata.
@@ -25,6 +26,14 @@ The Windows integration provides only capabilities Orion can verify safely:
 Orion does not read Nuvio credentials, account data, add-ons, local storage or
 private configuration. It does not infer that playback started merely because
 the application is running.
+
+When Nuvio moves directly from one episode to the next, Orion treats the short
+player-disposal interval as a handover rather than the end of the cinema
+session. The original desktop, spatial-audio and AVR recovery checkpoints stay
+in place while the next stream is identified. Orion then applies the new
+metadata and any genuinely different cinema requirements without first
+restoring the desktop or resetting the active HDMI audio path. A real stop is
+confirmed after a short grace period, or immediately when Nuvio itself exits.
 
 ## Local AIOStreams bridge
 

@@ -61,6 +61,13 @@ a verified Nuvio Desktop version and the enabled Nuvio provider. The dashboard
 can enable only the provider; credential linking and final add-on installation
 remain explicit user actions.
 
+Nuvio next-episode navigation is modelled as a bounded handover. A new matched
+selection cancels the pending stop from the old player, while a late disposal
+event from that old player is ignored. The runtime finalises the previous
+history record but retains the original display, spatial-audio and receiver
+recovery checkpoints, then applies the new stream metadata. A genuine stop is
+confirmed after the grace period or immediately when the Nuvio process exits.
+
 ### Technical analysis
 
 FFprobe resolves the selected stream’s resolution, video codec/profile,

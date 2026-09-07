@@ -125,6 +125,7 @@ try:
                 "switched": True,
             },
             "display_restored": True,
+            "continued_to_next": True,
         }
 
         assert test_history._append(
@@ -188,7 +189,7 @@ try:
         assert "input, unmute" in page
         assert "AVR session completed safely" in page
         assert "available" in page
-        assert "Display restored" in page
+        assert "Continued to next title" in page
         assert 'href="/"' in page
         assert "Back to Orion" in page
         assert "Delete all" in page

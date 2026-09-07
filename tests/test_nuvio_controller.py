@@ -1,7 +1,10 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from app.nuvio_controller import NuvioController
+from app.nuvio_controller import (
+    NuvioController,
+    WindowsWindowActivator,
+)
 
 
 print("=" * 60)
@@ -30,6 +33,51 @@ class Activator:
 
         self.calls.append(options)
         return True
+
+
+class WindowInventory:
+
+    handles = (101, 202)
+    process_ids = {101: 11, 202: 42}
+    titles = {
+        101: "Nuvio playback notes.txt - Notepad",
+        202: "Nuvio",
+    }
+
+    def EnumWindows(self, callback, parameter):
+        for handle in self.handles:
+            callback(handle, parameter)
+
+    @staticmethod
+    def IsWindowVisible(handle):
+        return True
+
+    def GetWindowThreadProcessId(self, handle, process_id):
+        if process_id is not None:
+            process_id._obj.value = self.process_ids[handle]
+        return self.process_ids[handle]
+
+    def GetWindowTextLengthW(self, handle):
+        return len(self.titles[handle])
+
+    def GetWindowTextW(self, handle, buffer, size):
+        buffer.value = self.titles[handle]
+        return len(buffer.value)
+
+
+window_activator = WindowsWindowActivator()
+window_api = (
+    WindowInventory(),
+    None,
+    lambda callback: callback,
+)
+assert window_activator._find_window(
+    window_api,
+    {42},
+    "Nuvio",
+) == 202
+
+print("✓ Foreground activation cannot select a similarly named document")
 
 
 with TemporaryDirectory() as directory:

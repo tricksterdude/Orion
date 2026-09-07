@@ -147,6 +147,8 @@ class NuvioStreamRegistry:
 
 class NuvioPlaybackTelemetry:
 
+    HANDOVER_GRACE_SECONDS = 5.0
+
     STREAM_EVENT = re.compile(
         r"\(StreamsRepo\) Found \d+ addons "
         r"for stream type=(movie|series) "
@@ -165,9 +167,10 @@ class NuvioPlaybackTelemetry:
         r"pre-navigation dispose (?:started|completed)"
     )
 
-    def __init__(self, registry=None):
+    def __init__(self, registry=None, clock=None):
 
         self.registry = registry or NuvioStreamRegistry()
+        self.clock = clock or time.monotonic
         self._lock = threading.Lock()
         self._content_type = None
         self._content_id = None
@@ -176,6 +179,22 @@ class NuvioPlaybackTelemetry:
         self._playing = False
         self._selection_generation = 0
         self._stop_generation = 0
+        self._pending_stop_at = None
+        self._selected_at = None
+
+    def _finish_pending_stop(self):
+
+        if (
+            self._pending_stop_at is None
+            or self.clock() < self._pending_stop_at
+        ):
+            return
+
+        self._pending_stop_at = None
+        self._playing = False
+        self._selected = None
+        self._selected_at = None
+        self._stop_generation += 1
 
     def consume(self, line):
 
@@ -208,7 +227,9 @@ class NuvioPlaybackTelemetry:
 
                     with self._lock:
                         self._selected = selected
+                        self._selected_at = self.clock()
                         self._playing = False
+                        self._pending_stop_at = None
             return
 
         playing = self.PLAYING_EVENT.search(line)
@@ -225,15 +246,29 @@ class NuvioPlaybackTelemetry:
                         and not self._playing
                     ):
                         self._playing = True
+                        self._pending_stop_at = None
                         self._selection_generation += 1
             return
 
         if self.STOP_EVENT.search(line):
             with self._lock:
+                # Nuvio can finish disposing the old player after the
+                # next episode has already attached.  That late event
+                # belongs to the old player and must not stop the new
+                # cinema session.
+                if (
+                    self._selected_at is not None
+                    and self.clock() - self._selected_at
+                    <= self.HANDOVER_GRACE_SECONDS
+                ):
+                    return
+
                 if self._playing or self._selected:
                     self._playing = False
-                    self._selected = None
-                    self._stop_generation += 1
+                    self._pending_stop_at = (
+                        self.clock()
+                        + self.HANDOVER_GRACE_SECONDS
+                    )
 
     def process_stopped(self):
 
@@ -241,11 +276,15 @@ class NuvioPlaybackTelemetry:
             if self._playing or self._selected:
                 self._playing = False
                 self._selected = None
+                self._selected_at = None
+                self._pending_stop_at = None
                 self._stop_generation += 1
 
     def snapshot(self):
 
         with self._lock:
+            self._finish_pending_stop()
+
             return {
                 "playing": self._playing,
                 "selected": (
@@ -258,6 +297,9 @@ class NuvioPlaybackTelemetry:
                     self._selection_generation
                 ),
                 "stop_generation": self._stop_generation,
+                "handover_pending": (
+                    self._pending_stop_at is not None
+                ),
             }
 
 

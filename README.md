@@ -18,6 +18,8 @@ the Docker services that support the cinema system.
 - Live source-picture facts beside receiver-aware audio guidance
 - One-click Stremio and Nuvio launch from one homepage player bar
 - Automatic display refresh-rate switching
+- Continuous Nuvio next-episode handovers that retain display, audio and AVR
+  recovery checkpoints until playback genuinely ends
 - Restoration to the configured desktop mode when playback ends
 - Crash-safe display recovery after an interrupted Orion session
 - A maximum of 15 local playback-history entries with individual and bulk

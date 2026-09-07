@@ -273,6 +273,11 @@
             transform: translateY(-2px);
         }
 
+        .control-button.opening {
+            filter: brightness(1.08);
+            pointer-events: none;
+        }
+
         .control-title {
             color: var(--text);
             font-size: 21px;
@@ -454,6 +459,31 @@
     {% endif %}
 
     <script>
+        (() => {
+            document.querySelectorAll(".control-button").forEach((link) => {
+                link.addEventListener("click", (event) => {
+                    event.preventDefault();
+                    link.classList.add("opening");
+                    const status = link.querySelector(".control-status");
+                    if (status) status.textContent = "Opening…";
+                    window.requestAnimationFrame(() => {
+                        window.setTimeout(() => {
+                            window.location.assign(link.href);
+                        }, 0);
+                    });
+                });
+            });
+
+            document.querySelectorAll(".player-actions form").forEach((form) => {
+                form.addEventListener("submit", () => {
+                    const button = form.querySelector("button");
+                    if (!button) return;
+                    button.disabled = true;
+                    button.textContent = "Launching…";
+                });
+            });
+        })();
+
         (() => {
             const panel = document.getElementById("audio-guidance");
             const state = document.getElementById("audio-guidance-state");
