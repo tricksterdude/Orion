@@ -165,7 +165,11 @@ with TemporaryDirectory() as temporary_directory:
     assert history.current["receiver"]["sound_mode"] == "STEREO"
 
     history.RECEIVER_SETTLE_SECONDS = 0
-    history.RECEIVER_REFRESH_SECONDS = 0
+
+    # The first settled observation must not wait for the slower
+    # recurring refresh interval. Short playback tests still need an
+    # accurate receiver mode in their saved history.
+    history.RECEIVER_REFRESH_SECONDS = 60
 
     assert history.refresh_receiver() is True
 

@@ -255,6 +255,7 @@ class PlaybackHistory:
             return False
 
         if (
+            self._receiver_settled and
             self._receiver_refreshed_monotonic is not None
             and now - self._receiver_refreshed_monotonic
             < self.RECEIVER_REFRESH_SECONDS
