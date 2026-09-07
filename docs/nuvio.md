@@ -12,40 +12,62 @@ metadata, external-player handoff, content/add-on deep links and a streamlined
 Essential mode. Those concepts can guide Orion's user experience, but their
 Android implementations must not be copied into a Windows adapter.
 
-The current Windows integration deliberately provides only capabilities Orion
-can verify safely:
+The Windows integration provides only capabilities Orion can verify safely:
 
 - detect a machine-wide or per-user Nuvio Desktop installation;
 - report the packaged application version;
 - detect whether Nuvio is already running;
 - launch, restore and foreground Nuvio without starting a duplicate process;
-  and
-- suggest Nuvio Desktop during first-time setup when Stremio is unavailable.
+- suggest Nuvio Desktop during first-time setup when Stremio is unavailable;
+- proxy a linked local AIOStreams add-on through an Orion manifest; and
+- match the exact short-lived stream selected by Nuvio to FFprobe metadata.
 
 Orion does not read Nuvio credentials, account data, add-ons, local storage or
 private configuration. It does not infer that playback started merely because
 the application is running.
 
-## Playback boundary
+## Local AIOStreams bridge
 
-Nuvio Desktop currently embeds its player through a native libmpv bridge. The
-public project does not expose a stable Windows IPC, local HTTP debugger,
-MediaSession endpoint or documented playback-event API that supplies Orion with
-the active URL, frame rate, audio format and start/stop lifecycle.
+Recent AIOStreams responses create a fresh signed stream URL for each request.
+Nuvio deliberately logs only the URL length and Java string hash, so Orion
+cannot safely recover a selected URL by requesting the list a second time.
 
-Until such a signal exists, Nuvio launch does not create display, spatial-audio
-or AVR recovery checkpoints. Doing so without a reliable playback-stop event
-could leave the cinema system in a temporary state.
+Orion solves that boundary without intercepting network traffic. Nuvio requests
+the AIOStreams stream list through a local Orion manifest. Orion passes the
+response through unchanged and retains its URL fingerprints in memory for no
+more than three minutes. When the tested Nuvio player emits a matching attach
+event, Orion can recover the exact URL it already supplied and run the same
+FFprobe analysis used for Stremio.
+
+To enable it:
+
+1. link the local AIOStreams configuration on Orion's AIOStreams page;
+2. enable the `Nuvio` playback provider in Setup;
+3. expand **Enable automatic cinema switching in Nuvio** on Orion's homepage;
+4. copy the local manifest into Nuvio's Addons page and remove Nuvio's direct
+   AIOStreams entry; and
+5. close Nuvio fully, then launch it from Orion so its playback-event stream is
+   captured without saving a raw debug log.
+
+The bridge is loopback-only and works only while Orion is running. The manifest
+URL contains no AIOStreams UUID or credential. Raw Nuvio output is consumed and
+discarded because unrelated debug lines may contain private add-on URLs.
+
+Nuvio's player-event format is not a documented public API. Orion therefore
+enables the provider only for explicitly tested Nuvio Desktop versions and
+fails closed after an unknown Nuvio update until compatibility is verified.
 
 Windows HDMI audio must also remain evidence-based. The current public Nuvio
 Desktop work tracks native Dolby/DTS bitstream passthrough separately; Orion
 must not claim that an Atmos or DTS:X source reached the AVR when Nuvio decoded
 it to PCM.
 
-## Future provider
+## Remaining boundary
 
-A full Nuvio playback adapter can be enabled once the Windows application
-offers at least one stable, supported source of:
+The bridge provides playback lifecycle, the exact stream URL and technical
+metadata for AIOStreams selections. Other Nuvio add-ons remain unobserved. A
+future upstream Nuvio telemetry interface would remove the version-specific
+log parser and could support every playback source directly. It should expose:
 
 1. playback started, stopped and paused state;
 2. the active stream URL or equivalent technical metadata;

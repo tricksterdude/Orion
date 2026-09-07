@@ -7,6 +7,9 @@ from app.providers.playback.aiostreams import (
 from app.providers.playback.usenetstreamer import (
     UsenetStreamerPlaybackProvider,
 )
+from app.providers.playback.nuvio import (
+    NuvioPlaybackProvider,
+)
 
 
 class ProviderManager:
@@ -14,6 +17,7 @@ class ProviderManager:
     PROVIDERS = {
         "AIOStreams": AIOStreamsPlaybackProvider,
         "UsenetStreamer": UsenetStreamerPlaybackProvider,
+        "Nuvio": NuvioPlaybackProvider,
     }
 
     def __init__(

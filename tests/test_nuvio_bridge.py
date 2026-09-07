@@ -1,0 +1,189 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from app.api.aiostreams_templates import TemplateUpdateError
+from app.nuvio_bridge import (
+    NuvioAIOStreamsBridge,
+    NuvioPlaybackTelemetry,
+    NuvioStreamRegistry,
+    java_string_hash,
+)
+
+
+print("=" * 60)
+print("NUVIO AIOSTREAMS BRIDGE TEST")
+print("=" * 60)
+print()
+
+
+class Updates:
+
+    @staticmethod
+    def _load_state():
+        return {
+            "uuid": "11111111-2222-3333-4444-555555555555",
+            "encrypted_password": "opaque/session+token",
+        }
+
+    @staticmethod
+    def _local_base_url(value):
+        assert value == "http://127.0.0.1:3500"
+        return value
+
+
+class Response:
+
+    def __init__(self, document):
+        self.content = json.dumps(document).encode("utf-8")
+        self.status_code = 200
+        self.headers = {"Content-Type": "application/json"}
+
+
+class Session:
+
+    def __init__(self):
+        self.urls = []
+        self.closed = False
+
+    def get(self, url, **options):
+        self.urls.append((url, options))
+
+        if url.endswith("manifest.json"):
+            return Response(
+                {
+                    "id": "com.aiostreams",
+                    "name": "AIOStreams",
+                    "resources": ["stream"],
+                    "types": ["movie", "series"],
+                }
+            )
+
+        return Response(
+            {
+                "streams": [
+                    {
+                        "url": "https://media.invalid/signed/one",
+                        "behaviorHints": {
+                            "filename": "Example.One.mkv"
+                        },
+                    },
+                    {
+                        "url": "https://media.invalid/signed/two",
+                    },
+                ]
+            }
+        )
+
+    def close(self):
+        self.closed = True
+
+
+with TemporaryDirectory() as directory:
+    services = Path(directory) / "services.json"
+    services.write_text(
+        json.dumps(
+            {
+                "services": [
+                    {
+                        "name": "AIOStreams",
+                        "container": "aiostreams",
+                        "url": "http://127.0.0.1:3500",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    registry = NuvioStreamRegistry()
+    sessions = []
+
+    def session_factory():
+        session = Session()
+        sessions.append(session)
+        return session
+
+    bridge = NuvioAIOStreamsBridge(
+        registry=registry,
+        template_updates=Updates(),
+        services_path=services,
+        session_factory=session_factory,
+    )
+
+    manifest = bridge.fetch("manifest.json")
+    manifest_document = json.loads(manifest.body)
+    assert manifest.status_code == 200
+    assert manifest_document["id"].endswith(".orion.nuvio")
+    assert manifest_document["name"].endswith(" via Orion")
+    assert "opaque/session+token" not in manifest.body.decode("utf-8")
+    assert sessions[-1].closed is True
+
+    print("✓ Bridge manifest hides the saved AIOStreams credential")
+
+    streams = bridge.fetch(
+        "stream/movie/tt1234567.json",
+        "bingeGroup=test",
+    )
+    assert streams.status_code == 200
+    selected_url = "https://media.invalid/signed/one"
+    selected = registry.resolve(
+        "movie",
+        "tt1234567",
+        len(selected_url),
+        java_string_hash(selected_url),
+    )
+    assert selected["url"] == selected_url
+    assert selected["filename"] == "Example.One.mkv"
+    assert "bingeGroup=test" in sessions[-1].urls[0][0]
+    assert sessions[-1].urls[0][1]["allow_redirects"] is False
+
+    print("✓ Exact response fingerprints are retained briefly in memory")
+
+    telemetry = NuvioPlaybackTelemetry(registry=registry)
+    telemetry.consume(
+        "Debug: (StreamsRepo) Found 6 addons for stream "
+        "type=movie id=tt1234567"
+    )
+    telemetry.consume(
+        "Debug: (NativePlayerControls) attach requested "
+        f"source=scheme=https length={len(selected_url)} "
+        f"hash={java_string_hash(selected_url)} headers=0"
+    )
+    snapshot = telemetry.snapshot()
+    assert snapshot["playing"] is False
+    assert snapshot["selected"]["url"] == selected_url
+    assert snapshot["selection_generation"] == 0
+
+    telemetry.consume(
+        "Debug: (NativePlayerControls) updateControls "
+        "title=Example One pos=0 duration=7200"
+    )
+    assert telemetry.snapshot()["playing"] is False
+
+    telemetry.consume(
+        "Debug: (NativePlayerControls) updateControls "
+        "title=Example One pos=1 duration=7200"
+    )
+    snapshot = telemetry.snapshot()
+    assert snapshot["playing"] is True
+    assert snapshot["selection_generation"] == 1
+
+    telemetry.consume(
+        "Debug: (NativePlayerControls) pre-navigation "
+        "dispose started handle=1"
+    )
+    assert telemetry.snapshot()["playing"] is False
+
+    print("✓ Nuvio waits for real playback progress before detection")
+
+    try:
+        bridge.fetch("../private.json")
+    except TemplateUpdateError:
+        pass
+    else:
+        raise AssertionError("Unsafe bridge path was accepted")
+
+    print("✓ Unsafe proxy paths fail closed")
+
+print()
+print("✓ Nuvio AIOStreams bridge test passed")

@@ -193,7 +193,8 @@ assert snapshot["discovered_receivers"][0]["model"] == (
     "AVR-X1700H"
 )
 assert snapshot["profile"]["providers"] == [
-    "AIOStreams"
+    "AIOStreams",
+    "Nuvio",
 ]
 assert snapshot["discovered_services"][0][
     "recommended"
@@ -203,7 +204,7 @@ assert snapshot["discovered_services"][1][
 ] is False
 assert snapshot["nuvio"]["installed"] is True
 
-print("✓ Installed Nuvio is detected without becoming a stream probe")
+print("✓ Installed Nuvio is detected as a bridged stream probe")
 
 print("✓ Display, audio, playback and Docker choices detected")
 print("✓ Safe first-run values pre-filled")

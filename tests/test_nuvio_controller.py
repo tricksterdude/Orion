@@ -60,12 +60,14 @@ with TemporaryDirectory() as directory:
     assert status["installed"] is True
     assert status["can_launch"] is True
     assert status["version"] == "1.1.22"
-    assert status["playback_detection"] is False
+    assert status["playback_detection"] is True
 
     result = controller.launch()
     assert result["ok"] is True
     assert launched[0][0] == [str(executable)]
     assert launched[0][1]["cwd"] == str(executable.parent)
+    assert launched[0][1]["stdout"] is not None
+    assert launched[0][1]["stderr"] is not None
     assert result["foregrounded"] is True
     assert activator.calls
 
@@ -91,6 +93,18 @@ with TemporaryDirectory() as directory:
     assert 42 in activator.calls[-1]["process_ids"]
 
     print("✓ Existing Nuvio sessions are not duplicated")
+
+    configuration.write_text(
+        "java-options=-Djpackage.app-version=9.9.9\n",
+        encoding="utf-8",
+    )
+    untested = NuvioController(
+        executable=executable,
+        process_iter=lambda fields: [],
+    )
+    assert untested.status()["playback_detection"] is False
+
+    print("✓ Untested Nuvio versions keep playback detection disabled")
 
     missing = NuvioController(
         executable=root / "missing" / "Nuvio.exe",

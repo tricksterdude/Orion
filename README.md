@@ -105,8 +105,10 @@ version numbers.
 ### 4. More playback providers
 
 - ✅ Detect and safely launch an installed Nuvio Desktop for Windows
-- Add Nuvio stream detection through the existing playback-provider interface
-  when its Windows app exposes a stable, supported playback signal
+- ✅ Add version-gated Nuvio/AIOStreams detection through a credential-free
+  local bridge manifest and short-lived in-memory URL fingerprints
+- Replace the version-gated Nuvio event parser when its Windows app exposes a
+  stable, supported playback signal
 - Retain Stremio/AIOStreams and UsenetStreamer as independent providers
 - Add Jellyfin and Plex adapters after the provider contract is stable
 

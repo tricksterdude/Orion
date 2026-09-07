@@ -46,13 +46,13 @@ updates with configuration backups.
 ### Playback providers
 
 Provider adapters translate player-specific observations into Orion’s common
-playback model. AIOStreams/Stremio and UsenetStreamer are currently
-supported. Orion can detect and launch Nuvio Desktop, but does not treat the
-application process itself as proof of playback. NuvioTV's Android MediaSession,
-deep links and external-player intents are platform-specific and are not a
-Windows playback API. A future Nuvio provider must obtain a stable playback
-lifecycle and stream signal from Nuvio Desktop before it can enter the common
-cinema engine.
+playback model. AIOStreams/Stremio, UsenetStreamer and version-gated Nuvio
+Desktop playback through Orion's local AIOStreams bridge are supported. The
+Nuvio bridge registers exact response URL fingerprints briefly in memory and
+combines them with captured native-player lifecycle events; the application
+process alone is never treated as proof of playback. NuvioTV's Android
+MediaSession, deep links and external-player intents remain platform-specific
+and are not a Windows playback API.
 
 ### Technical analysis
 

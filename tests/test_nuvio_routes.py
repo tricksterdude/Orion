@@ -1,5 +1,8 @@
+from types import SimpleNamespace
+
 from app.api import routes
 from app.api.server import OrionAPIServer
+from app.api.aiostreams_templates import TemplateUpdateError
 
 
 print("=" * 60)
@@ -30,6 +33,7 @@ class Nuvio:
         self.launches += 1
         return {
             "ok": self.ok,
+            "playback_capture_active": self.ok,
             "message": (
                 "Nuvio Desktop launched."
                 if self.ok
@@ -38,11 +42,33 @@ class Nuvio:
         }
 
 
+class Bridge:
+
+    def __init__(self):
+        self.fail = False
+        self.calls = []
+
+    def fetch(self, subpath, query_string):
+        self.calls.append((subpath, query_string))
+
+        if self.fail:
+            raise TemplateUpdateError("Bridge unavailable.")
+
+        return SimpleNamespace(
+            body=b'{"streams":[]}',
+            status_code=200,
+            content_type="application/json",
+        )
+
+
 original_nuvio = routes.nuvio_controller
+original_bridge = routes.nuvio_bridge
 
 try:
     controller = Nuvio()
+    bridge = Bridge()
     routes.nuvio_controller = controller
+    routes.nuvio_bridge = bridge
     client = OrionAPIServer().app.test_client()
 
     forbidden = client.post(
@@ -63,7 +89,7 @@ try:
     location = response.headers["Location"]
     assert "update_status=updated" in location
     assert "Nuvio+Desktop+launched" in location
-    assert "supported+playback+signal" in location
+    assert "bridge" in location
 
     print("✓ Nuvio launches through a protected homepage action")
 
@@ -76,8 +102,31 @@ try:
     assert "update_status=failed" in failed.headers["Location"]
 
     print("✓ Launch failures are visible and harmless")
+
+    bridged = client.get(
+        "/players/nuvio/bridge/stream/movie/tt123.json?extra=1"
+    )
+    assert bridged.status_code == 200
+    assert bridged.get_json() == {"streams": []}
+    assert bridge.calls == [
+        ("stream/movie/tt123.json", "extra=1")
+    ]
+    assert bridged.headers["Cache-Control"] == "no-store, max-age=0"
+    assert bridged.headers["X-Content-Type-Options"] == "nosniff"
+
+    bridge.fail = True
+    unavailable = client.get(
+        "/players/nuvio/bridge/manifest.json"
+    )
+    assert unavailable.status_code == 503
+    assert unavailable.get_json()["error"] == (
+        "Nuvio bridge unavailable"
+    )
+
+    print("✓ Local bridge responses fail closed and are never cached")
 finally:
     routes.nuvio_controller = original_nuvio
+    routes.nuvio_bridge = original_bridge
 
 print()
 print("✓ Nuvio routes test passed")
