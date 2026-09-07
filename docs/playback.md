@@ -63,9 +63,10 @@ Responsibilities include:
 
 ---
 
-## Future Goals
+## Next playback goals
 
-- Automatic playback optimisation
-- Playback history
-- Playback statistics
-- Multi-player support
+- Join an active playback session safely after Orion starts or restarts
+- Add stable Jellyfin and Plex adapters through the common provider contract
+- Generate setup, homepage and tray player choices from one capability registry
+- Offer opt-in, health-aware failover between a preferred provider and backup
+- Add privacy-safe local playback insights and explainable session timelines
