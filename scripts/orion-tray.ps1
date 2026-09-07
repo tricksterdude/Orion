@@ -272,6 +272,19 @@ public static class OrionTrayDpi
 {
     [DllImport("user32.dll")]
     public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+
+    [DllImport("gdi32.dll")]
+    public static extern IntPtr CreateRoundRectRgn(
+        int left,
+        int top,
+        int right,
+        int bottom,
+        int width,
+        int height
+    );
+
+    [DllImport("gdi32.dll")]
+    public static extern bool DeleteObject(IntPtr value);
 }
 
 public sealed class OrionMenuColors : ProfessionalColorTable
@@ -370,8 +383,9 @@ try {
     $menu.ForeColor = [System.Drawing.Color]::FromArgb(31, 35, 41)
     $menu.ShowImageMargin = $false
     $menu.ShowCheckMargin = $false
-    $menu.Padding = [System.Windows.Forms.Padding]::new(8)
-    $menu.MinimumSize = [System.Drawing.Size]::new(280, 0)
+    $menu.Padding = [System.Windows.Forms.Padding]::new(10)
+    $menu.MinimumSize = [System.Drawing.Size]::new(320, 0)
+    $menu.DropShadowEnabled = $true
     $menu.Renderer = [System.Windows.Forms.ToolStripProfessionalRenderer]::new(
         [OrionMenuColors]::new()
     )
@@ -399,6 +413,27 @@ try {
         }
     }
     $notify.ContextMenuStrip = $menu
+
+    $menu.add_Opened({
+        $handle = [OrionTrayDpi]::CreateRoundRectRgn(
+            0,
+            0,
+            $menu.Width + 1,
+            $menu.Height + 1,
+            16,
+            16
+        )
+
+        if ($handle -ne [IntPtr]::Zero) {
+            $previousRegion = $menu.Region
+            $menu.Region = [System.Drawing.Region]::FromHrgn($handle)
+            [OrionTrayDpi]::DeleteObject($handle) | Out-Null
+
+            if ($null -ne $previousRegion) {
+                $previousRegion.Dispose()
+            }
+        }
+    })
 
     $menu.add_Opening({
         $running = Test-OrionRuntime

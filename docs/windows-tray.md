@@ -3,8 +3,9 @@
 Orion includes a small Windows notification-area controller that remains
 available when the local web server is stopped. Its high-DPI-aware native menu
 uses Segoe UI Variable Text when available, comfortable spacing, subtle hover
-colours and an inline startup indicator to match Orion's browser interface and
-modern Windows. Start it silently from the repository root with:
+colours, rounded corners and an inline startup indicator to match Orion's
+browser interface and modern Windows. Start it silently from the repository
+root with:
 
 ```powershell
 wscript.exe //B //Nologo ".\scripts\orion-launch.vbs"

@@ -184,6 +184,9 @@ assert "SetProcessDpiAwarenessContext" in tray_script
 assert "OrionMenuColors" in tray_script
 assert "$menu.ShowCheckMargin = $false" in tray_script
 assert "[char]0x2713" in tray_script
+assert "CreateRoundRectRgn" in tray_script
+assert "$menu.MinimumSize" in tray_script
+assert "$menu.DropShadowEnabled = $true" in tray_script
 
 print("✓ Tray exposes supported player launch actions")
 print()
