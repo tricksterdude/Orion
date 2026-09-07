@@ -208,20 +208,24 @@ class NuvioPlaybackTelemetry:
 
                     with self._lock:
                         self._selected = selected
-                        self._playing = True
-                        self._selection_generation += 1
+                        self._playing = False
             return
 
         playing = self.PLAYING_EVENT.search(line)
 
         if playing:
+            position = int(playing.group(2))
             duration = int(playing.group(3))
 
-            if duration > 0:
+            if duration > 0 and position > 0:
                 with self._lock:
                     self._title = playing.group(1).strip()
-                    if self._selected is not None:
+                    if (
+                        self._selected is not None
+                        and not self._playing
+                    ):
                         self._playing = True
+                        self._selection_generation += 1
             return
 
         if self.STOP_EVENT.search(line):

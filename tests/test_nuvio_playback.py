@@ -98,6 +98,13 @@ telemetry.consume(
     f"source=scheme=https length={len(stream_url)} "
     f"hash={java_string_hash(stream_url)} headers=0"
 )
+time.sleep(0.1)
+assert requests == []
+
+telemetry.consume(
+    "Debug: (NativePlayerControls) updateControls "
+    "title=Cinema Test pos=1 duration=7200"
+)
 
 assert wait_for(lambda: len(requests) == 1)
 request = requests[0]

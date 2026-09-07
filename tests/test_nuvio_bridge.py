@@ -150,8 +150,23 @@ with TemporaryDirectory() as directory:
         f"hash={java_string_hash(selected_url)} headers=0"
     )
     snapshot = telemetry.snapshot()
-    assert snapshot["playing"] is True
+    assert snapshot["playing"] is False
     assert snapshot["selected"]["url"] == selected_url
+    assert snapshot["selection_generation"] == 0
+
+    telemetry.consume(
+        "Debug: (NativePlayerControls) updateControls "
+        "title=Example One pos=0 duration=7200"
+    )
+    assert telemetry.snapshot()["playing"] is False
+
+    telemetry.consume(
+        "Debug: (NativePlayerControls) updateControls "
+        "title=Example One pos=1 duration=7200"
+    )
+    snapshot = telemetry.snapshot()
+    assert snapshot["playing"] is True
+    assert snapshot["selection_generation"] == 1
 
     telemetry.consume(
         "Debug: (NativePlayerControls) pre-navigation "
@@ -159,7 +174,7 @@ with TemporaryDirectory() as directory:
     )
     assert telemetry.snapshot()["playing"] is False
 
-    print("✓ Nuvio lifecycle events resolve without storing raw debug logs")
+    print("✓ Nuvio waits for real playback progress before detection")
 
     try:
         bridge.fetch("../private.json")
