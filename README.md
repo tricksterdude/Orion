@@ -16,7 +16,7 @@ the Docker services that support the cinema system.
 - Dolby Vision, HDR10+, HDR10 and HLG source classification with bit depth,
   chroma and colour metadata when the stream exposes it
 - Live source-picture facts beside receiver-aware audio guidance
-- One-click Stremio launch directly from the homepage
+- One-click Stremio and Nuvio launch from one homepage player bar
 - Automatic display refresh-rate switching
 - Restoration to the configured desktop mode when playback ends
 - Crash-safe display recovery after an interrupted Orion session
@@ -25,7 +25,8 @@ the Docker services that support the cinema system.
 
 ### Operations
 
-- Responsive local dashboard and per-service pages
+- At-a-glance homepage with green, amber and red destination buttons
+- Dedicated Operations page for service health, discovery and updates
 - One-page setup that pre-fills safely detected display, audio, playback and
   Docker choices
 - Docker service discovery and safe registration
@@ -143,9 +144,9 @@ version numbers.
 
 ### 7. Frictionless daily experience
 
-- Reduce the homepage to an at-a-glance cinema control surface: health, player
+- ✅ Reduce the homepage to an at-a-glance cinema control surface: health, player
   launch, live signal and items that genuinely need attention
-- Keep Setup, Services, History and Diagnostics one clear level deeper
+- ✅ Keep Setup, Services, History and Diagnostics one clear level deeper
 - Generate player choices automatically from the shared capability registry
 - Add opt-in cinema scenes for room, player and content preferences without
   exposing low-level device commands during ordinary use

@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Operations · Orion</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            --background: #050b15;
+            --panel: #0d192d;
+            --panel-soft: #0a1526;
+            --border: #294a70;
+            --text: #f5f7ff;
+            --muted: #91b4ee;
+            --cyan: #38cfff;
+            --green: #4de3b2;
+            --yellow: #ffd166;
+            --red: #ff7085;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            background:
+                radial-gradient(circle at 25% 0%, rgba(33, 91, 177, .18), transparent 34%),
+                var(--background);
+            color: var(--text);
+            font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+        }
+
+        .page {
+            width: min(1320px, calc(100% - 40px));
+            margin: 0 auto;
+            padding: 42px 0 60px;
+        }
+
+        .hero,
+        .panel,
+        .bridge {
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            background: linear-gradient(145deg, rgba(18, 34, 60, .98), rgba(9, 20, 36, .98));
+            overflow: hidden;
+        }
+
+        .hero { padding: 30px 34px; }
+
+        .back {
+            display: inline-flex;
+            margin-bottom: 25px;
+            color: var(--cyan);
+            font-weight: 800;
+            text-decoration: none;
+        }
+
+        .eyebrow,
+        .label {
+            color: var(--muted);
+            font-size: 13px;
+            font-weight: 900;
+            letter-spacing: .13em;
+            text-transform: uppercase;
+        }
+
+        h1,
+        h2,
+        p { margin-top: 0; }
+
+        h1 { margin-bottom: 9px; font-size: clamp(36px, 6vw, 62px); }
+        h2 { margin: 5px 0 0; font-size: 25px; }
+
+        .subtitle,
+        .muted,
+        .empty {
+            color: var(--muted);
+            line-height: 1.55;
+        }
+
+        .subtitle { margin-bottom: 0; font-size: 18px; }
+
+        .result {
+            margin-top: 22px;
+            padding: 15px 18px;
+            border: 1px solid currentColor;
+            border-radius: 15px;
+            font-weight: 800;
+        }
+
+        .result-updated { color: var(--green); background: rgba(77, 227, 178, .09); }
+        .result-current { color: var(--yellow); background: rgba(255, 209, 102, .09); }
+        .result-failed { color: var(--red); background: rgba(255, 112, 133, .09); }
+
+        .bridge,
+        .panel { margin-top: 22px; }
+
+        .bridge summary {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+            padding: 23px 28px;
+            color: var(--cyan);
+            cursor: pointer;
+            font-size: 20px;
+            font-weight: 900;
+        }
+
+        .bridge-body { padding: 0 28px 28px; }
+
+        .badge,
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 13px;
+            border: 1px solid currentColor;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 900;
+        }
+
+        .green { color: var(--green); }
+        .amber { color: var(--yellow); }
+        .red { color: var(--red); }
+
+        .steps {
+            display: grid;
+            gap: 10px;
+            margin: 20px 0;
+            padding: 0;
+            list-style: none;
+        }
+
+        .step {
+            display: flex;
+            justify-content: space-between;
+            gap: 18px;
+            padding: 15px 17px;
+            border: 1px solid var(--border);
+            border-radius: 13px;
+            background: var(--panel-soft);
+        }
+
+        .step span { color: var(--green); text-align: right; }
+        .step.missing span { color: var(--yellow); }
+
+        .action,
+        button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 11px 17px;
+            border: 1px solid rgba(56, 207, 255, .48);
+            border-radius: 999px;
+            background: rgba(56, 207, 255, .10);
+            color: var(--cyan);
+            cursor: pointer;
+            font: inherit;
+            font-weight: 850;
+            text-decoration: none;
+        }
+
+        .copy-row { display: flex; gap: 12px; margin-top: 12px; }
+
+        input[type="text"] {
+            min-width: 0;
+            flex: 1;
+            padding: 13px 15px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: var(--background);
+            color: var(--text);
+            font: inherit;
+        }
+
+        .panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+            padding: 23px 28px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .summary { color: var(--cyan); font-weight: 900; }
+        .summary.amber { color: var(--yellow); }
+
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+
+        .item {
+            min-width: 0;
+            padding: 24px 28px;
+            border-right: 1px solid var(--border);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .item-title {
+            display: block;
+            color: var(--text);
+            font-size: 18px;
+            font-weight: 850;
+            text-decoration: none;
+        }
+
+        .item-meta {
+            display: block;
+            margin: 8px 0 17px;
+            overflow-wrap: anywhere;
+            color: var(--muted);
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .item .pill { padding: 6px 11px; }
+
+        .remove {
+            width: 100%;
+            margin-top: 18px;
+            border-color: rgba(255, 112, 133, .45);
+            background: rgba(255, 112, 133, .08);
+            color: var(--red);
+        }
+
+        .discovery-form { display: flex; align-items: end; gap: 10px; }
+        .discovery-form label { display: grid; flex: 1; gap: 7px; color: var(--muted); font-size: 12px; font-weight: 800; }
+
+        .update-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 22px;
+        }
+
+        .update-button {
+            border-color: rgba(255, 209, 102, .48);
+            background: rgba(255, 209, 102, .10);
+            color: var(--yellow);
+            white-space: nowrap;
+        }
+
+        .empty { margin: 0; padding: 24px 28px; }
+        .empty.red { color: var(--red); }
+
+        footer { padding: 28px 0 0; color: var(--muted); text-align: center; }
+
+        a:focus-visible,
+        button:focus-visible,
+        input:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
+
+        @media (max-width: 700px) {
+            .page { width: min(100% - 24px, 1320px); padding-top: 20px; }
+            .hero { padding: 24px; }
+            .panel-header, .bridge summary, .step, .update-row, .copy-row, .discovery-form { align-items: stretch; flex-direction: column; }
+            .bridge-body, .item { padding-left: 20px; padding-right: 20px; }
+            .step span { text-align: left; }
+        }
+    </style>
+</head>
+<body>
+    <main class="page">
+        <header class="hero">
+            <a class="back" href="{{ url_for('home.home_route') }}">← Orion home</a>
+            <p class="eyebrow">System management</p>
+            <h1>Operations</h1>
+            <p class="subtitle">Review services, discovery and controlled updates.</p>
+
+            {% if update_result %}
+                <div class="result result-{{ update_result.status }}">{{ update_result.message }}</div>
+            {% endif %}
+        </header>
+
+        {% if nuvio_bridge_status.service_configured or nuvio_status.installed %}
+            <details class="bridge">
+                <summary>
+                    <span>AIOStreams via Orion for Nuvio</span>
+                    <span class="badge {% if nuvio_bridge_status.ready %}green{% else %}amber{% endif %}">
+                        {{ "Ready" if nuvio_bridge_status.ready else "Setup needed" }}
+                    </span>
+                </summary>
+                <div class="bridge-body">
+                    <p class="muted">{{ nuvio_bridge_status.message }} Orion wraps the existing local AIOStreams configuration without replacing or resetting it.</p>
+                    <ol class="steps">
+                        <li class="step {% if not nuvio_bridge_status.service_configured %}missing{% endif %}"><strong>Local AIOStreams service</strong><span>{{ "Ready" if nuvio_bridge_status.service_configured else "Missing" }}</span></li>
+                        <li class="step {% if not nuvio_bridge_status.linked %}missing{% endif %}"><strong>Existing configuration linked</strong><span>{% if nuvio_bridge_status.linked %}{% if nuvio_bridge_status.template_version %}Linked · last checked {{ nuvio_bridge_status.template_version }}{% else %}Ready{% endif %}{% else %}Link required{% endif %}</span></li>
+                        <li class="step {% if not (nuvio_bridge_status.nuvio_installed and nuvio_bridge_status.nuvio_supported) %}missing{% endif %}"><strong>Nuvio Desktop compatibility</strong><span>{% if not nuvio_bridge_status.nuvio_installed %}Not installed{% elif nuvio_bridge_status.nuvio_supported %}Version verified{% else %}Needs verification{% endif %}</span></li>
+                        <li class="step {% if not nuvio_bridge_status.provider_enabled %}missing{% endif %}"><strong>Nuvio playback monitoring</strong><span>{{ "Enabled" if nuvio_bridge_status.provider_enabled else "Disabled" }}</span></li>
+                    </ol>
+
+                    {% if not nuvio_bridge_status.service_configured %}
+                        <a class="action" href="{{ url_for('home.setup_route') }}">Configure AIOStreams</a>
+                    {% elif not nuvio_bridge_status.linked %}
+                        <a class="action" href="{{ url_for('home.service_view_route', service_slug='aiostreams') }}">Link existing configuration</a>
+                    {% elif not nuvio_bridge_status.provider_enabled and nuvio_bridge_status.nuvio_installed and nuvio_bridge_status.nuvio_supported %}
+                        <form method="post" action="{{ url_for('home.nuvio_bridge_enable_route') }}">
+                            <input type="hidden" name="token" value="{{ service_control_token }}">
+                            <button type="submit">Enable Nuvio monitoring</button>
+                        </form>
+                    {% endif %}
+
+                    {% if nuvio_bridge_status.manifest_available %}
+                        <p class="muted">Install this local Orion manifest in Nuvio instead of the direct AIOStreams entry.</p>
+                        <div class="copy-row">
+                            <input id="nuvio-bridge-url" type="text" value="{{ nuvio_bridge_status.manifest_url }}" readonly aria-label="Orion Nuvio bridge manifest URL">
+                            <button id="copy-nuvio-bridge" type="button">Copy URL</button>
+                        </div>
+                        <p class="muted">Template changes flow through the linked configuration. If AIOStreams reports a manifest change, reinstall this same Orion URL in Nuvio.</p>
+                    {% endif %}
+                </div>
+            </details>
+        {% endif %}
+
+        <section class="panel">
+            <header class="panel-header">
+                <div><span class="label">Live checks</span><h2>Services</h2></div>
+                <span class="summary {% if healthy_count < services|length %}red{% endif %}">{{ healthy_count }} of {{ services|length }} healthy</span>
+            </header>
+            <div class="grid">
+                {% for service in services %}
+                    <article class="item">
+                        <a class="item-title" href="{{ url_for('home.service_view_route', service_slug=service.slug) }}">{{ service.name }}</a>
+                        <span class="item-meta">localhost:{{ service.port }}{% if service.response_time is not none %} · HTTP {{ service.status_code }} · {{ service.response_time }} ms{% else %} · No response{% endif %}</span>
+                        <span class="pill {% if service.healthy %}green{% else %}red{% endif %}">{{ "Healthy" if service.healthy else "Offline" }}</span>
+
+                        {% for optional in optional_services %}
+                            {% if optional.container == service.container %}
+                                <form method="post" action="{{ url_for('home.optional_service_remove_route', service_slug=optional.slug) }}" onsubmit="return confirm('Remove {{ optional.name }}? Orion will back up its configuration first.');">
+                                    <input type="hidden" name="token" value="{{ optional_service_token }}">
+                                    <button class="remove" type="submit">Remove {{ optional.name }}</button>
+                                </form>
+                            {% endif %}
+                        {% endfor %}
+                    </article>
+                {% endfor %}
+            </div>
+        </section>
+
+        <section class="panel" id="discovered-services">
+            <header class="panel-header">
+                <div><span class="label">Docker discovery</span><h2>Discovered services</h2></div>
+                <span class="summary">{{ discovered_services|length }} available</span>
+            </header>
+            {% if discovered_services %}
+                <div class="grid">
+                    {% for candidate in discovered_services %}
+                        <article class="item">
+                            <strong class="item-title">{{ candidate.name }}</strong>
+                            <span class="item-meta">{{ candidate.image or "Unknown image" }} · localhost:{{ candidate.port }} · {{ candidate.health or candidate.status }}</span>
+                            <form class="discovery-form" method="post" action="{{ url_for('home.discovered_service_add_route', candidate_id=candidate.id) }}" onsubmit="return confirm('Add this Docker service to Orion?');">
+                                <input type="hidden" name="token" value="{{ service_registration_token }}">
+                                <label>Display name<input type="text" name="name" value="{{ candidate.name }}" maxlength="80" required></label>
+                                <button type="submit">Add service</button>
+                            </form>
+                        </article>
+                    {% endfor %}
+                </div>
+            {% elif discovery_errors %}
+                <p class="empty red">Docker discovery is unavailable. {{ discovery_errors|join(" · ") }}</p>
+            {% else %}
+                <p class="empty">No unregistered Docker services with published ports were found.</p>
+            {% endif %}
+        </section>
+
+        <section class="panel {% if update_count == 0 %}updates-panel-current{% endif %}">
+            <header class="panel-header">
+                <div><span class="label">Docker images</span><h2>Container updates</h2></div>
+                <span class="summary {% if update_count > 0 %}amber{% endif %}">{% if update_count == 0 %}No updates available{% elif update_count == 1 %}1 update available{% else %}{{ update_count }} updates available{% endif %}</span>
+            </header>
+            {% if update_count > 0 %}
+                <div class="grid update-list">
+                    {% for container in container_updates %}
+                        <article class="item update-row">
+                            <div><strong class="item-title">{{ container.name }}</strong><span class="item-meta">{{ container.image }}</span></div>
+                            {% if container.status == "available" %}
+                                <form method="post" action="{{ url_for('home.container_update_route', container_slug=container.slug) }}" onsubmit="return confirm('Update {{ container.name }} now? Orion will back up its settings first.');">
+                                    <input type="hidden" name="token" value="{{ container_update_token }}">
+                                    <button class="update-button" type="submit">Update {{ container.name }}</button>
+                                </form>
+                            {% elif container.status == "current" %}
+                                <span class="pill green">{{ container.name }} is up to date</span>
+                            {% else %}
+                                <span class="pill amber">Unable to check</span>
+                            {% endif %}
+                        </article>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </section>
+
+        <footer>Orion keeps operational data private and local.</footer>
+    </main>
+
+    {% if update_result %}
+        <script>window.history.replaceState({}, document.title, window.location.pathname);</script>
+    {% endif %}
+    <script>
+        (() => {
+            const button = document.getElementById("copy-nuvio-bridge");
+            const field = document.getElementById("nuvio-bridge-url");
+            if (!button || !field) return;
+            button.addEventListener("click", async () => {
+                try {
+                    await navigator.clipboard.writeText(field.value);
+                } catch (error) {
+                    field.select();
+                    document.execCommand("copy");
+                }
+                button.textContent = "Copied";
+            });
+        })();
+    </script>
+</body>
+</html>

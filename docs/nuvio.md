@@ -43,8 +43,9 @@ Orion does not convert, clone or reset AIOStreams. It wraps an existing local
 configuration after the user links that configuration's UUID and password.
 The direct Stremio installation can remain in place.
 
-To enable it, expand **Set up AIOStreams via Orion for Nuvio** on Orion's
-homepage. Its readiness list brings the existing steps together:
+To enable it, open **Operations** from Orion's homepage and expand
+**AIOStreams via Orion for Nuvio**. Its readiness list brings the existing
+steps together:
 
 1. link the local AIOStreams configuration on Orion's AIOStreams page;
 2. enable the `Nuvio` playback provider with the protected one-click action or

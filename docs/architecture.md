@@ -27,9 +27,10 @@ the future.
 
 ### Local API and dashboard
 
-The Flask server listens on `127.0.0.1`. It renders the dashboard, service
-pages, settings, diagnostics and playback history. State-changing forms use
-per-process security tokens.
+The Flask server listens on `127.0.0.1`. Its homepage is a compact control
+surface with one player-launch area, the live cinema signal and colour-coded
+links to deeper pages. Service health, discovery, updates and bridge setup
+live only on Operations. State-changing forms use per-process security tokens.
 
 Cinema Checkup composes the existing diagnostic adapters with setup-profile,
 desktop-baseline, recovery-checkpoint and recent-playback evidence checks. It

@@ -83,6 +83,9 @@ try:
     assert "already+been+removed" in (
         already_removed_location
     )
+    assert already_removed_location.startswith(
+        "/operations?"
+    )
 
     print("✓ Already removed service handled safely")
 
@@ -151,6 +154,9 @@ try:
     assert (
         "NZBHydra2+was+removed+successfully."
         in remove_location
+    )
+    assert remove_location.startswith(
+        "/operations?"
     )
 
     print("✓ Allowed optional service sent to manager")

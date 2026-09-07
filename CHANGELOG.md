@@ -12,6 +12,11 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Changed
 
+- Replaced the detailed homepage with a compact cinema control surface: one
+  player-launch area, the live signal and colour-coded destination buttons,
+  with overall health reported only once through Diagnostics
+- Moved service health, discovery, container updates and Nuvio bridge setup to
+  a dedicated Operations page, removing duplicate navigation and actions
 - Consolidated the future roadmap around resilient playback recovery,
   self-healing signal verification, provider failover, automatic player
   discovery, cinema scenes, privacy-safe insights, homepage simplification and
@@ -36,7 +41,7 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   selected by Nuvio without exposing the saved add-on credential
 - Version-gated Nuvio playback lifecycle capture and FFprobe metadata handoff
   for display, spatial-audio, AVR and playback-history coordination
-- Homepage bridge setup with a copyable, credential-free localhost URL
+- Nuvio bridge setup with a copyable, credential-free localhost URL
 - Windows notification-area lifecycle controller with Open, Start, Stop,
   Restart and an explicit per-user Start with Windows option
 - Cooperative cross-process shutdown so tray actions allow active display,

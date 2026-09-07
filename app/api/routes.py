@@ -277,8 +277,7 @@ def _nuvio_bridge_readiness(nuvio_status=None):
     )
 
 
-@home.get("/")
-def home_route():
+def _dashboard_context():
 
     sessions = history_store.read(
         limit=15
@@ -352,41 +351,60 @@ def home_route():
         _nuvio_bridge_readiness(nuvio_status)
     )
 
-    return render_template(
-        "home.html",
-        session_count=len(sessions),
-        services=services,
-        healthy_count=healthy_count,
-        container_updates=container_updates,
-        update_count=update_count,
-        container_update_token=(
+    return {
+        "session_count": len(sessions),
+        "services": services,
+        "healthy_count": healthy_count,
+        "container_updates": container_updates,
+        "update_count": update_count,
+        "container_update_token": (
             container_update_token
         ),
-        optional_services=optional_services,
-        optional_service_token=(
+        "optional_services": optional_services,
+        "optional_service_token": (
             optional_service_token
         ),
-        discovered_services=(
+        "discovered_services": (
             discovery_result["candidates"]
         ),
-        discovery_errors=(
+        "discovery_errors": (
             discovery_result["errors"]
         ),
-        service_registration_token=(
+        "service_registration_token": (
             service_registration_token
         ),
-        update_result=update_result,
-        recovery_status=(
+        "update_result": update_result,
+        "recovery_status": (
             display_recovery_status.get()
         ),
-        diagnostics=diagnostics_snapshot,
-        tmdb_setting=_tmdb_setting_status(),
-        setup_profile=_setup_profile_status(),
-        audio_guidance=audio_guidance_status.get(),
-        audio_guidance_token=audio_guidance_token,
-        service_control_token=service_control_token,
-        nuvio_status=nuvio_status,
-        nuvio_bridge_status=nuvio_bridge_status,
+        "diagnostics": diagnostics_snapshot,
+        "tmdb_setting": _tmdb_setting_status(),
+        "setup_profile": _setup_profile_status(),
+        "audio_guidance": audio_guidance_status.get(),
+        "audio_guidance_token": audio_guidance_token,
+        "service_control_token": service_control_token,
+        "stremio_status": stremio_controller.status(),
+        "nuvio_status": nuvio_status,
+        "nuvio_bridge_status": nuvio_bridge_status,
+        "cinema_checkup": cinema_checkup.latest(),
+    }
+
+
+@home.get("/")
+def home_route():
+
+    return render_template(
+        "home.html",
+        **_dashboard_context(),
+    )
+
+
+@home.get("/operations")
+def operations_route():
+
+    return render_template(
+        "operations.html",
+        **_dashboard_context(),
     )
 
 
@@ -940,7 +958,7 @@ def container_update_route(container_slug):
 
         return redirect(
             url_for(
-                "home.home_route",
+                "home.operations_route",
                 update_status="current",
                 update_message=(
                     "No update is currently "
@@ -955,7 +973,7 @@ def container_update_route(container_slug):
 
     return redirect(
         url_for(
-            "home.home_route",
+            "home.operations_route",
             update_status=result["status"],
             update_message=result["message"],
         )
@@ -1001,7 +1019,7 @@ def optional_service_remove_route(service_slug):
 
         return redirect(
             url_for(
-                "home.home_route",
+                "home.operations_route",
                 update_status="current",
                 update_message=(
                     f"{definition['name']} "
@@ -1028,7 +1046,7 @@ def optional_service_remove_route(service_slug):
 
     return redirect(
         url_for(
-            "home.home_route",
+            "home.operations_route",
             update_status=result_status,
             update_message=result["message"],
         )
@@ -1435,7 +1453,7 @@ def nuvio_bridge_enable_route():
 
     return redirect(
         url_for(
-            "home.home_route",
+            "home.operations_route",
             update_status=result_status,
             update_message=message,
         )
@@ -1775,7 +1793,7 @@ def discovered_service_add_route(candidate_id):
 
         return redirect(
             url_for(
-                "home.home_route",
+                "home.operations_route",
                 update_status="current",
                 update_message=(
                     "That Docker service is no longer "
@@ -1805,7 +1823,7 @@ def discovered_service_add_route(candidate_id):
 
     return redirect(
         url_for(
-            "home.home_route",
+            "home.operations_route",
             update_status=result_status,
             update_message=result["message"],
         )
