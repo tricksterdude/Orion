@@ -24,6 +24,11 @@ class FakeRestore:
         events.append("display:120")
         return True
 
+    def reconnect(self):
+
+        events.append("display:reconnect")
+        return True
+
 
 class FakeEngine:
 
@@ -35,10 +40,19 @@ class FakeEngine:
 
         events.append(f"display:{fps}")
 
+        mode = SimpleNamespace(
+            width=3840,
+            height=2160,
+            bits=32,
+            refresh=23,
+        )
+
         return {
             "current_refresh": 120,
             "target_refresh": 23,
             "switched": True,
+            "current": mode,
+            "target": mode,
         }
 
     def playback_stopped(self):
@@ -192,6 +206,7 @@ assert events == [
     "receiver-control:retained",
     "audio-transition:Dolby Atmos",
     "display:23.976",
+    "display:reconnect",
     "metadata:Nuvio via AIOStreams:23.976",
     "audio-control:current",
     "display:120",

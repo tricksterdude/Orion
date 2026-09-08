@@ -1,6 +1,7 @@
 import json
 import os
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -19,6 +20,7 @@ class DisplayRestore:
         adapter=None,
         switcher=None,
         desktop_refresh=None,
+        sleeper=None,
     ):
 
         self.checkpoint_path = Path(
@@ -53,6 +55,7 @@ class DisplayRestore:
             )
 
         self.desktop_refresh = desktop_refresh
+        self.sleeper = sleeper or time.sleep
 
         self.original: DisplayMode | None = None
         self._lock = threading.RLock()
@@ -293,6 +296,46 @@ class DisplayRestore:
                 self.original = None
 
             return restored
+
+    def reconnect(self, delay=1.0) -> bool:
+
+        with self._lock:
+
+            target = self.original
+
+            if target is None:
+
+                try:
+
+                    target, _ = self._read_checkpoint()
+
+                except Exception:
+
+                    return False
+
+            try:
+
+                current = self.adapter.current_mode()
+
+                if current is None:
+
+                    return False
+
+                if current == target:
+
+                    return True
+
+                if not self.switcher.switch(target):
+
+                    return False
+
+                self.sleeper(delay)
+
+                return self.switcher.switch(current)
+
+            except Exception:
+
+                return False
 
     def recover_pending(self):
 

@@ -57,6 +57,7 @@ jobs:
             "tests/test_audio_guidance.py",
             "tests/test_audio_guidance_routes.py",
             "tests/test_spatial_audio_control.py",
+            "tests/test_display_handover.py",
             "tests/test_receivers.py",
             "tests/test_receiver_discovery.py",
             "tests/test_receiver_coordinator.py",

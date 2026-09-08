@@ -405,6 +405,30 @@ class OrionRuntime:
                 request.fps
             )
 
+            current = cinema_result.get("current")
+            target = cinema_result.get("target")
+            source = str(
+                getattr(request, "source", "") or ""
+            )
+
+            if (
+                source.startswith("Nuvio")
+                and current is not None
+                and current == target
+            ):
+                reconnect = getattr(
+                    self.restore,
+                    "reconnect",
+                    None,
+                )
+
+                if callable(reconnect) and reconnect():
+                    cinema_result["audio_reconnected"] = True
+                    print("✓ HDMI audio link refreshed for the next title")
+                else:
+                    cinema_result["audio_reconnected"] = False
+                    print("✗ HDMI audio link could not be refreshed")
+
         self.history.attach_metadata(
             request,
             cinema_result,
