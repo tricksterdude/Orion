@@ -31,6 +31,9 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- Bounded startup playback recovery that rejoins a supported active stream and
+  retains valid display, spatial-audio and AVR checkpoints instead of restoring
+  them underneath continuing playback
 - First-click homepage opening from interactive Orion shortcuts while Windows
   startup remains silent in the notification area
 - High-DPI-aware Segoe UI Variable typography, spacious rounded layout and

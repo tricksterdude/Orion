@@ -46,6 +46,13 @@ If Stremio is already open without playback detection, close it first and then u
 
 Playback metadata is kept in session history even when Orion deliberately blocks a display change because a recovery checkpoint could not be created.
 
+When Orion starts with an unfinished cinema recovery checkpoint, it gives the
+enabled playback providers a short, bounded opportunity to report real active
+media. If supported playback is confirmed, Orion retains the original desktop,
+spatial-audio and receiver checkpoints and rejoins that session. If no active
+media evidence appears, the normal interrupted-session restoration runs. A
+player process by itself is never treated as proof of playback.
+
 Orion resolves FFprobe from the active command path, an explicit `ORION_FFPROBE` override, the current user's WinGet links, standard FFmpeg installations, or Chocolatey. This keeps technical analysis available when Orion runs in the background with a different `PATH` from an interactive terminal.
 
 ---
@@ -65,7 +72,6 @@ Responsibilities include:
 
 ## Next playback goals
 
-- Join an active playback session safely after Orion starts or restarts
 - Add stable Jellyfin and Plex adapters through the common provider contract
 - Generate setup, homepage and tray player choices from one capability registry
 - Offer opt-in, health-aware failover between a preferred provider and backup

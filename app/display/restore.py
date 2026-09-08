@@ -257,6 +257,55 @@ class DisplayRestore:
             or self.checkpoint_path.exists()
         )
 
+    def retain_pending(self):
+
+        with self._lock:
+
+            if not self.checkpoint_path.exists():
+
+                return {
+                    "status": "none",
+                    "message": None,
+                }
+
+            try:
+
+                target, saved_at = (
+                    self._read_checkpoint()
+                )
+
+                if not self.switcher.can_switch(
+                    target
+                ):
+
+                    raise ValueError(
+                        "The saved desktop mode is no "
+                        "longer supported."
+                    )
+
+            except Exception:
+
+                return {
+                    "status": "failed",
+                    "message": (
+                        "Orion found an invalid display "
+                        "recovery checkpoint."
+                    ),
+                }
+
+            self.original = target
+
+            return {
+                "status": "retained",
+                "message": (
+                    "The existing desktop recovery "
+                    "checkpoint was retained for active "
+                    "playback."
+                ),
+                "saved_at": saved_at,
+                "mode": self._mode_document(target),
+            }
+
     def original_mode(self):
 
         return self.original

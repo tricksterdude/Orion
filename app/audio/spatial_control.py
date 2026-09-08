@@ -658,3 +658,7 @@ class SpatialAudioController:
                 "Automatic audio switching is disabled until this is resolved."
             ),
         }
+
+    def has_pending_recovery(self):
+
+        return self.checkpoint_path.exists()
