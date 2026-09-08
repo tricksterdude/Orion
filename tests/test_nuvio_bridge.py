@@ -191,6 +191,25 @@ with TemporaryDirectory() as directory:
 
     print("✓ Exact response fingerprints are retained briefly in memory")
 
+    ambiguous_registry = NuvioStreamRegistry()
+    ambiguous_url = "https://media.invalid/shared"
+    ambiguous_registry.remember(
+        "series",
+        "tt1234567:1:2",
+        [{"url": ambiguous_url}],
+    )
+    ambiguous_registry.remember(
+        "series",
+        "tt1234567:1:3",
+        [{"url": ambiguous_url}],
+    )
+    assert ambiguous_registry.resolve_recent(
+        len(ambiguous_url),
+        java_string_hash(ambiguous_url),
+    ) is None
+
+    print("✓ Ambiguous recent fingerprints fail closed")
+
     now = [100.0]
     telemetry = NuvioPlaybackTelemetry(
         registry=registry,
@@ -265,6 +284,27 @@ with TemporaryDirectory() as directory:
     assert handover["selection_generation"] == 2
     assert handover["stop_generation"] == 0
 
+    # Native Play Next Episode can omit both the StreamsRepo event and a
+    # fresh updateControls line. The exact bridge fingerprint still proves
+    # which new episode was attached and continues the active session.
+    silent_next_url = "https://media.invalid/signed/silent-next"
+    registry.remember(
+        "series",
+        "tt1234567:1:3",
+        [{"url": silent_next_url}],
+    )
+    telemetry.consume(
+        "Debug: (NativePlayerControls) attach requested "
+        f"source=scheme=http length={len(silent_next_url)} "
+        f"hash={java_string_hash(silent_next_url)} headers=0"
+    )
+    silent_handover = telemetry.snapshot()
+    assert silent_handover["playing"] is True
+    assert silent_handover["selection_generation"] == 3
+    assert silent_handover["selected"]["content_id"] == (
+        "tt1234567:1:3"
+    )
+
     # A late completion event from the disposed first player must not
     # interrupt the newly attached episode.
     telemetry.consume(
@@ -272,7 +312,7 @@ with TemporaryDirectory() as directory:
         "dispose completed handle=1"
     )
     assert telemetry.snapshot()["playing"] is True
-    assert telemetry.snapshot()["selection_generation"] == 2
+    assert telemetry.snapshot()["selection_generation"] == 3
 
     now[0] += telemetry.HANDOVER_GRACE_SECONDS + 0.1
     telemetry.consume(

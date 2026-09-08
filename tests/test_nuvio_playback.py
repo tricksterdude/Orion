@@ -133,17 +133,9 @@ registry.remember(
     [{"url": next_url}],
 )
 telemetry.consume(
-    "Debug: (StreamsRepo) Found 4 addons for stream "
-    "type=series id=tt7654321:1:2"
-)
-telemetry.consume(
     "Debug: (NativePlayerControls) attach requested "
     f"source=scheme=https length={len(next_url)} "
     f"hash={java_string_hash(next_url)} headers=0"
-)
-telemetry.consume(
-    "Debug: (NativePlayerControls) updateControls "
-    "title=Cinema Test Two pos=1 duration=7200"
 )
 
 assert wait_for(lambda: len(requests) == 2)
@@ -159,7 +151,7 @@ time.sleep(0.1)
 assert len(requests) == 2
 assert stops == []
 
-print("✓ Next episode continues without a false playback stop")
+print("✓ Native next episode continues without optional console events")
 
 now[0] += telemetry.HANDOVER_GRACE_SECONDS + 0.1
 telemetry.consume(

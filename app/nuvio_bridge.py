@@ -132,6 +132,37 @@ class NuvioStreamRegistry:
 
             return dict(matches[0])
 
+    def resolve_recent(self, length, fingerprint_hash):
+
+        now = self.clock()
+        fingerprint = (
+            int(length),
+            int(fingerprint_hash),
+        )
+
+        with self._lock:
+            self._discard_expired(now)
+            matches = []
+
+            for content, query in self._queries.items():
+                for candidate in query["fingerprints"].get(
+                    fingerprint,
+                    [],
+                ):
+                    matches.append(
+                        (content, candidate)
+                    )
+
+            if len(matches) != 1:
+                return None
+
+            content, candidate = matches[0]
+            selected = dict(candidate)
+            selected["content_type"] = content[0]
+            selected["content_id"] = content[1]
+
+            return selected
+
     def _discard_expired(self, now):
 
         expired = [
@@ -233,6 +264,12 @@ class NuvioPlaybackTelemetry:
             with self._lock:
                 content_type = self._content_type
                 content_id = self._content_id
+                handover_active = (
+                    self._playing
+                    or self._pending_stop_at is not None
+                )
+
+            selected = None
 
             if content_type and content_id:
                 selected = self.registry.resolve(
@@ -246,11 +283,42 @@ class NuvioPlaybackTelemetry:
                     selected["content_type"] = content_type
                     selected["content_id"] = content_id
 
-                    with self._lock:
-                        self._selected = selected
-                        self._selected_at = self.clock()
+            if selected is None:
+                # Nuvio's Play Next Episode path can omit the normal
+                # StreamsRepo console event. The bridge has still recorded
+                # the exact, short-lived response fingerprints, so resolve
+                # the attachment across those recent queries. Ambiguous
+                # fingerprints continue to fail closed.
+                selected = self.registry.resolve_recent(
+                    int(attach.group(1)),
+                    int(attach.group(2)),
+                )
+
+            if selected is not None:
+                incoming = (
+                    selected["content_type"],
+                    selected["content_id"],
+                )
+                current = (
+                    content_type,
+                    content_id,
+                )
+
+                with self._lock:
+                    self._content_type = incoming[0]
+                    self._content_id = incoming[1]
+                    self._selected = selected
+                    self._selected_at = self.clock()
+                    self._pending_stop_at = None
+
+                    if handover_active and incoming != current:
+                        # A new, exact bridged attachment is sufficient
+                        # evidence of an active handover even when Nuvio
+                        # does not emit another updateControls line.
+                        self._playing = True
+                        self._selection_generation += 1
+                    else:
                         self._playing = False
-                        self._pending_stop_at = None
             return
 
         playing = self.PLAYING_EVENT.search(line)
