@@ -90,6 +90,22 @@ assert window_activator._find_window(
 print("✓ Exact player title survives a launcher process handover")
 print("✓ Foreground activation cannot select a similarly named document")
 
+safe_trace = NuvioController._safe_telemetry_trace(
+    "Debug: (NativePlayerControls) attach requested "
+    "url=https://media.invalid/private?signed=secret "
+    "authorization=Bearer-secret headers={Cookie=private}"
+)
+assert "media.invalid" not in safe_trace
+assert "Bearer-secret" not in safe_trace
+assert "Cookie=private" not in safe_trace
+assert "<url>" in safe_trace
+assert "headers=<redacted>" in safe_trace
+assert NuvioController._safe_telemetry_trace(
+    "Unrelated application output"
+) is None
+
+print("✓ Nuvio lifecycle diagnostics redact stream secrets")
+
 
 with TemporaryDirectory() as directory:
     root = Path(directory)

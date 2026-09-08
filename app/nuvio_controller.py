@@ -330,6 +330,20 @@ class WindowsWindowActivator:
 
 class NuvioController:
 
+    TRACE_MARKERS = (
+        "(StreamsRepo)",
+        "(NativePlayerControls)",
+    )
+    TRACE_URL = re.compile(r"https?://[^\s\"']+")
+    TRACE_HEADERS = re.compile(
+        r"(?i)\bheaders\s*=.*$"
+    )
+    TRACE_SECRET = re.compile(
+        r"(?i)\b(authorization|cookie|token|password|api[_-]?key)"
+        r"\s*[=:]\s*\S+"
+    )
+    TRACE_MAX_LENGTH = 800
+
     PROCESS_NAME = "nuvio.exe"
     SUPPORTED_TELEMETRY_VERSIONS = {
         "1.1.22",
@@ -711,8 +725,31 @@ class NuvioController:
 
         def consume():
 
+            last_playback_title = None
+
             try:
                 for line in output:
+                    trace = self._safe_telemetry_trace(line)
+
+                    if trace and "updateControls" in trace:
+                        update = re.search(
+                            r"title=(.*?)\s+pos=",
+                            trace,
+                        )
+                        title = (
+                            update.group(1).strip()
+                            if update is not None
+                            else None
+                        )
+
+                        if title == last_playback_title:
+                            trace = None
+                        elif title:
+                            last_playback_title = title
+
+                    if trace:
+                        print(f"Nuvio trace: {trace}")
+
                     self.telemetry.consume(line)
             except (OSError, ValueError):
                 pass
@@ -730,3 +767,28 @@ class NuvioController:
             name="orion-nuvio-telemetry",
             daemon=True,
         ).start()
+
+    @classmethod
+    def _safe_telemetry_trace(cls, line):
+
+        trace = str(line or "").strip()
+
+        if not any(
+            marker in trace
+            for marker in cls.TRACE_MARKERS
+        ):
+            return None
+
+        trace = cls.TRACE_URL.sub("<url>", trace)
+        trace = cls.TRACE_HEADERS.sub(
+            "headers=<redacted>",
+            trace,
+        )
+        trace = cls.TRACE_SECRET.sub(
+            lambda match: (
+                f"{match.group(1)}=<redacted>"
+            ),
+            trace,
+        )
+
+        return trace[:cls.TRACE_MAX_LENGTH]
