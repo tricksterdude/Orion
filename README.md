@@ -136,7 +136,8 @@ version numbers.
 
 ### 6. Resilient cinema orchestration
 
-- Join an already-playing session safely after Orion starts or restarts
+- ✅ Join an already-playing supported-provider session safely after Orion
+  restarts, retaining valid display, audio and AVR recovery checkpoints
 - Continuously compare intended and observed display, audio and AVR state
 - Add bounded self-healing for transient mismatches without fighting manual
   user changes or interrupting healthy playback

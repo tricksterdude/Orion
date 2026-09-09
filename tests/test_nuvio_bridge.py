@@ -243,6 +243,62 @@ with TemporaryDirectory() as directory:
     assert snapshot["playing"] is True
     assert snapshot["selection_generation"] == 1
 
+    quick_stop_now = [200.0]
+    quick_stop = NuvioPlaybackTelemetry(
+        registry=registry,
+        clock=lambda: quick_stop_now[0],
+    )
+    quick_stop.consume(
+        "Debug: (StreamsRepo) Found 6 addons for stream "
+        "type=movie id=tt1234567"
+    )
+    quick_stop.consume(
+        "Debug: (NativePlayerControls) attach requested "
+        f"source=scheme=https length={len(selected_url)} "
+        f"hash={java_string_hash(selected_url)} headers=0"
+    )
+    quick_stop.consume(
+        "Debug: (NativePlayerControls) updateControls "
+        "title=Example One pos=1 duration=7200"
+    )
+    quick_stop_now[0] += 1.0
+    quick_stop.consume(
+        "Debug: (NativePlayerControls) pre-navigation "
+        "dispose started handle=99"
+    )
+    quick_stop.consume(
+        "Debug: (NativePlayerControls) pre-navigation "
+        "dispose completed handle=99"
+    )
+
+    # Nuvio can briefly reattach the same URL after Back. That must not
+    # cancel the pending stop or publish a false next-title transition.
+    quick_stop.consume(
+        "Debug: (NativePlayerControls) attach requested "
+        f"source=scheme=https length={len(selected_url)} "
+        f"hash={java_string_hash(selected_url)} headers=0"
+    )
+    quick_stop.consume(
+        "Debug: (NativePlayerControls) updateControls "
+        "title=Example One pos=2 duration=7200"
+    )
+    stopping_quickly = quick_stop.snapshot()
+    assert stopping_quickly["playing"] is False
+    assert stopping_quickly["handover_pending"] is True
+    assert stopping_quickly["stop_generation"] == 0
+    assert stopping_quickly["selection_generation"] == 1
+
+    quick_stop_now[0] += (
+        quick_stop.HANDOVER_GRACE_SECONDS
+        + 0.1
+    )
+    stopped_quickly = quick_stop.snapshot()
+    assert stopped_quickly["playing"] is False
+    assert stopped_quickly["selected"] is None
+    assert stopped_quickly["stop_generation"] == 1
+
+    print("✓ Same-stream Back reattachment remains a real pending stop")
+
     now[0] += telemetry.HANDOVER_GRACE_SECONDS + 0.1
     telemetry.consume(
         "Debug: (NativePlayerControls) pre-navigation "

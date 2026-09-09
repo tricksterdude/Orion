@@ -55,6 +55,7 @@ class FakeEngine:
     def __init__(self):
 
         self.started = 0
+        self.stopped = 0
         self.cinema_calls = []
 
     def playback_started(self):
@@ -69,6 +70,10 @@ class FakeEngine:
             "switched": True,
         }
 
+    def playback_stopped(self):
+
+        self.stopped += 1
+
 
 class FakeHistory:
 
@@ -76,6 +81,11 @@ class FakeHistory:
 
         self.started = 0
         self.attachments = []
+        self.audio_controls = []
+        self.receiver_controls = []
+        self.audio_restorations = []
+        self.receiver_restorations = []
+        self.finished = []
 
     def start(self):
 
@@ -90,6 +100,105 @@ class FakeHistory:
         self.attachments.append(
             (request, result)
         )
+
+    def attach_audio_control(self, result):
+
+        self.audio_controls.append(result)
+
+    def attach_receiver_control(self, result):
+
+        self.receiver_controls.append(result)
+
+    def attach_audio_restoration(self, result):
+
+        self.audio_restorations.append(result)
+
+    def attach_receiver_restoration(self, result):
+
+        self.receiver_restorations.append(result)
+
+    def finish(self, restored):
+
+        self.finished.append(restored)
+
+
+class FakeResumeRestore(FakeRestore):
+
+    def has_saved_mode(self):
+
+        return True
+
+    def retain_pending(self):
+
+        return {
+            "status": "retained",
+            "message": "Desktop checkpoint retained.",
+            "mode": {
+                "width": 3840,
+                "height": 2160,
+                "refresh": 120,
+                "bits": 32,
+            },
+        }
+
+
+class FakeRejectedResumeRestore(FakeResumeRestore):
+
+    def __init__(self):
+
+        super().__init__()
+        self.restore_calls = 0
+
+    def retain_pending(self):
+
+        return {
+            "status": "failed",
+            "message": "Desktop checkpoint is invalid.",
+        }
+
+    def restore(self):
+
+        self.restore_calls += 1
+        return False
+
+
+class FakeResumeSpatialAudio:
+
+    def has_pending_recovery(self):
+
+        return True
+
+    def transition(self, request):
+
+        return {
+            "status": "current",
+            "changed": False,
+            "message": "Spatial format retained.",
+        }
+
+    def restore(self):
+
+        return True
+
+
+class FakeResumeReceiver:
+
+    def has_pending_recovery(self):
+
+        return True
+
+    def begin(self, request=None):
+
+        return {
+            "status": "prepared",
+            "changed": True,
+            "actions": ["input"],
+            "message": "Receiver checkpoint retained.",
+        }
+
+    def restore(self):
+
+        return True
 
 
 original_status = display_recovery_status.get()
@@ -163,6 +272,132 @@ try:
     ]
 
     print("✓ Display switch allowed after safe checkpoint")
+
+    runtime = OrionRuntime.__new__(
+        OrionRuntime
+    )
+    runtime.restore = FakeResumeRestore()
+    runtime.engine = FakeEngine()
+    runtime.history = FakeHistory()
+    runtime.spatial_audio = FakeResumeSpatialAudio()
+    runtime.receiver_coordinator = FakeResumeReceiver()
+    runtime.display_checkpoint_ready = False
+
+    assert runtime.has_pending_playback_recovery() is True
+    assert runtime.resume_playback_session(request) is True
+    assert runtime.display_checkpoint_ready is True
+    assert runtime.engine.started == 1
+    assert runtime.engine.cinema_calls == [23.976]
+    assert runtime.history.started == 1
+    assert runtime.history.attachments == [
+        (request, {"switched": True}),
+    ]
+    assert runtime.history.audio_controls[0][
+        "status"
+    ] == "current"
+    assert runtime.history.receiver_controls[0][
+        "status"
+    ] == "prepared"
+    assert (
+        display_recovery_status.get()["status"]
+        == "retained"
+    )
+
+    print("✓ Active startup playback retains recovery checkpoints")
+
+    runtime = OrionRuntime.__new__(
+        OrionRuntime
+    )
+    runtime.restore = FakeRejectedResumeRestore()
+    runtime.engine = FakeEngine()
+    runtime.history = FakeHistory()
+    runtime.spatial_audio = FakeResumeSpatialAudio()
+    runtime.receiver_coordinator = FakeResumeReceiver()
+    runtime.display_checkpoint_ready = False
+    runtime.clear_playback_requests = lambda: None
+    runtime.providers = SimpleNamespace(
+        reset=lambda: None,
+    )
+
+    assert runtime.resume_playback_session(request) is False
+    assert runtime.display_checkpoint_ready is False
+    assert runtime.engine.cinema_calls == []
+    assert (
+        display_recovery_status.get()["status"]
+        == "failed"
+    )
+
+    runtime.stop_playback_session()
+
+    assert runtime.restore.restore_calls == 1
+    assert runtime.history.finished == [False]
+    assert runtime.engine.stopped == 1
+
+    print(
+        "✓ Rejected active-playback checkpoints remain "
+        "failed through cleanup"
+    )
+
+    startup_events = []
+
+    class FakeStartupProviders:
+
+        def start(self):
+
+            startup_events.append("providers:start")
+
+        def reset(self):
+
+            startup_events.append("providers:reset")
+
+        def stop(self):
+
+            startup_events.append("providers:stop")
+
+    class FakeStartupRecovery:
+
+        def recover(self):
+
+            assert "providers:start" in startup_events
+            startup_events.append("recovery:inspect")
+
+            return {
+                "status": "active",
+                "request": request,
+            }
+
+    runtime = OrionRuntime.__new__(OrionRuntime)
+    runtime.api = SimpleNamespace(start=lambda: None)
+    runtime.providers = FakeStartupProviders()
+    runtime.playback_recovery = FakeStartupRecovery()
+    runtime.stop_requested = lambda: True
+    runtime.resume_playback_session = lambda recovered: (
+        startup_events.append("playback:resume")
+        or True
+    )
+    runtime.recover_display_if_needed = lambda: (
+        startup_events.append("display:restore")
+    )
+    runtime.stop_playback_session = lambda: (
+        startup_events.append("playback:stop")
+    )
+    runtime.clear_playback_requests = lambda: (
+        startup_events.append("requests:clear")
+    )
+
+    runtime.run()
+
+    assert startup_events == [
+        "providers:start",
+        "recovery:inspect",
+        "playback:resume",
+        "playback:stop",
+        "requests:clear",
+        "providers:reset",
+        "providers:stop",
+    ]
+
+    print("✓ Providers report active media before startup restoration")
 
 finally:
 

@@ -13,6 +13,7 @@ from app.orion import OrionEngine
 from app.playback.detector import PlaybackDetector
 from app.playback.history import PlaybackHistory
 from app.receivers.coordinator import ReceiverCoordinator
+from app.recovery.manager import PlaybackRecoveryManager
 from app.recovery_status import display_recovery_status
 
 
@@ -50,6 +51,12 @@ class OrionRuntime:
             self.media,
             self.playback_received,
             self.playback_stopped_received,
+        )
+
+        self.playback_recovery = PlaybackRecoveryManager(
+            self.has_pending_playback_recovery,
+            self.next_playback_request,
+            stop_requested=self.stop_requested,
         )
 
         self.media.subscribe(self.movie_selected)
@@ -99,6 +106,49 @@ class OrionRuntime:
         except Empty:
 
             return
+
+    @staticmethod
+    def _component_recovery_pending(
+        component,
+        method_name,
+    ):
+
+        checker = getattr(
+            component,
+            method_name,
+            None,
+        )
+
+        if not callable(checker):
+
+            return False
+
+        try:
+
+            return bool(checker())
+
+        except Exception:
+
+            return True
+
+    def has_pending_playback_recovery(self):
+
+        return any(
+            (
+                self._component_recovery_pending(
+                    self.restore,
+                    "has_saved_mode",
+                ),
+                self._component_recovery_pending(
+                    self.spatial_audio,
+                    "has_pending_recovery",
+                ),
+                self._component_recovery_pending(
+                    self.receiver_coordinator,
+                    "has_pending_recovery",
+                ),
+            )
+        )
 
     def start_playback_session(self):
 
@@ -186,6 +236,146 @@ class OrionRuntime:
             attach_receiver_control(receiver_control)
 
         return self.display_checkpoint_ready
+
+    def resume_playback_session(self, request):
+
+        print("✓ Active playback found during startup")
+        print("Existing recovery checkpoints retained")
+
+        self.engine.playback_started()
+        self.history.start()
+
+        retain_pending = getattr(
+            self.restore,
+            "retain_pending",
+            None,
+        )
+        retained = (
+            retain_pending()
+            if callable(retain_pending)
+            else {
+                "status": "none",
+                "message": None,
+            }
+        )
+        self.display_checkpoint_ready = (
+            retained.get("status") == "retained"
+        )
+
+        retained_status = retained.get("status")
+
+        if retained_status != "none":
+
+            display_recovery_status.set(retained)
+
+        receiver_control = {
+            "status": "observe",
+            "changed": False,
+            "actions": [],
+            "message": (
+                "The active receiver state was left unchanged "
+                "during startup recovery."
+            ),
+        }
+
+        if self._component_recovery_pending(
+            self.receiver_coordinator,
+            "has_pending_recovery",
+        ):
+
+            receiver_control = (
+                self.receiver_coordinator.begin(request)
+            )
+
+        attach_receiver_control = getattr(
+            self.history,
+            "attach_receiver_control",
+            None,
+        )
+
+        if attach_receiver_control is not None:
+
+            attach_receiver_control(
+                receiver_control
+            )
+
+        audio_control = {
+            "status": "retained",
+            "changed": False,
+            "message": (
+                "The active Windows audio path was left "
+                "unchanged during startup recovery."
+            ),
+        }
+
+        if self._component_recovery_pending(
+            self.spatial_audio,
+            "has_pending_recovery",
+        ):
+
+            audio_control = (
+                self.spatial_audio.transition(request)
+            )
+
+        cinema_result = None
+
+        if (
+            request.fps is not None
+            and self.display_checkpoint_ready
+        ):
+
+            print("✓ Playback metadata recovered")
+            print(f"Source: {request.source}")
+            print(
+                "Using reported FPS: "
+                f"{request.fps}"
+            )
+
+            cinema_result = self.engine.begin_cinema(
+                request.fps
+            )
+
+        elif retained_status == "failed":
+
+            print(
+                "✗ Active playback found, but the "
+                "display recovery checkpoint is invalid"
+            )
+            print(retained.get("message"))
+
+        elif request.fps is None:
+
+            print(
+                "✗ Recovered playback metadata has "
+                "no FPS value"
+            )
+
+        else:
+
+            print(
+                "✓ Playback rejoined without changing "
+                "the display"
+            )
+
+        self.history.attach_metadata(
+            request,
+            cinema_result,
+        )
+        self._attach_audio_control(audio_control)
+
+        if retained_status == "failed":
+
+            print(
+                "✗ Orion is monitoring active playback "
+                "with display recovery requiring attention"
+            )
+
+        else:
+
+            print("✓ Orion rejoined the active cinema session")
+        print()
+
+        return cinema_result is not None
 
     def recover_display_if_needed(self):
 
@@ -444,11 +634,15 @@ class OrionRuntime:
 
         print("✓ Playback stopped")
 
-        checkpoint_was_ready = (
+        checkpoint_was_pending = (
             self.display_checkpoint_ready
+            or self._component_recovery_pending(
+                self.restore,
+                "has_saved_mode",
+            )
         )
 
-        if checkpoint_was_ready:
+        if checkpoint_was_pending:
 
             restored = self.restore.restore()
 
@@ -498,7 +692,7 @@ class OrionRuntime:
                 "The AVR recovery checkpoint was retained for the next Orion startup."
             )
 
-        if restored and checkpoint_was_ready:
+        if restored and checkpoint_was_pending:
 
             print(
                 "✓ Desktop display mode restored"
@@ -627,8 +821,6 @@ class OrionRuntime:
         print("=" * 60)
         print()
 
-        self.recover_display_if_needed()
-
         Thread(
             target=self.api.start,
             daemon=True,
@@ -642,12 +834,27 @@ class OrionRuntime:
 
         self.providers.start()
 
-        print()
-        print("Monitoring playback...")
-        print()
+        startup_recovery = (
+            self.playback_recovery.recover()
+        )
 
         session_active = False
         cinema_active = False
+
+        if startup_recovery["status"] == "active":
+
+            cinema_active = self.resume_playback_session(
+                startup_recovery["request"]
+            )
+            session_active = True
+
+        else:
+
+            self.recover_display_if_needed()
+
+        print()
+        print("Monitoring playback...")
+        print()
 
         try:
 

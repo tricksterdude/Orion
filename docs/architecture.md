@@ -102,6 +102,13 @@ changes made during the session. A receiver powered on by Orion remains on for
 the next title.
 Observe-only mode is the default; volume and listening mode are not controlled.
 
+At startup, pending recovery data is resolved only after a bounded playback
+evidence window. A supported provider can report the active stream and let the
+runtime retain and validate the existing display, spatial-audio and receiver
+checkpoints. Without real playback metadata, Orion follows the ordinary safe
+restoration path. This avoids restoring the desktop or audio path underneath a
+film that survived an Orion restart.
+
 ### Private settings
 
 Non-secret defaults remain in tracked JSON configuration. Private settings

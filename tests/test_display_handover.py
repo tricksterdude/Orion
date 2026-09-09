@@ -28,15 +28,21 @@ class FakeAdapter:
 
 class FakeSwitcher:
 
-    def __init__(self, adapter, fail_on=None):
+    def __init__(
+        self,
+        adapter,
+        fail_on=None,
+        supported=True,
+    ):
 
         self.adapter = adapter
         self.fail_on = fail_on
+        self.supported = supported
         self.switches = []
 
     def can_switch(self, target):
 
-        return True
+        return self.supported
 
     def switch(self, target):
 
@@ -75,6 +81,41 @@ with TemporaryDirectory() as directory:
 
     print("✓ HDMI handover returns through the saved desktop mode")
     print("✓ Recovery checkpoint remains available after reconnection")
+
+    resumed = DisplayRestore(
+        checkpoint_path=checkpoint,
+        adapter=adapter,
+        switcher=switcher,
+        desktop_refresh=120,
+        sleeper=lambda _: None,
+    )
+    retained = resumed.retain_pending()
+
+    assert retained["status"] == "retained"
+    assert retained["mode"]["refresh"] == 120
+    assert resumed.original == desktop
+    assert checkpoint.is_file()
+
+    print("✓ Startup can retain a valid active-playback checkpoint")
+
+    unsupported = DisplayRestore(
+        checkpoint_path=checkpoint,
+        adapter=adapter,
+        switcher=FakeSwitcher(
+            adapter,
+            supported=False,
+        ),
+        desktop_refresh=120,
+        sleeper=lambda _: None,
+    )
+
+    assert unsupported.retain_pending()[
+        "status"
+    ] == "failed"
+    assert unsupported.original is None
+    assert checkpoint.is_file()
+
+    print("✓ Unsupported recovery modes fail closed")
 
     adapter.mode = cinema
     failed_switcher = FakeSwitcher(adapter, fail_on=cinema)
