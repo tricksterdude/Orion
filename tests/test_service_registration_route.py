@@ -83,6 +83,9 @@ try:
     assert "no+longer+available" in (
         response.headers["Location"]
     )
+    assert response.headers["Location"].startswith(
+        "/operations?"
+    )
 
     print("✓ Stale discovery candidate rejected")
 
@@ -146,6 +149,9 @@ try:
     assert reload_calls == [True]
     assert "update_status=updated" in (
         response.headers["Location"]
+    )
+    assert response.headers["Location"].startswith(
+        "/operations?"
     )
 
     print("✓ Current candidate registered safely")

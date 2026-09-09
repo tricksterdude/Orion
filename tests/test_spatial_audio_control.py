@@ -52,6 +52,12 @@ class FakeTools:
             "spatial_guid": self.current_guid,
         }
 
+    def endpoint(self, device_id):
+
+        endpoint = self.default_multimedia_endpoint()
+        assert endpoint["device_id"] == device_id
+        return endpoint
+
     def set_spatial(self, device_id, spatial_guid):
 
         self.changes.append((device_id, spatial_guid))
@@ -96,10 +102,22 @@ with TemporaryDirectory() as directory:
     assert saved["previous_guid"] == DTS
     assert saved["target_guid"] == DOLBY
 
+    transition = controller.transition(atmos)
+    assert transition["status"] == "current"
+    assert tools.current_guid == DOLBY
+    assert checkpoint.is_file()
+
+    ordinary = SimpleNamespace(immersive_audio=None)
+    retained = controller.transition(ordinary)
+    assert retained["status"] == "retained"
+    assert tools.current_guid == DOLBY
+    assert checkpoint.is_file()
+
     assert controller.restore() is True
     assert tools.current_guid == DTS
     assert not checkpoint.exists()
 
+    print("✓ Spatial format retained safely across a title handover")
     print("✓ Spatial format checkpointed, switched, verified and restored")
 
     current_tools = FakeTools(DOLBY)

@@ -546,6 +546,92 @@ class SpatialAudioController:
 
                 return False
 
+    def transition(self, request):
+
+        if not self.checkpoint_path.exists():
+            return self.begin(request)
+
+        target = self.target_for(request)
+
+        if self.mode() != self.AUTOMATIC:
+            return {
+                "status": "guided",
+                "changed": False,
+                "message": "Automatic spatial-audio switching is disabled.",
+            }
+
+        # Keep the current format for ordinary surround content. Resetting the
+        # endpoint during an episode handover can detach a player that is
+        # already rendering the next video.
+        if target is None:
+            return {
+                "status": "retained",
+                "changed": False,
+                "message": (
+                    "The current Windows audio path was retained across "
+                    "the playback handover."
+                ),
+            }
+
+        with self._lock:
+            try:
+                checkpoint = self._read_checkpoint()
+                endpoint = self.tools.endpoint(
+                    checkpoint["device_id"]
+                )
+                current = self._normalise_guid(
+                    endpoint.get("spatial_guid")
+                )
+                target = self._normalise_guid(target)
+
+                if current == target:
+                    return {
+                        "status": "current",
+                        "changed": False,
+                        "target_guid": target,
+                        "device_name": endpoint.get("name"),
+                        "message": (
+                            "The required spatial format remained selected "
+                            "for the next title."
+                        ),
+                    }
+
+                if (
+                    not self.tools.set_spatial(
+                        endpoint["device_id"],
+                        target,
+                    )
+                    or not self.tools.wait_for_guid(
+                        target,
+                        endpoint["device_id"],
+                    )
+                ):
+                    return {
+                        "status": "failed",
+                        "changed": False,
+                        "message": (
+                            "Windows did not confirm the spatial format for "
+                            "the next title. The original recovery checkpoint "
+                            "was retained."
+                        ),
+                    }
+
+                return {
+                    "status": "switched",
+                    "changed": True,
+                    "target_guid": target,
+                    "device_name": endpoint.get("name"),
+                    "message": (
+                        "Windows spatial audio was updated for the next title."
+                    ),
+                }
+            except SpatialAudioControlError as error:
+                return {
+                    "status": "failed",
+                    "changed": False,
+                    "message": str(error),
+                }
+
     def recover_pending(self):
 
         if not self.checkpoint_path.exists():

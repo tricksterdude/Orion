@@ -94,6 +94,9 @@ try:
         "update_status=current"
         in response.headers["Location"]
     )
+    assert response.headers["Location"].startswith(
+        "/operations?"
+    )
 
     print("✓ Current container not recreated")
 
@@ -145,6 +148,9 @@ try:
     assert (
         "update_status=updated"
         in response.headers["Location"]
+    )
+    assert response.headers["Location"].startswith(
+        "/operations?"
     )
 
     print("✓ Available update sent to updater")

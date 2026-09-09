@@ -1,8 +1,8 @@
 # Health and Diagnostics
 
 Orion's diagnostics page provides a read-only readiness check for the
-components used during playback. Open **Health & Diagnostics** from the
-homepage to see the overall state and the result of each check.
+components used during playback. Open **Diagnostics** from the homepage to
+see the overall state and the result of each check.
 
 ## States
 

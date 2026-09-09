@@ -207,6 +207,7 @@ with TemporaryDirectory() as temporary_directory:
     assert record["ended_at"]
     assert record["duration_seconds"] is not None
     assert record["display_restored"] is True
+    assert record["continued_to_next"] is False
 
     assert (
         record["playback"]["title"]
@@ -308,6 +309,15 @@ with TemporaryDirectory() as temporary_directory:
     print(
         "✓ Metadata retained without a display change"
     )
+
+    history.start()
+    history.attach_metadata(request, cinema_result)
+    assert history.finish(None, continued=True) is True
+    continued_record = history.read()[0]
+    assert continued_record["continued_to_next"] is True
+    assert continued_record["display_restored"] is None
+
+    print("✓ Continuous next-title handovers are recorded accurately")
 
     for index in range(20):
 

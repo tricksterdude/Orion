@@ -165,6 +165,9 @@ try:
         data={"token": routes.service_control_token},
     )
     assert enabled.status_code == 302
+    assert enabled.headers["Location"].startswith(
+        "/operations?"
+    )
     assert "Nuvio" in profiles.profile["providers"]
     assert profiles.saved[-1][1] is True
     assert "Restart+Orion" in enabled.headers["Location"]

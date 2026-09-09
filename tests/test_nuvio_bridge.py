@@ -191,7 +191,30 @@ with TemporaryDirectory() as directory:
 
     print("✓ Exact response fingerprints are retained briefly in memory")
 
-    telemetry = NuvioPlaybackTelemetry(registry=registry)
+    ambiguous_registry = NuvioStreamRegistry()
+    ambiguous_url = "https://media.invalid/shared"
+    ambiguous_registry.remember(
+        "series",
+        "tt1234567:1:2",
+        [{"url": ambiguous_url}],
+    )
+    ambiguous_registry.remember(
+        "series",
+        "tt1234567:1:3",
+        [{"url": ambiguous_url}],
+    )
+    assert ambiguous_registry.resolve_recent(
+        len(ambiguous_url),
+        java_string_hash(ambiguous_url),
+    ) is None
+
+    print("✓ Ambiguous recent fingerprints fail closed")
+
+    now = [100.0]
+    telemetry = NuvioPlaybackTelemetry(
+        registry=registry,
+        clock=lambda: now[0],
+    )
     telemetry.consume(
         "Debug: (StreamsRepo) Found 6 addons for stream "
         "type=movie id=tt1234567"
@@ -220,13 +243,89 @@ with TemporaryDirectory() as directory:
     assert snapshot["playing"] is True
     assert snapshot["selection_generation"] == 1
 
+    now[0] += telemetry.HANDOVER_GRACE_SECONDS + 0.1
     telemetry.consume(
         "Debug: (NativePlayerControls) pre-navigation "
         "dispose started handle=1"
     )
-    assert telemetry.snapshot()["playing"] is False
+    stopping = telemetry.snapshot()
+    assert stopping["playing"] is False
+    assert stopping["handover_pending"] is True
+    assert stopping["stop_generation"] == 0
 
-    print("✓ Nuvio waits for real playback progress before detection")
+    # The next episode can take longer than the basic stop grace to resolve.
+    now[0] += 8.0
+    next_url = "https://media.invalid/signed/next-episode"
+    registry.remember(
+        "series",
+        "tt1234567:1:2",
+        [{"url": next_url}],
+    )
+    telemetry.consume(
+        "Debug: (StreamsRepo) Found 6 addons for stream "
+        "type=series id=tt1234567:1:2"
+    )
+    now[0] += 20.0
+    resolving = telemetry.snapshot()
+    assert resolving["handover_pending"] is True
+    assert resolving["stop_generation"] == 0
+    telemetry.consume(
+        "Debug: (NativePlayerControls) attach requested "
+        f"source=scheme=https length={len(next_url)} "
+        f"hash={java_string_hash(next_url)} headers=0"
+    )
+    telemetry.consume(
+        "Debug: (NativePlayerControls) updateControls "
+        "title=Example Two pos=1 duration=7200"
+    )
+    handover = telemetry.snapshot()
+    assert handover["playing"] is True
+    assert handover["handover_pending"] is False
+    assert handover["selection_generation"] == 2
+    assert handover["stop_generation"] == 0
+
+    # Native Play Next Episode can omit both the StreamsRepo event and a
+    # fresh updateControls line. The exact bridge fingerprint still proves
+    # which new episode was attached and continues the active session.
+    silent_next_url = "https://media.invalid/signed/silent-next"
+    registry.remember(
+        "series",
+        "tt1234567:1:3",
+        [{"url": silent_next_url}],
+    )
+    telemetry.consume(
+        "Debug: (NativePlayerControls) attach requested "
+        f"source=scheme=http length={len(silent_next_url)} "
+        f"hash={java_string_hash(silent_next_url)} headers=0"
+    )
+    silent_handover = telemetry.snapshot()
+    assert silent_handover["playing"] is True
+    assert silent_handover["selection_generation"] == 3
+    assert silent_handover["selected"]["content_id"] == (
+        "tt1234567:1:3"
+    )
+
+    # A late completion event from the disposed first player must not
+    # interrupt the newly attached episode.
+    telemetry.consume(
+        "Debug: (NativePlayerControls) pre-navigation "
+        "dispose completed handle=1"
+    )
+    assert telemetry.snapshot()["playing"] is True
+    assert telemetry.snapshot()["selection_generation"] == 3
+
+    now[0] += telemetry.HANDOVER_GRACE_SECONDS + 0.1
+    telemetry.consume(
+        "Debug: (NativePlayerControls) pre-navigation "
+        "dispose completed handle=2"
+    )
+    now[0] += telemetry.HANDOVER_GRACE_SECONDS + 0.1
+    stopped = telemetry.snapshot()
+    assert stopped["playing"] is False
+    assert stopped["selected"] is None
+    assert stopped["stop_generation"] == 1
+
+    print("✓ Nuvio distinguishes next-episode handovers from real stops")
 
     try:
         bridge.fetch("../private.json")

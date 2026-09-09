@@ -27,9 +27,10 @@ the future.
 
 ### Local API and dashboard
 
-The Flask server listens on `127.0.0.1`. It renders the dashboard, service
-pages, settings, diagnostics and playback history. State-changing forms use
-per-process security tokens.
+The Flask server listens on `127.0.0.1`. Its homepage is a compact control
+surface with one player-launch area, the live cinema signal and colour-coded
+links to deeper pages. Service health, discovery, updates and bridge setup
+live only on Operations. State-changing forms use per-process security tokens.
 
 Cinema Checkup composes the existing diagnostic adapters with setup-profile,
 desktop-baseline, recovery-checkpoint and recent-playback evidence checks. It
@@ -59,6 +60,13 @@ facts: a configured local AIOStreams service, a protected linked configuration,
 a verified Nuvio Desktop version and the enabled Nuvio provider. The dashboard
 can enable only the provider; credential linking and final add-on installation
 remain explicit user actions.
+
+Nuvio next-episode navigation is modelled as a bounded handover. A new matched
+selection cancels the pending stop from the old player, while a late disposal
+event from that old player is ignored. The runtime finalises the previous
+history record but retains the original display, spatial-audio and receiver
+recovery checkpoints, then applies the new stream metadata. A genuine stop is
+confirmed after the grace period or immediately when the Nuvio process exits.
 
 ### Technical analysis
 

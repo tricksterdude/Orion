@@ -22,6 +22,16 @@ class FakeProbe:
         return self.available
 
 
+class Activator:
+
+    def __init__(self):
+        self.calls = []
+
+    def activate(self, **options):
+        self.calls.append(options)
+        return True
+
+
 with TemporaryDirectory() as temporary_directory:
 
     executable = (
@@ -31,17 +41,19 @@ with TemporaryDirectory() as temporary_directory:
     executable.touch()
 
     launches = []
+    activator = Activator()
 
     def launch(command, **options):
 
         launches.append((command, options))
-        return SimpleNamespace()
+        return SimpleNamespace(pid=321)
 
     controller = StremioController(
         probe=FakeProbe(),
         process_iter=lambda attributes: [],
         process_launcher=launch,
         executable=executable,
+        window_activator=activator,
     )
 
     status = controller.status()
@@ -52,6 +64,15 @@ with TemporaryDirectory() as temporary_directory:
     result = controller.launch()
 
     assert result["ok"] is True
+    assert result["foregrounded"] is True
+    assert 321 in activator.calls[-1]["process_ids"]
+    assert (
+        activator.calls[-1]["show_command"]
+        == 3
+    )
+    assert callable(
+        activator.calls[-1]["process_id_supplier"]
+    )
     assert launches[0][0] == [str(executable)]
     assert (
         "--remote-debugging-port=9222"
@@ -65,6 +86,9 @@ with TemporaryDirectory() as temporary_directory:
             "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
         ]
     )
+    startupinfo = launches[0][1]["startupinfo"]
+    if startupinfo is not None:
+        assert startupinfo.wShowWindow == 3
 
     print(
         "✓ Updated Stremio launched with compatible "
@@ -72,7 +96,7 @@ with TemporaryDirectory() as temporary_directory:
     )
 
     running_process = SimpleNamespace(
-        info={"name": "stremio-shell-ng.exe"}
+        info={"name": "stremio-shell-ng.exe", "pid": 654}
     )
 
     running_controller = StremioController(
@@ -82,6 +106,7 @@ with TemporaryDirectory() as temporary_directory:
         ),
         process_launcher=launch,
         executable=executable,
+        window_activator=activator,
     )
 
     running_status = running_controller.status()
@@ -100,12 +125,18 @@ with TemporaryDirectory() as temporary_directory:
         process_iter=lambda attributes: [],
         process_launcher=launch,
         executable=executable,
+        window_activator=activator,
     )
 
     ready_status = ready_controller.status()
 
     assert ready_status["state"] == "ready"
     assert ready_status["ready"] is True
+
+    ready_result = ready_controller.launch()
+    assert ready_result["ok"] is True
+    assert ready_result["foregrounded"] is True
+    assert 654 not in activator.calls[-1]["process_ids"]
 
     print("✓ Active metadata endpoint detected")
 
@@ -120,6 +151,7 @@ with TemporaryDirectory() as temporary_directory:
         process_iter=lambda attributes: [],
         process_launcher=launch,
         executable=executable,
+        window_activator=activator,
     )
     inaccessible_controller.executable = (
         InaccessibleExecutable()

@@ -100,6 +100,7 @@ class PlaybackHistory:
             "receiver_restored": None,
             "cinema": None,
             "display_restored": None,
+            "continued_to_next": False,
         }
 
     def attach_metadata(
@@ -317,7 +318,7 @@ class PlaybackHistory:
 
             return
 
-    def finish(self, restored):
+    def finish(self, restored, continued=False):
 
         if self.current is None:
 
@@ -325,6 +326,7 @@ class PlaybackHistory:
 
         self.current["ended_at"] = self.timestamp()
         self.current["display_restored"] = restored
+        self.current["continued_to_next"] = bool(continued)
 
         if self.started_monotonic is not None:
 

@@ -44,7 +44,7 @@ and enter only a private/local IP address or host name. Orion's first
 Denon/Marantz adapter sends documented status queries and does not expose
 controls or change receiver state.
 
-Docker services continue to be discovered and added from the homepage. Their
+Docker services are discovered and added from the Operations page. Their
 container names, ports and addresses are included in the local profile.
 Unknown published containers remain unselected during onboarding and can be
 added deliberately later.

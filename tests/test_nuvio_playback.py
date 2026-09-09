@@ -27,11 +27,11 @@ class Controller:
 
 class Probe:
 
-    def __init__(self, expected_url):
-        self.expected_url = expected_url
+    def __init__(self, expected_urls):
+        self.expected_urls = set(expected_urls)
 
     def analyse(self, selected):
-        assert selected["url"] == self.expected_url
+        assert selected["url"] in self.expected_urls
         return {
             "filename": "Cinema.Test.mkv",
             "source_host": "media.invalid",
@@ -61,10 +61,15 @@ def wait_for(predicate, timeout=2):
 
 
 registry = NuvioStreamRegistry()
-telemetry = NuvioPlaybackTelemetry(registry=registry)
+now = [100.0]
+telemetry = NuvioPlaybackTelemetry(
+    registry=registry,
+    clock=lambda: now[0],
+)
 requests = []
 stops = []
 stream_url = "https://media.invalid/temporary/signed/url"
+next_url = "https://media.invalid/temporary/signed/next"
 registry.remember(
     "movie",
     "tt7654321",
@@ -84,7 +89,7 @@ provider = NuvioPlaybackProvider(
     lambda: stops.append(True),
     telemetry=telemetry,
     controller=Controller(),
-    probe=Probe(stream_url),
+    probe=Probe([stream_url, next_url]),
 )
 assert provider.is_available() is True
 provider.start()
@@ -115,10 +120,45 @@ assert request.immersive_audio == "Dolby Atmos"
 
 print("✓ Exact bridged selection is converted into cinema metadata")
 
+now[0] += telemetry.HANDOVER_GRACE_SECONDS + 0.1
 telemetry.consume(
     "Debug: (NativePlayerControls) pre-navigation "
     "dispose completed handle=1"
 )
+
+now[0] += 8.0
+registry.remember(
+    "series",
+    "tt7654321:1:2",
+    [{"url": next_url}],
+)
+telemetry.consume(
+    "Debug: (NativePlayerControls) attach requested "
+    f"source=scheme=https length={len(next_url)} "
+    f"hash={java_string_hash(next_url)} headers=0"
+)
+
+assert wait_for(lambda: len(requests) == 2)
+assert stops == []
+
+# Nuvio can report completion for the old player after the new episode
+# is already playing.  It must be ignored.
+telemetry.consume(
+    "Debug: (NativePlayerControls) pre-navigation "
+    "dispose completed handle=1"
+)
+time.sleep(0.1)
+assert len(requests) == 2
+assert stops == []
+
+print("✓ Native next episode continues without optional console events")
+
+now[0] += telemetry.HANDOVER_GRACE_SECONDS + 0.1
+telemetry.consume(
+    "Debug: (NativePlayerControls) pre-navigation "
+    "dispose completed handle=2"
+)
+now[0] += telemetry.HANDOVER_GRACE_SECONDS + 0.1
 assert wait_for(lambda: stops == [True])
 provider.stop()
 

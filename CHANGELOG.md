@@ -12,6 +12,18 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Changed
 
+- Nuvio next-episode handovers now retain the active display, Windows audio
+  and AVR recovery checkpoints instead of restoring them between titles
+- Player launch actions now target process-owned windows and use a stronger
+  Windows foreground fallback; Stremio receives the same focus handling as
+  Nuvio
+- Homepage destinations and player launches now show immediate progress while
+  slower status pages or applications open
+- Replaced the detailed homepage with a compact cinema control surface: one
+  player-launch area, the live signal and colour-coded destination buttons,
+  with overall health reported only once through Diagnostics
+- Moved service health, discovery, container updates and Nuvio bridge setup to
+  a dedicated Operations page, removing duplicate navigation and actions
 - Consolidated the future roadmap around resilient playback recovery,
   self-healing signal verification, provider failover, automatic player
   discovery, cinema scenes, privacy-safe insights, homepage simplification and
@@ -36,7 +48,7 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   selected by Nuvio without exposing the saved add-on credential
 - Version-gated Nuvio playback lifecycle capture and FFprobe metadata handoff
   for display, spatial-audio, AVR and playback-history coordination
-- Homepage bridge setup with a copyable, credential-free localhost URL
+- Nuvio bridge setup with a copyable, credential-free localhost URL
 - Windows notification-area lifecycle controller with Open, Start, Stop,
   Restart and an explicit per-user Start with Windows option
 - Cooperative cross-process shutdown so tray actions allow active display,

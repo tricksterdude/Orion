@@ -1,7 +1,10 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from app.nuvio_controller import NuvioController
+from app.nuvio_controller import (
+    NuvioController,
+    WindowsWindowActivator,
+)
 
 
 print("=" * 60)
@@ -30,6 +33,78 @@ class Activator:
 
         self.calls.append(options)
         return True
+
+
+class WindowInventory:
+
+    handles = (101, 303, 202)
+    process_ids = {101: 11, 303: 42, 202: 42}
+    titles = {
+        101: "Nuvio playback notes.txt - Notepad",
+        303: "",
+        202: "Nuvio",
+    }
+
+    def EnumWindows(self, callback, parameter):
+        for handle in self.handles:
+            callback(handle, parameter)
+
+    @staticmethod
+    def IsWindowVisible(handle):
+        return True
+
+    def GetWindowThreadProcessId(self, handle, process_id):
+        if process_id is not None:
+            process_id._obj.value = self.process_ids[handle]
+        return self.process_ids[handle]
+
+    def GetWindowTextLengthW(self, handle):
+        return len(self.titles[handle])
+
+    def GetWindowTextW(self, handle, buffer, size):
+        buffer.value = self.titles[handle]
+        return len(buffer.value)
+
+
+window_activator = WindowsWindowActivator()
+window_api = (
+    WindowInventory(),
+    None,
+    lambda callback: callback,
+)
+assert window_activator._find_window(
+    window_api,
+    {42},
+    "Nuvio",
+) == 202
+
+print("✓ Main player window is preferred over an untitled helper")
+
+WindowInventory.process_ids[202] = 77
+assert window_activator._find_window(
+    window_api,
+    {42},
+    "Nuvio",
+) == 202
+
+print("✓ Exact player title survives a launcher process handover")
+print("✓ Foreground activation cannot select a similarly named document")
+
+safe_trace = NuvioController._safe_telemetry_trace(
+    "Debug: (NativePlayerControls) attach requested "
+    "url=https://media.invalid/private?signed=secret "
+    "authorization=Bearer-secret headers={Cookie=private}"
+)
+assert "media.invalid" not in safe_trace
+assert "Bearer-secret" not in safe_trace
+assert "Cookie=private" not in safe_trace
+assert "<url>" in safe_trace
+assert "headers=<redacted>" in safe_trace
+assert NuvioController._safe_telemetry_trace(
+    "Unrelated application output"
+) is None
+
+print("✓ Nuvio lifecycle diagnostics redact stream secrets")
 
 
 with TemporaryDirectory() as directory:
@@ -76,7 +151,17 @@ with TemporaryDirectory() as directory:
     running = NuvioController(
         executable=executable,
         process_iter=lambda fields: [
-            Process(name="Nuvio.exe", process_id=42)
+            Process(name="Nuvio.exe", process_id=42),
+            Process(
+                name="javaw.exe",
+                executable=str(
+                    executable.parent
+                    / "runtime"
+                    / "bin"
+                    / "javaw.exe"
+                ),
+                process_id=77,
+            ),
         ],
         process_launcher=lambda *args, **kwargs: (_ for _ in ()).throw(
             AssertionError("A second Nuvio process was launched")
@@ -91,6 +176,10 @@ with TemporaryDirectory() as directory:
     assert result["ok"] is True
     assert result["foregrounded"] is True
     assert 42 in activator.calls[-1]["process_ids"]
+    assert 77 in activator.calls[-1]["process_ids"]
+    assert callable(
+        activator.calls[-1]["process_id_supplier"]
+    )
 
     print("✓ Existing Nuvio sessions are not duplicated")
 

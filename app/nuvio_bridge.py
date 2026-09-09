@@ -132,6 +132,37 @@ class NuvioStreamRegistry:
 
             return dict(matches[0])
 
+    def resolve_recent(self, length, fingerprint_hash):
+
+        now = self.clock()
+        fingerprint = (
+            int(length),
+            int(fingerprint_hash),
+        )
+
+        with self._lock:
+            self._discard_expired(now)
+            matches = []
+
+            for content, query in self._queries.items():
+                for candidate in query["fingerprints"].get(
+                    fingerprint,
+                    [],
+                ):
+                    matches.append(
+                        (content, candidate)
+                    )
+
+            if len(matches) != 1:
+                return None
+
+            content, candidate = matches[0]
+            selected = dict(candidate)
+            selected["content_type"] = content[0]
+            selected["content_id"] = content[1]
+
+            return selected
+
     def _discard_expired(self, now):
 
         expired = [
@@ -146,6 +177,9 @@ class NuvioStreamRegistry:
 
 
 class NuvioPlaybackTelemetry:
+
+    HANDOVER_GRACE_SECONDS = 12.0
+    NEXT_SELECTION_GRACE_SECONDS = 45.0
 
     STREAM_EVENT = re.compile(
         r"\(StreamsRepo\) Found \d+ addons "
@@ -165,9 +199,10 @@ class NuvioPlaybackTelemetry:
         r"pre-navigation dispose (?:started|completed)"
     )
 
-    def __init__(self, registry=None):
+    def __init__(self, registry=None, clock=None):
 
         self.registry = registry or NuvioStreamRegistry()
+        self.clock = clock or time.monotonic
         self._lock = threading.Lock()
         self._content_type = None
         self._content_id = None
@@ -176,6 +211,22 @@ class NuvioPlaybackTelemetry:
         self._playing = False
         self._selection_generation = 0
         self._stop_generation = 0
+        self._pending_stop_at = None
+        self._selected_at = None
+
+    def _finish_pending_stop(self):
+
+        if (
+            self._pending_stop_at is None
+            or self.clock() < self._pending_stop_at
+        ):
+            return
+
+        self._pending_stop_at = None
+        self._playing = False
+        self._selected = None
+        self._selected_at = None
+        self._stop_generation += 1
 
     def consume(self, line):
 
@@ -183,8 +234,28 @@ class NuvioPlaybackTelemetry:
 
         if stream:
             with self._lock:
-                self._content_type = stream.group(1)
-                self._content_id = stream.group(2)
+                content_type = stream.group(1)
+                content_id = stream.group(2)
+                previous = (
+                    self._content_type,
+                    self._content_id,
+                )
+                incoming = (content_type, content_id)
+                self._content_type = content_type
+                self._content_id = content_id
+
+                # Stream resolution for a different episode is positive
+                # evidence that Nuvio is handing over rather than stopping.
+                # Keep the current cinema checkpoints while the new player
+                # loads; a matched attach will cancel the pending stop.
+                if (
+                    self._pending_stop_at is not None
+                    and incoming != previous
+                ):
+                    self._pending_stop_at = (
+                        self.clock()
+                        + self.NEXT_SELECTION_GRACE_SECONDS
+                    )
             return
 
         attach = self.ATTACH_EVENT.search(line)
@@ -193,6 +264,12 @@ class NuvioPlaybackTelemetry:
             with self._lock:
                 content_type = self._content_type
                 content_id = self._content_id
+                handover_active = (
+                    self._playing
+                    or self._pending_stop_at is not None
+                )
+
+            selected = None
 
             if content_type and content_id:
                 selected = self.registry.resolve(
@@ -206,8 +283,41 @@ class NuvioPlaybackTelemetry:
                     selected["content_type"] = content_type
                     selected["content_id"] = content_id
 
-                    with self._lock:
-                        self._selected = selected
+            if selected is None:
+                # Nuvio's Play Next Episode path can omit the normal
+                # StreamsRepo console event. The bridge has still recorded
+                # the exact, short-lived response fingerprints, so resolve
+                # the attachment across those recent queries. Ambiguous
+                # fingerprints continue to fail closed.
+                selected = self.registry.resolve_recent(
+                    int(attach.group(1)),
+                    int(attach.group(2)),
+                )
+
+            if selected is not None:
+                incoming = (
+                    selected["content_type"],
+                    selected["content_id"],
+                )
+                current = (
+                    content_type,
+                    content_id,
+                )
+
+                with self._lock:
+                    self._content_type = incoming[0]
+                    self._content_id = incoming[1]
+                    self._selected = selected
+                    self._selected_at = self.clock()
+                    self._pending_stop_at = None
+
+                    if handover_active and incoming != current:
+                        # A new, exact bridged attachment is sufficient
+                        # evidence of an active handover even when Nuvio
+                        # does not emit another updateControls line.
+                        self._playing = True
+                        self._selection_generation += 1
+                    else:
                         self._playing = False
             return
 
@@ -225,15 +335,29 @@ class NuvioPlaybackTelemetry:
                         and not self._playing
                     ):
                         self._playing = True
+                        self._pending_stop_at = None
                         self._selection_generation += 1
             return
 
         if self.STOP_EVENT.search(line):
             with self._lock:
+                # Nuvio can finish disposing the old player after the
+                # next episode has already attached.  That late event
+                # belongs to the old player and must not stop the new
+                # cinema session.
+                if (
+                    self._selected_at is not None
+                    and self.clock() - self._selected_at
+                    <= self.HANDOVER_GRACE_SECONDS
+                ):
+                    return
+
                 if self._playing or self._selected:
                     self._playing = False
-                    self._selected = None
-                    self._stop_generation += 1
+                    self._pending_stop_at = (
+                        self.clock()
+                        + self.HANDOVER_GRACE_SECONDS
+                    )
 
     def process_stopped(self):
 
@@ -241,11 +365,15 @@ class NuvioPlaybackTelemetry:
             if self._playing or self._selected:
                 self._playing = False
                 self._selected = None
+                self._selected_at = None
+                self._pending_stop_at = None
                 self._stop_generation += 1
 
     def snapshot(self):
 
         with self._lock:
+            self._finish_pending_stop()
+
             return {
                 "playing": self._playing,
                 "selected": (
@@ -258,6 +386,9 @@ class NuvioPlaybackTelemetry:
                     self._selection_generation
                 ),
                 "stop_generation": self._stop_generation,
+                "handover_pending": (
+                    self._pending_stop_at is not None
+                ),
             }
 
 

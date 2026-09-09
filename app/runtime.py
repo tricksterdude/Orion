@@ -342,6 +342,104 @@ class OrionRuntime:
 
             attach(result)
 
+    def continue_cinema_session(self, request):
+
+        print("✓ Continuing directly to the next title")
+        print("Display and recovery checkpoints retained")
+
+        self.history.finish(
+            None,
+            continued=True,
+        )
+        self.history.start()
+
+        attach_receiver_control = getattr(
+            self.history,
+            "attach_receiver_control",
+            None,
+        )
+
+        if attach_receiver_control is not None:
+            attach_receiver_control(
+                {
+                    "status": "retained",
+                    "changed": False,
+                    "actions": [],
+                    "message": (
+                        "The prepared receiver state was retained for "
+                        "the next title."
+                    ),
+                }
+            )
+
+        audio_control = {
+            "status": "guided",
+            "changed": False,
+            "message": "Automatic spatial-audio switching is unavailable.",
+        }
+        spatial_audio = getattr(
+            self,
+            "spatial_audio",
+            None,
+        )
+
+        if spatial_audio is not None:
+            transition = getattr(
+                spatial_audio,
+                "transition",
+                None,
+            )
+            audio_control = (
+                transition(request)
+                if callable(transition)
+                else spatial_audio.begin(request)
+            )
+
+        cinema_result = None
+
+        if (
+            request.fps is not None
+            and self.display_checkpoint_ready
+        ):
+            cinema_result = self.engine.begin_cinema(
+                request.fps
+            )
+
+            current = cinema_result.get("current")
+            target = cinema_result.get("target")
+            source = str(
+                getattr(request, "source", "") or ""
+            )
+
+            if (
+                source.startswith("Nuvio")
+                and current is not None
+                and current == target
+            ):
+                reconnect = getattr(
+                    self.restore,
+                    "reconnect",
+                    None,
+                )
+
+                if callable(reconnect) and reconnect():
+                    cinema_result["audio_reconnected"] = True
+                    print("✓ HDMI audio link refreshed for the next title")
+                else:
+                    cinema_result["audio_reconnected"] = False
+                    print("✗ HDMI audio link could not be refreshed")
+
+        self.history.attach_metadata(
+            request,
+            cinema_result,
+        )
+        self._attach_audio_control(audio_control)
+
+        print("✓ Next-title metadata applied without restoring the desktop")
+        print()
+
+        return True
+
     def stop_playback_session(self):
 
         print("✓ Playback stopped")
@@ -599,7 +697,15 @@ class OrionRuntime:
                         session_active = True
                         cinema_active = False
 
-                    if not cinema_active:
+                    if cinema_active:
+
+                        cinema_active = (
+                            self.continue_cinema_session(
+                                request
+                            )
+                        )
+
+                    else:
 
                         cinema_active = (
                             self.begin_cinema_session(

@@ -24,6 +24,11 @@ class FakeRestore:
         events.append("display:120")
         return True
 
+    def reconnect(self):
+
+        events.append("display:reconnect")
+        return True
+
 
 class FakeEngine:
 
@@ -35,10 +40,19 @@ class FakeEngine:
 
         events.append(f"display:{fps}")
 
+        mode = SimpleNamespace(
+            width=3840,
+            height=2160,
+            bits=32,
+            refresh=23,
+        )
+
         return {
             "current_refresh": 120,
             "target_refresh": 23,
             "switched": True,
+            "current": mode,
+            "target": mode,
         }
 
     def playback_stopped(self):
@@ -60,9 +74,11 @@ class FakeHistory:
 
         assert result["target_refresh"] == 23
 
-    def finish(self, restored):
+    def finish(self, restored, continued=False):
 
-        events.append(f"history:restored:{restored}")
+        events.append(
+            f"history:restored:{restored}:continued:{continued}"
+        )
 
     def attach_audio_control(self, result):
 
@@ -107,6 +123,17 @@ class FakeSpatialAudio:
         events.append("audio:previous")
 
         return True
+
+    def transition(self, request):
+
+        events.append(
+            f"audio-transition:{request.immersive_audio}"
+        )
+
+        return {
+            "status": "current",
+            "changed": False,
+        }
 
 
 class FakeReceiverCoordinator:
@@ -154,6 +181,14 @@ request = SimpleNamespace(
 
 assert runtime.start_playback_session() is True
 assert runtime.begin_cinema_session(request) is True
+
+next_request = SimpleNamespace(
+    source="Nuvio via AIOStreams",
+    fps=23.976,
+    immersive_audio="Dolby Atmos",
+)
+
+assert runtime.continue_cinema_session(next_request) is True
 runtime.stop_playback_session()
 
 assert events == [
@@ -166,12 +201,20 @@ assert events == [
     "display:23.976",
     "metadata:AIOStreams:23.976",
     "audio-control:switched",
+    "history:restored:None:continued:True",
+    "history:started",
+    "receiver-control:retained",
+    "audio-transition:Dolby Atmos",
+    "display:23.976",
+    "display:reconnect",
+    "metadata:Nuvio via AIOStreams:23.976",
+    "audio-control:current",
     "display:120",
     "audio:previous",
     "receiver:previous",
     "audio-restored:True",
     "receiver-restored:True",
-    "history:restored:True",
+    "history:restored:True:continued:False",
     "playback:stopped",
     "requests:cleared",
     "providers:reset",
@@ -181,6 +224,7 @@ assert runtime.display_checkpoint_ready is False
 
 print("✓ 120 Hz desktop checkpoint is saved before switching")
 print("✓ AIOStreams 23.976 FPS metadata drives cinema mode")
+print("✓ Next-title handover retains display, audio and AVR checkpoints")
 print("✓ Playback stop restores 120 Hz and records restoration")
 print("✓ Spatial audio switches per stream and restores afterwards")
 print("✓ AVR preparation is recorded before stream analysis")

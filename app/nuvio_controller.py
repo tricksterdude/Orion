@@ -20,7 +20,14 @@ from app.nuvio_bridge import nuvio_playback_telemetry
 
 class WindowsWindowActivator:
 
+    SW_SHOWNORMAL = 1
+    SW_MAXIMIZE = 3
     SW_RESTORE = 9
+    HWND_TOPMOST = -1
+    HWND_NOTOPMOST = -2
+    SWP_NOSIZE = 0x0001
+    SWP_NOMOVE = 0x0002
+    SWP_SHOWWINDOW = 0x0040
 
     @staticmethod
     def _windows_api():
@@ -59,6 +66,8 @@ class WindowsWindowActivator:
         ]
         user32.IsWindowVisible.argtypes = [wintypes.HWND]
         user32.IsWindowVisible.restype = wintypes.BOOL
+        user32.IsIconic.argtypes = [wintypes.HWND]
+        user32.IsIconic.restype = wintypes.BOOL
         user32.ShowWindowAsync.argtypes = [
             wintypes.HWND,
             wintypes.INT,
@@ -75,6 +84,16 @@ class WindowsWindowActivator:
             wintypes.BOOL,
         ]
         user32.AttachThreadInput.restype = wintypes.BOOL
+        user32.SetWindowPos.argtypes = [
+            wintypes.HWND,
+            wintypes.HWND,
+            wintypes.INT,
+            wintypes.INT,
+            wintypes.INT,
+            wintypes.INT,
+            wintypes.UINT,
+        ]
+        user32.SetWindowPos.restype = wintypes.BOOL
         switch = getattr(user32, "SwitchToThisWindow", None)
 
         if switch is not None:
@@ -100,7 +119,9 @@ class WindowsWindowActivator:
         user32, _, callback_type = api
         process_ids = set(process_ids)
         title_hint = str(title_hint or "").casefold()
-        matches = []
+        named_process_matches = []
+        untitled_process_matches = []
+        title_matches = []
 
         @callback_type
         def visit(handle, _):
@@ -115,23 +136,52 @@ class WindowsWindowActivator:
             )
             title = self._window_title(user32, handle)
 
-            if (
-                process_id.value in process_ids
-                or (
-                    title_hint
-                    and title_hint in title.casefold()
-                )
-            ):
-                matches.append(handle)
-                return False
+            if process_id.value in process_ids:
+                if title.strip():
+                    named_process_matches.append(
+                        (handle, title.strip().casefold())
+                    )
+                else:
+                    untitled_process_matches.append(handle)
+                return True
+
+            # An exact title remains a safe fallback while a launcher hands
+            # its window to a child process. A broader title match is allowed
+            # only when no process identity is available, so an unrelated
+            # document containing the player name can never be selected.
+            if title_hint:
+                normalised_title = title.strip().casefold()
+
+                if (
+                    normalised_title == title_hint
+                    or (
+                        not process_ids
+                        and title_hint in normalised_title
+                    )
+                ):
+                    title_matches.append(handle)
 
             return True
 
         user32.EnumWindows(visit, 0)
-        return matches[0] if matches else None
+
+        for handle, title in named_process_matches:
+            if title_hint and title_hint in title:
+                return handle
+
+        if named_process_matches:
+            return named_process_matches[0][0]
+
+        if title_matches:
+            return title_matches[0]
+
+        if untitled_process_matches:
+            return untitled_process_matches[0]
+
+        return None
 
     @staticmethod
-    def _bring_forward(api, handle):
+    def _bring_forward(api, handle, show_command=None):
 
         user32, kernel32, _ = api
         current_thread = kernel32.GetCurrentThreadId()
@@ -159,10 +209,40 @@ class WindowsWindowActivator:
 
             user32.ShowWindowAsync(
                 handle,
-                WindowsWindowActivator.SW_RESTORE,
+                (
+                    WindowsWindowActivator.SW_RESTORE
+                    if show_command is None
+                    else int(show_command)
+                ),
             )
             user32.BringWindowToTop(handle)
             user32.SetForegroundWindow(handle)
+
+            if user32.GetForegroundWindow() != handle:
+                flags = (
+                    WindowsWindowActivator.SWP_NOMOVE
+                    | WindowsWindowActivator.SWP_NOSIZE
+                    | WindowsWindowActivator.SWP_SHOWWINDOW
+                )
+                user32.SetWindowPos(
+                    handle,
+                    WindowsWindowActivator.HWND_TOPMOST,
+                    0,
+                    0,
+                    0,
+                    0,
+                    flags,
+                )
+                user32.SetWindowPos(
+                    handle,
+                    WindowsWindowActivator.HWND_NOTOPMOST,
+                    0,
+                    0,
+                    0,
+                    0,
+                    flags,
+                )
+                user32.SetForegroundWindow(handle)
 
             if user32.GetForegroundWindow() != handle:
                 switch = getattr(
@@ -174,7 +254,10 @@ class WindowsWindowActivator:
                 if switch is not None:
                     switch(handle, True)
 
-            return user32.GetForegroundWindow() == handle
+            return (
+                user32.GetForegroundWindow() == handle
+                and not user32.IsIconic(handle)
+            )
         finally:
             for thread in reversed(attached):
                 user32.AttachThreadInput(
@@ -186,8 +269,11 @@ class WindowsWindowActivator:
     def activate(
         self,
         process_ids=None,
+        process_id_supplier=None,
         title_hint="Nuvio",
         timeout=10.0,
+        settle_seconds=0.6,
+        show_command=None,
     ):
 
         api = self._windows_api()
@@ -196,16 +282,45 @@ class WindowsWindowActivator:
             return False
 
         deadline = time.monotonic() + max(float(timeout), 0.0)
+        stable_handle = None
+        stable_since = None
 
         while True:
+            current_process_ids = set(process_ids or ())
+
+            if callable(process_id_supplier):
+                try:
+                    current_process_ids.update(
+                        process_id_supplier() or ()
+                    )
+                except (OSError, RuntimeError, TypeError, ValueError):
+                    pass
+
             handle = self._find_window(
                 api,
-                process_ids or (),
+                current_process_ids,
                 title_hint,
             )
 
-            if handle is not None and self._bring_forward(api, handle):
-                return True
+            if handle is not None and self._bring_forward(
+                api,
+                handle,
+                show_command,
+            ):
+                now = time.monotonic()
+
+                if stable_handle != handle:
+                    stable_handle = handle
+                    stable_since = now
+                elif (
+                    stable_since is not None
+                    and now - stable_since
+                    >= max(float(settle_seconds), 0.0)
+                ):
+                    return True
+            else:
+                stable_handle = None
+                stable_since = None
 
             if time.monotonic() >= deadline:
                 return False
@@ -214,6 +329,20 @@ class WindowsWindowActivator:
 
 
 class NuvioController:
+
+    TRACE_MARKERS = (
+        "(StreamsRepo)",
+        "(NativePlayerControls)",
+    )
+    TRACE_URL = re.compile(r"https?://[^\s\"']+")
+    TRACE_HEADERS = re.compile(
+        r"(?i)\bheaders\s*=.*$"
+    )
+    TRACE_SECRET = re.compile(
+        r"(?i)\b(authorization|cookie|token|password|api[_-]?key)"
+        r"\s*[=:]\s*\S+"
+    )
+    TRACE_MAX_LENGTH = 800
 
     PROCESS_NAME = "nuvio.exe"
     SUPPORTED_TELEMETRY_VERSIONS = {
@@ -366,6 +495,10 @@ class NuvioController:
                 ["name", "exe", "pid"]
             )
 
+            application_root = str(
+                self.executable.parent
+            ).rstrip("\\/").casefold()
+
             for process in processes:
                 try:
                     name = str(
@@ -380,6 +513,12 @@ class NuvioController:
                             executable
                             and executable
                             == str(self.executable).casefold()
+                        )
+                        or (
+                            application_root
+                            and executable.startswith(
+                                application_root + os.sep.casefold()
+                            )
                         )
                     )
 
@@ -418,6 +557,7 @@ class NuvioController:
                         set(process_ids or ())
                         | self._running_process_ids()
                     ),
+                    process_id_supplier=self._running_process_ids,
                     title_hint="Nuvio",
                     timeout=10.0,
                 )
@@ -585,8 +725,31 @@ class NuvioController:
 
         def consume():
 
+            last_playback_title = None
+
             try:
                 for line in output:
+                    trace = self._safe_telemetry_trace(line)
+
+                    if trace and "updateControls" in trace:
+                        update = re.search(
+                            r"title=(.*?)\s+pos=",
+                            trace,
+                        )
+                        title = (
+                            update.group(1).strip()
+                            if update is not None
+                            else None
+                        )
+
+                        if title == last_playback_title:
+                            trace = None
+                        elif title:
+                            last_playback_title = title
+
+                    if trace:
+                        print(f"Nuvio trace: {trace}")
+
                     self.telemetry.consume(line)
             except (OSError, ValueError):
                 pass
@@ -604,3 +767,28 @@ class NuvioController:
             name="orion-nuvio-telemetry",
             daemon=True,
         ).start()
+
+    @classmethod
+    def _safe_telemetry_trace(cls, line):
+
+        trace = str(line or "").strip()
+
+        if not any(
+            marker in trace
+            for marker in cls.TRACE_MARKERS
+        ):
+            return None
+
+        trace = cls.TRACE_URL.sub("<url>", trace)
+        trace = cls.TRACE_HEADERS.sub(
+            "headers=<redacted>",
+            trace,
+        )
+        trace = cls.TRACE_SECRET.sub(
+            lambda match: (
+                f"{match.group(1)}=<redacted>"
+            ),
+            trace,
+        )
+
+        return trace[:cls.TRACE_MAX_LENGTH]
