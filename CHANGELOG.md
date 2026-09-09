@@ -12,6 +12,11 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Changed
 
+- Nuvio stops and duplicate same-stream reattachments shortly after playback
+  begins are no longer mistaken for next-episode handovers
+- Invalid active-playback display checkpoints remain visible as recovery
+  failures and are retried during final cleanup instead of being reported as
+  successfully restored
 - Nuvio next-episode handovers now retain the active display, Windows audio
   and AVR recovery checkpoints instead of restoring them between titles
 - Player launch actions now target process-owned windows and use a stronger

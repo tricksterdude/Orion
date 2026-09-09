@@ -262,7 +262,9 @@ class OrionRuntime:
             retained.get("status") == "retained"
         )
 
-        if self.display_checkpoint_ready:
+        retained_status = retained.get("status")
+
+        if retained_status != "none":
 
             display_recovery_status.set(retained)
 
@@ -333,6 +335,14 @@ class OrionRuntime:
                 request.fps
             )
 
+        elif retained_status == "failed":
+
+            print(
+                "✗ Active playback found, but the "
+                "display recovery checkpoint is invalid"
+            )
+            print(retained.get("message"))
+
         elif request.fps is None:
 
             print(
@@ -353,7 +363,16 @@ class OrionRuntime:
         )
         self._attach_audio_control(audio_control)
 
-        print("✓ Orion rejoined the active cinema session")
+        if retained_status == "failed":
+
+            print(
+                "✗ Orion is monitoring active playback "
+                "with display recovery requiring attention"
+            )
+
+        else:
+
+            print("✓ Orion rejoined the active cinema session")
         print()
 
         return cinema_result is not None
@@ -615,11 +634,15 @@ class OrionRuntime:
 
         print("✓ Playback stopped")
 
-        checkpoint_was_ready = (
+        checkpoint_was_pending = (
             self.display_checkpoint_ready
+            or self._component_recovery_pending(
+                self.restore,
+                "has_saved_mode",
+            )
         )
 
-        if checkpoint_was_ready:
+        if checkpoint_was_pending:
 
             restored = self.restore.restore()
 
@@ -669,7 +692,7 @@ class OrionRuntime:
                 "The AVR recovery checkpoint was retained for the next Orion startup."
             )
 
-        if restored and checkpoint_was_ready:
+        if restored and checkpoint_was_pending:
 
             print(
                 "✓ Desktop display mode restored"

@@ -196,7 +196,8 @@ class NuvioPlaybackTelemetry:
     )
     STOP_EVENT = re.compile(
         r"\(NativePlayerControls\) "
-        r"pre-navigation dispose (?:started|completed)"
+        r"pre-navigation dispose (started|completed)"
+        r"(?: .*?\bhandle=(\S+))?"
     )
 
     def __init__(self, registry=None, clock=None):
@@ -212,7 +213,9 @@ class NuvioPlaybackTelemetry:
         self._selection_generation = 0
         self._stop_generation = 0
         self._pending_stop_at = None
-        self._selected_at = None
+        self._pending_stop_handle = None
+        self._ignored_stop_handles = {}
+        self._suppressed_resume_url = None
 
     def _finish_pending_stop(self):
 
@@ -223,10 +226,26 @@ class NuvioPlaybackTelemetry:
             return
 
         self._pending_stop_at = None
+        self._pending_stop_handle = None
+        self._suppressed_resume_url = None
         self._playing = False
         self._selected = None
-        self._selected_at = None
         self._stop_generation += 1
+
+    def _discard_ignored_stops(self, now):
+
+        expired = [
+            handle
+            for handle, deadline
+            in self._ignored_stop_handles.items()
+            if now > deadline
+        ]
+
+        for handle in expired:
+            self._ignored_stop_handles.pop(
+                handle,
+                None,
+            )
 
     def consume(self, line):
 
@@ -305,11 +324,49 @@ class NuvioPlaybackTelemetry:
                 )
 
                 with self._lock:
+                    previous_url = (
+                        self._selected.get("url")
+                        if self._selected is not None
+                        else None
+                    )
+                    incoming_url = selected.get("url")
+
+                    # Back navigation can briefly attach the exact same
+                    # native stream again while its stop grace is active.
+                    # Keep waiting for the real stop instead of publishing a
+                    # false next-title selection and refreshing HDMI twice.
+                    if (
+                        previous_url
+                        and incoming_url == previous_url
+                    ):
+                        self._selected = selected
+
+                        if self._pending_stop_at is not None:
+                            self._suppressed_resume_url = (
+                                incoming_url
+                            )
+
+                        return
+
+                    now = self.clock()
+
+                    if (
+                        handover_active
+                        and self._pending_stop_handle
+                    ):
+                        self._ignored_stop_handles[
+                            self._pending_stop_handle
+                        ] = (
+                            now
+                            + self.HANDOVER_GRACE_SECONDS
+                        )
+
                     self._content_type = incoming[0]
                     self._content_id = incoming[1]
                     self._selected = selected
-                    self._selected_at = self.clock()
                     self._pending_stop_at = None
+                    self._pending_stop_handle = None
+                    self._suppressed_resume_url = None
 
                     if handover_active and incoming != current:
                         # A new, exact bridged attachment is sufficient
@@ -330,6 +387,15 @@ class NuvioPlaybackTelemetry:
             if duration > 0 and position > 0:
                 with self._lock:
                     self._title = playing.group(1).strip()
+
+                    if (
+                        self._pending_stop_at is not None
+                        and self._selected is not None
+                        and self._suppressed_resume_url
+                        == self._selected.get("url")
+                    ):
+                        return
+
                     if (
                         self._selected is not None
                         and not self._playing
@@ -339,25 +405,37 @@ class NuvioPlaybackTelemetry:
                         self._selection_generation += 1
             return
 
-        if self.STOP_EVENT.search(line):
+        stop = self.STOP_EVENT.search(line)
+
+        if stop:
             with self._lock:
-                # Nuvio can finish disposing the old player after the
-                # next episode has already attached.  That late event
-                # belongs to the old player and must not stop the new
-                # cinema session.
+                now = self.clock()
+                phase = stop.group(1)
+                handle = stop.group(2)
+                self._discard_ignored_stops(now)
+
+                # A started event seen before the next attachment records
+                # the old native-player handle.  Ignore only that handle's
+                # late completion after the handover; a real stop of the
+                # current player must still begin the normal grace period.
                 if (
-                    self._selected_at is not None
-                    and self.clock() - self._selected_at
-                    <= self.HANDOVER_GRACE_SECONDS
+                    phase == "completed"
+                    and handle
+                    and handle in self._ignored_stop_handles
                 ):
+                    self._ignored_stop_handles.pop(
+                        handle,
+                        None,
+                    )
                     return
 
                 if self._playing or self._selected:
                     self._playing = False
                     self._pending_stop_at = (
-                        self.clock()
+                        now
                         + self.HANDOVER_GRACE_SECONDS
                     )
+                    self._pending_stop_handle = handle
 
     def process_stopped(self):
 
@@ -365,13 +443,18 @@ class NuvioPlaybackTelemetry:
             if self._playing or self._selected:
                 self._playing = False
                 self._selected = None
-                self._selected_at = None
                 self._pending_stop_at = None
+                self._pending_stop_handle = None
+                self._ignored_stop_handles.clear()
+                self._suppressed_resume_url = None
                 self._stop_generation += 1
 
     def snapshot(self):
 
         with self._lock:
+            self._discard_ignored_stops(
+                self.clock()
+            )
             self._finish_pending_stop()
 
             return {
