@@ -314,6 +314,113 @@
             color: var(--cyan);
         }
 
+        .timeline {
+            padding: 22px 24px 24px;
+            border-top: 1px solid var(--border);
+        }
+
+        .timeline-heading {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 18px;
+            margin-bottom: 18px;
+        }
+
+        .timeline-heading h3 {
+            margin: 0;
+            font-size: 1rem;
+        }
+
+        .timeline-heading span,
+        .timeline-empty {
+            color: var(--muted);
+            font-size: 0.8rem;
+            line-height: 1.5;
+        }
+
+        .timeline-list {
+            display: grid;
+            gap: 0;
+            margin: 0;
+            padding: 0;
+            list-style: none;
+        }
+
+        .timeline-event {
+            position: relative;
+            display: grid;
+            grid-template-columns: 78px 16px minmax(0, 1fr);
+            gap: 12px;
+            min-width: 0;
+            padding-bottom: 18px;
+        }
+
+        .timeline-event:last-child {
+            padding-bottom: 0;
+        }
+
+        .timeline-event::after {
+            position: absolute;
+            top: 16px;
+            bottom: 0;
+            left: 97px;
+            width: 1px;
+            background: var(--border);
+            content: "";
+        }
+
+        .timeline-event:last-child::after {
+            display: none;
+        }
+
+        .timeline-offset {
+            padding-top: 1px;
+            color: var(--muted);
+            font-size: 0.76rem;
+            font-variant-numeric: tabular-nums;
+            text-align: right;
+        }
+
+        .timeline-marker {
+            z-index: 1;
+            width: 11px;
+            height: 11px;
+            margin-top: 3px;
+            border: 2px solid var(--cyan);
+            border-radius: 50%;
+            background: var(--panel-light);
+        }
+
+        .timeline-event-success .timeline-marker {
+            border-color: var(--green);
+        }
+
+        .timeline-event-failed .timeline-marker {
+            border-color: var(--red);
+        }
+
+        .timeline-event-skipped .timeline-marker {
+            border-color: var(--muted);
+        }
+
+        .timeline-copy {
+            min-width: 0;
+        }
+
+        .timeline-title {
+            display: block;
+            margin-bottom: 4px;
+            font-size: 0.9rem;
+        }
+
+        .timeline-detail {
+            margin: 0;
+            color: var(--muted);
+            font-size: 0.84rem;
+            line-height: 1.5;
+        }
+
         .yes {
             color: var(--green);
         }
@@ -415,6 +522,21 @@
             .detail:last-child {
                 border-bottom: 0;
             }
+
+            .timeline-heading {
+                align-items: flex-start;
+                flex-direction: column;
+                gap: 5px;
+            }
+
+            .timeline-event {
+                grid-template-columns: 58px 16px minmax(0, 1fr);
+                gap: 9px;
+            }
+
+            .timeline-event::after {
+                left: 74px;
+            }
         }
     </style>
 </head>
@@ -496,6 +618,7 @@
             {% set audio_control = session.audio_control or {} %}
             {% set receiver = session.receiver or {} %}
             {% set receiver_control = session.receiver_control or {} %}
+            {% set timeline = session.timeline or [] %}
 
             <article class="session">
                 <div class="session-heading">
@@ -806,6 +929,61 @@
                         </span>
                     </div>
                 </div>
+
+                <section
+                    class="timeline"
+                    aria-labelledby="timeline-{{ session.session_id or loop.index }}"
+                >
+                    <div class="timeline-heading">
+                        <h3 id="timeline-{{ session.session_id or loop.index }}">
+                            Session timeline
+                        </h3>
+
+                        <span>
+                            Plain-language events only; private technical
+                            details are not saved here.
+                        </span>
+                    </div>
+
+                    {% if timeline %}
+                        <ol class="timeline-list">
+                            {% for event in timeline %}
+                                <li
+                                    class="timeline-event timeline-event-{{ event.status or 'info' }}"
+                                >
+                                    <span
+                                        class="timeline-offset"
+                                        data-seconds="{{ event.elapsed_seconds or 0 }}"
+                                    >
+                                        +{{ event.elapsed_seconds or 0 }}s
+                                    </span>
+
+                                    <span
+                                        class="timeline-marker"
+                                        aria-hidden="true"
+                                    ></span>
+
+                                    <div class="timeline-copy">
+                                        <strong class="timeline-title">
+                                            {{ event.title or "Session update" }}
+                                        </strong>
+
+                                        {% if event.detail %}
+                                            <p class="timeline-detail">
+                                                {{ event.detail }}
+                                            </p>
+                                        {% endif %}
+                                    </div>
+                                </li>
+                            {% endfor %}
+                        </ol>
+                    {% else %}
+                        <p class="timeline-empty">
+                            Timeline details were not recorded for this older
+                            session.
+                        </p>
+                    {% endif %}
+                </section>
             </article>
         {% else %}
             <div class="empty">
@@ -859,6 +1037,34 @@
             element.textContent = minutes > 0
                 ? `${minutes}m ${seconds}s`
                 : `${seconds}s`;
+        }
+    );
+
+    document.querySelectorAll(".timeline-offset").forEach(
+        (element) => {
+            const totalSeconds = Number(
+                element.dataset.seconds
+            );
+
+            if (!Number.isFinite(totalSeconds)) {
+                return;
+            }
+
+            if (totalSeconds < 1) {
+                element.textContent = "At start";
+                return;
+            }
+
+            const minutes = Math.floor(
+                totalSeconds / 60
+            );
+            const seconds = Math.round(
+                totalSeconds % 60
+            );
+
+            element.textContent = minutes > 0
+                ? `+${minutes}m ${seconds}s`
+                : `+${seconds}s`;
         }
     );
 </script>

@@ -141,8 +141,9 @@ version numbers.
 - Continuously compare intended and observed display, audio and AVR state
 - Add bounded self-healing for transient mismatches without fighting manual
   user changes or interrupting healthy playback
-- Record a plain-language session timeline explaining every automatic action,
-  skipped action, retry and restoration
+- ✅ Record a privacy-safe, plain-language session timeline explaining playback
+  detection, automatic actions, skipped actions, handovers, retries, failures
+  and restoration
 - Keep all recovery local, atomic and useful when network services are offline
 
 ### 7. Frictionless daily experience

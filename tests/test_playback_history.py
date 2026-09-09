@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -177,6 +178,7 @@ with TemporaryDirectory() as temporary_directory:
         {
             "status": "switched",
             "changed": True,
+            "message": "Private device id: secret-audio-id",
         }
     )
     history.attach_audio_restoration(True)
@@ -185,6 +187,7 @@ with TemporaryDirectory() as temporary_directory:
             "status": "prepared",
             "changed": True,
             "actions": ["input", "unmute"],
+            "message": "Receiver at 192.0.2.1 used secret-token",
         }
     )
     history.attach_receiver_restoration(True)
@@ -257,6 +260,40 @@ with TemporaryDirectory() as temporary_directory:
     assert record["receiver_control"]["actions"] == ["input", "unmute"]
     assert record["receiver_restored"] is True
 
+    timeline_titles = [
+        event["title"]
+        for event in record["timeline"]
+    ]
+    assert timeline_titles == [
+        "Playback activity detected",
+        "Playback details received",
+        "Display changed for playback",
+        "Windows spatial audio changed",
+        "Previous audio format restored",
+        "AVR prepared",
+        "Reversible AVR changes restored",
+        "Desktop display restored",
+    ]
+    timeline_text = json.dumps(
+        record["timeline"]
+    )
+    assert "secret-audio-id" not in timeline_text
+    assert "192.0.2.1" not in timeline_text
+    assert "secret-token" not in timeline_text
+    assert all(
+        set(event) == {
+            "at",
+            "elapsed_seconds",
+            "category",
+            "status",
+            "title",
+            "detail",
+        }
+        for event in record["timeline"]
+    )
+
+    print("✓ Privacy-safe session timeline recorded")
+
     print("\u2713 Receiver status refreshed after playback settled")
 
     print("Saved playback:")
@@ -309,6 +346,71 @@ with TemporaryDirectory() as temporary_directory:
     print(
         "✓ Metadata retained without a display change"
     )
+
+    stremio_request = replace(
+        request,
+        source="AIOStreams",
+    )
+    history.start()
+    history.attach_metadata(stremio_request)
+    stremio_timeline = " ".join(
+        event["detail"]
+        for event in history.current["timeline"]
+    )
+    assert "its own direct AIOStreams add-on" in stremio_timeline
+    assert "local “AIOStreams via Orion” bridge" not in stremio_timeline
+
+    nuvio_request = replace(
+        request,
+        source="Nuvio via AIOStreams",
+    )
+    history.start()
+    history.attach_metadata(nuvio_request)
+    history.record_display_checkpoint(False)
+    history.record_display_skipped("no_checkpoint")
+    history.record_startup_retry(False)
+    history.attach_audio_control(
+        {
+            "status": "failed",
+            "changed": False,
+            "message": "Do not save https://private.example/token",
+        }
+    )
+    history.attach_receiver_control(
+        {
+            "status": "failed",
+            "changed": False,
+            "actions": [],
+            "message": "Do not save receiver password",
+        }
+    )
+    history.attach_audio_restoration(False)
+    history.attach_receiver_restoration(False)
+    history.record_playback_stopped("shutdown")
+    nuvio_timeline = " ".join(
+        event["detail"]
+        for event in history.current["timeline"]
+    )
+    assert "local “AIOStreams via Orion” bridge" in nuvio_timeline
+    assert "its own direct AIOStreams add-on" not in nuvio_timeline
+    assert "private.example" not in nuvio_timeline
+    assert "receiver password" not in nuvio_timeline
+    assert "does not claim that the player itself stopped" in nuvio_timeline
+    assert {
+        "retry",
+        "skipped",
+        "failed",
+    }.issubset(
+        {
+            event["category"]
+            if event["category"] == "retry"
+            else event["status"]
+            for event in history.current["timeline"]
+        }
+    )
+
+    print("✓ Stremio and Nuvio playback paths remain distinct")
+    print("✓ Skips, failures and startup retries use safe explanations")
 
     history.start()
     history.attach_metadata(request, cinema_result)

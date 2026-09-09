@@ -131,6 +131,25 @@ class OrionRuntime:
 
             return True
 
+    def _record_history(self, method_name, *arguments):
+
+        method = getattr(
+            self.history,
+            method_name,
+            None,
+        )
+
+        if callable(method):
+
+            try:
+
+                method(*arguments)
+
+            # Timeline recording must never interrupt playback or recovery.
+            except Exception:
+
+                return
+
     def has_pending_playback_recovery(self):
 
         return any(
@@ -193,6 +212,10 @@ class OrionRuntime:
             )
 
         self.history.start()
+        self._record_history(
+            "record_display_checkpoint",
+            self.display_checkpoint_ready,
+        )
 
         receiver_control = {
             "status": "observe",
@@ -263,6 +286,11 @@ class OrionRuntime:
         )
 
         retained_status = retained.get("status")
+
+        self._record_history(
+            "record_startup_retry",
+            retained_status != "failed",
+        )
 
         if retained_status != "none":
 
@@ -473,6 +501,10 @@ class OrionRuntime:
                 request,
             )
             self._attach_audio_control(audio_control)
+            self._record_history(
+                "record_display_skipped",
+                "missing_fps",
+            )
 
             print(
                 "✗ Playback metadata has "
@@ -487,6 +519,10 @@ class OrionRuntime:
                 request,
             )
             self._attach_audio_control(audio_control)
+            self._record_history(
+                "record_display_skipped",
+                "no_checkpoint",
+            )
 
             print(
                 "✗ Display switching skipped because "
@@ -625,14 +661,32 @@ class OrionRuntime:
         )
         self._attach_audio_control(audio_control)
 
+        if request.fps is None:
+
+            self._record_history(
+                "record_display_skipped",
+                "missing_fps",
+            )
+
+        elif not self.display_checkpoint_ready:
+
+            self._record_history(
+                "record_display_skipped",
+                "no_checkpoint",
+            )
+
         print("✓ Next-title metadata applied without restoring the desktop")
         print()
 
         return True
 
-    def stop_playback_session(self):
+    def stop_playback_session(self, reason="player"):
 
         print("✓ Playback stopped")
+        self._record_history(
+            "record_playback_stopped",
+            reason,
+        )
 
         checkpoint_was_pending = (
             self.display_checkpoint_ready
@@ -651,6 +705,12 @@ class OrionRuntime:
             restored = True
 
         self.display_checkpoint_ready = False
+
+        self._record_history(
+            "attach_display_restoration",
+            restored,
+            checkpoint_was_pending,
+        )
 
         audio_restored = True
         spatial_audio = getattr(
@@ -940,7 +1000,9 @@ class OrionRuntime:
 
             if session_active:
 
-                self.stop_playback_session()
+                self.stop_playback_session(
+                    reason="shutdown"
+                )
 
             self.clear_playback_requests()
             self.providers.reset()

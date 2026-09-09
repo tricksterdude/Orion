@@ -36,6 +36,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- Privacy-safe, plain-language cinema session timelines in Playback History,
+  covering player detection, display and audio decisions, AVR actions,
+  next-title handovers, startup retries, failures and restoration without
+  copying raw device errors or private technical identifiers
 - Bounded startup playback recovery that rejoins a supported active stream and
   retains valid display, spatial-audio and AVR checkpoints instead of restoring
   them underneath continuing playback

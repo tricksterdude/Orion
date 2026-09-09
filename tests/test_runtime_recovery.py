@@ -85,6 +85,11 @@ class FakeHistory:
         self.receiver_controls = []
         self.audio_restorations = []
         self.receiver_restorations = []
+        self.display_checkpoints = []
+        self.display_skips = []
+        self.startup_retries = []
+        self.playback_stops = 0
+        self.display_restorations = []
         self.finished = []
 
     def start(self):
@@ -116,6 +121,32 @@ class FakeHistory:
     def attach_receiver_restoration(self, result):
 
         self.receiver_restorations.append(result)
+
+    def record_display_checkpoint(self, saved):
+
+        self.display_checkpoints.append(saved)
+
+    def record_display_skipped(self, reason):
+
+        self.display_skips.append(reason)
+
+    def record_startup_retry(self, retained):
+
+        self.startup_retries.append(retained)
+
+    def record_playback_stopped(self, reason):
+
+        self.playback_stops += 1
+
+    def attach_display_restoration(
+        self,
+        restored,
+        required,
+    ):
+
+        self.display_restorations.append(
+            (restored, required)
+        )
 
     def finish(self, restored):
 
@@ -237,6 +268,7 @@ try:
     assert runtime.start_playback_session() is False
     assert runtime.engine.started == 1
     assert runtime.history.started == 1
+    assert runtime.history.display_checkpoints == [False]
 
     request = SimpleNamespace(
         fps=23.976,
@@ -249,6 +281,9 @@ try:
     assert runtime.engine.cinema_calls == []
     assert runtime.history.attachments == [
         (request, None)
+    ]
+    assert runtime.history.display_skips == [
+        "no_checkpoint"
     ]
 
     print(
@@ -269,6 +304,9 @@ try:
     ]
     assert runtime.history.attachments[-1:] == [
         (request, {"switched": True}),
+    ]
+    assert runtime.history.display_checkpoints[-1:] == [
+        True
     ]
 
     print("✓ Display switch allowed after safe checkpoint")
@@ -298,6 +336,7 @@ try:
     assert runtime.history.receiver_controls[0][
         "status"
     ] == "prepared"
+    assert runtime.history.startup_retries == [True]
     assert (
         display_recovery_status.get()["status"]
         == "retained"
@@ -322,6 +361,7 @@ try:
     assert runtime.resume_playback_session(request) is False
     assert runtime.display_checkpoint_ready is False
     assert runtime.engine.cinema_calls == []
+    assert runtime.history.startup_retries == [False]
     assert (
         display_recovery_status.get()["status"]
         == "failed"
@@ -331,6 +371,10 @@ try:
 
     assert runtime.restore.restore_calls == 1
     assert runtime.history.finished == [False]
+    assert runtime.history.playback_stops == 1
+    assert runtime.history.display_restorations == [
+        (False, True)
+    ]
     assert runtime.engine.stopped == 1
 
     print(
@@ -378,7 +422,7 @@ try:
     runtime.recover_display_if_needed = lambda: (
         startup_events.append("display:restore")
     )
-    runtime.stop_playback_session = lambda: (
+    runtime.stop_playback_session = lambda reason="player": (
         startup_events.append("playback:stop")
     )
     runtime.clear_playback_requests = lambda: (

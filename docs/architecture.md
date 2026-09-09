@@ -68,6 +68,17 @@ history record but retains the original display, spatial-audio and receiver
 recovery checkpoints, then applies the new stream metadata. A genuine stop is
 confirmed after the grace period or immediately when the Nuvio process exits.
 
+Playback History owns the durable cinema-session record and its append-only
+plain-language timeline. The runtime reports typed outcomes to this boundary;
+the history layer translates them into fixed safe wording and stores only
+elapsed time, category, outcome, title and explanation. It does not persist raw
+component errors or low-level identifiers in timeline events. This keeps the
+history/API/page backward-compatible while avoiding a second logging system.
+
+Provider wording preserves the playback boundary: Stremio plays through its
+own direct AIOStreams add-on and Orion only monitors the selected stream,
+whereas Nuvio uses the local **AIOStreams via Orion** bridge.
+
 ### Technical analysis
 
 FFprobe resolves the selected stream’s resolution, video codec/profile,
