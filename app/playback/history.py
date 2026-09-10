@@ -17,6 +17,7 @@ from app.technical.video_signal import VideoSignalVerifier
 class PlaybackHistory:
 
     MAX_ENTRIES = 15
+    MAX_TIMELINE_EVENTS = 32
     RECEIVER_SETTLE_SECONDS = 3.0
     RECEIVER_REFRESH_SECONDS = 10.0
 
@@ -52,6 +53,7 @@ class PlaybackHistory:
         self._receiver_attached_monotonic = None
         self._receiver_refreshed_monotonic = None
         self._receiver_settled = False
+        self._display_restoration_recorded = False
         self._lock = threading.Lock()
 
     @staticmethod
@@ -75,6 +77,296 @@ class PlaybackHistory:
             "bits": mode.bits,
         }
 
+    def _add_timeline_event(
+        self,
+        category,
+        status,
+        title,
+        detail,
+    ):
+
+        if self.current is None:
+
+            return
+
+        elapsed = 0.0
+
+        if self.started_monotonic is not None:
+
+            elapsed = max(
+                0.0,
+                time.monotonic()
+                - self.started_monotonic,
+            )
+
+        self.current["timeline"].append(
+            {
+                "at": self.timestamp(),
+                "elapsed_seconds": round(elapsed, 1),
+                "category": category,
+                "status": status,
+                "title": title,
+                "detail": detail,
+            }
+        )
+        self.current["timeline"] = self.current[
+            "timeline"
+        ][-self.MAX_TIMELINE_EVENTS:]
+
+    def record_display_checkpoint(self, saved):
+
+        if saved:
+
+            self._add_timeline_event(
+                "display",
+                "success",
+                "Display recovery point saved",
+                (
+                    "Orion saved the desktop display mode before "
+                    "making any cinema change."
+                ),
+            )
+
+        else:
+
+            self._add_timeline_event(
+                "display",
+                "failed",
+                "Display recovery point unavailable",
+                (
+                    "Orion could not safely save the desktop mode, "
+                    "so automatic display changes are blocked."
+                ),
+            )
+
+    def record_display_skipped(self, reason):
+
+        details = {
+            "missing_fps": (
+                "The stream did not report a usable frame rate, so "
+                "Orion left the display unchanged."
+            ),
+            "no_checkpoint": (
+                "No safe display recovery point was available, so "
+                "Orion left the display unchanged."
+            ),
+        }
+
+        self._add_timeline_event(
+            "display",
+            "skipped",
+            "Display change skipped",
+            details.get(
+                reason,
+                "Orion left the display unchanged for this playback.",
+            ),
+        )
+
+    def record_startup_retry(self, retained):
+
+        if retained:
+
+            self._add_timeline_event(
+                "retry",
+                "success",
+                "Active playback re-detected after restart",
+                (
+                    "Orion retained the recovery points still relevant "
+                    "to playback instead of restoring mid-stream."
+                ),
+            )
+
+        else:
+
+            self._add_timeline_event(
+                "retry",
+                "failed",
+                "Startup recovery point could not be retained",
+                (
+                    "Orion continued monitoring playback without a "
+                    "safe automatic display change."
+                ),
+            )
+
+    def record_handover(self):
+
+        self._add_timeline_event(
+            "handover",
+            "success",
+            "Recovery points retained for the next title",
+            (
+                "Orion kept the display, audio and AVR session active "
+                "while playback moved directly to the next title."
+            ),
+        )
+
+    def record_playback_stopped(self, reason="player"):
+
+        if reason == "shutdown":
+
+            title = "Orion stopped monitoring"
+            detail = (
+                "Orion shut down safely and began restoration; this does "
+                "not claim that the player itself stopped."
+            )
+
+        else:
+
+            title = "Playback ended"
+            detail = "Orion detected that the active player had stopped."
+
+        self._add_timeline_event(
+            "playback",
+            "info",
+            title,
+            detail,
+        )
+
+    def _record_playback_source(self, request):
+
+        source = str(
+            getattr(request, "source", "") or ""
+        ).strip()
+
+        if source == "Nuvio via AIOStreams":
+
+            title = "Nuvio playback identified"
+            detail = (
+                "Nuvio is playing through the local “AIOStreams via "
+                "Orion” bridge; Orion matched the selected stream."
+            )
+
+        elif source == "AIOStreams":
+
+            title = "Stremio playback identified"
+            detail = (
+                "Stremio is playing through its own direct AIOStreams "
+                "add-on; Orion is monitoring the selected stream."
+            )
+
+        else:
+
+            title = "Playback details received"
+            detail = (
+                "Orion received media details from the active playback "
+                "provider."
+            )
+
+        self._add_timeline_event(
+            "playback",
+            "success",
+            title,
+            detail,
+        )
+
+    @staticmethod
+    def _refresh(mode):
+
+        return getattr(mode, "refresh", None)
+
+    def _record_display_result(self, result):
+
+        current = result.get("current")
+        target = result.get("target")
+        current_refresh = self._refresh(current)
+        target_refresh = self._refresh(target)
+
+        if result.get("supported") is False:
+
+            self._add_timeline_event(
+                "display",
+                "skipped",
+                "Display change skipped",
+                (
+                    "The requested refresh rate is not supported by the "
+                    "active display."
+                ),
+            )
+
+        elif (
+            result.get("simulation") is False
+            and not result.get("switched")
+        ):
+
+            self._add_timeline_event(
+                "display",
+                "failed",
+                "Display change blocked",
+                (
+                    "Windows did not approve the requested display mode, "
+                    "so Orion left the display unchanged."
+                ),
+            )
+
+        elif current is not None and current == target:
+
+            self._add_timeline_event(
+                "display",
+                "skipped",
+                "Display already matched",
+                (
+                    "Windows was already using the best available "
+                    "refresh rate for this stream."
+                ),
+            )
+
+        elif result.get("switched"):
+
+            detail = "Orion changed the display for this stream."
+
+            if (
+                current_refresh is not None
+                and target_refresh is not None
+            ):
+
+                detail = (
+                    f"Orion changed the display from {current_refresh} Hz "
+                    f"to {target_refresh} Hz for this stream."
+                )
+
+            self._add_timeline_event(
+                "display",
+                "success",
+                "Display changed for playback",
+                detail,
+            )
+
+        else:
+
+            self._add_timeline_event(
+                "display",
+                "failed",
+                "Display change was not confirmed",
+                (
+                    "Orion could not confirm the requested display mode "
+                    "and kept the recovery point available."
+                ),
+            )
+
+        if result.get("audio_reconnected") is True:
+
+            self._add_timeline_event(
+                "audio",
+                "success",
+                "HDMI audio link refreshed",
+                (
+                    "Orion refreshed the display audio link during the "
+                    "Nuvio handover."
+                ),
+            )
+
+        elif result.get("audio_reconnected") is False:
+
+            self._add_timeline_event(
+                "audio",
+                "failed",
+                "HDMI audio refresh was not confirmed",
+                (
+                    "Orion could not confirm the display audio refresh "
+                    "during the Nuvio handover."
+                ),
+            )
+
     def start(self):
 
         self.started_monotonic = time.monotonic()
@@ -83,6 +375,7 @@ class PlaybackHistory:
         self._receiver_attached_monotonic = None
         self._receiver_refreshed_monotonic = None
         self._receiver_settled = False
+        self._display_restoration_recorded = False
 
         self.current = {
             "session_id": str(uuid4()),
@@ -101,7 +394,15 @@ class PlaybackHistory:
             "cinema": None,
             "display_restored": None,
             "continued_to_next": False,
+            "timeline": [],
         }
+
+        self._add_timeline_event(
+            "playback",
+            "info",
+            "Playback activity detected",
+            "Orion began monitoring a supported local player.",
+        )
 
     def attach_metadata(
         self,
@@ -116,6 +417,7 @@ class PlaybackHistory:
         self.current["playback"] = asdict(
             request
         )
+        self._record_playback_source(request)
 
         try:
             self.current["video_signal"] = (
@@ -197,7 +499,11 @@ class PlaybackHistory:
             "switched": cinema_result.get(
                 "switched"
             ),
+            "audio_reconnected": cinema_result.get(
+                "audio_reconnected"
+            ),
         }
+        self._record_display_result(cinema_result)
 
     def attach_audio_control(self, result):
 
@@ -210,6 +516,87 @@ class PlaybackHistory:
             if isinstance(result, dict)
             else None
         )
+        status = (
+            str(result.get("status") or "")
+            if isinstance(result, dict)
+            else ""
+        )
+
+        if status == "switched":
+
+            self._add_timeline_event(
+                "audio",
+                "success",
+                "Windows spatial audio changed",
+                (
+                    "Orion selected the spatial-audio format required "
+                    "by this stream."
+                ),
+            )
+
+        elif status == "current":
+
+            self._add_timeline_event(
+                "audio",
+                "skipped",
+                "Audio format already matched",
+                "No Windows spatial-audio change was needed.",
+            )
+
+        elif status == "retained":
+
+            self._add_timeline_event(
+                "handover",
+                "success",
+                "Audio path retained",
+                (
+                    "Orion kept the active Windows audio path through "
+                    "the playback handover."
+                ),
+            )
+
+        elif status == "not_required":
+
+            self._add_timeline_event(
+                "audio",
+                "skipped",
+                "Spatial-audio change not needed",
+                (
+                    "The stream did not require an immersive Windows "
+                    "spatial-audio format."
+                ),
+            )
+
+        elif status == "guided":
+
+            self._add_timeline_event(
+                "audio",
+                "skipped",
+                "Automatic audio change skipped",
+                (
+                    "Automatic spatial-audio switching is off; Orion "
+                    "kept audio control read-only."
+                ),
+            )
+
+        elif status == "failed":
+
+            detail = (
+                "Orion could not confirm the requested Windows "
+                "spatial-audio format."
+            )
+
+            if result.get("restored"):
+
+                detail += " The previous format was restored safely."
+
+            self._add_timeline_event(
+                "audio",
+                "failed",
+                "Spatial-audio change failed",
+                detail,
+            )
+
         self._publish_audio_guidance(
             settled=self._receiver_settled
         )
@@ -219,6 +606,45 @@ class PlaybackHistory:
         if self.current is not None:
 
             self.current["audio_restored"] = bool(restored)
+
+            changed = bool(
+                (self.current.get("audio_control") or {}).get(
+                    "changed"
+                )
+            )
+
+            if not restored:
+
+                self._add_timeline_event(
+                    "restoration",
+                    "failed",
+                    "Audio restoration needs attention",
+                    (
+                        "Orion kept the audio recovery point and will "
+                        "retry it after restart."
+                    ),
+                )
+
+            elif changed:
+
+                self._add_timeline_event(
+                    "restoration",
+                    "success",
+                    "Previous audio format restored",
+                    (
+                        "Orion restored the Windows spatial-audio format "
+                        "that was active before playback."
+                    ),
+                )
+
+            else:
+
+                self._add_timeline_event(
+                    "restoration",
+                    "skipped",
+                    "Audio restoration not needed",
+                    "Orion had not changed the Windows spatial-audio format.",
+                )
 
     def attach_receiver_control(self, result):
 
@@ -230,11 +656,176 @@ class PlaybackHistory:
                 else None
             )
 
+            status = (
+                str(result.get("status") or "")
+                if isinstance(result, dict)
+                else ""
+            )
+            changed = bool(
+                result.get("changed")
+                if isinstance(result, dict)
+                else False
+            )
+
+            if status == "prepared" and changed:
+
+                action_names = {
+                    "power": "powering it on",
+                    "input": "selecting the approved input",
+                    "unmute": "unmuting it",
+                }
+                actions = [
+                    action_names[action]
+                    for action in result.get("actions") or []
+                    if action in action_names
+                ]
+                detail = "Orion prepared the AVR for playback."
+
+                if actions:
+
+                    detail = (
+                        "Orion prepared the AVR by "
+                        + ", ".join(actions)
+                        + "."
+                    )
+
+                self._add_timeline_event(
+                    "avr",
+                    "success",
+                    "AVR prepared",
+                    detail,
+                )
+
+            elif status in {"prepared", "current"}:
+
+                self._add_timeline_event(
+                    "avr",
+                    "skipped",
+                    "AVR already prepared",
+                    "No AVR change was needed for this playback.",
+                )
+
+            elif status == "retained":
+
+                self._add_timeline_event(
+                    "handover",
+                    "success",
+                    "AVR state retained",
+                    (
+                        "Orion kept the prepared AVR state through the "
+                        "playback handover."
+                    ),
+                )
+
+            elif status == "observe":
+
+                self._add_timeline_event(
+                    "avr",
+                    "skipped",
+                    "Automatic AVR actions skipped",
+                    (
+                        "Automatic AVR coordination is off; Orion only "
+                        "observed the receiver."
+                    ),
+                )
+
+            elif status == "failed":
+
+                self._add_timeline_event(
+                    "avr",
+                    "failed",
+                    "AVR preparation failed",
+                    (
+                        "Orion could not confirm the requested AVR "
+                        "actions; raw device errors were not saved."
+                    ),
+                )
+
     def attach_receiver_restoration(self, restored):
 
         if self.current is not None:
 
             self.current["receiver_restored"] = bool(restored)
+
+            changed = bool(
+                (self.current.get("receiver_control") or {}).get(
+                    "changed"
+                )
+            )
+
+            if not restored:
+
+                self._add_timeline_event(
+                    "restoration",
+                    "failed",
+                    "AVR restoration needs attention",
+                    (
+                        "Orion kept the AVR recovery point and will retry "
+                        "it after restart."
+                    ),
+                )
+
+            elif changed:
+
+                self._add_timeline_event(
+                    "restoration",
+                    "success",
+                    "Reversible AVR changes restored",
+                    (
+                        "Orion safely completed input or mute restoration; "
+                        "an AVR powered on by Orion stays on."
+                    ),
+                )
+
+            else:
+
+                self._add_timeline_event(
+                    "restoration",
+                    "skipped",
+                    "AVR restoration not needed",
+                    "Orion had not made a reversible AVR change.",
+                )
+
+    def attach_display_restoration(self, restored, required):
+
+        if self.current is None:
+
+            return
+
+        self._display_restoration_recorded = True
+
+        if not restored:
+
+            self._add_timeline_event(
+                "restoration",
+                "failed",
+                "Display restoration needs attention",
+                (
+                    "Orion kept the display recovery point and will retry "
+                    "it after restart."
+                ),
+            )
+
+        elif required:
+
+            self._add_timeline_event(
+                "restoration",
+                "success",
+                "Desktop display restored",
+                (
+                    "Orion restored the desktop display mode that was "
+                    "active before playback."
+                ),
+            )
+
+        else:
+
+            self._add_timeline_event(
+                "restoration",
+                "skipped",
+                "Display restoration not needed",
+                "Orion had not changed the desktop display mode.",
+            )
 
     def refresh_receiver(self):
 
@@ -328,6 +919,21 @@ class PlaybackHistory:
         self.current["display_restored"] = restored
         self.current["continued_to_next"] = bool(continued)
 
+        if continued:
+
+            self.record_handover()
+
+        elif not self._display_restoration_recorded:
+
+            self.attach_display_restoration(
+                restored,
+                required=bool(
+                    (self.current.get("cinema") or {}).get(
+                        "switched"
+                    )
+                ),
+            )
+
         if self.started_monotonic is not None:
 
             self.current["duration_seconds"] = round(
@@ -345,6 +951,7 @@ class PlaybackHistory:
         self._receiver_attached_monotonic = None
         self._receiver_refreshed_monotonic = None
         self._receiver_settled = False
+        self._display_restoration_recorded = False
         if audio_restored is False:
 
             self.guidance_status.recovery_failed()

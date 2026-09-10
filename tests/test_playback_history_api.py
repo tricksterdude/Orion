@@ -52,6 +52,18 @@ try:
                 "source": "UsenetStreamer",
             },
             "display_restored": True,
+            "timeline": [
+                {
+                    "at": "2026-08-17T19:00:00+00:00",
+                    "elapsed_seconds": 0,
+                    "category": "playback",
+                    "status": "info",
+                    "title": "Playback activity detected",
+                    "detail": (
+                        "Orion began monitoring a supported local player."
+                    ),
+                }
+            ],
         }
 
         assert test_history._append(
@@ -83,6 +95,9 @@ try:
             ]
             == "session-two"
         )
+        assert data["sessions"][0]["timeline"][0][
+            "title"
+        ] == "Playback activity detected"
 
         print(
             "✓ Most recent session returned"

@@ -347,6 +347,7 @@ class NuvioController:
     PROCESS_NAME = "nuvio.exe"
     SUPPORTED_TELEMETRY_VERSIONS = {
         "1.1.22",
+        "1.1.23",
     }
     VERSION_PATTERN = re.compile(
         r"-Djpackage\.app-version=([^\r\n]+)"

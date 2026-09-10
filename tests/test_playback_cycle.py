@@ -66,6 +66,12 @@ class FakeHistory:
 
         events.append("history:started")
 
+    def record_display_checkpoint(self, saved):
+
+        events.append(
+            f"timeline:display-checkpoint:{saved}"
+        )
+
     def attach_metadata(self, request, result=None):
 
         events.append(
@@ -102,6 +108,23 @@ class FakeHistory:
 
         events.append(
             f"receiver-restored:{restored}"
+        )
+
+    def record_playback_stopped(self, reason):
+
+        events.append(
+            f"timeline:playback-stopped:{reason}"
+        )
+
+    def attach_display_restoration(
+        self,
+        restored,
+        required,
+    ):
+
+        events.append(
+            "timeline:display-restored:"
+            f"{restored}:required:{required}"
         )
 
 
@@ -195,6 +218,7 @@ assert events == [
     "playback:started",
     "checkpoint:120",
     "history:started",
+    "timeline:display-checkpoint:True",
     "receiver:prepared",
     "receiver-control:prepared",
     "audio:Dolby Atmos",
@@ -209,7 +233,9 @@ assert events == [
     "display:reconnect",
     "metadata:Nuvio via AIOStreams:23.976",
     "audio-control:current",
+    "timeline:playback-stopped:player",
     "display:120",
+    "timeline:display-restored:True:required:True",
     "audio:previous",
     "receiver:previous",
     "audio-restored:True",

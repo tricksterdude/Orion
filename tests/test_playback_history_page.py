@@ -126,6 +126,30 @@ try:
             },
             "display_restored": True,
             "continued_to_next": True,
+            "timeline": [
+                {
+                    "at": "2026-08-17T19:00:00+00:00",
+                    "elapsed_seconds": 0,
+                    "category": "playback",
+                    "status": "success",
+                    "title": "Playback details received",
+                    "detail": (
+                        "Orion received media details from the active "
+                        "playback provider."
+                    ),
+                },
+                {
+                    "at": "2026-08-17T19:00:04+00:00",
+                    "elapsed_seconds": 4,
+                    "category": "display",
+                    "status": "skipped",
+                    "title": "Display already matched",
+                    "detail": (
+                        "Windows was already using the best available "
+                        "refresh rate for this stream."
+                    ),
+                },
+            ],
         }
 
         assert test_history._append(
@@ -139,6 +163,7 @@ try:
         legacy_session.pop("video_signal")
         legacy_session.pop("receiver_control")
         legacy_session.pop("receiver_restored")
+        legacy_session.pop("timeline")
 
         assert test_history._append(
             legacy_session
@@ -190,6 +215,11 @@ try:
         assert "AVR session completed safely" in page
         assert "available" in page
         assert "Continued to next title" in page
+        assert "Session timeline" in page
+        assert "Plain-language events only" in page
+        assert "Playback details received" in page
+        assert "Display already matched" in page
+        assert "Timeline details were not recorded for this older" in page
         assert 'href="/"' in page
         assert "Back to Orion" in page
         assert "Delete all" in page

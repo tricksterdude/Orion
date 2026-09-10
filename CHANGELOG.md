@@ -12,6 +12,9 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Changed
 
+- Verified Nuvio Desktop 1.1.23's packaged playback-event contract and added
+  it to the guarded Windows telemetry allowlist; unknown future versions still
+  fail closed
 - Nuvio stops and duplicate same-stream reattachments shortly after playback
   begins are no longer mistaken for next-episode handovers
 - Invalid active-playback display checkpoints remain visible as recovery
@@ -36,6 +39,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- Privacy-safe, plain-language cinema session timelines in Playback History,
+  covering player detection, display and audio decisions, AVR actions,
+  next-title handovers, startup retries, failures and restoration without
+  copying raw device errors or private technical identifiers
 - Bounded startup playback recovery that rejoins a supported active stream and
   retains valid display, spatial-audio and AVR checkpoints instead of restoring
   them underneath continuing playback
