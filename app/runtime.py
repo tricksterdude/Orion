@@ -5,6 +5,7 @@ from threading import Event, Thread
 from app.api.server import OrionAPIServer
 from app.audio.guidance_status import audio_guidance_status
 from app.audio.spatial_control import SpatialAudioController
+from app.cinema.state_monitor import cinema_state_monitor
 from app.display.restore import DisplayRestore
 from app.managers.provider_manager import ProviderManager
 from app.media_manager import MediaManager
@@ -37,6 +38,7 @@ class OrionRuntime:
         self.history = PlaybackHistory()
         self.spatial_audio = SpatialAudioController()
         self.receiver_coordinator = ReceiverCoordinator()
+        self.state_monitor = cinema_state_monitor
         self.display_checkpoint_ready = False
         self.stop_requested = stop_requested or (lambda: False)
 
@@ -150,6 +152,60 @@ class OrionRuntime:
 
                 return
 
+    def _receiver_intent(self):
+
+        coordinator = getattr(
+            self,
+            "receiver_coordinator",
+            None,
+        )
+        intended_state = getattr(
+            coordinator,
+            "intended_state",
+            None,
+        )
+
+        if not callable(intended_state):
+            return None
+
+        try:
+            return intended_state()
+        except Exception:
+            return None
+
+    def _start_state_monitoring(self):
+
+        monitor = getattr(self, "state_monitor", None)
+        begin = getattr(monitor, "begin", None)
+
+        if callable(begin):
+            try:
+                begin(receiver=self._receiver_intent())
+            except Exception:
+                return
+
+    def _update_state_monitoring(self, cinema=None, audio=None):
+
+        monitor = getattr(self, "state_monitor", None)
+        update = getattr(monitor, "update_intent", None)
+
+        if callable(update):
+            try:
+                update(cinema=cinema, audio=audio)
+            except Exception:
+                return
+
+    def _stop_state_monitoring(self):
+
+        monitor = getattr(self, "state_monitor", None)
+        end = getattr(monitor, "end", None)
+
+        if callable(end):
+            try:
+                end()
+            except Exception:
+                return
+
     def has_pending_playback_recovery(self):
 
         return any(
@@ -258,6 +314,8 @@ class OrionRuntime:
 
             attach_receiver_control(receiver_control)
 
+        self._start_state_monitoring()
+
         return self.display_checkpoint_ready
 
     def resume_playback_session(self, request):
@@ -345,6 +403,8 @@ class OrionRuntime:
                 self.spatial_audio.transition(request)
             )
 
+        self._start_state_monitoring()
+
         cinema_result = None
 
         if (
@@ -390,6 +450,10 @@ class OrionRuntime:
             cinema_result,
         )
         self._attach_audio_control(audio_control)
+        self._update_state_monitoring(
+            cinema=cinema_result,
+            audio=audio_control,
+        )
 
         if retained_status == "failed":
 
@@ -501,6 +565,9 @@ class OrionRuntime:
                 request,
             )
             self._attach_audio_control(audio_control)
+            self._update_state_monitoring(
+                audio=audio_control,
+            )
             self._record_history(
                 "record_display_skipped",
                 "missing_fps",
@@ -519,6 +586,9 @@ class OrionRuntime:
                 request,
             )
             self._attach_audio_control(audio_control)
+            self._update_state_monitoring(
+                audio=audio_control,
+            )
             self._record_history(
                 "record_display_skipped",
                 "no_checkpoint",
@@ -551,6 +621,10 @@ class OrionRuntime:
             result,
         )
         self._attach_audio_control(audio_control)
+        self._update_state_monitoring(
+            cinema=result,
+            audio=audio_control,
+        )
 
         print()
 
@@ -660,6 +734,10 @@ class OrionRuntime:
             cinema_result,
         )
         self._attach_audio_control(audio_control)
+        self._update_state_monitoring(
+            cinema=cinema_result,
+            audio=audio_control,
+        )
 
         if request.fps is None:
 
@@ -683,6 +761,7 @@ class OrionRuntime:
     def stop_playback_session(self, reason="player"):
 
         print("✓ Playback stopped")
+        self._stop_state_monitoring()
         self._record_history(
             "record_playback_stopped",
             reason,

@@ -71,6 +71,14 @@ automatic mode the panel reports the verified switch and falls back to the
 same guided action if automation cannot be completed. The guidance disappears
 when playback ends.
 
+The separate read-only cinema state monitor also checks that the default
+Windows endpoint remains the one observed at session start. When automatic
+spatial audio confirmed a target GUID, it observes that format too. For the
+AVR it compares only power, input or unmute targets that were explicitly
+enabled; observe-only setups receive no invented target. Mismatches are
+reported without corrective commands, raw device IDs, receiver addresses or
+adapter error details.
+
 ## Delivery stages
 
 ### 1. Observe media and Windows — implemented

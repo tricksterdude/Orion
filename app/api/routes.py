@@ -41,6 +41,7 @@ from app.audio.guidance_status import audio_guidance_status
 from app.audio.spatial_control import SpatialAudioController
 from app.audio.windows_output import WindowsAudioOutput
 from app.audio.windows_settings import WindowsSoundSettings
+from app.cinema.state_monitor import cinema_state_monitor
 from app.cinema_checkup import CinemaCheckup, CinemaCheckupError
 from app.display.adapter import DisplayAdapter
 from app.display.restore import DisplayRestore
@@ -404,6 +405,7 @@ def _dashboard_context():
         "tmdb_setting": _tmdb_setting_status(),
         "setup_profile": _setup_profile_status(),
         "audio_guidance": audio_guidance_status.get(),
+        "cinema_state": cinema_state_monitor.get(),
         "audio_guidance_token": audio_guidance_token,
         "service_control_token": service_control_token,
         "stremio_status": stremio_status,
@@ -437,6 +439,17 @@ def audio_guidance_status_route():
 
     response = make_response(
         audio_guidance_status.get()
+    )
+    response.headers["Cache-Control"] = "no-store"
+
+    return response
+
+
+@home.get("/cinema-state/status")
+def cinema_state_status_route():
+
+    response = make_response(
+        cinema_state_monitor.get()
     )
     response.headers["Cache-Control"] = "no-store"
 

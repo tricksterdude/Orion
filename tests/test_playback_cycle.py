@@ -176,6 +176,32 @@ class FakeReceiverCoordinator:
         events.append("receiver:previous")
         return True
 
+    def intended_state(self):
+
+        return {"selected_input": "GAME"}
+
+
+class FakeStateMonitor:
+
+    def begin(self, receiver=None):
+
+        events.append(
+            f"state:begin:{receiver['selected_input']}"
+        )
+
+    def update_intent(self, cinema=None, audio=None):
+
+        target = cinema.get("target") if cinema else None
+        events.append(
+            "state:update:"
+            f"{getattr(target, 'refresh', None)}:"
+            f"{audio['status']}"
+        )
+
+    def end(self):
+
+        events.append("state:end")
+
 
 class FakeProviders:
 
@@ -190,6 +216,7 @@ runtime.engine = FakeEngine()
 runtime.history = FakeHistory()
 runtime.spatial_audio = FakeSpatialAudio()
 runtime.receiver_coordinator = FakeReceiverCoordinator()
+runtime.state_monitor = FakeStateMonitor()
 runtime.providers = FakeProviders()
 runtime.display_checkpoint_ready = False
 runtime.clear_playback_requests = (
@@ -221,10 +248,12 @@ assert events == [
     "timeline:display-checkpoint:True",
     "receiver:prepared",
     "receiver-control:prepared",
+    "state:begin:GAME",
     "audio:Dolby Atmos",
     "display:23.976",
     "metadata:AIOStreams:23.976",
     "audio-control:switched",
+    "state:update:23:switched",
     "history:restored:None:continued:True",
     "history:started",
     "receiver-control:retained",
@@ -233,6 +262,8 @@ assert events == [
     "display:reconnect",
     "metadata:Nuvio via AIOStreams:23.976",
     "audio-control:current",
+    "state:update:23:current",
+    "state:end",
     "timeline:playback-stopped:player",
     "display:120",
     "timeline:display-restored:True:required:True",

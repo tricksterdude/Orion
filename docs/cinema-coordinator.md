@@ -36,6 +36,13 @@ standby. A manual input, mute or power change made during playback is
 preserved. An unfinished checkpoint is retried at the next Orion startup and
 is surfaced by Cinema Checkup.
 
+An active session also has read-only state monitoring. It periodically observes
+the configured receiver and compares only the automatic power, input and
+unmute outcomes that the user enabled. A manual change is reported as a
+mismatch and is never reversed by the monitor. Observe-only mode reports
+availability without defining a control target. Monitoring stops before this
+coordinator begins restoration and never reads or rewrites its checkpoint.
+
 For standby power-on and recovery, Denon/Marantz Network Control should be set
 to **Always On**. The receiver address and cinema input remain explicit Setup
 choices; network discovery and additional receiver vendors are later adapter

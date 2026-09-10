@@ -127,6 +127,15 @@ checkpoints. Without real playback metadata, Orion follows the ordinary safe
 restoration path. This avoids restoring the desktop or audio path underneath a
 film that survived an Orion restart.
 
+While a session is active, a separate read-only state monitor compares the
+confirmed display target, the default Windows audio endpoint and any selected
+spatial format, plus explicitly enabled AVR targets, with fresh observations.
+It publishes a sanitized in-memory snapshot to the loopback dashboard. The
+observer runs outside the playback loop, never invokes control methods, stops
+before restoration, and does not alter provider handovers or recovery
+checkpoints. Device IDs, receiver addresses and raw adapter errors are excluded
+from its status document. See [state monitoring](state-monitoring.md).
+
 ### Private settings
 
 Non-secret defaults remain in tracked JSON configuration. Private settings

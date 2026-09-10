@@ -76,6 +76,30 @@ class ReceiverCoordinator:
             "checkpoint_pending": self.checkpoint_path.is_file(),
         }
 
+    def intended_state(self):
+
+        settings = self._settings()
+
+        try:
+            adapter = self.manager.configured()
+        except Exception:
+            adapter = None
+
+        if adapter is None:
+            return None
+
+        intended = {}
+
+        if settings["mode"] == self.AUTOMATIC:
+            if settings["power"]:
+                intended["power"] = "on"
+            if settings["input"]:
+                intended["selected_input"] = settings["target_input"]
+            if settings["unmute"]:
+                intended["muted"] = False
+
+        return intended
+
     def _write_checkpoint(self, status, targets):
 
         self.checkpoint_path.parent.mkdir(

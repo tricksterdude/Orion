@@ -178,8 +178,12 @@ try:
     assert 'action="/audio-guidance/open-settings"' in page
     assert "/audio-guidance/status" in page
     assert routes.audio_guidance_token in page
+    assert "Cinema state" in page
+    assert 'id="cinema-state"' in page
+    assert "/cinema-state/status" in page
+    assert "Read-only observation" in page
 
-    print("✓ Live playback signal remains on the homepage")
+    print("✓ Live playback signal and read-only state remain on the homepage")
 
     operations_only = (
         "localhost:3500", "Remove NZBHydra2",

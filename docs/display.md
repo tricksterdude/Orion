@@ -17,6 +17,7 @@ Its primary responsibility is to ensure that the display configuration matches t
 - Automatic display restoration
 - Atomic crash-recovery checkpoints
 - Startup recovery after interrupted cinema sessions
+- Read-only active-session comparison against the confirmed display target
 
 ---
 
@@ -43,6 +44,11 @@ removes the checkpoint. If Orion is interrupted, the next startup reads
 the checkpoint and attempts restoration before the API or playback
 providers start. Failed recovery checkpoints are retained for retry and
 reported on the homepage.
+
+During playback, the state monitor reads the current mode at a bounded interval
+and compares it with the safe session baseline or a successfully confirmed
+cinema target. It reports drift on the local homepage but never calls the
+display switcher or changes restoration behavior.
 
 ---
 
