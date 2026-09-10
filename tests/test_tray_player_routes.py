@@ -25,6 +25,7 @@ class Player:
         return {
             "state": "stopped" if self.installed else "unavailable",
             "installed": self.installed,
+            "can_launch": self.installed,
             "playback_capture_active": True,
         }
 
@@ -77,8 +78,14 @@ try:
     document = catalog.get_json()
     assert document["token"] == routes.service_control_token
     assert document["players"] == [
-        {"id": "stremio", "name": "Stremio", "available": True},
-        {"id": "nuvio", "name": "Nuvio", "available": True},
+        {
+            "id": "stremio", "name": "Stremio",
+            "available": True, "can_open": True,
+        },
+        {
+            "id": "nuvio", "name": "Nuvio",
+            "available": True, "can_open": True,
+        },
     ]
 
     print("✓ Tray receives a loopback-only supported player list")

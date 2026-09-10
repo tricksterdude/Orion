@@ -1,0 +1,125 @@
+from app.player_capabilities import (
+    PlayerCapability,
+    PlayerCapabilityRegistry,
+)
+
+
+print("=" * 60)
+print("PLAYER CAPABILITY REGISTRY TEST")
+print("=" * 60)
+print()
+
+
+class Player:
+
+    def __init__(self, status, message):
+
+        self.current_status = status
+        self.message = message
+        self.launches = 0
+
+    def status(self):
+
+        return dict(self.current_status)
+
+    def launch(self):
+
+        self.launches += 1
+        return {"ok": True, "message": self.message}
+
+
+stremio = Player(
+    {
+        "state": "unavailable",
+        "ready": False,
+        "can_launch": False,
+    },
+    "Stremio launched.",
+)
+nuvio = Player(
+    {
+        "state": "stopped",
+        "installed": True,
+        "running": False,
+        "can_launch": True,
+    },
+    "Nuvio launched.",
+)
+
+registry = PlayerCapabilityRegistry.for_controllers(
+    stremio=stremio,
+    nuvio=nuvio,
+)
+players = registry.snapshot()
+
+assert registry.profile_names() == (
+    "Stremio",
+    "Nuvio Desktop",
+)
+assert players[0]["available"] is False
+assert players[1]["available"] is True
+assert players[1]["provider"] == "Nuvio"
+assert players[1]["launch_endpoint"] == (
+    "home.nuvio_launch_route"
+)
+assert registry.replacement_profile("Stremio") == (
+    "Nuvio Desktop"
+)
+
+print("✓ Setup choices and installed-player fallback share one catalog")
+
+catalog = registry.public_catalog()
+assert catalog == [
+    {
+        "id": "stremio",
+        "name": "Stremio",
+        "available": False,
+        "can_open": False,
+    },
+    {
+        "id": "nuvio",
+        "name": "Nuvio",
+        "available": True,
+        "can_open": True,
+    },
+]
+
+print("✓ Homepage and tray receive privacy-safe player capabilities")
+
+assert registry.launch("nuvio")["ok"] is True
+assert nuvio.launches == 1
+
+try:
+    registry.launch("unknown")
+except KeyError:
+    pass
+else:
+    raise AssertionError("Unknown players must fail closed")
+
+print("✓ Launch dispatch is shared and unknown players fail closed")
+
+
+def unavailable_status():
+
+    raise OSError("private local failure")
+
+
+safe_registry = PlayerCapabilityRegistry(
+    (
+        PlayerCapability(
+            identifier="safe",
+            name="Safe Player",
+            profile_name="Safe Player",
+            provider=None,
+            launch_endpoint="home.safe",
+            status=unavailable_status,
+        ),
+    )
+)
+safe_status = safe_registry.snapshot()[0]
+assert safe_status["available"] is False
+assert "private local failure" not in safe_status["message"]
+
+print("✓ Detection failures remain safe and do not expose local details")
+print()
+print("✓ Player capability registry test passed")

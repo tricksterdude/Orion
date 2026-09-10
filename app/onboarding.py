@@ -1,5 +1,7 @@
 import copy
 
+from app.player_capabilities import PlayerCapabilityRegistry
+
 
 class OnboardingError(RuntimeError):
     pass
@@ -27,6 +29,7 @@ class OnboardingAssistant:
         service_discovery,
         nuvio=None,
         receiver_discovery=None,
+        player_registry=None,
     ):
 
         self.display = display
@@ -35,6 +38,13 @@ class OnboardingAssistant:
         self.nuvio = nuvio
         self.service_discovery = service_discovery
         self.receiver_discovery = receiver_discovery
+        self.player_registry = (
+            player_registry
+            or PlayerCapabilityRegistry.for_controllers(
+                stremio=stremio,
+                nuvio=nuvio,
+            )
+        )
 
     @staticmethod
     def _service_text(service):
@@ -234,57 +244,22 @@ class OnboardingAssistant:
         except Exception:
             pass
 
-        try:
-            stremio = self.stremio.status()
-        except Exception:
-            stremio = {
-                "state": "unavailable",
-                "ready": False,
-                "can_launch": False,
-                "message": "Stremio detection is unavailable.",
-            }
+        players = self.player_registry.snapshot()
+        players_by_id = {
+            player["id"]: player
+            for player in players
+        }
+        stremio = players_by_id.get("stremio", {})
+        nuvio = players_by_id.get("nuvio", {})
 
-        try:
-            nuvio = (
-                self.nuvio.status()
-                if self.nuvio is not None
-                else {
-                    "state": "unavailable",
-                    "installed": False,
-                    "running": False,
-                    "ready": False,
-                    "can_launch": False,
-                    "version": None,
-                    "playback_detection": False,
-                    "message": "Nuvio detection is unavailable.",
-                }
+        if not completed:
+            replacement = self.player_registry.replacement_profile(
+                suggested["media"]["playback"]["player"],
+                players=players,
             )
-        except Exception:
-            nuvio = {
-                "state": "unavailable",
-                "installed": False,
-                "running": False,
-                "ready": False,
-                "can_launch": False,
-                "version": None,
-                "playback_detection": False,
-                "message": "Nuvio detection is unavailable.",
-            }
 
-        stremio_available = bool(
-            stremio.get("ready")
-            or stremio.get("can_launch")
-            or stremio.get("state") == "restart_required"
-        )
-
-        if (
-            not completed
-            and not stremio_available
-            and nuvio.get("installed")
-        ):
-            suggested["media"]["playback"]["player"] = (
-                "Nuvio Desktop"
-            )
+            if replacement is not None:
+                suggested["media"]["playback"]["player"] = replacement
 
         try:
             discovery = self.service_discovery.discover(
@@ -313,11 +288,15 @@ class OnboardingAssistant:
         )
         detected_providers = self._providers(provider_sources)
 
-        if (
-            nuvio.get("installed")
-            and "Nuvio" not in detected_providers
-        ):
-            detected_providers.append("Nuvio")
+        for player in players:
+            provider = player.get("provider")
+
+            if (
+                player.get("available")
+                and provider
+                and provider not in detected_providers
+            ):
+                detected_providers.append(provider)
 
         if not completed and not suggested["providers"]:
             suggested["providers"] = detected_providers
@@ -374,6 +353,7 @@ class OnboardingAssistant:
             "audio": audio,
             "stremio": stremio,
             "nuvio": nuvio,
+            "players": players,
             "discovered_receivers": receiver_candidates,
             "receiver_discovery_errors": list(
                 receiver_discovery.get("errors", [])

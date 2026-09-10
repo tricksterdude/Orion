@@ -120,7 +120,7 @@ version numbers.
   stable, supported playback signal
 - Retain Stremio/AIOStreams and UsenetStreamer as independent providers
 - Add Jellyfin and Plex adapters after the provider contract is stable
-- Detect installed media players through one capability registry that drives
+- ✅ Detect installed media players through one capability registry that drives
   setup, homepage and tray launch choices without hard-coded menus
 - Add optional health-aware provider failover, allowing a user-selected backup
   such as UsenetStreamer when the primary AIOStreams path is unavailable
@@ -151,7 +151,7 @@ version numbers.
 - ✅ Reduce the homepage to an at-a-glance cinema control surface: health, player
   launch, live signal and items that genuinely need attention
 - ✅ Keep Setup, Services, History and Diagnostics one clear level deeper
-- Generate player choices automatically from the shared capability registry
+- ✅ Generate player choices automatically from the shared capability registry
 - Add opt-in cinema scenes for room, player and content preferences without
   exposing low-level device commands during ordinary use
 - Add privacy-safe local playback insights, with export or remote sharing only
