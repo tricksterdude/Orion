@@ -12,6 +12,9 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Changed
 
+- Setup, the homepage and the Windows tray now derive supported player names,
+  availability and launch actions from one capability registry instead of
+  maintaining separate Stremio and Nuvio menus
 - Verified Nuvio Desktop 1.1.23's packaged playback-event contract and added
   it to the guarded Windows telemetry allowlist; unknown future versions still
   fail closed

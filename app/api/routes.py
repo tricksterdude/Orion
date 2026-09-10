@@ -49,6 +49,7 @@ from app.nuvio_controller import NuvioController
 from app.nuvio_bridge import nuvio_aiostreams_bridge
 from app.onboarding import OnboardingAssistant, OnboardingError
 from app.playback.history import PlaybackHistory
+from app.player_capabilities import PlayerCapabilityRegistry
 from app.recovery_status import display_recovery_status
 from app.receivers.manager import ReceiverManager
 from app.receivers.coordinator import ReceiverCoordinator
@@ -101,14 +102,6 @@ windows_sound_settings = WindowsSoundSettings()
 spatial_audio_controller = SpatialAudioController()
 receiver_coordinator = ReceiverCoordinator()
 receiver_discovery = ReceiverDiscovery()
-onboarding_assistant = OnboardingAssistant(
-    display=DisplayAdapter(),
-    audio_output=WindowsAudioOutput(),
-    stremio=stremio_controller,
-    nuvio=nuvio_controller,
-    service_discovery=service_discovery,
-    receiver_discovery=receiver_discovery,
-)
 cinema_checkup = CinemaCheckup(
     diagnostics=system_diagnostics,
     setup_profile=setup_profile_manager,
@@ -210,6 +203,28 @@ def _launch_nuvio():
         )
 
     return result
+
+
+player_capability_registry = (
+    PlayerCapabilityRegistry.for_controllers(
+        stremio=lambda: stremio_controller,
+        nuvio=lambda: nuvio_controller,
+        launchers={
+            "stremio": _launch_stremio,
+            "nuvio": _launch_nuvio,
+        },
+    )
+)
+
+onboarding_assistant = OnboardingAssistant(
+    display=DisplayAdapter(),
+    audio_output=WindowsAudioOutput(),
+    stremio=stremio_controller,
+    nuvio=nuvio_controller,
+    service_discovery=service_discovery,
+    receiver_discovery=receiver_discovery,
+    player_registry=player_capability_registry,
+)
 
 
 def _tmdb_setting_status():
@@ -346,7 +361,15 @@ def _dashboard_context():
             "message": update_message,
         }
 
-    nuvio_status = nuvio_controller.status()
+    player_capabilities = (
+        player_capability_registry.snapshot()
+    )
+    players_by_id = {
+        player["id"]: player
+        for player in player_capabilities
+    }
+    stremio_status = players_by_id["stremio"]
+    nuvio_status = players_by_id["nuvio"]
     nuvio_bridge_status = (
         _nuvio_bridge_readiness(nuvio_status)
     )
@@ -383,8 +406,9 @@ def _dashboard_context():
         "audio_guidance": audio_guidance_status.get(),
         "audio_guidance_token": audio_guidance_token,
         "service_control_token": service_control_token,
-        "stremio_status": stremio_controller.status(),
+        "stremio_status": stremio_status,
         "nuvio_status": nuvio_status,
+        "player_capabilities": player_capabilities,
         "nuvio_bridge_status": nuvio_bridge_status,
         "cinema_checkup": cinema_checkup.latest(),
     }
@@ -535,8 +559,7 @@ def setup_route():
                 setup_profile_manager.SUPPORTED_PROVIDERS
             ),
             playback_applications=(
-                "Stremio",
-                "Nuvio Desktop",
+                player_capability_registry.profile_names()
             ),
             receiver_adapters=ReceiverManager.options(),
             spatial_audio_setup=spatial_audio_controller.status(),
@@ -1354,25 +1377,12 @@ def nuvio_launch_route():
 def tray_players_route():
 
     _require_loopback_request()
-    stremio = stremio_controller.status()
-    nuvio = nuvio_controller.status()
     response = jsonify(
         {
             "token": service_control_token,
-            "players": [
-                {
-                    "id": "stremio",
-                    "name": "Stremio",
-                    "available": (
-                        stremio.get("state") != "unavailable"
-                    ),
-                },
-                {
-                    "id": "nuvio",
-                    "name": "Nuvio",
-                    "available": bool(nuvio.get("installed")),
-                },
-            ],
+            "players": (
+                player_capability_registry.public_catalog()
+            ),
         }
     )
     response.headers["Cache-Control"] = "no-store, max-age=0"
@@ -1390,15 +1400,11 @@ def tray_player_launch_route(player_id):
     ):
         abort(403)
 
-    launcher = {
-        "stremio": _launch_stremio,
-        "nuvio": _launch_nuvio,
-    }.get(player_id.casefold())
-
-    if launcher is None:
+    try:
+        result = player_capability_registry.launch(player_id)
+    except KeyError:
         abort(404)
 
-    result = launcher()
     response = jsonify(result)
     response.status_code = 200 if result.get("ok") else 409
     response.headers["Cache-Control"] = "no-store, max-age=0"

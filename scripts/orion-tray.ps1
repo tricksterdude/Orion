@@ -132,39 +132,8 @@ function Open-OrionDashboard {
     return $false
 }
 
-function Test-SupportedPlayerInstalled {
-    param([string]$PlayerId)
-
-    if ($PlayerId -eq "stremio") {
-        return Test-Path -LiteralPath (
-            Join-Path $env:LOCALAPPDATA `
-                "Programs\Stremio\stremio-shell-ng.exe"
-        ) -PathType Leaf
-    }
-
-    if ($PlayerId -eq "nuvio") {
-        $candidates = @(
-            (Join-Path $env:ProgramFiles "Nuvio\Nuvio.exe"),
-            (Join-Path $env:LOCALAPPDATA "Programs\Nuvio\Nuvio.exe"),
-            (Join-Path $env:LOCALAPPDATA "Nuvio\Nuvio.exe")
-        )
-
-        return $null -ne (
-            $candidates |
-                Where-Object {
-                    $_ -and (
-                        Test-Path -LiteralPath $_ -PathType Leaf
-                    )
-                } |
-                Select-Object -First 1
-        )
-    }
-
-    return $false
-}
-
 function Get-OrionPlayerCatalog {
-    if (-not (Start-OrionRuntime)) {
+    if (-not (Test-OrionRuntime)) {
         return $null
     }
 
@@ -177,6 +146,55 @@ function Get-OrionPlayerCatalog {
     catch {
         Write-TrayLog "Player list unavailable: $($_.Exception.Message)"
         return $null
+    }
+}
+
+$script:PlayerMenuItems = @()
+
+function Update-OrionPlayerMenu {
+    param($Menu)
+
+    foreach ($playerItem in $script:PlayerMenuItems) {
+        $Menu.Items.Remove($playerItem)
+        $playerItem.Dispose()
+    }
+    $script:PlayerMenuItems = @()
+
+    $catalog = Get-OrionPlayerCatalog
+
+    if ($null -eq $catalog) {
+        return
+    }
+
+    $insertAt = 2
+
+    foreach ($player in @($catalog.players)) {
+        if (-not $player.available) {
+            continue
+        }
+
+        $playerItem = [System.Windows.Forms.ToolStripMenuItem]::new(
+            "Launch $($player.name)"
+        )
+        $playerItem.Tag = [string]$player.id
+        $playerItem.Enabled = [bool]$player.can_open
+        $playerItem.Padding = (
+            [System.Windows.Forms.Padding]::new(14, 7, 18, 7)
+        )
+        $playerItem.add_Click({
+            param($sender, $eventArgs)
+
+            $message = Invoke-OrionPlayer ([string]$sender.Tag)
+            $notify.ShowBalloonTip(
+                4000,
+                "Orion Home Cinema",
+                $message,
+                [System.Windows.Forms.ToolTipIcon]::Info
+            )
+        })
+        $Menu.Items.Insert($insertAt, $playerItem)
+        $script:PlayerMenuItems += $playerItem
+        $insertAt += 1
     }
 }
 
@@ -395,8 +413,6 @@ try {
     )
     $openItem = $menu.Items.Add("Open Orion")
     $menu.Items.Add("-") | Out-Null
-    $stremioItem = $menu.Items.Add("Launch Stremio")
-    $nuvioItem = $menu.Items.Add("Launch Nuvio")
     $statusItem = $menu.Items.Add("Status")
     $statusItem.Enabled = $false
     $menu.Items.Add("-") | Out-Null
@@ -450,8 +466,7 @@ try {
             else { "Start Orion" }
         )
         $stopItem.Enabled = $running
-        $stremioItem.Visible = Test-SupportedPlayerInstalled "stremio"
-        $nuvioItem.Visible = Test-SupportedPlayerInstalled "nuvio"
+        Update-OrionPlayerMenu -Menu $menu
         $startupEnabled = Test-StartupEnabled
         $startupItem.Checked = $false
         $startupItem.Text = $(
@@ -468,26 +483,6 @@ try {
 
     $openItem.add_Click({
         Open-OrionDashboard | Out-Null
-    })
-
-    $stremioItem.add_Click({
-        $message = Invoke-OrionPlayer "stremio"
-        $notify.ShowBalloonTip(
-            4000,
-            "Orion Home Cinema",
-            $message,
-            [System.Windows.Forms.ToolTipIcon]::Info
-        )
-    })
-
-    $nuvioItem.add_Click({
-        $message = Invoke-OrionPlayer "nuvio"
-        $notify.ShowBalloonTip(
-            4000,
-            "Orion Home Cinema",
-            $message,
-            [System.Windows.Forms.ToolTipIcon]::Info
-        )
     })
 
     $restartItem.add_Click({

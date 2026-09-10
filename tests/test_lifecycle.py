@@ -172,8 +172,9 @@ tray_script = (
     / "scripts"
     / "orion-tray.ps1"
 ).read_text(encoding="utf-8-sig")
-assert 'Items.Add("Launch Stremio")' in tray_script
-assert 'Items.Add("Launch Nuvio")' in tray_script
+assert "Update-OrionPlayerMenu" in tray_script
+assert '"Launch $($player.name)"' in tray_script
+assert 'Test-SupportedPlayerInstalled' not in tray_script
 assert "/tray/players/$PlayerId/launch" in tray_script
 assert 'assets\\orion.ico' in tray_script
 assert 'orion-launch.vbs' in tray_script

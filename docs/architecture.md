@@ -32,6 +32,13 @@ surface with one player-launch area, the live cinema signal and colour-coded
 links to deeper pages. Service health, discovery, updates and bridge setup
 live only on Operations. State-changing forms use per-process security tokens.
 
+A shared player-capability registry owns player identity, profile wording,
+installation status and protected launch dispatch. Setup, the homepage and the
+Windows tray consume that registry, so a future player adapter can be added
+without creating separate hard-coded menus. The registry describes and opens
+players only; playback observation remains in the independent provider
+adapters below.
+
 Cinema Checkup composes the existing diagnostic adapters with setup-profile,
 desktop-baseline, recovery-checkpoint and recent-playback evidence checks. It
 is read-only, refuses to run during playback, and stores only its latest local

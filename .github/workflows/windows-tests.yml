@@ -63,6 +63,7 @@ jobs:
             "tests/test_receiver_coordinator.py",
             "tests/test_single_instance.py",
             "tests/test_lifecycle.py",
+            "tests/test_player_capabilities.py",
             "tests/test_tray_player_routes.py",
             "tests/test_installer.py",
             "tests/test_system_diagnostics.py",

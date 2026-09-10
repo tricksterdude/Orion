@@ -336,22 +336,17 @@
             <div class="player-actions" aria-label="Launch a media player">
                 <span>Choose a player</span>
 
-                <form method="post" action="{{ url_for('home.stremio_launch_route') }}">
-                    <input type="hidden" name="token" value="{{ service_control_token }}">
-                    <input type="hidden" name="return_to" value="home">
-                    <button class="player-button" type="submit"{% if not stremio_status.can_launch %} disabled{% endif %}>
-                        Launch Stremio
-                    </button>
-                </form>
-
-                {% if nuvio_status.installed %}
-                    <form method="post" action="{{ url_for('home.nuvio_launch_route') }}">
+                {% for player in player_capabilities if player.available %}
+                    <form method="post" action="{{ url_for(player.launch_endpoint) }}">
                         <input type="hidden" name="token" value="{{ service_control_token }}">
-                        <button class="player-button" type="submit">
-                            Launch Nuvio
+                        {% if player.id == 'stremio' %}
+                            <input type="hidden" name="return_to" value="home">
+                        {% endif %}
+                        <button class="player-button" type="submit"{% if not player.can_open %} disabled{% endif %}>
+                            Launch {{ player.name }}
                         </button>
                     </form>
-                {% endif %}
+                {% endfor %}
             </div>
 
             {% if update_result %}

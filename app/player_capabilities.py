@@ -1,0 +1,229 @@
+from dataclasses import dataclass
+from typing import Callable
+
+
+@dataclass(frozen=True)
+class PlayerCapability:
+
+    identifier: str
+    name: str
+    profile_name: str
+    provider: str | None
+    launch_endpoint: str
+    status: Callable[[], dict]
+    launch: Callable[[], dict] | None = None
+
+
+class PlayerCapabilityRegistry:
+
+    def __init__(self, players):
+
+        self._players = tuple(players)
+        identifiers = [player.identifier for player in self._players]
+
+        if len(identifiers) != len(set(identifiers)):
+            raise ValueError("Player capability identifiers must be unique.")
+
+    @classmethod
+    def for_controllers(
+        cls,
+        stremio,
+        nuvio,
+        launchers=None,
+    ):
+
+        def status_for(controller, name):
+
+            def read_status():
+
+                resolved = (
+                    controller()
+                    if callable(controller)
+                    and not hasattr(controller, "status")
+                    else controller
+                )
+
+                if resolved is None:
+                    return {
+                        "state": "unavailable",
+                        "ready": False,
+                        "can_launch": False,
+                        "message": (
+                            f"{name} detection is unavailable."
+                        ),
+                    }
+
+                return resolved.status()
+
+            return read_status
+
+        def launch_for(identifier, controller):
+
+            custom = (launchers or {}).get(identifier)
+
+            if custom is not None:
+                return custom
+
+            resolved = (
+                controller()
+                if callable(controller)
+                and not hasattr(controller, "launch")
+                else controller
+            )
+
+            if resolved is None or not hasattr(resolved, "launch"):
+                return None
+
+            return resolved.launch
+
+        return cls(
+            (
+                PlayerCapability(
+                    identifier="stremio",
+                    name="Stremio",
+                    profile_name="Stremio",
+                    provider=None,
+                    launch_endpoint=(
+                        "home.stremio_launch_route"
+                    ),
+                    status=status_for(stremio, "Stremio"),
+                    launch=launch_for("stremio", stremio),
+                ),
+                PlayerCapability(
+                    identifier="nuvio",
+                    name="Nuvio",
+                    profile_name="Nuvio Desktop",
+                    provider="Nuvio",
+                    launch_endpoint="home.nuvio_launch_route",
+                    status=status_for(nuvio, "Nuvio"),
+                    launch=launch_for("nuvio", nuvio),
+                ),
+            )
+        )
+
+    @staticmethod
+    def _normalise(player, status):
+
+        state = str(status.get("state") or "unavailable")
+        installed = (
+            bool(status.get("installed"))
+            if "installed" in status
+            else state != "unavailable"
+        )
+        running = bool(
+            status.get("running")
+            or state in {"ready", "restart_required"}
+        )
+        available = bool(installed)
+        can_open = bool(
+            available
+            and (
+                status.get("can_launch")
+                or status.get("ready")
+                or status.get("running")
+            )
+        )
+
+        return {
+            **status,
+            "id": player.identifier,
+            "name": player.name,
+            "profile_name": player.profile_name,
+            "provider": player.provider,
+            "launch_endpoint": player.launch_endpoint,
+            "state": state,
+            "installed": installed,
+            "running": running,
+            "available": available,
+            "can_open": can_open,
+        }
+
+    def snapshot(self):
+
+        snapshot = []
+
+        for player in self._players:
+            try:
+                status = dict(player.status() or {})
+            except Exception:
+                status = {
+                    "state": "unavailable",
+                    "ready": False,
+                    "can_launch": False,
+                    "message": (
+                        f"{player.name} detection is unavailable."
+                    ),
+                }
+
+            snapshot.append(self._normalise(player, status))
+
+        return snapshot
+
+    def profile_names(self):
+
+        return tuple(
+            player.profile_name
+            for player in self._players
+        )
+
+    def public_catalog(self):
+
+        return [
+            {
+                "id": player["id"],
+                "name": player["name"],
+                "available": player["available"],
+                "can_open": player["can_open"],
+            }
+            for player in self.snapshot()
+        ]
+
+    def launch(self, identifier):
+
+        normalised = str(identifier or "").strip().casefold()
+
+        for player in self._players:
+            if player.identifier.casefold() != normalised:
+                continue
+
+            if player.launch is None:
+                raise KeyError(normalised)
+
+            return player.launch()
+
+        raise KeyError(normalised)
+
+    def replacement_profile(self, current_profile, players=None):
+
+        current = str(current_profile or "").strip().casefold()
+        players = (
+            list(players)
+            if players is not None
+            else self.snapshot()
+        )
+        configured = next(
+            (
+                player
+                for player in players
+                if player["profile_name"].casefold() == current
+            ),
+            None,
+        )
+
+        if configured is None or configured["available"]:
+            return None
+
+        replacement = next(
+            (
+                player
+                for player in players
+                if player["available"]
+            ),
+            None,
+        )
+
+        return (
+            replacement["profile_name"]
+            if replacement is not None
+            else None
+        )
