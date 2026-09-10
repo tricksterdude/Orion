@@ -115,7 +115,7 @@ with TemporaryDirectory() as directory:
     configuration = executable.parent / "app" / "nuvio.cfg"
     configuration.parent.mkdir()
     configuration.write_text(
-        "java-options=-Djpackage.app-version=1.1.22\n",
+        "java-options=-Djpackage.app-version=1.1.23\n",
         encoding="utf-8",
     )
     launched = []
@@ -134,8 +134,12 @@ with TemporaryDirectory() as directory:
     assert status["state"] == "stopped"
     assert status["installed"] is True
     assert status["can_launch"] is True
-    assert status["version"] == "1.1.22"
+    assert status["version"] == "1.1.23"
     assert status["playback_detection"] is True
+    assert {
+        "1.1.22",
+        "1.1.23",
+    }.issubset(NuvioController.SUPPORTED_TELEMETRY_VERSIONS)
 
     result = controller.launch()
     assert result["ok"] is True

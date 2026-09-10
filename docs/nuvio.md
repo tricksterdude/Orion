@@ -77,6 +77,7 @@ discarded because unrelated debug lines may contain private add-on URLs.
 Nuvio's player-event format is not a documented public API. Orion therefore
 enables the provider only for explicitly tested Nuvio Desktop versions and
 fails closed after an unknown Nuvio update until compatibility is verified.
+The currently verified Windows package versions are 1.1.22 and 1.1.23.
 
 Windows HDMI audio must also remain evidence-based. The current public Nuvio
 Desktop work tracks native Dolby/DTS bitstream passthrough separately; Orion

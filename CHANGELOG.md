@@ -12,6 +12,9 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Changed
 
+- Verified Nuvio Desktop 1.1.23's packaged playback-event contract and added
+  it to the guarded Windows telemetry allowlist; unknown future versions still
+  fail closed
 - Nuvio stops and duplicate same-stream reattachments shortly after playback
   begins are no longer mistaken for next-episode handovers
 - Invalid active-playback display checkpoints remain visible as recovery
