@@ -829,6 +829,7 @@
                             </p>
                         </div>
                         <div class="field-full">
+                            {% set provider_failover = profile.get('provider_failover', {'enabled': false, 'preferred': '', 'backup': ''}) %}
                             <label>Playback providers</label>
                             <div class="choice-list">
                                 {% for provider in supported_providers %}
@@ -857,7 +858,7 @@
                                 <input
                                     type="checkbox"
                                     name="provider_failover_enabled"
-                                    {% if profile.provider_failover.enabled %}checked{% endif %}
+                                    {% if provider_failover.enabled %}checked{% endif %}
                                 >
                                 Enable health-aware provider failover
                             </label>
@@ -874,7 +875,7 @@
                                 {% for provider in supported_providers %}
                                     <option
                                         value="{{ provider }}"
-                                        {% if profile.provider_failover.preferred == provider %}selected{% endif %}
+                                        {% if provider_failover.preferred == provider %}selected{% endif %}
                                     >{{ provider }}</option>
                                 {% endfor %}
                             </select>
@@ -891,7 +892,7 @@
                                 {% for provider in supported_providers %}
                                     <option
                                         value="{{ provider }}"
-                                        {% if profile.provider_failover.backup == provider %}selected{% endif %}
+                                        {% if provider_failover.backup == provider %}selected{% endif %}
                                     >{{ provider }}</option>
                                 {% endfor %}
                             </select>

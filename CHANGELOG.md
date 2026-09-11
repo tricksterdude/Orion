@@ -40,6 +40,17 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   discovery, cinema scenes, privacy-safe insights, homepage simplification and
   an optional Oracle/private-server control plane with a PWA companion
 
+### Fixed
+
+- Setup now remains available when its page updates before the running Orion
+  process has restarted into the matching profile format
+- Cinema Checkup notes can be marked as read and removed, returning its overall
+  state to Ready until a later checkup produces new notes
+- Operations service cards now show a permanent **Open details** cue and use a
+  larger clickable area
+- Playback History keeps each session timeline closed behind a clear view
+  control until its details are needed
+
 ### Added
 
 - Opt-in playback-provider failover with user-selected preferred and backup

@@ -49,10 +49,16 @@ class FakeCheckup:
     def __init__(self):
 
         self.calls = []
+        self.acknowledged = 0
 
     def latest(self):
 
         return SNAPSHOT
+
+    def acknowledge_notes(self):
+
+        self.acknowledged += 1
+        return True
 
     def run(self, services=None, playback_active=False):
 
@@ -109,6 +115,8 @@ try:
     assert 'action="/checkup/run"' in page
     assert routes.cinema_checkup_token in page
     assert "Ready with notes" in page
+    assert "Mark notes as read" in page
+    assert 'action="/checkup/acknowledge-notes"' in page
     assert "Desktop restoration baseline" in page
     assert "Recent playback recovery" in page
     assert "Play and stop one title." in page
@@ -121,6 +129,22 @@ try:
     assert denied.status_code == 403
 
     print("✓ Checkup action rejects a missing security token")
+
+    acknowledge_denied = client.post(
+        "/checkup/acknowledge-notes",
+        data={},
+    )
+    assert acknowledge_denied.status_code == 403
+
+    acknowledged = client.post(
+        "/checkup/acknowledge-notes",
+        data={"token": routes.cinema_checkup_token},
+    )
+    assert acknowledged.status_code == 302
+    assert "checkup_status=updated" in acknowledged.location
+    assert fake_checkup.acknowledged == 1
+
+    print("✓ Checkup notes can be marked as read safely")
 
     run_response = client.post(
         "/checkup/run",

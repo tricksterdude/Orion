@@ -215,6 +215,12 @@ try:
         assert "AVR session completed safely" in page
         assert "available" in page
         assert "Continued to next title" in page
+        assert 'class="timeline-toggle"' in page
+        assert "View session timeline" in page
+        assert "Hide session timeline" in page
+        assert "2\n                                events" in page
+        assert '<details\n                    class="timeline"' in page
+        assert '<details\n                    class="timeline"\n                    open' not in page
         assert "Session timeline" in page
         assert "Plain-language events only" in page
         assert "Playback details received" in page

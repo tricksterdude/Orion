@@ -464,7 +464,7 @@
         </section>
 
         <nav class="controls" aria-label="Orion controls">
-            <a class="control-button {% if cinema_checkup and cinema_checkup.status == 'healthy' %}state-green{% elif cinema_checkup and cinema_checkup.status == 'action_required' %}state-red{% else %}state-amber{% endif %}" href="{{ url_for('home.cinema_checkup_route') }}">
+            <a class="control-button {% if cinema_checkup and cinema_checkup.get('display_status', cinema_checkup.status) == 'healthy' %}state-green{% elif cinema_checkup and cinema_checkup.status == 'action_required' %}state-red{% else %}state-amber{% endif %}" href="{{ url_for('home.cinema_checkup_route') }}">
                 <span class="control-title">Cinema Checkup</span>
                 <span class="control-status"><span class="dot"></span>{% if cinema_checkup %}{{ cinema_checkup.label }}{% else %}Run your first checkup{% endif %}</span>
             </a>
