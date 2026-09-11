@@ -19,6 +19,8 @@ the Docker services that support the cinema system.
 - Active-session display, Windows audio and AVR state comparison, with
   read-only reporting by default and optional bounded correction of only
   verified, checkpointed transient fallbacks
+- Opt-in health-aware selection between a preferred playback provider and one
+  backup, with repeated-failure confirmation and no switching during playback
 - One-click Stremio and Nuvio launch from one homepage player bar
 - Automatic display refresh-rate switching
 - Continuous Nuvio next-episode handovers that retain display, audio and AVR
@@ -125,8 +127,8 @@ version numbers.
 - Add Jellyfin and Plex adapters after the provider contract is stable
 - ✅ Detect installed media players through one capability registry that drives
   setup, homepage and tray launch choices without hard-coded menus
-- Add optional health-aware provider failover, allowing a user-selected backup
-  such as UsenetStreamer when the primary AIOStreams path is unavailable
+- ✅ Add optional health-aware provider failover, allowing a user-selected
+  backup such as UsenetStreamer when the primary AIOStreams path is unavailable
 
 ### 5. Broader cinema hardware
 

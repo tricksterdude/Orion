@@ -141,6 +141,15 @@ manual changes, and never writes checkpoints. Device IDs, receiver addresses
 and raw adapter errors are excluded from its status document. See
 [state monitoring](state-monitoring.md).
 
+Playback-provider selection has a separate optional failover policy. The
+default starts every enabled detector independently, preserving the historic
+behavior. When a preferred provider and backup are explicitly selected, the
+manager combines each provider's local capability check with any matching
+configured service health. Repeated failures and recoveries are debounced, and
+the manager will not change the active detector set while playback is in
+progress. Its shared status contains provider names and fixed explanations
+only; service addresses and raw health errors remain private.
+
 ### Private settings
 
 Non-secret defaults remain in tracked JSON configuration. Private settings

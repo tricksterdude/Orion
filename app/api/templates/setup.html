@@ -843,6 +843,58 @@
                                     </label>
                                 {% endfor %}
                             </div>
+                            <p class="hint">
+                                By default Orion monitors every enabled
+                                provider independently. Optional failover
+                                monitors one preferred provider and moves to
+                                the backup only after repeated failed health
+                                checks. It never switches during active
+                                playback.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="provider_failover_enabled"
+                                    {% if profile.provider_failover.enabled %}checked{% endif %}
+                                >
+                                Enable health-aware provider failover
+                            </label>
+                        </div>
+                        <div>
+                            <label for="preferred-provider">
+                                Preferred provider
+                            </label>
+                            <select
+                                id="preferred-provider"
+                                name="preferred_provider"
+                            >
+                                <option value="">Choose a provider</option>
+                                {% for provider in supported_providers %}
+                                    <option
+                                        value="{{ provider }}"
+                                        {% if profile.provider_failover.preferred == provider %}selected{% endif %}
+                                    >{{ provider }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label for="backup-provider">
+                                Backup provider
+                            </label>
+                            <select
+                                id="backup-provider"
+                                name="backup_provider"
+                            >
+                                <option value="">Choose a provider</option>
+                                {% for provider in supported_providers %}
+                                    <option
+                                        value="{{ provider }}"
+                                        {% if profile.provider_failover.backup == provider %}selected{% endif %}
+                                    >{{ provider }}</option>
+                                {% endfor %}
+                            </select>
                         </div>
                     </div>
                 </section>

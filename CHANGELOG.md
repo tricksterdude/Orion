@@ -42,6 +42,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- Opt-in playback-provider failover with user-selected preferred and backup
+  providers, service-aware health checks, three-check failure confirmation,
+  two-check recovery confirmation and a hard no-switch boundary during active
+  playback; independent provider monitoring remains the default
 - Opt-in bounded active-session self-healing for verified display,
   spatial-audio and AVR fallbacks, with three-observation debounce, two
   attempts per component, cooldowns, manual-change preservation and unchanged

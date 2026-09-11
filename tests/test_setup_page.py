@@ -48,6 +48,11 @@ PROFILE = {
         }
     ],
     "providers": ["AIOStreams"],
+    "provider_failover": {
+        "enabled": False,
+        "preferred": "AIOStreams",
+        "backup": "UsenetStreamer",
+    },
 }
 
 
@@ -280,6 +285,10 @@ try:
     assert 'name="receiver_unmute_control"' in page
     assert 'name="state_healing_enabled"' in page
     assert "Enable bounded active-session self-healing" in page
+    assert 'name="provider_failover_enabled"' in page
+    assert "Enable health-aware provider failover" in page
+    assert 'name="preferred_provider"' in page
+    assert 'name="backup_provider"' in page
     assert routes.settings_management_token in page
     assert "no-store" in response.headers["Cache-Control"]
 
@@ -313,6 +322,9 @@ try:
                 "AIOStreams",
                 "UsenetStreamer",
             ],
+            "provider_failover_enabled": "on",
+            "preferred_provider": "AIOStreams",
+            "backup_provider": "UsenetStreamer",
             "discovered_services": [
                 "usenetstreamer-7001",
             ],
@@ -328,6 +340,11 @@ try:
         "AIOStreams",
         "UsenetStreamer",
     ]
+    assert manager.saved["provider_failover"] == {
+        "enabled": True,
+        "preferred": "AIOStreams",
+        "backup": "UsenetStreamer",
+    }
     assert manager.saved["media"]["display"][
         "desktop_refresh_rate"
     ] == "120"

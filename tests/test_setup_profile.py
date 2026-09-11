@@ -52,6 +52,11 @@ PROFILE = {
         }
     ],
     "providers": ["AIOStreams"],
+    "provider_failover": {
+        "enabled": False,
+        "preferred": "AIOStreams",
+        "backup": "UsenetStreamer",
+    },
 }
 
 
@@ -97,6 +102,7 @@ with TemporaryDirectory() as directory:
     legacy["media"]["audio"].pop("receiver_input")
     legacy["media"]["audio"].pop("receiver_unmute_control")
     legacy["media"]["playback"].pop("state_healing_enabled")
+    legacy.pop("provider_failover")
     migrated = manager.validate(legacy)
 
     assert migrated["media"]["audio"]["receiver_adapter"] == "none"
@@ -108,8 +114,36 @@ with TemporaryDirectory() as directory:
     assert migrated["media"]["audio"]["receiver_input"] == ""
     assert migrated["media"]["audio"]["receiver_unmute_control"] is False
     assert migrated["media"]["playback"]["state_healing_enabled"] is False
+    assert migrated["provider_failover"] == {
+        "enabled": False,
+        "preferred": "",
+        "backup": "",
+    }
 
     print("✓ Earlier profiles keep receiver networking disabled")
+
+    enabled_failover = json.loads(json.dumps(PROFILE))
+    enabled_failover["providers"] = [
+        "AIOStreams",
+        "UsenetStreamer",
+    ]
+    enabled_failover["provider_failover"]["enabled"] = True
+    validated_failover = manager.validate(enabled_failover)
+
+    assert validated_failover["provider_failover"]["preferred"] == (
+        "AIOStreams"
+    )
+
+    invalid_failover = json.loads(json.dumps(enabled_failover))
+    invalid_failover["provider_failover"]["backup"] = "AIOStreams"
+
+    try:
+        manager.validate(invalid_failover)
+        raise AssertionError("Duplicate failover providers were accepted")
+    except SetupProfileError as error:
+        assert "different" in str(error)
+
+    print("✓ Provider failover requires two enabled, distinct providers")
 
     receiver_disabled = json.loads(json.dumps(PROFILE))
     receiver_disabled["media"]["audio"]["receiver_adapter"] = "none"

@@ -421,6 +421,62 @@ class SetupProfileManager:
         return selected
 
     @classmethod
+    def _provider_failover(cls, failover, providers):
+
+        if failover is None:
+            failover = {}
+
+        if not isinstance(failover, dict):
+            raise SetupProfileError(
+                "The provider failover profile is invalid."
+            )
+
+        enabled = failover.get("enabled", False)
+
+        if not isinstance(enabled, bool):
+            raise SetupProfileError(
+                "The provider failover switch is invalid."
+            )
+
+        preferred = str(
+            failover.get("preferred") or ""
+        ).strip()
+        backup = str(
+            failover.get("backup") or ""
+        ).strip()
+
+        for name in (preferred, backup):
+            if name and name not in cls.SUPPORTED_PROVIDERS:
+                raise SetupProfileError(
+                    "The selected failover provider is not supported."
+                )
+
+        if enabled:
+            if not preferred or not backup:
+                raise SetupProfileError(
+                    "Choose both a preferred and backup provider."
+                )
+
+            if preferred == backup:
+                raise SetupProfileError(
+                    "Choose different preferred and backup providers."
+                )
+
+            if any(
+                name not in providers
+                for name in (preferred, backup)
+            ):
+                raise SetupProfileError(
+                    "Enable both selected failover providers."
+                )
+
+        return {
+            "enabled": enabled,
+            "preferred": preferred,
+            "backup": backup,
+        }
+
+    @classmethod
     def validate(cls, profile):
 
         if not isinstance(profile, dict):
@@ -435,14 +491,20 @@ class SetupProfileManager:
                 "This Orion profile version is not supported."
             )
 
+        providers = cls._providers(
+            profile.get("providers")
+        )
+
         return {
             "version": cls.VERSION,
             "media": cls._media(profile.get("media")),
             "services": cls._services(
                 profile.get("services")
             ),
-            "providers": cls._providers(
-                profile.get("providers")
+            "providers": providers,
+            "provider_failover": cls._provider_failover(
+                profile.get("provider_failover"),
+                providers,
             ),
         }
 
@@ -453,9 +515,13 @@ class SetupProfileManager:
             services = self.configuration.read(
                 "services"
             ).get("services")
-            providers = self.configuration.read(
+            provider_document = self.configuration.read(
                 "providers"
-            ).get("providers")
+            )
+            providers = provider_document.get("providers")
+            provider_failover = provider_document.get(
+                "failover"
+            )
         except LocalConfigurationError as error:
             raise SetupProfileError(str(error)) from error
 
@@ -465,6 +531,7 @@ class SetupProfileManager:
                 "media": media,
                 "services": services,
                 "providers": providers,
+                "provider_failover": provider_failover,
             }
         )
 
@@ -549,7 +616,12 @@ class SetupProfileManager:
             )
             self.configuration.write(
                 "providers",
-                {"providers": validated["providers"]},
+                {
+                    "providers": validated["providers"],
+                    "failover": validated[
+                        "provider_failover"
+                    ],
+                },
             )
 
             if mark_complete:

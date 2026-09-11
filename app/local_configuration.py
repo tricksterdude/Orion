@@ -19,7 +19,14 @@ class LocalConfiguration:
         "providers": {
             "legacy": Path("config") / "providers.json",
             "local": Path("data") / "profile" / "providers.json",
-            "default": {"providers": []},
+            "default": {
+                "providers": [],
+                "failover": {
+                    "enabled": False,
+                    "preferred": "",
+                    "backup": "",
+                },
+            },
         },
         "media": {
             "legacy": Path("data") / "media_profile.json",
