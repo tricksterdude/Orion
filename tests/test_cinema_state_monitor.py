@@ -1,0 +1,232 @@
+import json
+from types import SimpleNamespace
+
+from app.audio.spatial_control import SpatialAudioController
+from app.cinema.state_monitor import CinemaStateMonitor
+
+
+print("=" * 60)
+print("ORION READ-ONLY CINEMA STATE MONITOR TEST")
+print("=" * 60)
+print()
+
+
+class FakeDisplay:
+
+    def __init__(self):
+        self.mode = SimpleNamespace(
+            width=3840,
+            height=2160,
+            refresh=60,
+            bits=32,
+        )
+
+    def current_mode(self):
+        return self.mode
+
+
+class FakeAudioOutput:
+
+    def __init__(self):
+        self.endpoint = SimpleNamespace(
+            name="DENON-AVR HDMI",
+            active=True,
+            form_factor="HDMI/display audio",
+        )
+
+    def default_endpoint(self):
+        return self.endpoint
+
+
+class FakeSpatialTools:
+
+    def __init__(self):
+        self.guid = SpatialAudioController.FORMAT_GUIDS[
+            "Dolby Atmos"
+        ]
+
+    def default_multimedia_endpoint(self):
+        return {
+            "name": "DENON-AVR HDMI",
+            "device_id": "private-device-identifier",
+            "spatial_guid": self.guid,
+        }
+
+
+class FakeReceiverManager:
+
+    def __init__(self):
+        self.result = {
+            "available": True,
+            "name": "Living room AVR",
+            "host": "192.168.1.50",
+            "power": "on",
+            "selected_input": "GAME",
+            "muted": False,
+            "sound_mode": "DOLBY ATMOS",
+            "error": "private raw receiver error",
+        }
+
+    def observe(self):
+        return dict(self.result)
+
+
+display = FakeDisplay()
+audio = FakeAudioOutput()
+spatial = SimpleNamespace(tools=FakeSpatialTools())
+receiver = FakeReceiverManager()
+monitor = CinemaStateMonitor(
+    display=display,
+    audio_output=audio,
+    spatial_audio=spatial,
+    receiver_manager=receiver,
+)
+
+assert monitor.get()["status"] == "inactive"
+
+monitor.begin(
+    receiver={
+        "power": "on",
+        "selected_input": "GAME",
+        "muted": False,
+    },
+    background=False,
+)
+monitor.update_intent(
+    cinema={
+        "switched": True,
+        "target": SimpleNamespace(
+            width=3840,
+            height=2160,
+            refresh=24,
+            bits=32,
+        )
+    },
+    audio={
+        "target_guid": SpatialAudioController.FORMAT_GUIDS[
+            "Dolby Atmos"
+        ]
+    },
+)
+display.mode.refresh = 24
+
+healthy = monitor.observe_once()
+
+assert healthy["status"] == "healthy"
+assert healthy["mismatch_count"] == 0
+assert healthy["components"]["display"]["expected"] == (
+    "3840×2160 @ 24 Hz"
+)
+assert healthy["components"]["audio"]["observed"] == (
+    "DENON-AVR HDMI · Dolby Atmos"
+)
+assert healthy["components"]["receiver"]["status"] == "healthy"
+
+print("✓ Matching display, Windows audio and AVR state is reported")
+
+monitor.update_intent(
+    cinema={
+        "switched": False,
+        "target": SimpleNamespace(
+            width=3840,
+            height=2160,
+            refresh=30,
+            bits=32,
+        ),
+    }
+)
+assert monitor.observe_once()["components"]["display"]["expected"] == (
+    "3840×2160 @ 24 Hz"
+)
+
+print("✓ Unconfirmed display changes do not replace the safe session target")
+
+display.mode.refresh = 60
+audio.endpoint = SimpleNamespace(
+    name="Headphones",
+    active=True,
+    form_factor="Headphones",
+)
+spatial.tools.guid = SpatialAudioController.FORMAT_GUIDS[
+    "DTS:X"
+]
+receiver.result.update(
+    power="standby",
+    selected_input="TV",
+    muted=True,
+)
+
+mismatch = monitor.observe_once()
+serialized = json.dumps(mismatch)
+
+assert mismatch["status"] == "mismatch"
+assert mismatch["mismatch_count"] == 3
+assert all(
+    component["status"] == "mismatch"
+    for component in mismatch["components"].values()
+)
+assert "No changes were made" in mismatch["summary"]
+assert "192.168.1.50" not in serialized
+assert "private-device-identifier" not in serialized
+assert "private raw receiver error" not in serialized
+
+print("✓ Mismatches are clear, read-only and privacy-safe")
+
+
+class UnavailableDisplay:
+    def current_mode(self):
+        raise RuntimeError("raw display failure")
+
+
+class UnavailableAudio:
+    def default_endpoint(self):
+        raise RuntimeError("raw audio failure")
+
+
+class UnavailableReceiver:
+    def observe(self):
+        return {
+            "available": False,
+            "host": "10.0.0.8",
+            "error": "raw network failure",
+        }
+
+
+unavailable = CinemaStateMonitor(
+    display=UnavailableDisplay(),
+    audio_output=UnavailableAudio(),
+    spatial_audio=spatial,
+    receiver_manager=UnavailableReceiver(),
+)
+unavailable.begin(receiver={}, background=False)
+unavailable_state = unavailable.observe_once()
+unavailable_text = json.dumps(unavailable_state)
+
+assert unavailable_state["status"] == "unavailable"
+assert "raw display failure" not in unavailable_text
+assert "raw audio failure" not in unavailable_text
+assert "raw network failure" not in unavailable_text
+assert "10.0.0.8" not in unavailable_text
+
+print("✓ Observation failures cannot escape or disclose raw details")
+
+observe_only = CinemaStateMonitor(
+    display=display,
+    audio_output=audio,
+    spatial_audio=spatial,
+    receiver_manager=receiver,
+)
+observe_only.begin(receiver={}, background=False)
+observe_only_state = observe_only.observe_once()
+
+assert observe_only_state["components"]["receiver"]["status"] == "healthy"
+assert "observe-only" in observe_only_state["components"]["receiver"]["message"]
+
+monitor.end()
+assert monitor.get()["status"] == "inactive"
+assert monitor.get()["active"] is False
+
+print("✓ Observe-only receivers get no invented control target")
+print("✓ Monitoring ends before session restoration")
+print()
+print("✓ Read-only cinema state monitor test passed")

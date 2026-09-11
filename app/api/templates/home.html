@@ -160,7 +160,8 @@
             text-decoration: none;
         }
 
-        .audio-guidance {
+        .audio-guidance,
+        .cinema-state {
             margin-top: 26px;
             overflow: hidden;
             border: 1px solid var(--border);
@@ -169,6 +170,7 @@
         }
 
         .audio-guidance[hidden],
+        .cinema-state[hidden],
         .signal-action[hidden] { display: none; }
 
         .signal-header {
@@ -222,6 +224,15 @@
             color: var(--text);
             font-size: 16px;
             font-weight: 800;
+        }
+
+        .state-detail-message,
+        .state-detail-expected {
+            display: block;
+            margin-top: 7px;
+            color: var(--muted);
+            font-size: 13px;
+            line-height: 1.45;
         }
 
         .signal-action {
@@ -412,6 +423,33 @@
             </div>
         </section>
 
+        <section id="cinema-state" class="cinema-state" aria-live="polite" {% if not cinema_state.active %}hidden{% endif %}>
+            <div class="signal-header">
+                <div>
+                    <span class="label">Read-only observation</span>
+                    <h2>Cinema state</h2>
+                </div>
+                <span id="cinema-state-label" class="signal-state">
+                    <span class="dot"></span>
+                    <span id="cinema-state-label-text">{{ cinema_state.label }}</span>
+                </span>
+            </div>
+
+            <p id="cinema-state-summary" class="signal-summary">{{ cinema_state.summary }}</p>
+
+            <div class="signal-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+                {% for key, name in (("display", "Display"), ("audio", "Windows audio"), ("receiver", "AV receiver")) %}
+                    {% set component = cinema_state.components[key] %}
+                    <div class="signal-detail" data-cinema-component="{{ key }}">
+                        <span class="label">{{ name }}</span>
+                        <span class="signal-value" data-role="observed">{{ component.observed or "Checking" }}</span>
+                        <span class="state-detail-expected" data-role="expected">{% if component.expected %}Intended: {{ component.expected }}{% endif %}</span>
+                        <span class="state-detail-message" data-role="message">{{ component.message }}</span>
+                    </div>
+                {% endfor %}
+            </div>
+        </section>
+
         <nav class="controls" aria-label="Orion controls">
             <a class="control-button {% if cinema_checkup and cinema_checkup.status == 'healthy' %}state-green{% elif cinema_checkup and cinema_checkup.status == 'action_required' %}state-red{% else %}state-amber{% endif %}" href="{{ url_for('home.cinema_checkup_route') }}">
                 <span class="control-title">Cinema Checkup</span>
@@ -507,6 +545,47 @@
                     delete button.dataset.submitting;
                 });
             });
+        })();
+
+        (() => {
+            const panel = document.getElementById("cinema-state");
+            const label = document.getElementById("cinema-state-label");
+            const labelText = document.getElementById("cinema-state-label-text");
+            const summary = document.getElementById("cinema-state-summary");
+
+            const stateClass = (value) => {
+                if (value === "healthy") return "state-green";
+                if (value === "mismatch" || value === "unavailable") return "state-red";
+                return "state-amber";
+            };
+
+            const applyStatus = (data) => {
+                panel.hidden = !data.active;
+                if (!data.active) return;
+                label.className = `signal-state ${stateClass(data.status)}`;
+                labelText.textContent = data.label || "Monitoring";
+                summary.textContent = data.summary || "Orion is observing the active cinema state.";
+
+                Object.entries(data.components || {}).forEach(([name, component]) => {
+                    const card = panel.querySelector(`[data-cinema-component="${name}"]`);
+                    if (!card) return;
+                    card.querySelector('[data-role="observed"]').textContent = component.observed || "Unavailable";
+                    card.querySelector('[data-role="expected"]').textContent = component.expected ? `Intended: ${component.expected}` : "";
+                    card.querySelector('[data-role="message"]').textContent = component.message || "";
+                });
+            };
+
+            const refresh = async () => {
+                try {
+                    const response = await fetch("{{ url_for('home.cinema_state_status_route') }}", {cache: "no-store"});
+                    if (response.ok) applyStatus(await response.json());
+                } catch (error) {
+                    // Read-only monitoring must never affect playback.
+                }
+            };
+
+            applyStatus({{ cinema_state | tojson }});
+            window.setInterval(refresh, 3000);
         })();
 
         (() => {
