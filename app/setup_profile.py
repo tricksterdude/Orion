@@ -133,11 +133,15 @@ class SetupProfileManager:
         restore = playback.get(
             "restore_desktop_after_playback"
         )
+        state_healing = playback.get(
+            "state_healing_enabled",
+            False,
+        )
         hdr = display.get("hdr")
 
-        if not isinstance(restore, bool) or not isinstance(
-            hdr,
-            bool,
+        if not all(
+            isinstance(value, bool)
+            for value in (restore, state_healing, hdr)
         ):
             raise SetupProfileError(
                 "The media profile contains invalid switches."
@@ -297,6 +301,7 @@ class SetupProfileManager:
                     "Playback application",
                 ),
                 "restore_desktop_after_playback": restore,
+                "state_healing_enabled": state_healing,
             },
         }
 

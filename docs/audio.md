@@ -71,13 +71,16 @@ automatic mode the panel reports the verified switch and falls back to the
 same guided action if automation cannot be completed. The guidance disappears
 when playback ends.
 
-The separate read-only cinema state monitor also checks that the default
+The separate cinema state monitor also checks that the default
 Windows endpoint remains the one observed at session start. When automatic
 spatial audio confirmed a target GUID, it observes that format too. For the
 AVR it compares only power, input or unmute targets that were explicitly
 enabled; observe-only setups receive no invented target. Mismatches are
-reported without corrective commands, raw device IDs, receiver addresses or
-adapter error details.
+reported without raw device IDs, receiver addresses or adapter error details.
+Optional bounded self-healing can reapply only a checkpointed automatic spatial
+GUID on the same endpoint after three identical observations. A Windows output
+device change is always preserved because Orion has no verified default-output
+setter. Guided spatial mode and observe-only AVR mode remain reporting only.
 
 ## Delivery stages
 

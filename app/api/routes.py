@@ -682,6 +682,12 @@ def setup_save_route():
                         )
                         == "on"
                     ),
+                    "state_healing_enabled": (
+                        request.form.get(
+                            "state_healing_enabled"
+                        )
+                        == "on"
+                    ),
                 },
             },
             "services": services,

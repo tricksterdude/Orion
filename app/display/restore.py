@@ -346,6 +346,98 @@ class DisplayRestore:
 
             return restored
 
+    def heal_active_target(self, target_document):
+
+        with self._lock:
+
+            if not self.checkpoint_path.exists():
+
+                return {
+                    "status": "unsupported",
+                    "attempted": False,
+                    "message": (
+                        "Display correction was skipped because no verified "
+                        "recovery checkpoint is available."
+                    ),
+                }
+
+            try:
+
+                original, _ = self._read_checkpoint()
+                target = self._mode_from_document(
+                    target_document
+                )
+                current = self.adapter.current_mode()
+
+                if (
+                    current is None
+                    or target == original
+                    or not self.switcher.can_switch(target)
+                    or not self.switcher.test_switch(target)
+                ):
+
+                    return {
+                        "status": "unsupported",
+                        "attempted": False,
+                        "message": (
+                            "Display correction was skipped because Windows "
+                            "could not verify the active target safely."
+                        ),
+                    }
+
+                # The saved desktop mode is the only known transient fallback.
+                # Any other mode can be a deliberate user choice.
+                if current != original:
+
+                    return {
+                        "status": "manual",
+                        "attempted": False,
+                        "message": (
+                            "The display change appears manual and was preserved."
+                        ),
+                    }
+
+                if not self.switcher.switch(target):
+
+                    return {
+                        "status": "failed",
+                        "attempted": True,
+                        "message": (
+                            "Windows did not confirm the bounded display correction."
+                        ),
+                    }
+
+                verified = self.adapter.current_mode()
+
+                if verified != target:
+
+                    return {
+                        "status": "failed",
+                        "attempted": True,
+                        "message": (
+                            "Windows did not confirm the bounded display correction."
+                        ),
+                    }
+
+                return {
+                    "status": "corrected",
+                    "attempted": True,
+                    "message": (
+                        "Orion restored the verified active-session display target."
+                    ),
+                }
+
+            except Exception:
+
+                return {
+                    "status": "failed",
+                    "attempted": False,
+                    "message": (
+                        "Display correction stopped safely because its recovery "
+                        "state could not be verified."
+                    ),
+                }
+
     def reconnect(self, delay=1.0) -> bool:
 
         with self._lock:

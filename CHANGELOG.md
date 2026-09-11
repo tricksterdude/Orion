@@ -42,6 +42,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- Opt-in bounded active-session self-healing for verified display,
+  spatial-audio and AVR fallbacks, with three-observation debounce, two
+  attempts per component, cooldowns, manual-change preservation and unchanged
+  recovery checkpoints; read-only monitoring remains the default
 - Privacy-safe, plain-language cinema session timelines in Playback History,
   covering player detection, display and audio decisions, AVR actions,
   next-title handovers, startup retries, failures and restoration without

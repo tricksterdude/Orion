@@ -535,6 +535,20 @@
                             >
                             Restore desktop after playback
                         </label>
+                        <label class="choice">
+                            <input
+                                type="checkbox"
+                                name="state_healing_enabled"
+                                {% if profile.media.playback.state_healing_enabled %}checked{% endif %}
+                            >
+                            Enable bounded active-session self-healing
+                        </label>
+                        <p class="hint field-full">
+                            Off by default. Orion waits for three identical
+                            mismatch observations and only retries a verified,
+                            checkpointed automatic action twice per component.
+                            Later or unfamiliar changes are treated as manual.
+                        </p>
                     </div>
                 </section>
 

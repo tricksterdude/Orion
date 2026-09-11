@@ -40,6 +40,7 @@ PROFILE = {
         "playback": {
             "player": "Stremio",
             "restore_desktop_after_playback": True,
+            "state_healing_enabled": True,
         },
     },
     "services": [
@@ -95,6 +96,7 @@ with TemporaryDirectory() as directory:
     legacy["media"]["audio"].pop("receiver_input_control")
     legacy["media"]["audio"].pop("receiver_input")
     legacy["media"]["audio"].pop("receiver_unmute_control")
+    legacy["media"]["playback"].pop("state_healing_enabled")
     migrated = manager.validate(legacy)
 
     assert migrated["media"]["audio"]["receiver_adapter"] == "none"
@@ -105,6 +107,7 @@ with TemporaryDirectory() as directory:
     assert migrated["media"]["audio"]["receiver_input_control"] is False
     assert migrated["media"]["audio"]["receiver_input"] == ""
     assert migrated["media"]["audio"]["receiver_unmute_control"] is False
+    assert migrated["media"]["playback"]["state_healing_enabled"] is False
 
     print("✓ Earlier profiles keep receiver networking disabled")
 
@@ -131,6 +134,19 @@ with TemporaryDirectory() as directory:
         assert "spatial-audio" in str(error).casefold()
 
     print("✓ Spatial-audio automation is explicitly allow-listed")
+
+    invalid_healing = json.loads(json.dumps(PROFILE))
+    invalid_healing["media"]["playback"][
+        "state_healing_enabled"
+    ] = "yes"
+
+    try:
+        manager.validate(invalid_healing)
+        raise AssertionError("A non-boolean self-healing opt-in was accepted")
+    except SetupProfileError as error:
+        assert "switches" in str(error).casefold()
+
+    print("✓ Bounded self-healing requires an explicit boolean opt-in")
 
     invalid_coordination = json.loads(json.dumps(PROFILE))
     invalid_coordination["media"]["audio"]["receiver_control"] = "forced"

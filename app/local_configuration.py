@@ -46,6 +46,7 @@ class LocalConfiguration:
                 "playback": {
                     "player": "Stremio",
                     "restore_desktop_after_playback": True,
+                    "state_healing_enabled": False,
                 },
             },
         },

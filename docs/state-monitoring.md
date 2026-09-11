@@ -1,4 +1,4 @@
-# Read-only cinema state monitoring
+# Cinema state monitoring and bounded self-healing
 
 During an active playback session, Orion continuously compares the state it
 intends to keep with state that the existing Windows and AVR adapters can
@@ -21,20 +21,52 @@ unmute targets are compared.
 The observer runs independently of the playback loop at a bounded interval.
 Read failures and network timeouts become an **Observation incomplete** result;
 they do not escape into playback control. A mismatch becomes **Attention
-needed**, identifies the affected component, and explicitly says that no
-change was made. Monitoring ends before normal session restoration begins.
+needed** and identifies the affected component. Monitoring ends before normal
+session restoration begins.
+
+Read-only observation remains the default. Setup has one separate, explicit
+**Enable bounded active-session self-healing** switch. Its value is captured at
+session start and configuration read failures disable healing.
+
+When enabled, Orion requires three consecutive, identical mismatch
+observations before considering an action. Each component can receive at most
+two correction attempts in one playback session, separated by a 30-second
+cooldown. A provider handover clears incomplete debounce evidence but does not
+reset the attempt limit. Observation failures never count toward the debounce.
+
+A correction is allowed only while a newly applied automatic target is still
+being verified. Once that target has been observed healthy, a later change is
+treated as the user's authoritative choice for the rest of the session. The
+hardware guard then applies a second, stricter check:
+
+- display correction requires the existing valid desktop recovery checkpoint,
+  a Windows-tested supported target, and an observed fallback to that exact
+  saved desktop mode;
+- Windows audio correction applies only to the allow-listed Atmos or DTS:X
+  spatial GUID on the exact endpoint in the existing spatial recovery
+  checkpoint, and only when it fell back to the saved pre-session GUID; Orion
+  has no verified default-endpoint setter, so an output-device change is
+  preserved as manual;
+- AVR correction requires automatic AVR mode, the existing checkpoint, the
+  same configured local receiver, an advertised control capability and a
+  mismatch that exactly equals the checkpointed pre-session value. Only the
+  already-enabled power, input and unmute target can be repeated.
+
+Any unfamiliar value, different endpoint/receiver, missing or invalid
+checkpoint, unsupported capability, or unverified result stops correction for
+that component. Orion never changes volume or listening mode.
 
 ## Safety and privacy boundary
 
-This milestone is reporting only. The monitor does not call display switching,
-spatial-audio setters or AVR control methods. It does not retry preparation,
-self-heal, fight a manual change, alter provider behavior, touch recovery
-checkpoints or perform the intentional Nuvio next-episode HDMI reconnect.
+The correction methods only read existing recovery checkpoints; they never
+create, replace, clear or weaken them. Ordinary restoration remains their sole
+owner. Healing does not alter provider selection or playback detection, does
+not run for healthy state, and does not replace or duplicate the intentional
+Nuvio next-episode HDMI reconnect.
 
 The local status document contains only concise user-facing display modes,
 audio/receiver names and relevant AVR state. It excludes stream URLs, device
 IDs, receiver addresses, credentials and raw adapter errors. The local API is
 served only through Orion's loopback server with `Cache-Control: no-store`.
-
-Bounded self-healing remains a separate roadmap item and must preserve these
-read-only and manual-change boundaries when it is designed.
+Correction outcomes use fixed plain-language messages, so raw control errors
+and hardware identifiers cannot enter the document.

@@ -19,6 +19,7 @@
     },
     "playback": {
         "player": "Stremio",
-        "restore_desktop_after_playback": true
+        "restore_desktop_after_playback": true,
+        "state_healing_enabled": false
     }
 }

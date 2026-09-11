@@ -39,6 +39,18 @@ class OrionRuntime:
         self.spatial_audio = SpatialAudioController()
         self.receiver_coordinator = ReceiverCoordinator()
         self.state_monitor = cinema_state_monitor
+        configure_healing = getattr(
+            self.state_monitor,
+            "configure_healing",
+            None,
+        )
+
+        if callable(configure_healing):
+            configure_healing(
+                display_restore=self.restore,
+                spatial_audio=self.spatial_audio,
+                receiver_coordinator=self.receiver_coordinator,
+            )
         self.display_checkpoint_ready = False
         self.stop_requested = stop_requested or (lambda: False)
 
@@ -184,14 +196,23 @@ class OrionRuntime:
             except Exception:
                 return
 
-    def _update_state_monitoring(self, cinema=None, audio=None):
+    def _update_state_monitoring(
+        self,
+        cinema=None,
+        audio=None,
+        handover=False,
+    ):
 
         monitor = getattr(self, "state_monitor", None)
         update = getattr(monitor, "update_intent", None)
 
         if callable(update):
             try:
-                update(cinema=cinema, audio=audio)
+                update(
+                    cinema=cinema,
+                    audio=audio,
+                    handover=handover,
+                )
             except Exception:
                 return
 
@@ -737,6 +758,7 @@ class OrionRuntime:
         self._update_state_monitoring(
             cinema=cinema_result,
             audio=audio_control,
+            handover=True,
         )
 
         if request.fps is None:
