@@ -282,10 +282,25 @@ with TemporaryDirectory() as directory:
         for check in result["checks"]
     )
 
+    assert checkup.acknowledge_notes() is True
+    acknowledged = checkup.latest()
+    assert acknowledged["status"] == "healthy"
+    assert acknowledged["display_status"] == "healthy"
+    assert acknowledged["label"] == "Ready"
+    assert acknowledged["counts"]["warning"] == 0
+    assert not any(
+        check["status"] == "warning"
+        for check in acknowledged["checks"]
+    )
+    assert checkup.acknowledge_notes() is False
+
+    print("✓ Read notes are removed and the result returns to Ready")
+
     nuvio.installed = False
     result = checkup.run(services=services)
 
     assert result["status"] == "action_required"
+    assert result["notes_acknowledged"] is False
     assert find_check(result, "nuvio")["status"] == "action_required"
 
     profile.profile["media"]["playback"]["player"] = "Stremio"

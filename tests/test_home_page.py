@@ -245,6 +245,10 @@ try:
     assert "Existing configuration linked" in operations_page
     assert "last checked 3.2.5" in operations_page
     assert "Copy URL" in operations_page
+    assert operations_page.count("Open details →") == len(
+        services
+    )
+    assert 'class="service-link"' in operations_page
 
     home_only = (
         "Launch Stremio", "Launch Nuvio", "Live cinema signal",

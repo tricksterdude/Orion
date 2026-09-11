@@ -732,16 +732,18 @@ class CinemaCheckup:
                     timezone.utc
                 ).isoformat(timespec="seconds"),
                 "status": status,
+                "display_status": status,
                 "label": self.STATUS_LABELS[status],
                 "counts": counts,
                 "checks": checks,
+                "notes_acknowledged": False,
             }
             self._write(snapshot)
             return copy.deepcopy(snapshot)
         finally:
             self._lock.release()
 
-    def latest(self):
+    def _read_latest(self):
 
         try:
             document = json.loads(
@@ -759,3 +761,67 @@ class CinemaCheckup:
             return None
 
         return copy.deepcopy(document)
+
+    @classmethod
+    def _without_notes(cls, snapshot):
+
+        result = copy.deepcopy(snapshot)
+        result["checks"] = [
+            check
+            for check in result["checks"]
+            if check.get("status") != "warning"
+        ]
+        status, counts = cls._summary(result["checks"])
+        result["status"] = status
+        result["display_status"] = status
+        result["label"] = cls.STATUS_LABELS[status]
+        result["counts"] = counts
+        result["notes_acknowledged"] = False
+        return result
+
+    def latest(self):
+
+        result = self._read_latest()
+
+        if result is None:
+            return None
+
+        if (
+            result["status"] == "warning"
+            and result.get("notes_acknowledged")
+        ):
+            return self._without_notes(result)
+
+        result["notes_acknowledged"] = False
+        result["display_status"] = result["status"]
+        return result
+
+    def acknowledge_notes(self):
+
+        if not self._lock.acquire(blocking=False):
+            raise CinemaCheckupError(
+                "Cinema Checkup is already running."
+            )
+
+        try:
+            latest = self._read_latest()
+
+            if latest is None:
+                raise CinemaCheckupError(
+                    "Run Cinema Checkup before marking notes as read."
+                )
+
+            if latest["status"] != "warning":
+                return False
+
+            cleared = self._without_notes(latest)
+            cleared["notes_cleared_at"] = (
+                datetime.now(timezone.utc).isoformat(
+                    timespec="seconds"
+                )
+            )
+            cleared.pop("notes_acknowledged_at", None)
+            self._write(cleared)
+            return True
+        finally:
+            self._lock.release()

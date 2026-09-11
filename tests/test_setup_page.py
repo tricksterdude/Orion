@@ -294,6 +294,19 @@ try:
 
     print("✓ Setup page shows current and detected configuration")
 
+    saved_failover = manager.profile.pop(
+        "provider_failover"
+    )
+    legacy_response = client.get("/setup")
+    manager.profile["provider_failover"] = saved_failover
+
+    assert legacy_response.status_code == 200
+    assert "Enable health-aware provider failover" in (
+        legacy_response.get_data(as_text=True)
+    )
+
+    print("✓ Setup remains available during an in-place update")
+
     denied = client.post("/setup/save", data={})
     assert denied.status_code == 403
 

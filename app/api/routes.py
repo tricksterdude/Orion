@@ -982,6 +982,36 @@ def cinema_checkup_run_route():
     )
 
 
+@home.post("/checkup/acknowledge-notes")
+def cinema_checkup_acknowledge_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        cinema_checkup_token,
+    ):
+        abort(403)
+
+    try:
+        acknowledged = cinema_checkup.acknowledge_notes()
+        status = "updated" if acknowledged else "current"
+        message = (
+            "Cinema Checkup notes marked as read."
+            if acknowledged
+            else "Cinema Checkup has no unread notes."
+        )
+    except CinemaCheckupError as error:
+        status = "failed"
+        message = str(error)
+
+    return redirect(
+        url_for(
+            "home.cinema_checkup_route",
+            checkup_status=status,
+            checkup_message=message,
+        )
+    )
+
+
 @home.post("/containers/<container_slug>/update")
 def container_update_route(container_slug):
 

@@ -315,8 +315,73 @@
         }
 
         .timeline {
-            padding: 22px 24px 24px;
             border-top: 1px solid var(--border);
+        }
+
+        .timeline-toggle {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 18px;
+            padding: 18px 24px;
+            color: var(--text);
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 800;
+            list-style: none;
+        }
+
+        .timeline-toggle::-webkit-details-marker {
+            display: none;
+        }
+
+        .timeline-toggle:hover,
+        .timeline-toggle:focus-visible {
+            background: rgba(79, 211, 255, 0.06);
+        }
+
+        .timeline-toggle:focus-visible {
+            outline: 2px solid var(--cyan);
+            outline-offset: -2px;
+        }
+
+        .timeline-toggle-copy {
+            display: flex;
+            align-items: baseline;
+            gap: 10px;
+        }
+
+        .timeline-toggle-open {
+            display: none;
+        }
+
+        .timeline[open] .timeline-toggle-closed {
+            display: none;
+        }
+
+        .timeline[open] .timeline-toggle-open {
+            display: inline;
+        }
+
+        .timeline-count {
+            color: var(--muted);
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+
+        .timeline-icon {
+            color: var(--cyan);
+            font-size: 1.2rem;
+            line-height: 1;
+            transition: transform 160ms ease;
+        }
+
+        .timeline[open] .timeline-icon {
+            transform: rotate(45deg);
+        }
+
+        .timeline-content {
+            padding: 4px 24px 24px;
         }
 
         .timeline-heading {
@@ -930,10 +995,26 @@
                     </div>
                 </div>
 
-                <section
+                <details
                     class="timeline"
-                    aria-labelledby="timeline-{{ session.session_id or loop.index }}"
                 >
+                    <summary class="timeline-toggle">
+                        <span class="timeline-toggle-copy">
+                            <span class="timeline-toggle-closed">
+                                View session timeline
+                            </span>
+                            <span class="timeline-toggle-open">
+                                Hide session timeline
+                            </span>
+                            <span class="timeline-count">
+                                {{ timeline|length }}
+                                {% if timeline|length == 1 %}event{% else %}events{% endif %}
+                            </span>
+                        </span>
+                        <span class="timeline-icon" aria-hidden="true">+</span>
+                    </summary>
+
+                    <div class="timeline-content">
                     <div class="timeline-heading">
                         <h3 id="timeline-{{ session.session_id or loop.index }}">
                             Session timeline
@@ -983,7 +1064,8 @@
                             session.
                         </p>
                     {% endif %}
-                </section>
+                    </div>
+                </details>
             </article>
         {% else %}
             <div class="empty">
