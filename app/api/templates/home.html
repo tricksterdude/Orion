@@ -426,7 +426,9 @@
         <section id="cinema-state" class="cinema-state" aria-live="polite" {% if not cinema_state.active %}hidden{% endif %}>
             <div class="signal-header">
                 <div>
-                    <span class="label">Read-only observation</span>
+                    <span class="label" id="cinema-state-mode">
+                        {% if cinema_state.get('healing', {}).get('enabled') %}Bounded self-healing{% else %}Read-only observation{% endif %}
+                    </span>
                     <h2>Cinema state</h2>
                 </div>
                 <span id="cinema-state-label" class="signal-state">
@@ -551,6 +553,7 @@
             const panel = document.getElementById("cinema-state");
             const label = document.getElementById("cinema-state-label");
             const labelText = document.getElementById("cinema-state-label-text");
+            const mode = document.getElementById("cinema-state-mode");
             const summary = document.getElementById("cinema-state-summary");
 
             const stateClass = (value) => {
@@ -564,6 +567,7 @@
                 if (!data.active) return;
                 label.className = `signal-state ${stateClass(data.status)}`;
                 labelText.textContent = data.label || "Monitoring";
+                mode.textContent = data.healing?.enabled ? "Bounded self-healing" : "Read-only observation";
                 summary.textContent = data.summary || "Orion is observing the active cinema state.";
 
                 Object.entries(data.components || {}).forEach(([name, component]) => {

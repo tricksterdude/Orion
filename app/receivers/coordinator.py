@@ -539,6 +539,229 @@ class ReceiverCoordinator:
 
                 return False
 
+    def heal_active_target(self, expected):
+
+        settings = self._settings()
+
+        if (
+            settings["mode"] != self.AUTOMATIC
+            or not isinstance(expected, dict)
+            or not self.checkpoint_path.exists()
+        ):
+
+            return {
+                "status": "unsupported",
+                "attempted": False,
+                "message": (
+                    "AVR correction was skipped because automatic control and "
+                    "its checkpoint were not verified."
+                ),
+            }
+
+        with self._lock:
+
+            try:
+
+                checkpoint = self._read_checkpoint()
+                adapter = self.manager.configured()
+
+                if (
+                    adapter is None
+                    or getattr(adapter, "adapter_id", None)
+                    != checkpoint["adapter"]
+                    or getattr(adapter, "host", None)
+                    != checkpoint["host"]
+                ):
+
+                    return {
+                        "status": "unsupported",
+                        "attempted": False,
+                        "message": (
+                            "AVR correction was skipped because the configured "
+                            "receiver no longer matches the checkpoint."
+                        ),
+                    }
+
+                current = adapter.status()
+
+                if not current.capabilities.control:
+
+                    return {
+                        "status": "unsupported",
+                        "attempted": False,
+                        "message": (
+                            "AVR correction was skipped because this receiver is "
+                            "not verified for control."
+                        ),
+                    }
+
+                targets = checkpoint["targets"]
+                previous = checkpoint["previous"]
+                corrections = []
+
+                checks = (
+                    (
+                        "power",
+                        current.power,
+                        current.capabilities.power,
+                    ),
+                    (
+                        "selected_input",
+                        current.selected_input,
+                        current.capabilities.selected_input,
+                    ),
+                    (
+                        "muted",
+                        current.muted,
+                        current.capabilities.mute,
+                    ),
+                )
+
+                for key, observed, supported in checks:
+
+                    if key not in expected:
+                        continue
+
+                    target = expected[key]
+                    matches = (
+                        self._normalised_receiver_value(key, observed)
+                        == self._normalised_receiver_value(key, target)
+                    )
+
+                    if matches:
+                        continue
+
+                    if (
+                        not supported
+                        or key not in targets
+                        or self._normalised_receiver_value(
+                            key,
+                            targets[key],
+                        )
+                        != self._normalised_receiver_value(key, target)
+                    ):
+
+                        return {
+                            "status": "unsupported",
+                            "attempted": False,
+                            "message": (
+                                "AVR correction was skipped because the mismatched "
+                                "control was not checkpointed and allowed."
+                            ),
+                        }
+
+                    if (
+                        self._normalised_receiver_value(key, observed)
+                        != self._normalised_receiver_value(
+                            key,
+                            previous.get(key),
+                        )
+                    ):
+
+                        return {
+                            "status": "manual",
+                            "attempted": False,
+                            "message": (
+                                "The receiver change appears manual and was preserved."
+                            ),
+                        }
+
+                    corrections.append((key, target))
+
+                if not corrections:
+
+                    return {
+                        "status": "current",
+                        "attempted": False,
+                        "message": "The verified AVR target already matches.",
+                    }
+
+                attempted = False
+
+                for key, target in corrections:
+
+                    attempted = True
+
+                    if key == "power":
+
+                        if target != "on" or current.power != "standby":
+                            raise ReceiverControlError(
+                                "The receiver power correction was not safe."
+                            )
+
+                        adapter.set_power(True)
+                        current = self._wait_for(
+                            adapter,
+                            lambda result: result.power == "on",
+                            attempts=20,
+                        )
+
+                    elif key == "selected_input":
+
+                        target = ReceiverManager.validate_input(
+                            current.adapter,
+                            target,
+                        )
+                        adapter.select_input(target)
+                        current = self._wait_for(
+                            adapter,
+                            lambda result: (
+                                str(result.selected_input or "").upper()
+                                == target
+                            ),
+                        )
+
+                    else:
+
+                        if target is not False or current.muted is not True:
+                            raise ReceiverControlError(
+                                "The receiver mute correction was not safe."
+                            )
+
+                        adapter.set_muted(False)
+                        current = self._wait_for(
+                            adapter,
+                            lambda result: result.muted is False,
+                        )
+
+                    if current is None:
+                        raise ReceiverControlError(
+                            "The receiver did not confirm the bounded correction."
+                        )
+
+                return {
+                    "status": "corrected",
+                    "attempted": attempted,
+                    "message": (
+                        "Orion restored the verified active-session AVR target."
+                    ),
+                }
+
+            except (
+                ReceiverConfigurationError,
+                ReceiverControlError,
+                ReceiverError,
+                TypeError,
+                ValueError,
+            ):
+
+                return {
+                    "status": "failed",
+                    "attempted": locals().get("attempted", False),
+                    "message": (
+                        "AVR correction stopped safely because its state could "
+                        "not be verified."
+                    ),
+                }
+
+    @staticmethod
+    def _normalised_receiver_value(key, value):
+
+        if key == "muted":
+            return value if isinstance(value, bool) else None
+
+        return str(value or "").strip().casefold()
+
     def recover_pending(self):
 
         if not self.checkpoint_path.exists():

@@ -546,6 +546,130 @@ class SpatialAudioController:
 
                 return False
 
+    def heal_active_target(self, target_guid):
+
+        with self._lock:
+
+            target = self._normalise_guid(target_guid)
+            allowed = {
+                self._normalise_guid(guid)
+                for guid in self.FORMAT_GUIDS.values()
+            }
+
+            if (
+                self.mode() != self.AUTOMATIC
+                or target not in allowed
+                or not self.checkpoint_path.exists()
+            ):
+
+                return {
+                    "status": "unsupported",
+                    "attempted": False,
+                    "message": (
+                        "Windows audio correction was skipped because automatic "
+                        "spatial control and its checkpoint were not verified."
+                    ),
+                }
+
+            try:
+
+                if not self.tools.available():
+
+                    return {
+                        "status": "unsupported",
+                        "attempted": False,
+                        "message": (
+                            "Windows audio correction was skipped because the "
+                            "configured helpers are unavailable."
+                        ),
+                    }
+
+                checkpoint = self._read_checkpoint()
+                endpoint = self.tools.default_multimedia_endpoint()
+
+                if (
+                    str(endpoint.get("device_id") or "").strip()
+                    != str(checkpoint.get("device_id") or "").strip()
+                ):
+
+                    return {
+                        "status": "manual",
+                        "attempted": False,
+                        "message": (
+                            "The Windows audio-output change appears manual and "
+                            "was preserved."
+                        ),
+                    }
+
+                current = self._normalise_guid(
+                    endpoint.get("spatial_guid")
+                )
+                previous = self._normalise_guid(
+                    checkpoint.get("previous_guid")
+                )
+
+                if current == target:
+
+                    return {
+                        "status": "current",
+                        "attempted": False,
+                        "message": (
+                            "The verified Windows spatial-audio target already matches."
+                        ),
+                    }
+
+                # Only a return to the checkpointed pre-session format is a
+                # known transient. Another format can be a manual selection.
+                if current != previous:
+
+                    return {
+                        "status": "manual",
+                        "attempted": False,
+                        "message": (
+                            "The Windows spatial-audio change appears manual and "
+                            "was preserved."
+                        ),
+                    }
+
+                if (
+                    not self.tools.set_spatial(
+                        checkpoint["device_id"],
+                        target,
+                    )
+                    or not self.tools.wait_for_guid(
+                        target,
+                        checkpoint["device_id"],
+                    )
+                ):
+
+                    return {
+                        "status": "failed",
+                        "attempted": True,
+                        "message": (
+                            "Windows did not confirm the bounded spatial-audio "
+                            "correction."
+                        ),
+                    }
+
+                return {
+                    "status": "corrected",
+                    "attempted": True,
+                    "message": (
+                        "Orion restored the verified active-session spatial format."
+                    ),
+                }
+
+            except SpatialAudioControlError:
+
+                return {
+                    "status": "failed",
+                    "attempted": False,
+                    "message": (
+                        "Windows audio correction stopped safely because its "
+                        "recovery state could not be verified."
+                    ),
+                }
+
     def transition(self, request):
 
         if not self.checkpoint_path.exists():

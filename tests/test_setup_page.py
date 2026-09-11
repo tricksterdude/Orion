@@ -36,6 +36,7 @@ PROFILE = {
         "playback": {
             "player": "Stremio",
             "restore_desktop_after_playback": True,
+            "state_healing_enabled": True,
         },
     },
     "services": [
@@ -277,6 +278,8 @@ try:
     assert 'name="receiver_power_control"' in page
     assert 'name="receiver_input_control"' in page
     assert 'name="receiver_unmute_control"' in page
+    assert 'name="state_healing_enabled"' in page
+    assert "Enable bounded active-session self-healing" in page
     assert routes.settings_management_token in page
     assert "no-store" in response.headers["Cache-Control"]
 
@@ -294,6 +297,7 @@ try:
             "desktop_refresh_rate": "120",
             "hdr": "on",
             "restore_desktop": "on",
+            "state_healing_enabled": "on",
             "player": "Stremio",
             "receiver": "AVR",
             "receiver_adapter": "denon_marantz",
@@ -353,6 +357,9 @@ try:
     ] == "AUX1"
     assert manager.saved["media"]["audio"][
         "receiver_unmute_control"
+    ] is True
+    assert manager.saved["media"]["playback"][
+        "state_healing_enabled"
     ] is True
 
     print("✓ Setup changes require a token and preserve services")

@@ -16,8 +16,9 @@ the Docker services that support the cinema system.
 - Dolby Vision, HDR10+, HDR10 and HLG source classification with bit depth,
   chroma and colour metadata when the stream exposes it
 - Live source-picture facts beside receiver-aware audio guidance
-- Read-only active-session display, Windows audio and AVR state comparison,
-  with clear local mismatch reporting and no corrective actions
+- Active-session display, Windows audio and AVR state comparison, with
+  read-only reporting by default and optional bounded correction of only
+  verified, checkpointed transient fallbacks
 - One-click Stremio and Nuvio launch from one homepage player bar
 - Automatic display refresh-rate switching
 - Continuous Nuvio next-episode handovers that retain display, audio and AVR
@@ -141,8 +142,8 @@ version numbers.
 - ✅ Join an already-playing supported-provider session safely after Orion
   restarts, retaining valid display, audio and AVR recovery checkpoints
 - ✅ Continuously compare intended and observed display, audio and AVR state
-- Add bounded self-healing for transient mismatches without fighting manual
-  user changes or interrupting healthy playback
+- ✅ Add opt-in bounded self-healing for transient mismatches without fighting
+  manual user changes or interrupting healthy playback
 - ✅ Record a privacy-safe, plain-language session timeline explaining playback
   detection, automatic actions, skipped actions, handovers, retries, failures
   and restoration
@@ -202,5 +203,5 @@ See [the architecture guide](docs/architecture.md) for subsystem boundaries,
 [the audio guide](docs/audio.md) for the wider audio path, and
 [the Cinema Session Coordinator](docs/cinema-coordinator.md) for AVR safety
 and restoration behaviour. The
-[state-monitoring guide](docs/state-monitoring.md) defines the read-only live
-comparison and privacy boundary.
+[state-monitoring guide](docs/state-monitoring.md) defines the live comparison,
+bounded correction policy and privacy boundary.

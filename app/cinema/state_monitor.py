@@ -1,15 +1,20 @@
 import threading
+import time
 from datetime import datetime, timezone
 
 from app.audio.spatial_control import SpatialAudioController
 from app.audio.windows_output import WindowsAudioOutput
 from app.display.adapter import DisplayAdapter
+from app.local_configuration import local_configuration
 from app.receivers.manager import ReceiverManager
 
 
 class CinemaStateMonitor:
 
     INTERVAL_SECONDS = 5.0
+    MISMATCH_OBSERVATIONS = 3
+    MAX_ATTEMPTS = 2
+    COOLDOWN_SECONDS = 30.0
 
     def __init__(
         self,
@@ -18,6 +23,14 @@ class CinemaStateMonitor:
         spatial_audio=None,
         receiver_manager=None,
         interval=None,
+        configuration=None,
+        healing_enabled=None,
+        display_restore=None,
+        receiver_coordinator=None,
+        clock=None,
+        mismatch_observations=None,
+        max_attempts=None,
+        cooldown=None,
     ):
 
         self.display = display or DisplayAdapter()
@@ -25,11 +38,68 @@ class CinemaStateMonitor:
         self.spatial_audio = spatial_audio or SpatialAudioController()
         self.receiver_manager = receiver_manager or ReceiverManager()
         self.interval = float(interval or self.INTERVAL_SECONDS)
+        self.configuration = configuration or local_configuration
+        self.healing_enabled = healing_enabled
+        self.display_restore = display_restore
+        self.receiver_coordinator = receiver_coordinator
+        self.clock = clock or time.monotonic
+        self.mismatch_observations = int(
+            mismatch_observations or self.MISMATCH_OBSERVATIONS
+        )
+        self.max_attempts = int(max_attempts or self.MAX_ATTEMPTS)
+        self.cooldown = float(
+            self.COOLDOWN_SECONDS if cooldown is None else cooldown
+        )
         self._lock = threading.RLock()
         self._generation = 0
         self._stop_event = None
         self._intent = self._empty_intent()
+        self._healing_active = False
+        self._healing_tracking = self._empty_healing_tracking()
         self._state = self._inactive_state()
+
+    @staticmethod
+    def _empty_healing_tracking():
+
+        return {
+            name: {
+                "eligible": False,
+                "signature": None,
+                "observations": 0,
+                "attempts": 0,
+                "last_attempt": None,
+                "status": "disabled",
+                "message": "Bounded self-healing is disabled.",
+            }
+            for name in ("display", "audio", "receiver")
+        }
+
+    def configure_healing(
+        self,
+        display_restore=None,
+        spatial_audio=None,
+        receiver_coordinator=None,
+    ):
+
+        with self._lock:
+            self.display_restore = display_restore
+            if spatial_audio is not None:
+                self.spatial_audio = spatial_audio
+            self.receiver_coordinator = receiver_coordinator
+
+    def _configured_healing(self):
+
+        if isinstance(self.healing_enabled, bool):
+            return self.healing_enabled
+
+        try:
+            playback = self.configuration.read("media").get(
+                "playback",
+                {},
+            )
+            return playback.get("state_healing_enabled") is True
+        except Exception:
+            return False
 
     @staticmethod
     def _empty_intent():
@@ -69,6 +139,11 @@ class CinemaStateMonitor:
             "summary": "Cinema state monitoring starts with active playback.",
             "checked_at": None,
             "mismatch_count": 0,
+            "healing": {
+                "enabled": False,
+                "status": "disabled",
+                "message": "Bounded self-healing is off by default.",
+            },
             "components": {
                 "display": cls._component(
                     "not_monitored", None, None, "No active display target."
@@ -168,6 +243,7 @@ class CinemaStateMonitor:
             else None
         )
         stop_event = threading.Event()
+        healing_active = self._configured_healing()
 
         with self._lock:
             if self._stop_event is not None:
@@ -177,6 +253,22 @@ class CinemaStateMonitor:
             generation = self._generation
             self._stop_event = stop_event
             self._intent = intent
+            self._healing_active = healing_active
+            self._healing_tracking = self._empty_healing_tracking()
+
+            for tracking in self._healing_tracking.values():
+                if healing_active:
+                    tracking["status"] = "watching"
+                    tracking["message"] = (
+                        "Waiting for a verified automatic session target."
+                    )
+
+            if isinstance(intent["receiver"], dict) and intent["receiver"]:
+                self._healing_tracking["receiver"]["eligible"] = True
+                self._healing_tracking["receiver"]["message"] = (
+                    "Waiting for repeated AVR observations."
+                )
+
             self._state = {
                 "active": True,
                 "status": "checking",
@@ -184,6 +276,7 @@ class CinemaStateMonitor:
                 "summary": "Orion is comparing the intended and observed cinema state.",
                 "checked_at": None,
                 "mismatch_count": 0,
+                "healing": self._healing_summary(),
                 "components": {
                     "display": self._component(
                         "checking",
@@ -220,7 +313,7 @@ class CinemaStateMonitor:
 
         return self.get()
 
-    def update_intent(self, cinema=None, audio=None):
+    def update_intent(self, cinema=None, audio=None, handover=False):
 
         with self._lock:
             if not self._state["active"]:
@@ -232,17 +325,42 @@ class CinemaStateMonitor:
                     target is not None
                     and cinema.get("switched") is True
                 ):
+                    changed = target != self._intent["display"]
                     self._intent["display"] = target
+                    if changed:
+                        self._arm_healing("display")
 
             if isinstance(audio, dict):
                 target_guid = self._normalise_guid(
                     audio.get("target_guid")
                 )
                 if target_guid:
+                    changed = (
+                        target_guid != self._intent["spatial_guid"]
+                    )
                     self._intent["spatial_guid"] = target_guid
                     self._intent["spatial_name"] = self._spatial_name(
                         target_guid
                     )
+                    if changed:
+                        self._arm_healing("audio")
+
+            if handover:
+                for tracking in self._healing_tracking.values():
+                    tracking["signature"] = None
+                    tracking["observations"] = 0
+
+    def _arm_healing(self, component):
+
+        tracking = self._healing_tracking[component]
+        tracking["eligible"] = True
+        tracking["signature"] = None
+        tracking["observations"] = 0
+        if self._healing_active:
+            tracking["status"] = "watching"
+            tracking["message"] = (
+                "Waiting for repeated observations before any correction."
+            )
 
         return self.get()
 
@@ -254,6 +372,8 @@ class CinemaStateMonitor:
                 self._stop_event.set()
             self._stop_event = None
             self._intent = self._empty_intent()
+            self._healing_active = False
+            self._healing_tracking = self._empty_healing_tracking()
             self._state = self._inactive_state()
 
         return self.get()
@@ -464,6 +584,262 @@ class CinemaStateMonitor:
             message,
         )
 
+    def _healing_summary(self):
+
+        if not self._healing_active:
+            return {
+                "enabled": False,
+                "status": "disabled",
+                "message": "Bounded self-healing is off; observation remains active.",
+            }
+
+        statuses = {
+            tracking["status"]
+            for tracking in self._healing_tracking.values()
+        }
+
+        if "corrected" in statuses:
+            status = "corrected"
+            message = "A bounded correction was verified; observation continues."
+        elif "limited" in statuses:
+            status = "limited"
+            message = "A correction reached its per-session retry limit."
+        elif "manual" in statuses:
+            status = "manual"
+            message = "A likely manual choice is authoritative for this session."
+        elif "unsupported" in statuses:
+            status = "unsupported"
+            message = "An unverified or unsupported target was left unchanged."
+        elif "cooldown" in statuses:
+            status = "cooldown"
+            message = "A bounded correction is waiting for its cooldown."
+        elif "watching" in statuses or "observation_failed" in statuses:
+            status = "watching"
+            message = "Corrections require repeated matching observations."
+        else:
+            status = "ready"
+            message = "Verified targets are stable; later changes are preserved."
+
+        return {
+            "enabled": True,
+            "status": status,
+            "message": message,
+        }
+
+    @staticmethod
+    def _healing_public(tracking):
+
+        return {
+            "status": tracking["status"],
+            "attempts": tracking["attempts"],
+            "observations": tracking["observations"],
+            "message": tracking["message"],
+        }
+
+    def _attempt_correction(self, name, intent):
+
+        if name == "display":
+            controller = self.display_restore
+            target = intent["display"]
+        elif name == "audio":
+            controller = self.spatial_audio
+            target = intent["spatial_guid"]
+        else:
+            controller = self.receiver_coordinator
+            target = intent["receiver"]
+
+        action = getattr(controller, "heal_active_target", None)
+
+        if not callable(action) or target is None:
+            return {
+                "status": "unsupported",
+                "attempted": False,
+                "message": (
+                    "Correction was skipped because no verified control path "
+                    "is available."
+                ),
+            }
+
+        try:
+            result = action(target)
+        except Exception:
+            result = None
+
+        if not isinstance(result, dict) or result.get("status") not in {
+            "corrected",
+            "current",
+            "failed",
+            "manual",
+            "unsupported",
+        }:
+            return {
+                "status": "failed",
+                "attempted": False,
+                "message": "Correction stopped safely without a verified result.",
+            }
+
+        labels = {
+            "display": "display",
+            "audio": "Windows audio",
+            "receiver": "AVR",
+        }
+        label = labels[name]
+        messages = {
+            "corrected": (
+                f"Orion verified one bounded {label} correction."
+            ),
+            "current": (
+                f"The verified {label} target already matches."
+            ),
+            "failed": (
+                f"The bounded {label} correction was not verified."
+            ),
+            "manual": (
+                f"The {label} change appears manual and was preserved."
+            ),
+            "unsupported": (
+                f"The {label} target or control path is not verified for correction."
+            ),
+        }
+
+        return {
+            "status": result["status"],
+            "attempted": result.get("attempted") is True,
+            "message": messages[result["status"]],
+        }
+
+    def _apply_healing(self, components, intent, generation):
+
+        with self._lock:
+
+            if (
+                not self._state["active"]
+                or self._generation != generation
+            ):
+                return components
+
+            for name, component in components.items():
+                tracking = self._healing_tracking[name]
+                status = component["status"]
+
+                if not self._healing_active:
+                    tracking["status"] = "disabled"
+                    tracking["message"] = (
+                        "Bounded self-healing is disabled."
+                    )
+
+                elif status == "healthy":
+                    tracking["eligible"] = False
+                    tracking["signature"] = None
+                    tracking["observations"] = 0
+                    tracking["status"] = "stable"
+                    tracking["message"] = (
+                        "The verified target is stable; later user changes "
+                        "will be preserved."
+                    )
+
+                elif status in {"unavailable", "not_monitored"}:
+                    tracking["signature"] = None
+                    tracking["observations"] = 0
+                    tracking["status"] = (
+                        "observation_failed"
+                        if status == "unavailable"
+                        else "not_configured"
+                    )
+                    tracking["message"] = (
+                        "No correction can run without a fresh safe observation."
+                        if status == "unavailable"
+                        else "No automatic target is configured for this component."
+                    )
+
+                elif tracking["attempts"] >= self.max_attempts:
+                    tracking["eligible"] = False
+                    tracking["status"] = "limited"
+                    tracking["message"] = (
+                        "The per-session correction limit was reached."
+                    )
+
+                elif not tracking["eligible"]:
+                    if tracking["status"] not in {
+                        "manual",
+                        "unsupported",
+                        "limited",
+                    }:
+                        tracking["status"] = "manual"
+                        tracking["message"] = (
+                            "The change occurred after the target was stable and "
+                            "is treated as manual."
+                        )
+
+                else:
+                    signature = (
+                        component.get("expected"),
+                        component.get("observed"),
+                    )
+
+                    if tracking["signature"] == signature:
+                        tracking["observations"] += 1
+                    else:
+                        tracking["signature"] = signature
+                        tracking["observations"] = 1
+
+                    tracking["status"] = "watching"
+                    tracking["message"] = (
+                        "Waiting for repeated identical mismatch observations."
+                    )
+
+                    if (
+                        tracking["observations"]
+                        >= self.mismatch_observations
+                    ):
+                        now = self.clock()
+                        last_attempt = tracking["last_attempt"]
+
+                        if (
+                            last_attempt is None
+                            or now - last_attempt >= self.cooldown
+                        ):
+                            result = self._attempt_correction(name, intent)
+                            outcome = result["status"]
+
+                            if outcome in {"corrected", "failed"}:
+                                tracking["attempts"] += 1
+                                tracking["last_attempt"] = now
+                                tracking["signature"] = None
+                                tracking["observations"] = 0
+
+                            tracking["status"] = outcome
+                            tracking["message"] = result["message"]
+
+                            if outcome in {"manual", "unsupported", "current"}:
+                                tracking["eligible"] = False
+
+                            if (
+                                tracking["attempts"] >= self.max_attempts
+                                and outcome == "failed"
+                            ):
+                                tracking["eligible"] = False
+                                tracking["status"] = "limited"
+                                tracking["message"] = (
+                                    "The per-session correction limit was reached."
+                                )
+                        else:
+                            tracking["status"] = "cooldown"
+                            tracking["message"] = (
+                                "The correction cooldown is active."
+                            )
+
+                component["healing"] = self._healing_public(tracking)
+
+                if (
+                    self._healing_active
+                    and status == "mismatch"
+                    and tracking["status"] != "watching"
+                ):
+                    component["message"] = tracking["message"]
+
+            return components
+
     def observe_once(self, generation=None):
 
         with self._lock:
@@ -491,6 +867,11 @@ class CinemaStateMonitor:
             "audio": self._observe_audio(intent),
             "receiver": self._observe_receiver(intent["receiver"]),
         }
+        components = self._apply_healing(
+            components,
+            intent,
+            current_generation,
+        )
         mismatches = sum(
             component["status"] == "mismatch"
             for component in components.values()
@@ -503,11 +884,28 @@ class CinemaStateMonitor:
         if mismatches:
             status = "mismatch"
             label = "Attention needed"
-            summary = (
+            prefix = (
                 f"{mismatches} cinema component"
                 + ("s differ" if mismatches != 1 else " differs")
-                + " from Orion's active-session target. No changes were made."
+                + " from Orion's active-session target. "
             )
+            healing_statuses = {
+                component["healing"]["status"]
+                for component in components.values()
+            }
+
+            if "corrected" in healing_statuses:
+                summary = (
+                    prefix
+                    + "A bounded correction was verified; fresh observation is pending."
+                )
+            elif self._healing_active and "watching" in healing_statuses:
+                summary = (
+                    prefix
+                    + "Orion is waiting for repeated observations before any correction."
+                )
+            else:
+                summary = prefix + "No changes were made."
         elif unavailable:
             status = "unavailable"
             label = "Observation incomplete"
@@ -527,6 +925,7 @@ class CinemaStateMonitor:
             "summary": summary,
             "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "mismatch_count": mismatches,
+            "healing": self._healing_summary(),
             "components": components,
         }
 
@@ -545,8 +944,12 @@ class CinemaStateMonitor:
         with self._lock:
             return {
                 **self._state,
+                "healing": dict(self._state.get("healing") or {}),
                 "components": {
-                    name: dict(component)
+                    name: {
+                        **component,
+                        "healing": dict(component.get("healing") or {}),
+                    }
                     for name, component in self._state["components"].items()
                 },
             }
