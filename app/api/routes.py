@@ -51,6 +51,7 @@ from app.nuvio_bridge import nuvio_aiostreams_bridge
 from app.onboarding import OnboardingAssistant, OnboardingError
 from app.playback.history import PlaybackHistory
 from app.player_capabilities import PlayerCapabilityRegistry
+from app.providers.failover import provider_failover_status
 from app.recovery_status import display_recovery_status
 from app.receivers.manager import ReceiverManager
 from app.receivers.coordinator import ReceiverCoordinator
@@ -406,6 +407,7 @@ def _dashboard_context():
         "setup_profile": _setup_profile_status(),
         "audio_guidance": audio_guidance_status.get(),
         "cinema_state": cinema_state_monitor.get(),
+        "provider_failover": provider_failover_status.get(),
         "audio_guidance_token": audio_guidance_token,
         "service_control_token": service_control_token,
         "stremio_status": stremio_status,
@@ -450,6 +452,17 @@ def cinema_state_status_route():
 
     response = make_response(
         cinema_state_monitor.get()
+    )
+    response.headers["Cache-Control"] = "no-store"
+
+    return response
+
+
+@home.get("/provider-failover/status")
+def provider_failover_status_route():
+
+    response = make_response(
+        provider_failover_status.get()
     )
     response.headers["Cache-Control"] = "no-store"
 
@@ -694,6 +707,22 @@ def setup_save_route():
             "providers": request.form.getlist(
                 "providers"
             ),
+            "provider_failover": {
+                "enabled": (
+                    request.form.get(
+                        "provider_failover_enabled"
+                    )
+                    == "on"
+                ),
+                "preferred": request.form.get(
+                    "preferred_provider",
+                    "",
+                ),
+                "backup": request.form.get(
+                    "backup_provider",
+                    "",
+                ),
+            },
         }
         setup_profile_manager.save(profile)
         service_status.reload()

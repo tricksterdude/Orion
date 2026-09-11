@@ -69,6 +69,23 @@ player process by itself is never treated as proof of playback.
 
 Orion resolves FFprobe from the active command path, an explicit `ORION_FFPROBE` override, the current user's WinGet links, standard FFmpeg installations, or Chocolatey. This keeps technical analysis available when Orion runs in the background with a different `PATH` from an interactive terminal.
 
+### Provider failover
+
+Playback providers remain independent and all enabled providers are monitored
+by default. Setup can instead enable one preferred provider and one distinct,
+enabled backup. Orion checks the provider capability and, when the provider has
+a configured local service, its HTTP health without exposing the service URL in
+the status shown on the homepage.
+
+An unavailable or unhealthy preferred provider selects a healthy backup at
+startup so playback recovery can hear either path. Once the preferred provider
+has started healthy, it must fail three consecutive checks before Orion changes
+detectors. Orion requires two healthy checks before returning from the backup.
+It never starts or stops a provider detector during an active playback session;
+a pending change waits until playback has ended. If neither choice is healthy,
+the local homepage reports that provider attention is required. The policy does
+not reroute stream URLs, change add-on configuration or launch a player.
+
 ---
 
 ### Cinema Engine
@@ -88,5 +105,5 @@ Responsibilities include:
 
 - Add stable Jellyfin and Plex adapters through the common provider contract
 - Generate setup, homepage and tray player choices from one capability registry
-- Offer opt-in, health-aware failover between a preferred provider and backup
+- Offer additional provider health adapters through the failover contract
 - Add privacy-safe aggregate local playback insights

@@ -19,6 +19,7 @@ originals = {
     "checkup_latest": routes.cinema_checkup.latest,
     "setup_status": routes._setup_profile_status,
     "tmdb_status": routes._tmdb_setting_status,
+    "provider_failover": routes.provider_failover_status.get(),
 }
 
 
@@ -132,6 +133,18 @@ try:
     routes._tmdb_setting_status = lambda: {
         "available": True, "configured": False,
     }
+    routes.provider_failover_status.set({
+        "enabled": True,
+        "state": "backup",
+        "label": "Backup provider active",
+        "summary": (
+            "AIOStreams remained unavailable, so Orion is "
+            "monitoring UsenetStreamer."
+        ),
+        "preferred": "AIOStreams",
+        "backup": "UsenetStreamer",
+        "active": ["UsenetStreamer"],
+    })
 
     client = OrionAPIServer().app.test_client()
     response = client.get("/")
@@ -182,6 +195,18 @@ try:
     assert 'id="cinema-state"' in page
     assert "/cinema-state/status" in page
     assert "Read-only observation" in page
+    assert 'id="provider-failover"' in page
+    assert "Backup provider active" in page
+    assert "/provider-failover/status" in page
+
+    failover_response = client.get(
+        "/provider-failover/status"
+    )
+    assert failover_response.status_code == 200
+    assert failover_response.json["state"] == "backup"
+    assert "no-store" in failover_response.headers[
+        "Cache-Control"
+    ]
 
     print("✓ Live playback signal and read-only state remain on the homepage")
 
@@ -263,6 +288,9 @@ finally:
     routes.cinema_checkup.latest = originals["checkup_latest"]
     routes._setup_profile_status = originals["setup_status"]
     routes._tmdb_setting_status = originals["tmdb_status"]
+    routes.provider_failover_status.set(
+        originals["provider_failover"]
+    )
 
 print()
 print("✓ Orion home page test passed")

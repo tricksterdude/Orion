@@ -10,7 +10,8 @@ The first component that needs configuration copies the existing installation
 into `data/profile`:
 
 - `services.json` — monitored service names, containers, ports and addresses
-- `providers.json` — enabled playback-provider adapters
+- `providers.json` — enabled playback-provider adapters and optional preferred
+  and backup selection
 - `media.json` — display baseline, automatic audio policy and player
 - `setup.json` — whether the guided setup has been reviewed
 
@@ -59,6 +60,8 @@ schema contains only:
   content-directed audio and playback preferences
 - Configured Docker service endpoints
 - Enabled Orion playback providers
+- Optional provider failover preference; health results remain live local
+  state and are not exported
 
 It does not include API keys, passwords, AIOStreams sessions, playback
 history, recovery checkpoints or backup data.
@@ -66,3 +69,5 @@ history, recovery checkpoints or backup data.
 Imports are limited to 256 KB. Orion validates the complete profile before
 creating a backup and changing any local file. Unsupported providers,
 malformed service URLs, invalid ports and duplicate services are rejected.
+Enabled failover also requires two different providers that are both enabled
+in the same profile.

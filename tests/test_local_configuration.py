@@ -102,7 +102,14 @@ with TemporaryDirectory() as directory:
         (root / "config" / "providers.json").read_text(
             encoding="utf-8"
         )
-    ) == {"providers": []}
+    ) == {
+        "providers": [],
+        "failover": {
+            "enabled": False,
+            "preferred": "",
+            "backup": "",
+        },
+    }
     assert json.loads(
         (root / "data" / "media_profile.json").read_text(
             encoding="utf-8"
@@ -117,9 +124,11 @@ with TemporaryDirectory() as directory:
         project_root=directory
     )
     services = configuration.read("services")
+    providers = configuration.read("providers")
     media = configuration.read("media")
 
     assert services == {"services": []}
+    assert providers["failover"]["enabled"] is False
     assert media["display"]["desktop_refresh_rate"] == 60
     assert media["audio"]["receiver_adapter"] == "none"
     assert media["audio"]["receiver_host"] == ""

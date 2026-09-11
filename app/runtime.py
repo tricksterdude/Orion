@@ -1085,6 +1085,17 @@ class OrionRuntime:
 
                     self.history.refresh_receiver()
 
+                refresh_providers = getattr(
+                    self.providers,
+                    "refresh",
+                    None,
+                )
+
+                if callable(refresh_providers):
+                    refresh_providers(
+                        session_active=session_active
+                    )
+
                 time.sleep(1)
 
         except KeyboardInterrupt:

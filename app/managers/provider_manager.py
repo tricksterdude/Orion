@@ -1,6 +1,16 @@
 import json
+import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event, Thread
 
-from app.local_configuration import providers_config_path
+from app.local_configuration import (
+    providers_config_path,
+    services_config_path,
+)
+from app.providers.failover import (
+    ProviderHealth,
+    provider_failover_status,
+)
 from app.providers.playback.aiostreams import (
     AIOStreamsPlaybackProvider,
 )
@@ -13,6 +23,10 @@ from app.providers.playback.nuvio import (
 
 
 class ProviderManager:
+
+    REFRESH_INTERVAL = 15
+    FAILURE_THRESHOLD = 3
+    RECOVERY_THRESHOLD = 2
 
     PROVIDERS = {
         "AIOStreams": AIOStreamsPlaybackProvider,
@@ -27,6 +41,10 @@ class ProviderManager:
         on_stopped=None,
         enabled_providers=None,
         provider_types=None,
+        failover=None,
+        health_check=None,
+        status_store=None,
+        clock=None,
     ):
 
         if enabled_providers is None:
@@ -39,6 +57,11 @@ class ProviderManager:
                 enabled_providers = document.get(
                     "providers",
                     [],
+                )
+                failover = (
+                    failover
+                    if failover is not None
+                    else document.get("failover")
                 )
             except (OSError, ValueError, TypeError):
                 enabled_providers = []
@@ -54,24 +77,409 @@ class ProviderManager:
             for name in enabled_providers
             if name in types
         ]
+        self._providers_by_name = {
+            provider.name: provider
+            for provider in self.providers
+        }
+        self.failover = self._normalise_failover(
+            failover
+        )
+        self.health_check = (
+            health_check
+            or ProviderHealth(
+                services_path=services_config_path()
+            ).check
+        )
+        self.status_store = (
+            status_store or provider_failover_status
+        )
+        self.clock = clock or time.monotonic
+        self._started = set()
+        self._last_refresh = None
+        self._refresh_thread = None
+        self._stopping = Event()
+        self._failures = {}
+        self._recoveries = {}
+
+    def _normalise_failover(self, failover):
+
+        source = (
+            failover
+            if isinstance(failover, dict)
+            else {}
+        )
+        preferred = str(
+            source.get("preferred") or ""
+        ).strip()
+        backup = str(
+            source.get("backup") or ""
+        ).strip()
+        enabled = source.get("enabled") is True
+        valid = bool(
+            enabled
+            and preferred != backup
+            and preferred in self._providers_by_name
+            and backup in self._providers_by_name
+        )
+
+        return {
+            "enabled": valid,
+            "preferred": preferred or None,
+            "backup": backup or None,
+        }
+
+    def _observe(self, name):
+
+        provider = self._providers_by_name.get(name)
+
+        if provider is None:
+            return {
+                "available": False,
+                "healthy": False,
+            }
+
+        try:
+            result = self.health_check(name, provider)
+        except Exception:
+            result = None
+
+        if isinstance(result, dict):
+            return {
+                "available": bool(
+                    result.get("available")
+                ),
+                "healthy": bool(result.get("healthy")),
+            }
+
+        return {
+            "available": bool(result),
+            "healthy": bool(result),
+        }
+
+    def _start(self, name):
+
+        if name in self._started:
+            return True
+
+        provider = self._providers_by_name.get(name)
+
+        if provider is None:
+            return False
+
+        try:
+            provider.start()
+        except Exception:
+            return False
+
+        self._started.add(name)
+        print(f"✓ Starting {name}")
+        return True
+
+    def _stop(self, name):
+
+        if name not in self._started:
+            return
+
+        provider = self._providers_by_name.get(name)
+
+        try:
+            provider.stop()
+        except Exception:
+            pass
+
+        self._started.discard(name)
+
+    def _select_only(self, name):
+
+        if not self._start(name):
+            return False
+
+        for started in tuple(self._started):
+            if started != name:
+                self._stop(started)
+
+        return True
+
+    def _publish(self, state, summary):
+
+        labels = {
+            "preferred": "Preferred provider ready",
+            "degraded": "Checking preferred provider",
+            "backup": "Backup provider active",
+            "held": "Current provider retained",
+            "unavailable": "Providers unavailable",
+        }
+        self.status_store.set(
+            {
+                **self.failover,
+                "state": state,
+                "label": labels.get(
+                    state,
+                    "Provider failover",
+                ),
+                "summary": summary,
+                "active": sorted(self._started),
+            }
+        )
+
+    def _count(self, mapping, name, condition):
+
+        mapping[name] = (
+            mapping.get(name, 0) + 1
+            if condition
+            else 0
+        )
+        return mapping[name]
 
     def start(self):
 
-        for provider in self.providers:
+        self._stopping.clear()
 
-            if provider.is_available():
+        if not self.failover["enabled"]:
+            for provider in self.providers:
+                try:
+                    available = provider.is_available()
+                except Exception:
+                    available = False
 
-                print(
-                    f"✓ Starting {provider.name}"
+                if available:
+                    self._start(provider.name)
+
+            self.status_store.set(
+                {
+                    "enabled": False,
+                    "active": sorted(self._started),
+                }
+            )
+            return
+
+        self.refresh(force=True)
+
+    def refresh(self, session_active=False, force=False):
+
+        if not self.failover["enabled"]:
+            return self.status_store.get()
+
+        now = self.clock()
+
+        if (
+            not force
+            and self._last_refresh is not None
+            and now - self._last_refresh
+            < self.REFRESH_INTERVAL
+        ):
+            return self.status_store.get()
+
+        self._last_refresh = now
+
+        if force:
+            return self._refresh_now(
+                session_active=session_active
+            )
+
+        if (
+            self._refresh_thread is not None
+            and self._refresh_thread.is_alive()
+        ):
+            return self.status_store.get()
+
+        self._refresh_thread = Thread(
+            target=self._refresh_now,
+            kwargs={"session_active": session_active},
+            name="orion-provider-health",
+            daemon=True,
+        )
+        self._refresh_thread.start()
+
+        return self.status_store.get()
+
+    def _refresh_now(self, session_active=False):
+
+        preferred = self.failover["preferred"]
+        backup = self.failover["backup"]
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            preferred_future = executor.submit(
+                self._observe,
+                preferred,
+            )
+            backup_future = executor.submit(
+                self._observe,
+                backup,
+            )
+            preferred_health = preferred_future.result()
+            backup_health = backup_future.result()
+
+        if self._stopping.is_set():
+            return self.status_store.get()
+
+        active = next(iter(self._started), None)
+
+        preferred_failures = self._count(
+            self._failures,
+            preferred,
+            not preferred_health["healthy"],
+        )
+        preferred_recoveries = self._count(
+            self._recoveries,
+            preferred,
+            preferred_health["healthy"],
+        )
+
+        if active is None:
+            if preferred_health["healthy"]:
+                if self._select_only(preferred):
+                    state = "preferred"
+                    summary = f"Orion is monitoring {preferred}."
+                elif (
+                    backup_health["healthy"]
+                    and self._select_only(backup)
+                ):
+                    state = "backup"
+                    summary = (
+                        f"{preferred} could not start, so Orion is "
+                        f"monitoring {backup}."
+                    )
+                else:
+                    state = "unavailable"
+                    summary = (
+                        "Neither the preferred nor backup playback "
+                        "provider could be started."
+                    )
+            elif (
+                backup_health["healthy"]
+                and self._select_only(backup)
+            ):
+                state = "backup"
+                summary = (
+                    f"{preferred} is unavailable, so Orion is "
+                    f"monitoring {backup}."
+                )
+            elif preferred_health["available"]:
+                if self._select_only(preferred):
+                    state = "degraded"
+                    summary = (
+                        f"Orion is monitoring {preferred}, but no "
+                        "healthy backup is currently available."
+                    )
+                else:
+                    state = "unavailable"
+                    summary = (
+                        "Neither the preferred nor backup playback "
+                        "provider could be started."
+                    )
+            else:
+                state = "unavailable"
+                summary = (
+                    "Neither the preferred nor backup playback "
+                    "provider is currently available."
                 )
 
-                provider.start()
+            self._publish(state, summary)
+            return self.status_store.get()
+
+        if active == preferred:
+            if preferred_health["healthy"]:
+                self._publish(
+                    "preferred",
+                    f"Orion is monitoring {preferred}.",
+                )
+            elif preferred_failures < self.FAILURE_THRESHOLD:
+                self._publish(
+                    "degraded",
+                    f"Orion is confirming whether {preferred} "
+                    "needs its backup.",
+                )
+            elif session_active:
+                self._publish(
+                    "held",
+                    f"{preferred} needs attention, but Orion will "
+                    "not switch providers during active playback.",
+                )
+            elif backup_health["healthy"]:
+                if self._select_only(backup):
+                    self._publish(
+                        "backup",
+                        f"{preferred} remained unavailable, so Orion "
+                        f"is monitoring {backup}.",
+                    )
+                else:
+                    self._publish(
+                        "held",
+                        f"{backup} could not start, so Orion kept "
+                        f"monitoring {preferred}.",
+                    )
+            else:
+                self._stop(preferred)
+                self._publish(
+                    "unavailable",
+                    "Neither the preferred nor backup playback "
+                    "provider is currently healthy.",
+                )
+
+            return self.status_store.get()
+
+        if active == backup:
+            backup_failures = self._count(
+                self._failures,
+                backup,
+                not backup_health["healthy"],
+            )
+
+            if (
+                preferred_recoveries
+                >= self.RECOVERY_THRESHOLD
+            ):
+                if session_active:
+                    self._publish(
+                        "held",
+                        f"{preferred} recovered, but Orion will "
+                        f"keep {backup} until playback stops.",
+                    )
+                else:
+                    if self._select_only(preferred):
+                        self._publish(
+                            "preferred",
+                            f"{preferred} recovered and is being "
+                            "monitored again.",
+                        )
+                    else:
+                        self._publish(
+                            "backup",
+                            f"{preferred} recovered but could not "
+                            f"start, so Orion kept {backup}.",
+                        )
+            elif (
+                backup_failures >= self.FAILURE_THRESHOLD
+                and not session_active
+            ):
+                self._stop(backup)
+                self._publish(
+                    "unavailable",
+                    "Neither the preferred nor backup playback "
+                    "provider is currently healthy.",
+                )
+            else:
+                self._publish(
+                    "backup",
+                    f"Orion is monitoring {backup} while it checks "
+                    f"whether {preferred} has recovered.",
+                )
+
+        return self.status_store.get()
 
     def stop(self):
 
-        for provider in self.providers:
+        self._stopping.set()
 
-            provider.stop()
+        if (
+            self._refresh_thread is not None
+            and self._refresh_thread.is_alive()
+        ):
+            self._refresh_thread.join(timeout=6)
+
+        for name in tuple(self._started):
+            self._stop(name)
 
     def reset(self):
 

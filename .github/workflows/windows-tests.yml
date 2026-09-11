@@ -79,6 +79,7 @@ jobs:
             "tests/test_setup_profile.py",
             "tests/test_setup_page.py",
             "tests/test_provider_selection.py",
+            "tests/test_provider_failover.py",
             "tests/test_diagnostics_page.py",
             "tests/test_home_page.py",
             "tests/test_container_update_route.py",
