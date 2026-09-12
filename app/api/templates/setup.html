@@ -1041,6 +1041,23 @@
                             </p>
                         </div>
                         <div class="field-full">
+                            <label for="jellyfin-host">
+                                Jellyfin server address
+                            </label>
+                            <input
+                                id="jellyfin-host"
+                                name="jellyfin_host"
+                                type="text"
+                                placeholder="192.168.1.50:8096"
+                                value="{{ profile.media.playback.jellyfin_host }}"
+                            >
+                            <p class="hint">
+                                Needed only if Jellyfin is selected above.
+                                Must be on your local network. Add the API
+                                key on the Settings page.
+                            </p>
+                        </div>
+                        <div class="field-full">
                             <label class="choice">
                                 <input
                                     type="checkbox"
