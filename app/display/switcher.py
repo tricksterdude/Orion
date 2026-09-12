@@ -16,17 +16,24 @@ from app.display.mode import DisplayMode
 
 class DisplaySwitcher:
 
-    def __init__(self, device_name=None):
+    def __init__(self, device_name=None, unavailable=False):
 
         self.user32 = ctypes.windll.user32
         self.device_name = device_name
-        self.adapter = DisplayAdapter(device_name)
+        self.unavailable = unavailable
+        self.adapter = DisplayAdapter(
+            device_name,
+            unavailable=unavailable,
+        )
 
     def can_switch(self, target: DisplayMode) -> bool:
 
         return target in self.adapter.available_modes()
 
     def _build_devmode(self, target: DisplayMode):
+
+        if self.unavailable:
+            return None
 
         devmode = DEVMODE()
         devmode.dmSize = ctypes.sizeof(DEVMODE)

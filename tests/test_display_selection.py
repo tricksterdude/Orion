@@ -1,5 +1,8 @@
+from app.display.adapter import DisplayAdapter
+from app.display.mode import DisplayMode
 from app.display.registry import DisplayInfo
 from app.display.selection import resolve_device_name
+from app.display.switcher import DisplaySwitcher
 
 
 print("=" * 60)
@@ -70,3 +73,22 @@ assert resolve_device_name(
 ) is None
 
 print("✓ A missing or ambiguous saved monitor never guesses")
+
+unavailable_adapter = DisplayAdapter(None, unavailable=True)
+
+assert unavailable_adapter.current_mode() is None
+assert unavailable_adapter.available_modes() == []
+assert unavailable_adapter.cinema_modes() == []
+
+unavailable_switcher = DisplaySwitcher(None, unavailable=True)
+sample_mode = DisplayMode(width=3840, height=2160, refresh=24, bits=32)
+
+assert unavailable_switcher.can_switch(sample_mode) is False
+assert unavailable_switcher.test_switch(sample_mode) is False
+assert unavailable_switcher.apply_switch(sample_mode) is False
+assert unavailable_switcher.switch(sample_mode) is False
+
+print(
+    "✓ An unavailable target refuses every read and switch instead of "
+    "acting on Windows' default display"
+)

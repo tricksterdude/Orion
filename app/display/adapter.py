@@ -8,12 +8,20 @@ from app.display.mode import DisplayMode
 
 class DisplayAdapter:
 
-    def __init__(self, device_name=None):
+    def __init__(self, device_name=None, unavailable=False):
 
         self.user32 = ctypes.windll.user32
         self.device_name = device_name
+        # Set when a configured display could not be resolved (missing or
+        # ambiguous). Every method then reports "no display" instead of
+        # silently falling back to whatever Windows currently calls
+        # primary — callers already know how to treat that safely.
+        self.unavailable = unavailable
 
     def current_mode(self):
+
+        if self.unavailable:
+            return None
 
         devmode = DEVMODE()
         devmode.dmSize = ctypes.sizeof(DEVMODE)
@@ -35,6 +43,9 @@ class DisplayAdapter:
         )
 
     def available_modes(self):
+
+        if self.unavailable:
+            return []
 
         modes = []
         index = 0

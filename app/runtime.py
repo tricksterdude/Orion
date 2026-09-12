@@ -36,17 +36,40 @@ class OrionRuntime:
             self.media_manager.get_selected_monitor_id()
         )
         device_name = resolve_device_name(selected_monitor_id)
+        # A monitor_id was saved but no longer resolves to exactly one
+        # connected display (missing or ambiguous). Never fall back to
+        # whatever Windows currently calls primary in that case — treat
+        # the display as unavailable so playback proceeds without any
+        # display switching, the same safe path already used when a
+        # display can't be read for any other reason.
+        display_target_unavailable = (
+            bool(selected_monitor_id) and device_name is None
+        )
 
-        if selected_monitor_id and device_name is None:
-            print(
+        if display_target_unavailable:
+            message = (
                 "Orion could not find the display you selected in "
-                "Setup. Using Windows' default display until it is "
-                "reconnected or a different one is chosen."
+                "Setup (it may be disconnected or no longer unique). "
+                "Display switching is paused until it's reconnected or "
+                "a different one is chosen in Setup."
+            )
+            print(message)
+            display_recovery_status.set(
+                {
+                    "status": "display_target_unavailable",
+                    "message": message,
+                }
             )
 
         self.restore = DisplayRestore(
-            adapter=DisplayAdapter(device_name),
-            switcher=DisplaySwitcher(device_name),
+            adapter=DisplayAdapter(
+                device_name,
+                unavailable=display_target_unavailable,
+            ),
+            switcher=DisplaySwitcher(
+                device_name,
+                unavailable=display_target_unavailable,
+            ),
             desktop_refresh=(
                 self.media_manager
                 .get_desktop_refresh_rate()
@@ -56,8 +79,14 @@ class OrionRuntime:
         self.engine = OrionEngine(
             cinema=CinemaSession(
                 engine=CinemaEngine(
-                    adapter=DisplayAdapter(device_name),
-                    switcher=DisplaySwitcher(device_name),
+                    adapter=DisplayAdapter(
+                        device_name,
+                        unavailable=display_target_unavailable,
+                    ),
+                    switcher=DisplaySwitcher(
+                        device_name,
+                        unavailable=display_target_unavailable,
+                    ),
                 )
             )
         )
@@ -85,7 +114,12 @@ class OrionRuntime:
         )
 
         if callable(configure_display):
-            configure_display(DisplayAdapter(device_name))
+            configure_display(
+                DisplayAdapter(
+                    device_name,
+                    unavailable=display_target_unavailable,
+                )
+            )
 
         self.display_checkpoint_ready = False
         self.stop_requested = stop_requested or (lambda: False)

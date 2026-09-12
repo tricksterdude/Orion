@@ -125,19 +125,31 @@ receiver_coordinator = ReceiverCoordinator()
 receiver_discovery = ReceiverDiscovery()
 
 try:
-    selected_device_name = resolve_device_name(
-        MediaManager().get_selected_monitor_id()
+    _selected_monitor_id = MediaManager().get_selected_monitor_id()
+    selected_device_name = resolve_device_name(_selected_monitor_id)
+    selected_display_unavailable = (
+        bool(_selected_monitor_id) and selected_device_name is None
     )
 except Exception:
     selected_device_name = None
+    selected_display_unavailable = False
 
 cinema_checkup = CinemaCheckup(
     diagnostics=system_diagnostics,
     setup_profile=setup_profile_manager,
-    display=DisplayAdapter(selected_device_name),
+    display=DisplayAdapter(
+        selected_device_name,
+        unavailable=selected_display_unavailable,
+    ),
     display_recovery=DisplayRestore(
-        adapter=DisplayAdapter(selected_device_name),
-        switcher=DisplaySwitcher(selected_device_name),
+        adapter=DisplayAdapter(
+            selected_device_name,
+            unavailable=selected_display_unavailable,
+        ),
+        switcher=DisplaySwitcher(
+            selected_device_name,
+            unavailable=selected_display_unavailable,
+        ),
     ),
     spatial_audio=spatial_audio_controller,
     history=history_store,
@@ -254,7 +266,10 @@ player_capability_registry = (
 )
 
 onboarding_assistant = OnboardingAssistant(
-    display=DisplayAdapter(selected_device_name),
+    display=DisplayAdapter(
+        selected_device_name,
+        unavailable=selected_display_unavailable,
+    ),
     audio_output=WindowsAudioOutput(),
     stremio=stremio_controller,
     nuvio=nuvio_controller,
