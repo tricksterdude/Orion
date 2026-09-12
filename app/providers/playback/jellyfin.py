@@ -125,6 +125,26 @@ class JellyfinPlaybackProvider(PlaybackProvider):
             {},
         )
 
+    # Jellyfin's own EDID/codec detection already knows whether a
+    # track carries object-based audio, exposed directly on the
+    # stream. Confirmed live: a plain 5.1 EAC3 track reports
+    # AudioSpatialFormat "None" here - not yet verified against a
+    # genuine Atmos/DTS:X source, so this mapping is best-effort from
+    # Jellyfin's documented API values.
+    SPATIAL_FORMAT_LABELS = {
+        "dolbyatmos": "Dolby Atmos",
+        "dtsx": "DTS:X",
+    }
+
+    @classmethod
+    def _immersive_audio(cls, audio_stream):
+
+        spatial_format = str(
+            audio_stream.get("AudioSpatialFormat") or ""
+        ).strip().lower()
+
+        return cls.SPATIAL_FORMAT_LABELS.get(spatial_format)
+
     @classmethod
     def _request_from_session(cls, session):
 
@@ -185,6 +205,7 @@ class JellyfinPlaybackProvider(PlaybackProvider):
         )
         hdr = video_range == "HDR"
         dolby_vision = "DOVI" in video_range_type.upper()
+        immersive_audio = cls._immersive_audio(audio_stream)
 
         return PlaybackRequest(
             title=item.get("Name"),
@@ -220,5 +241,6 @@ class JellyfinPlaybackProvider(PlaybackProvider):
             audio_sample_rate=audio_stream.get("SampleRate"),
             audio_bitrate=audio_stream.get("BitRate"),
             bitrate=video_stream.get("BitRate"),
+            immersive_audio=immersive_audio,
             source="Jellyfin",
         )

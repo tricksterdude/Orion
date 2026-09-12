@@ -74,6 +74,7 @@ DIRECT_SESSION = {
                 "ChannelLayout": "5.1",
                 "SampleRate": 48000,
                 "BitRate": 192000,
+                "AudioSpatialFormat": "DolbyAtmos",
             },
         ],
     }
@@ -112,6 +113,7 @@ assert request.dynamic_range == "Dolby Vision"
 assert request.video_codec == "hevc"
 assert request.audio_codec == "eac3"
 assert request.audio_channels == "5.1"
+assert request.immersive_audio == "Dolby Atmos"
 
 print("✓ A direct-play session is converted into cinema metadata")
 
@@ -168,10 +170,16 @@ assert transcoded_request.audio_codec == "aac"
 # Frame rate is never trusted from TranscodingInfo - only the source.
 assert transcoded_request.fps == 23.976
 assert transcoded_request.audio_channels == "6"
+# No AudioSpatialFormat at all (as with Jellyfin's real "None" case)
+# must never be mistaken for an immersive format.
+assert transcoded_request.immersive_audio is None
 
 print(
     "✓ A transcoded session reports what's actually reaching the "
     "screen, except frame rate, taken from the source"
+)
+print(
+    "✓ A plain track is never mistaken for an immersive audio format"
 )
 
 provider.stop()
