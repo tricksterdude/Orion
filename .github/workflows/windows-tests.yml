@@ -56,6 +56,7 @@ jobs:
             "tests/test_spatial_audio.py",
             "tests/test_audio_guidance.py",
             "tests/test_audio_guidance_routes.py",
+            "tests/test_cinema_state_observers.py",
             "tests/test_cinema_state_monitor.py",
             "tests/test_cinema_state_healing.py",
             "tests/test_cinema_state_routes.py",

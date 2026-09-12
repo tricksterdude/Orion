@@ -11,6 +11,12 @@ the current result for:
 - the configured AVR's power, input and mute values that the user explicitly
   allowed Orion to prepare.
 
+Display, Windows audio, AVR and television state are read by separate observer
+components with the same small interface. The session monitor combines those
+results and owns the bounded self-healing rules; the observers themselves never
+apply corrections. This keeps each hardware path independently testable without
+weakening the shared session safeguards.
+
 At session start, the current display mode and default audio endpoint become
 the safe baseline. A successfully confirmed cinema display switch or automatic
 spatial-audio selection replaces the corresponding baseline. In observe-only

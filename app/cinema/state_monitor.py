@@ -4,6 +4,20 @@ from datetime import datetime, timezone
 
 from app.audio.spatial_control import SpatialAudioController
 from app.audio.windows_output import WindowsAudioOutput
+from app.cinema.state_observers import (
+    AudioStateObserver,
+    DisplayStateObserver,
+    ReceiverStateObserver,
+    TelevisionStateObserver,
+    component_state,
+    display_mode,
+    format_display_mode,
+    format_receiver,
+    normalise,
+    normalise_guid,
+    safe_text,
+    spatial_name,
+)
 from app.display.adapter import DisplayAdapter
 from app.local_configuration import local_configuration
 from app.receivers.manager import ReceiverManager
@@ -16,6 +30,15 @@ class CinemaStateMonitor:
     MISMATCH_OBSERVATIONS = 3
     MAX_ATTEMPTS = 2
     COOLDOWN_SECONDS = 30.0
+
+    _component = staticmethod(component_state)
+    _safe_text = staticmethod(safe_text)
+    _mode = staticmethod(display_mode)
+    _format_mode = staticmethod(format_display_mode)
+    _normalise = staticmethod(normalise)
+    _normalise_guid = staticmethod(normalise_guid)
+    _spatial_name = staticmethod(spatial_name)
+    _format_receiver = staticmethod(format_receiver)
 
     def __init__(
         self,
@@ -40,6 +63,17 @@ class CinemaStateMonitor:
         self.spatial_audio = spatial_audio or SpatialAudioController()
         self.receiver_manager = receiver_manager or ReceiverManager()
         self.television_manager = television_manager or TelevisionManager()
+        self._observers = {
+            "display": DisplayStateObserver(self.display),
+            "audio": AudioStateObserver(
+                self.audio_output,
+                self.spatial_audio,
+            ),
+            "receiver": ReceiverStateObserver(self.receiver_manager),
+            "television": TelevisionStateObserver(
+                self.television_manager,
+            ),
+        }
         self.interval = float(interval or self.INTERVAL_SECONDS)
         self.configuration = configuration or local_configuration
         self.healing_enabled = healing_enabled
@@ -88,6 +122,7 @@ class CinemaStateMonitor:
             self.display_restore = display_restore
             if spatial_audio is not None:
                 self.spatial_audio = spatial_audio
+                self._observers["audio"].spatial_audio = spatial_audio
             self.receiver_coordinator = receiver_coordinator
 
     def _configured_healing(self):
@@ -114,22 +149,6 @@ class CinemaStateMonitor:
             "spatial_guid": None,
             "spatial_name": None,
             "receiver": None,
-        }
-
-    @classmethod
-    def _component(
-        cls,
-        status,
-        expected,
-        observed,
-        message,
-    ):
-
-        return {
-            "status": status,
-            "expected": cls._safe_text(expected),
-            "observed": cls._safe_text(observed),
-            "message": message,
         }
 
     @classmethod
@@ -162,63 +181,6 @@ class CinemaStateMonitor:
                 ),
             },
         }
-
-    @staticmethod
-    def _safe_text(value):
-
-        if value is None:
-            return None
-
-        text = " ".join(str(value).split())
-        return text[:160] or None
-
-    @staticmethod
-    def _mode(mode):
-
-        if mode is None:
-            return None
-
-        try:
-            return {
-                "width": int(mode.width),
-                "height": int(mode.height),
-                "refresh": int(mode.refresh),
-                "bits": int(mode.bits),
-            }
-        except (AttributeError, TypeError, ValueError):
-            return None
-
-    @staticmethod
-    def _format_mode(mode):
-
-        if not mode:
-            return None
-
-        return (
-            f"{mode['width']}×{mode['height']} @ "
-            f"{mode['refresh']} Hz"
-        )
-
-    @staticmethod
-    def _normalise(value):
-
-        return str(value or "").strip().casefold()
-
-    @staticmethod
-    def _normalise_guid(value):
-
-        return str(value or "").strip().upper()
-
-    @classmethod
-    def _spatial_name(cls, guid):
-
-        expected = cls._normalise_guid(guid)
-
-        for name, known_guid in SpatialAudioController.FORMAT_GUIDS.items():
-            if cls._normalise_guid(known_guid) == expected:
-                return name
-
-        return "Configured spatial audio" if expected else None
 
     def _baseline(self):
 
@@ -398,245 +360,19 @@ class CinemaStateMonitor:
 
     def _observe_display(self, expected):
 
-        expected_text = self._format_mode(expected)
-
-        try:
-            observed = self._mode(self.display.current_mode())
-        except Exception:
-            observed = None
-
-        if observed is None:
-            return self._component(
-                "unavailable",
-                expected_text,
-                None,
-                "Orion could not safely read the current Windows display mode.",
-            )
-
-        observed_text = self._format_mode(observed)
-
-        if expected is None:
-            return self._component(
-                "unavailable",
-                None,
-                observed_text,
-                "No safe active-session display target was available.",
-            )
-
-        if observed != expected:
-            return self._component(
-                "mismatch",
-                expected_text,
-                observed_text,
-                "The Windows display mode differs from Orion's active-session target.",
-            )
-
-        return self._component(
-            "healthy",
-            expected_text,
-            observed_text,
-            "The Windows display mode matches the active-session target.",
-        )
+        return self._observers["display"].observe(expected)
 
     def _observe_audio(self, intent):
 
-        expected_name = intent.get("audio_name")
-        expected_spatial = intent.get("spatial_name")
-        expected_parts = [part for part in (expected_name, expected_spatial) if part]
-        expected_text = " · ".join(expected_parts) or None
-
-        try:
-            endpoint = self.audio_output.default_endpoint()
-            observed_name = self._safe_text(endpoint.name)
-            active = bool(endpoint.active)
-        except Exception:
-            return self._component(
-                "unavailable",
-                expected_text,
-                None,
-                "Orion could not safely read the default Windows audio output.",
-            )
-
-        observed_parts = [observed_name]
-        spatial_matches = True
-        spatial_unavailable = False
-
-        if intent.get("spatial_guid"):
-            try:
-                spatial = self.spatial_audio.tools.default_multimedia_endpoint()
-                observed_guid = self._normalise_guid(
-                    spatial.get("spatial_guid")
-                )
-                observed_parts.append(self._spatial_name(observed_guid) or "Spatial audio off")
-                spatial_matches = observed_guid == intent["spatial_guid"]
-            except Exception:
-                spatial_unavailable = True
-
-        observed_text = " · ".join(part for part in observed_parts if part)
-
-        if expected_name is None:
-            return self._component(
-                "unavailable",
-                expected_text,
-                observed_text,
-                "No safe active-session Windows audio target was available.",
-            )
-
-        if spatial_unavailable:
-            return self._component(
-                "unavailable",
-                expected_text,
-                observed_text,
-                "The audio output is available, but its intended spatial format could not be observed.",
-            )
-
-        if (
-            not active
-            or self._normalise(observed_name) != self._normalise(expected_name)
-            or not spatial_matches
-        ):
-            return self._component(
-                "mismatch",
-                expected_text,
-                observed_text,
-                "The default Windows audio path differs from Orion's active-session target.",
-            )
-
-        return self._component(
-            "healthy",
-            expected_text,
-            observed_text,
-            "The default Windows audio path matches the active-session target.",
-        )
-
-    @classmethod
-    def _format_receiver(cls, state):
-
-        if not isinstance(state, dict):
-            return None
-
-        parts = []
-        name = cls._safe_text(state.get("name"))
-        if name:
-            parts.append(name)
-        if state.get("power"):
-            parts.append(str(state["power"]).title())
-        if state.get("selected_input"):
-            parts.append("Input " + cls._safe_text(state["selected_input"]))
-        if isinstance(state.get("muted"), bool):
-            parts.append("Muted" if state["muted"] else "Unmuted")
-        if state.get("sound_mode"):
-            parts.append(cls._safe_text(state["sound_mode"]))
-        return " · ".join(parts) or None
+        return self._observers["audio"].observe(intent)
 
     def _observe_receiver(self, expected):
 
-        if expected is None:
-            return self._component(
-                "not_monitored",
-                None,
-                None,
-                "No receiver is configured.",
-            )
-
-        try:
-            observed = self.receiver_manager.observe()
-        except Exception:
-            observed = None
-
-        expected_text = self._format_receiver(expected)
-
-        if not isinstance(observed, dict) or not observed.get("available"):
-            return self._component(
-                "unavailable",
-                expected_text,
-                None,
-                "Orion could not safely read the configured receiver.",
-            )
-
-        safe_observed = {
-            "name": observed.get("name"),
-            "power": observed.get("power"),
-            "selected_input": observed.get("selected_input"),
-            "muted": observed.get("muted"),
-            "sound_mode": observed.get("sound_mode"),
-        }
-        observed_text = self._format_receiver(safe_observed)
-        mismatched = False
-
-        for key in ("power", "selected_input"):
-            if expected.get(key) is not None:
-                mismatched = mismatched or (
-                    self._normalise(observed.get(key))
-                    != self._normalise(expected.get(key))
-                )
-
-        if isinstance(expected.get("muted"), bool):
-            mismatched = mismatched or (
-                observed.get("muted") is not expected["muted"]
-            )
-
-        if mismatched:
-            return self._component(
-                "mismatch",
-                expected_text,
-                observed_text,
-                "The receiver differs from Orion's active-session target; Orion left it unchanged.",
-            )
-
-        if expected_text:
-            message = "The receiver matches the active-session target."
-        else:
-            message = "The configured receiver is available in observe-only mode."
-
-        return self._component(
-            "healthy",
-            expected_text,
-            observed_text,
-            message,
-        )
+        return self._observers["receiver"].observe(expected)
 
     def _observe_television(self):
 
-        try:
-            observed = self.television_manager.observe()
-        except Exception:
-            observed = {"available": False}
-
-        if observed is None:
-            return self._component(
-                "not_monitored",
-                None,
-                None,
-                "No television monitor is configured.",
-            )
-
-        if not isinstance(observed, dict) or not observed.get("available"):
-            return self._component(
-                "unavailable",
-                None,
-                None,
-                "Orion could not safely read the configured television.",
-            )
-
-        parts = [
-            observed.get("model") or observed.get("name"),
-            observed.get("power"),
-        ]
-        if observed.get("picture_mode"):
-            parts.append("Picture " + str(observed["picture_mode"]))
-        if observed.get("foreground_app"):
-            parts.append("TV app/input " + str(observed["foreground_app"]))
-
-        return self._component(
-            "healthy",
-            None,
-            " · ".join(str(part) for part in parts if part),
-            (
-                "LG status was read without control; the HDMI signal itself "
-                "is not independently verified."
-            ),
-        )
+        return self._observers["television"].observe()
 
     def _healing_summary(self):
 
