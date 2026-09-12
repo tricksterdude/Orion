@@ -12,6 +12,9 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Changed
 
+- Playback from a 120 Hz desktop now continues to request each recognised
+  stream's native Windows refresh-rate mode, while identifying refresh-only
+  changes as unverified QMS candidates and refusing to guess unclear rates
 - Setup, the homepage and the Windows tray now derive supported player names,
   availability and launch actions from one capability registry instead of
   maintaining separate Stremio and Nuvio menus

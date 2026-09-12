@@ -516,7 +516,7 @@
                                 id="playback-refresh"
                                 type="text"
                                 readonly
-                                value="Automatic — derived from stream FPS"
+                                value="Native — derived from stream FPS"
                             >
                         </div>
                         <label class="choice">
@@ -527,6 +527,13 @@
                             >
                             HDR-capable display
                         </label>
+                        <p class="hint field-full">
+                            Orion switches a 120 Hz desktop to the stream's
+                            native rate during playback, then restores 120 Hz
+                            afterwards. A refresh-only change may use QMS when
+                            the complete HDMI chain supports it, but Orion does
+                            not claim that QMS was used.
+                        </p>
                         <label class="choice">
                             <input
                                 type="checkbox"

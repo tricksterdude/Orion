@@ -20,19 +20,31 @@ class CinemaSession:
         print(f"Movie FPS : {fps:.3f}")
         print()
 
-        print(
-            f"Current : "
-            f"{result['current'].width}x"
-            f"{result['current'].height} @ "
-            f"{result['current'].refresh} Hz"
-        )
+        if result["current"] is not None:
 
-        print(
-            f"Target  : "
-            f"{result['target'].width}x"
-            f"{result['target'].height} @ "
-            f"{result['target'].refresh} Hz"
-        )
+            print(
+                f"Current : "
+                f"{result['current'].width}x"
+                f"{result['current'].height} @ "
+                f"{result['current'].refresh} Hz"
+            )
+
+        else:
+
+            print("Current : Unavailable")
+
+        if result["target"] is not None:
+
+            print(
+                f"Target  : "
+                f"{result['target'].width}x"
+                f"{result['target'].height} @ "
+                f"{result['target'].refresh} Hz"
+            )
+
+        else:
+
+            print("Target  : No safe native rate")
 
         print()
 
@@ -40,7 +52,10 @@ class CinemaSession:
 
             result["switched"] = False
 
-            print("✗ Unsupported display mode.")
+            if result.get("reason") == "unsupported_fps":
+                print("✗ Source frame rate is not safely recognised.")
+            else:
+                print("✗ Unsupported display mode.")
 
             return result
 

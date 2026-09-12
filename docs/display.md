@@ -50,6 +50,13 @@ and compares it with the safe session baseline or a successfully confirmed
 cinema target. It reports drift on the local homepage but never calls the
 display switcher or changes restoration behavior.
 
+For recognised source frame rates, Orion requests the matching native Windows
+refresh-rate mode while preserving resolution and bit depth. A 120 Hz desktop
+therefore switches to the native 23/24/25/29/30/50/59/60 Hz mode rather than
+keeping playback at a multiplied 120 Hz cadence. A refresh-only transition is
+recorded as a possible QMS transition, never as proof that QMS engaged. Orion
+does not guess when a source frame rate is outside the recognised tolerance.
+
 ---
 
 ## Design
