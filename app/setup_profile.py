@@ -279,6 +279,11 @@ class SetupProfileManager:
             jellyfin_host = JellyfinController.validate_host(
                 playback.get("jellyfin_host")
             )
+            jellyfin_device_name = (
+                JellyfinController.validate_device_name(
+                    playback.get("jellyfin_device_name")
+                )
+            )
         except JellyfinConfigurationError as error:
             raise SetupProfileError(str(error))
 
@@ -470,6 +475,7 @@ class SetupProfileManager:
                 "restore_desktop_after_playback": restore,
                 "state_healing_enabled": state_healing,
                 "jellyfin_host": jellyfin_host,
+                "jellyfin_device_name": jellyfin_device_name,
             },
         }
 

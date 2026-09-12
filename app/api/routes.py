@@ -1195,6 +1195,10 @@ def setup_save_route():
                         "jellyfin_host",
                         "",
                     ),
+                    "jellyfin_device_name": request.form.get(
+                        "jellyfin_device_name",
+                        "",
+                    ),
                 },
             },
             "services": services,

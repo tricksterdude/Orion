@@ -1076,6 +1076,31 @@
                             </p>
                         </div>
                         <div class="field-full">
+                            <label for="jellyfin-device-name">
+                                Jellyfin device name (optional)
+                            </label>
+                            <input
+                                id="jellyfin-device-name"
+                                name="jellyfin_device_name"
+                                type="text"
+                                placeholder="e.g. Chrome"
+                                value="{{ profile.media.playback.jellyfin_device_name }}"
+                            >
+                            <p class="hint">
+                                Jellyfin is a shared server - other people's
+                                phones or tablets can be playing something
+                                through it at the same time. Orion always
+                                recognises this PC's own Jellyfin app safely
+                                on its own. Only fill this in if you also
+                                want to trigger cinema switching by playing
+                                through a browser on this same PC - type the
+                                exact device name Jellyfin's dashboard shows
+                                for that browser (e.g. "Chrome"). Leave blank
+                                otherwise; a phone or tablet elsewhere in the
+                                house is never picked up by mistake.
+                            </p>
+                        </div>
+                        <div class="field-full">
                             <label class="choice">
                                 <input
                                     type="checkbox"

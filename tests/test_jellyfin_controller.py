@@ -13,13 +13,19 @@ print()
 
 class FakeConfiguration:
 
-    def __init__(self, host=""):
+    def __init__(self, host="", device_name=""):
 
         self.host = host
+        self.device_name = device_name
 
     def read(self, kind):
 
-        return {"playback": {"jellyfin_host": self.host}}
+        return {
+            "playback": {
+                "jellyfin_host": self.host,
+                "jellyfin_device_name": self.device_name,
+            }
+        }
 
 
 class FakeSecureSettings:
@@ -155,32 +161,140 @@ not_playing_controller = JellyfinController(
 
 assert not_playing_controller.now_playing() is None
 
-playing_session = FakeSession(
+# Jellyfin is a shared household server - /Sessions returns every
+# connected client, not just this PC's. A phone or tablet elsewhere
+# in the house playing something must never be mistaken for local
+# playback, even though it's the only thing playing at all.
+someone_elses_phone_session = FakeSession(
     response=FakeResponse(
         200,
         [
-            {"Client": "Jellyfin Web"},
             {
                 "Client": "Jellyfin Android",
+                "DeviceName": "Sams Galaxy",
+                "RemoteEndPoint": "192.168.1.77",
+                "NowPlayingItem": {"Name": "Someone Else's Movie"},
+            },
+        ],
+    )
+)
+someone_elses_phone_controller = JellyfinController(
+    configuration=FakeConfiguration(host="192.168.1.50:8096"),
+    secure_settings=FakeSecureSettings(key=KEY),
+    session=someone_elses_phone_session,
+    hostname=lambda: "HTPC",
+)
+
+assert someone_elses_phone_controller.now_playing() is None
+
+print(
+    "✓ Someone else's phone or tablet playing through the shared "
+    "server is never mistaken for playback on this PC"
+)
+
+hostname_session = FakeSession(
+    response=FakeResponse(
+        200,
+        [
+            {
+                "Client": "Jellyfin Android",
+                "DeviceName": "Sams Galaxy",
+                "RemoteEndPoint": "192.168.1.77",
+                "NowPlayingItem": {"Name": "Not This One"},
+            },
+            {
+                "Client": "Jellyfin Desktop",
+                "DeviceName": "HTPC",
+                "RemoteEndPoint": "172.17.0.1",
                 "NowPlayingItem": {"Name": "A Movie"},
             },
         ],
     )
 )
-playing_controller = JellyfinController(
+hostname_controller = JellyfinController(
     configuration=FakeConfiguration(host="192.168.1.50:8096"),
     secure_settings=FakeSecureSettings(key=KEY),
-    session=playing_session,
+    session=hostname_session,
+    hostname=lambda: "HTPC",
 )
 
-now_playing = playing_controller.now_playing()
+now_playing = hostname_controller.now_playing()
 
 assert now_playing is not None
 assert now_playing["NowPlayingItem"]["Name"] == "A Movie"
 
 print(
-    "✓ now_playing() finds the session that's actually playing "
-    "something"
+    "✓ This PC's own Jellyfin app is recognised safely by matching "
+    "its device name against this machine's own hostname"
+)
+
+loopback_session = FakeSession(
+    response=FakeResponse(
+        200,
+        [
+            {
+                "Client": "Jellyfin Web",
+                "DeviceName": "Chrome",
+                "RemoteEndPoint": "127.0.0.1",
+                "NowPlayingItem": {"Name": "A Movie"},
+            },
+        ],
+    )
+)
+loopback_controller = JellyfinController(
+    configuration=FakeConfiguration(host="192.168.1.50:8096"),
+    secure_settings=FakeSecureSettings(key=KEY),
+    session=loopback_session,
+    hostname=lambda: "HTPC",
+)
+
+assert loopback_controller.now_playing() is not None
+
+print(
+    "✓ A genuine loopback connection is trusted regardless of client "
+    "type, covering a browser on a natively-installed server"
+)
+
+configured_device_session = FakeSession(
+    response=FakeResponse(
+        200,
+        [
+            {
+                "Client": "Jellyfin Web",
+                "DeviceName": "Chrome",
+                "RemoteEndPoint": "172.17.0.1",
+                "NowPlayingItem": {"Name": "A Movie"},
+            },
+        ],
+    )
+)
+
+not_configured_controller = JellyfinController(
+    configuration=FakeConfiguration(host="192.168.1.50:8096"),
+    secure_settings=FakeSecureSettings(key=KEY),
+    session=configured_device_session,
+    hostname=lambda: "HTPC",
+)
+
+# Same session, no override configured - a Docker-gateway address is
+# not a loopback address, so it's correctly untrusted by default.
+assert not_configured_controller.now_playing() is None
+
+configured_controller = JellyfinController(
+    configuration=FakeConfiguration(
+        host="192.168.1.50:8096",
+        device_name="Chrome",
+    ),
+    secure_settings=FakeSecureSettings(key=KEY),
+    session=configured_device_session,
+    hostname=lambda: "HTPC",
+)
+
+assert configured_controller.now_playing() is not None
+
+print(
+    "✓ An explicitly configured device name is an opt-in escape "
+    "hatch, not trusted unless deliberately set"
 )
 
 failing_controller = JellyfinController(

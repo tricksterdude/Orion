@@ -1,5 +1,6 @@
 import ipaddress
 import re
+import socket
 from urllib.parse import urlsplit
 
 import requests
@@ -24,11 +25,19 @@ class JellyfinController:
         r"[A-Za-z0-9][A-Za-z0-9-]{0,62}$"
     )
 
+    # Jellyfin is a shared household server by design - /Sessions
+    # returns every connected client, not just the one running on
+    # this PC. A loopback RemoteEndPoint reliably means "some client
+    # on this same machine", covering a natively-installed Jellyfin
+    # server reached by any client type, including a browser.
+    LOOPBACK_ADDRESSES = {"127.0.0.1", "::1", "localhost"}
+
     def __init__(
         self,
         configuration=None,
         secure_settings=None,
         session=None,
+        hostname=None,
     ):
 
         self.configuration = (
@@ -38,6 +47,21 @@ class JellyfinController:
             secure_settings or SecureSettingsStore()
         )
         self.session = session or requests
+        self.hostname = hostname or socket.gethostname
+
+    @staticmethod
+    def validate_device_name(value):
+
+        name = str(value or "").strip()
+
+        if len(name) > 128 or any(
+            ord(character) < 32 for character in name
+        ):
+            raise JellyfinConfigurationError(
+                "The Jellyfin device name is invalid."
+            )
+
+        return name
 
     @classmethod
     def validate_host(cls, value):
@@ -118,6 +142,56 @@ class JellyfinController:
 
         return host.rstrip("/")
 
+    def _configured_device_name(self):
+
+        try:
+            media = self.configuration.read("media")
+            playback = media.get("playback") or {}
+        except Exception:
+            return ""
+
+        return str(
+            playback.get("jellyfin_device_name") or ""
+        ).strip()
+
+    def _is_local_session(self, session):
+
+        # Never guess which of several connected clients is "this
+        # PC's" one - only trust a session that's clearly identifiable
+        # as local, the same way a saved display is only ever trusted
+        # when it resolves to exactly one real screen.
+        remote_endpoint = str(
+            session.get("RemoteEndPoint") or ""
+        ).strip()
+
+        if remote_endpoint in self.LOOPBACK_ADDRESSES:
+            return True
+
+        device_name = str(
+            session.get("DeviceName") or ""
+        ).strip()
+
+        if not device_name:
+            return False
+
+        try:
+            local_hostname = self.hostname()
+        except Exception:
+            local_hostname = ""
+
+        if (
+            local_hostname
+            and device_name.casefold() == local_hostname.casefold()
+        ):
+            return True
+
+        configured = self._configured_device_name()
+
+        return bool(
+            configured
+            and device_name.casefold() == configured.casefold()
+        )
+
     def _api_key(self):
 
         try:
@@ -181,8 +255,10 @@ class JellyfinController:
             return None
 
         for session in sessions:
-            if isinstance(session, dict) and session.get(
-                "NowPlayingItem"
+            if (
+                isinstance(session, dict)
+                and session.get("NowPlayingItem")
+                and self._is_local_session(session)
             ):
                 return session
 
