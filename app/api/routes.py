@@ -50,7 +50,7 @@ from app.cinema_checkup import CinemaCheckup, CinemaCheckupError
 from app.display.adapter import DisplayAdapter
 from app.display.registry import DisplayRegistry
 from app.display.restore import DisplayRestore
-from app.display.selection import resolve_device_name
+from app.display.selection import resolve_saved_display_target
 from app.display.switcher import DisplaySwitcher
 from app.media_manager import MediaManager
 from app.media.title import friendly_media_title
@@ -124,15 +124,12 @@ spatial_audio_controller = SpatialAudioController()
 receiver_coordinator = ReceiverCoordinator()
 receiver_discovery = ReceiverDiscovery()
 
-try:
-    _selected_monitor_id = MediaManager().get_selected_monitor_id()
-    selected_device_name = resolve_device_name(_selected_monitor_id)
-    selected_display_unavailable = (
-        bool(_selected_monitor_id) and selected_device_name is None
-    )
-except Exception:
-    selected_device_name = None
-    selected_display_unavailable = False
+(
+    selected_device_name,
+    selected_display_unavailable,
+) = resolve_saved_display_target(
+    MediaManager().get_selected_monitor_id
+)
 
 cinema_checkup = CinemaCheckup(
     diagnostics=system_diagnostics,
