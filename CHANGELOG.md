@@ -56,6 +56,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- Optional LG OLED/webOS monitoring that requests read-only permissions only,
+  keeps the pairing key in Windows-protected storage and reuses live cinema
+  status, Diagnostics, Cinema Checkup and Playback History without adding TV
+  power, input or picture controls
 - Opt-in Cinema Scenes with validated local room, player and content
   preferences, protected create/delete/launch actions and friendly homepage
   shortcuts that continue to use Orion's existing player and hardware safety

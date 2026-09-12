@@ -60,6 +60,12 @@ component errors, stream URLs, tokens, executable paths, device IDs and
 receiver addresses are never copied into timeline events. Older history
 entries remain readable and show that timeline detail was not recorded.
 
+When the optional LG webOS monitor is paired, a playback record also keeps the
+TV model, reported power state, current picture preset and foreground TV app or
+input observed for that session. It never stores the TV address or pairing key.
+This is television-side context, not proof of the full HDMI signal or rendered
+HDR format.
+
 When Orion starts with an unfinished cinema recovery checkpoint, it gives the
 enabled playback providers a short, bounded opportunity to report real active
 media. If supported playback is confirmed, Orion retains the original desktop,

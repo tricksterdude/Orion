@@ -113,6 +113,21 @@ class FakeReceiverManager:
         return self.result
 
 
+class FakeTelevisionManager:
+
+    def configured(self):
+
+        return None
+
+    def paired(self):
+
+        return False
+
+    def observe(self):
+
+        return None
+
+
 class CommandRunner:
 
     def __init__(self, failures=None):
@@ -207,6 +222,7 @@ def build_diagnostics(
         receiver_manager=(
             receiver_manager or FakeReceiverManager()
         ),
+        television_manager=FakeTelevisionManager(),
         command_runner=command_runner or CommandRunner(),
         process_iter=(
             lambda attributes: processes
@@ -254,7 +270,7 @@ try:
     assert snapshot["status"] == "healthy"
     assert snapshot["label"] == "Healthy"
     assert snapshot["counts"] == {
-        "healthy": 8,
+        "healthy": 9,
         "warning": 0,
         "action_required": 0,
     }
@@ -267,6 +283,7 @@ try:
         "ffprobe",
         "display",
         "audio_output",
+        "television",
         "single_instance",
         "stremio",
         "services",

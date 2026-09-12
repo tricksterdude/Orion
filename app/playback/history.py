@@ -12,6 +12,7 @@ from app.audio.spatial_processors import SpatialAudioProcessors
 from app.audio.windows_output import WindowsAudioOutput
 from app.receivers.manager import ReceiverManager
 from app.technical.video_signal import VideoSignalVerifier
+from app.televisions.manager import TelevisionManager
 
 
 class PlaybackHistory:
@@ -29,6 +30,7 @@ class PlaybackHistory:
         receiver_manager=None,
         guidance_status=None,
         video_signal=None,
+        television_manager=None,
     ):
 
         self.path = Path(path)
@@ -48,6 +50,9 @@ class PlaybackHistory:
         )
         self.video_signal = (
             video_signal or VideoSignalVerifier()
+        )
+        self.television_manager = (
+            television_manager or TelevisionManager()
         )
         self._receiver_request = None
         self._receiver_attached_monotonic = None
@@ -384,6 +389,7 @@ class PlaybackHistory:
             "duration_seconds": None,
             "playback": None,
             "video_signal": None,
+            "television": None,
             "audio_output": None,
             "audio_processing": None,
             "audio_control": None,
@@ -427,6 +433,14 @@ class PlaybackHistory:
         # Source-signal assessment must never interrupt playback.
         except Exception:
             self.current["video_signal"] = None
+
+        try:
+            self.current["television"] = self.television_manager.observe()
+        except Exception:
+            self.current["television"] = {
+                "available": False,
+                "error": "Television status was not available.",
+            }
 
         self._receiver_request = request
         self._receiver_attached_monotonic = time.monotonic()

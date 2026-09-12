@@ -37,6 +37,8 @@ class LocalConfiguration:
                     "desktop_refresh_rate": 60,
                     "hdr": False,
                     "resolution": "1920x1080",
+                    "television_adapter": "none",
+                    "television_host": "",
                 },
                 "audio": {
                     "receiver": "Not configured",

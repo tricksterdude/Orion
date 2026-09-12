@@ -62,6 +62,13 @@ with TemporaryDirectory() as directory:
 
     print("✓ Private settings are encrypted and recoverable")
 
+    lg_key = "01234567-89ab-cdef-0123-456789abcdef"
+    store.set(store.LG_WEBOS_CLIENT_KEY, lg_key)
+    assert store.get(store.LG_WEBOS_CLIENT_KEY) == lg_key
+    assert lg_key not in private_file.read_text(encoding="utf-8")
+
+    print("✓ LG approval keys use the same Windows-protected storage")
+
     try:
         store.set(store.TMDB_API_KEY, "not-a-key")
         raise AssertionError("Invalid key was accepted")
@@ -73,6 +80,8 @@ with TemporaryDirectory() as directory:
     print("✓ Invalid TMDb keys are rejected without data loss")
 
     assert store.delete(store.TMDB_API_KEY)
+    assert private_file.exists()
+    assert store.delete(store.LG_WEBOS_CLIENT_KEY)
     assert not private_file.exists()
     assert not store.delete(store.TMDB_API_KEY)
 

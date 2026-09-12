@@ -549,6 +549,76 @@
                             checkpointed automatic action twice per component.
                             Later or unfamiliar changes are treated as manual.
                         </p>
+                        <details
+                            class="advanced"
+                            {% if profile.media.display.television_adapter != 'none' %}open{% endif %}
+                        >
+                            <summary>Read-only television monitoring</summary>
+                            <div class="grid">
+                                <div>
+                                    <label for="television-adapter">
+                                        Television family
+                                    </label>
+                                    <select
+                                        id="television-adapter"
+                                        name="television_adapter"
+                                    >
+                                        <option
+                                            value="none"
+                                            {% if profile.media.display.television_adapter == 'none' %}selected{% endif %}
+                                        >
+                                            Not configured
+                                        </option>
+                                        {% for adapter in television_adapters %}
+                                            <option
+                                                value="{{ adapter.id }}"
+                                                {% if profile.media.display.television_adapter == adapter.id %}selected{% endif %}
+                                            >
+                                                {{ adapter.name }}
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label for="television-host">
+                                        Television IP address or host name
+                                    </label>
+                                    <input
+                                        id="television-host"
+                                        name="television_host"
+                                        type="text"
+                                        maxlength="253"
+                                        placeholder="For example: 192.168.1.40"
+                                        value="{{ profile.media.display.television_host }}"
+                                    >
+                                </div>
+                            </div>
+                            <p class="hint">
+                                Save the profile first, then pair once while the
+                                LG television is on. The approval key is kept in
+                                Windows-protected storage. Orion can only ask for
+                                status; it cannot change power, inputs or picture
+                                settings.
+                            </p>
+                            <div class="actions">
+                                <button
+                                    class="secondary"
+                                    type="submit"
+                                    formmethod="post"
+                                    formaction="{{ url_for('home.television_pair_route') }}"
+                                    {% if profile.media.display.television_adapter == 'none' %}disabled{% endif %}
+                                >
+                                    {% if television_paired %}
+                                        Pair this television again
+                                    {% else %}
+                                        Pair read-only monitor
+                                    {% endif %}
+                                </button>
+                                <span class="hint">
+                                    The TV will ask you to approve Orion on screen.
+                                </span>
+                            </div>
+                        </details>
                     </div>
                 </section>
 

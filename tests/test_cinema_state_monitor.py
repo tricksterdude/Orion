@@ -71,6 +71,12 @@ class FakeReceiverManager:
         return dict(self.result)
 
 
+class NoTelevisionManager:
+
+    def observe(self):
+        return None
+
+
 display = FakeDisplay()
 audio = FakeAudioOutput()
 spatial = SimpleNamespace(tools=FakeSpatialTools())
@@ -80,6 +86,7 @@ monitor = CinemaStateMonitor(
     audio_output=audio,
     spatial_audio=spatial,
     receiver_manager=receiver,
+    television_manager=NoTelevisionManager(),
 )
 
 assert monitor.get()["status"] == "inactive"
@@ -162,9 +169,10 @@ serialized = json.dumps(mismatch)
 assert mismatch["status"] == "mismatch"
 assert mismatch["mismatch_count"] == 3
 assert all(
-    component["status"] == "mismatch"
-    for component in mismatch["components"].values()
+    mismatch["components"][name]["status"] == "mismatch"
+    for name in ("display", "audio", "receiver")
 )
+assert mismatch["components"]["television"]["status"] == "not_monitored"
 assert "No changes were made" in mismatch["summary"]
 assert "192.168.1.50" not in serialized
 assert "private-device-identifier" not in serialized
@@ -197,6 +205,7 @@ unavailable = CinemaStateMonitor(
     audio_output=UnavailableAudio(),
     spatial_audio=spatial,
     receiver_manager=UnavailableReceiver(),
+    television_manager=NoTelevisionManager(),
 )
 unavailable.begin(receiver={}, background=False)
 unavailable_state = unavailable.observe_once()
@@ -215,6 +224,7 @@ observe_only = CinemaStateMonitor(
     audio_output=audio,
     spatial_audio=spatial,
     receiver_manager=receiver,
+    television_manager=NoTelevisionManager(),
 )
 observe_only.begin(receiver={}, background=False)
 observe_only_state = observe_only.observe_once()
