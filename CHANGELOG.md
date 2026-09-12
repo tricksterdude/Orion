@@ -59,6 +59,8 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- A compact Playback History summary showing only the number of locally stored
+  recent sessions and whether any restoration outcome needs review
 - Reusable display profiles in Setup for keeping separate screen, desktop
   baseline, HDR-capability and read-only television-monitoring choices; the
   selected profile continues through the existing fail-closed multi-display

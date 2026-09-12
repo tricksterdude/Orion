@@ -112,6 +112,6 @@ Responsibilities include:
 - Add stable Jellyfin and Plex adapters through the common provider contract
 - Generate setup, homepage and tray player choices from one capability registry
 - Offer additional provider health adapters through the failover contract
-- Add a compact, privacy-safe summary to Playback History by reusing its local
+- ✅ Add a compact, privacy-safe summary to Playback History by reusing its local
   session records. Keep it inside the existing page rather than adding a
   separate Insights section, menu or settings area

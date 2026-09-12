@@ -2284,11 +2284,93 @@ def history_route():
     }
 
 
+def _playback_history_summary(sessions):
+
+    attention_count = sum(
+        1
+        for session in sessions
+        if _history_session_needs_attention(
+            session
+        )
+    )
+
+    if not sessions:
+
+        history_summary = {
+            "session_count": 0,
+            "status": "empty",
+            "status_label": "No sessions yet",
+            "status_detail": (
+                "There is no restoration status "
+                "to review."
+            ),
+        }
+
+    elif attention_count:
+
+        noun = (
+            "session"
+            if attention_count == 1
+            else "sessions"
+        )
+
+        history_summary = {
+            "session_count": len(sessions),
+            "status": "attention",
+            "status_label": (
+                f"{attention_count} {noun} need"
+                f"{'s' if attention_count == 1 else ''} review"
+            ),
+            "status_detail": (
+                "Restoration was not confirmed."
+            ),
+        }
+
+    else:
+
+        history_summary = {
+            "session_count": len(sessions),
+            "status": "clear",
+            "status_label": "All clear",
+            "status_detail": (
+                "Every session restored or "
+                "continued safely."
+            ),
+        }
+
+    return history_summary
+
+
+def _history_session_needs_attention(session):
+
+    if session.get("continued_to_next") is True:
+
+        return False
+
+    if session.get("display_restored") is not True:
+
+        return True
+
+    return any(
+        session.get(key) is False
+        for key in (
+            "audio_restored",
+            "receiver_restored",
+        )
+    )
+
+
 @history.get("/history/view")
 def history_view_route():
 
     sessions = history_store.read(
         limit=15
+    )
+
+    history_summary = (
+        _playback_history_summary(
+            sessions
+        )
     )
 
     history_result = None
@@ -2342,6 +2424,7 @@ def history_view_route():
         render_template(
             "playback_history.html",
             sessions=sessions,
+            history_summary=history_summary,
             history_management_token=browser_token,
             history_result=history_result,
         )

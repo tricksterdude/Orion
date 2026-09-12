@@ -126,6 +126,13 @@ try:
             },
             "display_restored": True,
             "continued_to_next": True,
+            "stream_url": (
+                "https://private.example/stream?token=secret"
+            ),
+            "credentials": "private-account-password",
+            "account_path": (
+                "C:\\Users\\private\\orion-account.json"
+            ),
             "timeline": [
                 {
                     "at": "2026-08-17T19:00:00+00:00",
@@ -164,6 +171,26 @@ try:
         legacy_session.pop("receiver_control")
         legacy_session.pop("receiver_restored")
         legacy_session.pop("timeline")
+        legacy_session["continued_to_next"] = False
+        legacy_session["display_restored"] = False
+
+        summary = (
+            routes._playback_history_summary(
+                [session, legacy_session]
+            )
+        )
+
+        assert summary == {
+            "session_count": 2,
+            "status": "attention",
+            "status_label": "1 session needs review",
+            "status_detail": (
+                "Restoration was not confirmed."
+            ),
+        }
+        assert "private.example" not in str(summary)
+        assert "private-account-password" not in str(summary)
+        assert "orion-account.json" not in str(summary)
 
         assert test_history._append(
             legacy_session
@@ -189,6 +216,13 @@ try:
         )
 
         assert "Playback History" in page
+        assert 'aria-label="Playback history summary"' in page
+        assert "Recorded sessions" in page
+        assert ">\n                2\n            </strong>" in page
+        assert "Restoration status" in page
+        assert "1 session needs review" in page
+        assert "Restoration was not confirmed." in page
+        assert "summary-card-attention" in page
         assert "The Matrix (1999)" in page
         assert "UsenetStreamer" in page
         assert "23.976 fps" in page
@@ -229,6 +263,9 @@ try:
         assert 'href="/"' in page
         assert "Back to Orion" in page
         assert "Delete all" in page
+        assert "private.example" not in page
+        assert "private-account-password" not in page
+        assert "orion-account.json" not in page
         assert (
             'action="/history/page-test/delete"'
             in page
@@ -301,7 +338,51 @@ try:
         assert clear_response.status_code == 302
         assert test_history.read() == []
 
+        empty_response = client.get(
+            "/history/view"
+        )
+
+        assert empty_response.status_code == 200
+
+        empty_page = empty_response.get_data(
+            as_text=True
+        )
+
+        assert "Recorded sessions" in empty_page
+        assert ">\n                0\n            </strong>" in empty_page
+        assert "No sessions yet" in empty_page
+        assert "There is no restoration status" in empty_page
+        assert "No completed playback sessions have" in empty_page
+        assert "summary-card-empty" in empty_page
+        assert "Delete all" not in empty_page
+
+        assert test_history._append(
+            {
+                **session,
+                "session_id": "all-clear",
+            }
+        )
+
+        all_clear_response = client.get(
+            "/history/view"
+        )
+
+        assert all_clear_response.status_code == 200
+
+        all_clear_page = all_clear_response.get_data(
+            as_text=True
+        )
+
+        assert "All clear" in all_clear_page
+        assert "Every session restored or" in all_clear_page
+        assert "continued safely." in all_clear_page
+        assert "summary-card-clear" in all_clear_page
+
+        assert test_history.clear() == 1
+
         print("✓ Full history deletion secured")
+        print("✓ Empty history summary displayed")
+        print("✓ All-clear history summary displayed")
 
 finally:
 

@@ -123,27 +123,65 @@
             line-height: 1.6;
         }
 
-        .session-count {
-            flex: 0 0 auto;
-            min-width: 130px;
-            padding: 16px 20px;
+        .history-summary {
+            display: grid;
+            grid-template-columns:
+                minmax(0, 0.8fr) minmax(0, 1.2fr);
+            gap: 14px;
+            margin-bottom: 24px;
+        }
+
+        .summary-card {
+            min-width: 0;
+            padding: 18px 20px;
             border: 1px solid var(--border);
             border-radius: 16px;
             background: rgba(16, 24, 39, 0.85);
-            text-align: center;
         }
 
-        .session-count strong {
+        .summary-label {
+            display: block;
+            margin-bottom: 7px;
+            color: var(--muted);
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+
+        .summary-value {
             display: block;
             color: var(--cyan);
             font-size: 2rem;
+            line-height: 1.15;
         }
 
-        .session-count span {
+        .summary-detail {
+            display: block;
+            margin-top: 5px;
             color: var(--muted);
-            font-size: 0.78rem;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
+            font-size: 0.82rem;
+            line-height: 1.45;
+        }
+
+        .summary-card-clear {
+            border-color: rgba(88, 228, 155, 0.4);
+        }
+
+        .summary-card-clear .summary-value {
+            color: var(--green);
+        }
+
+        .summary-card-attention {
+            border-color: rgba(255, 117, 133, 0.45);
+        }
+
+        .summary-card-attention .summary-value {
+            color: var(--red);
+        }
+
+        .summary-card-empty .summary-value {
+            color: var(--muted);
         }
 
         .header-actions {
@@ -520,10 +558,6 @@
                 width: 100%;
             }
 
-            .session-count {
-                flex: 1;
-            }
-
             .delete-all-button {
                 height: 100%;
             }
@@ -563,6 +597,10 @@
             .navigation {
                 align-items: flex-start;
                 flex-direction: column;
+            }
+
+            .history-summary {
+                grid-template-columns: 1fr;
             }
 
             .session-heading {
@@ -633,13 +671,8 @@
             </p>
         </div>
 
-        <div class="header-actions">
-            <div class="session-count">
-                <strong>{{ sessions | length }}</strong>
-                <span>Recent sessions</span>
-            </div>
-
-            {% if sessions %}
+        {% if sessions %}
+            <div class="header-actions">
                 <form
                     class="delete-form"
                     method="post"
@@ -659,9 +692,40 @@
                         Delete all
                     </button>
                 </form>
-            {% endif %}
-        </div>
+            </div>
+        {% endif %}
     </header>
+
+    <section
+        class="history-summary"
+        aria-label="Playback history summary"
+    >
+        <div class="summary-card">
+            <span class="summary-label">
+                Recorded sessions
+            </span>
+            <strong class="summary-value">
+                {{ history_summary.session_count }}
+            </strong>
+            <span class="summary-detail">
+                Up to 15 recent sessions kept locally.
+            </span>
+        </div>
+
+        <div
+            class="summary-card summary-card-{{ history_summary.status }}"
+        >
+            <span class="summary-label">
+                Restoration status
+            </span>
+            <strong class="summary-value">
+                {{ history_summary.status_label }}
+            </strong>
+            <span class="summary-detail">
+                {{ history_summary.status_detail }}
+            </span>
+        </div>
+    </section>
 
     {% if history_result %}
         <div
