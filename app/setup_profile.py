@@ -6,6 +6,10 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from app.jellyfin_controller import (
+    JellyfinConfigurationError,
+    JellyfinController,
+)
 from app.local_configuration import (
     LocalConfiguration,
     LocalConfigurationError,
@@ -28,6 +32,7 @@ class SetupProfileManager:
         "AIOStreams",
         "UsenetStreamer",
         "Nuvio",
+        "Jellyfin",
     )
     CONTAINER_PATTERN = re.compile(
         r"^[A-Za-z0-9][A-Za-z0-9_.-]*$"
@@ -271,6 +276,13 @@ class SetupProfileManager:
             )
 
         try:
+            jellyfin_host = JellyfinController.validate_host(
+                playback.get("jellyfin_host")
+            )
+        except JellyfinConfigurationError as error:
+            raise SetupProfileError(str(error))
+
+        try:
 
             receiver_adapter, receiver_host = (
                 ReceiverManager.validate_configuration(
@@ -457,6 +469,7 @@ class SetupProfileManager:
                 ),
                 "restore_desktop_after_playback": restore,
                 "state_healing_enabled": state_healing,
+                "jellyfin_host": jellyfin_host,
             },
         }
 
