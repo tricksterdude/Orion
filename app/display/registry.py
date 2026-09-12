@@ -2,6 +2,8 @@ import ctypes
 from ctypes import wintypes
 from dataclasses import dataclass
 
+from app.display.adapter import DisplayAdapter
+
 DISPLAY_DEVICE_ATTACHED_TO_DESKTOP = 0x00000001
 DISPLAY_DEVICE_PRIMARY_DEVICE = 0x00000004
 
@@ -28,6 +30,7 @@ class DisplayInfo:
     friendly_name: str
     monitor_id: str
     primary: bool
+    resolution: str = ""
 
 
 class DisplayRegistry:
@@ -96,6 +99,17 @@ class DisplayRegistry:
                 friendly_name = adapter.DeviceString
                 monitor_id = ""
 
+            current_mode = DisplayAdapter(
+                adapter.DeviceName
+            ).current_mode()
+
+            resolution = (
+                f"{current_mode.width}x{current_mode.height} "
+                f"@ {current_mode.refresh}Hz"
+                if current_mode is not None
+                else ""
+            )
+
             displays.append(
                 DisplayInfo(
                     device_name=adapter.DeviceName,
@@ -104,6 +118,7 @@ class DisplayRegistry:
                     primary=bool(
                         adapter.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE
                     ),
+                    resolution=resolution,
                 )
             )
 

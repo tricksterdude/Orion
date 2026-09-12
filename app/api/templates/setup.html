@@ -569,7 +569,7 @@
                                     <option
                                         value="{{ display.monitor_id }}"
                                         {% if profile.media.display.monitor_id == display.monitor_id %}selected{% endif %}
-                                    >{{ display.friendly_name }}{% if display.primary %} (currently primary){% endif %}</option>
+                                    >{{ display.friendly_name }}{% if display.resolution %} &mdash; {{ display.resolution }}{% endif %}{% if display.primary %} (currently primary){% endif %}</option>
                                 {% endfor %}
                                 {% for saved_display in unavailable_saved_displays %}
                                     <option

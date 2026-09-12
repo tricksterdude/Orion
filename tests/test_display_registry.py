@@ -14,6 +14,7 @@ for display in displays:
     print(
         f"{marker} {display.device_name} | "
         f"{display.friendly_name} | "
+        f"{display.resolution or '(mode unavailable)'} | "
         f"{display.monitor_id or '(no stable id)'}"
     )
 
