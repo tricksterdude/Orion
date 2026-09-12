@@ -40,6 +40,10 @@ class SetupProfileManager:
     MONITOR_ID_PATTERN = re.compile(
         r"^[A-Za-z0-9\\#&_.:{}?-]{0,256}$"
     )
+    DISPLAY_PROFILE_ID_PATTERN = re.compile(
+        r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+    )
+    MAX_DISPLAY_PROFILES = 16
 
     def __init__(
         self,
@@ -101,23 +105,11 @@ class SetupProfileManager:
         return int(result) if result.is_integer() else result
 
     @classmethod
-    def _media(cls, document):
+    def _display(cls, display):
 
-        if not isinstance(document, dict):
+        if not isinstance(display, dict):
             raise SetupProfileError(
-                "The media profile is invalid."
-            )
-
-        display = document.get("display")
-        audio = document.get("audio")
-        playback = document.get("playback")
-
-        if not all(
-            isinstance(section, dict)
-            for section in (display, audio, playback)
-        ):
-            raise SetupProfileError(
-                "The media profile is incomplete."
+                "The display profile is invalid."
             )
 
         resolution = cls._text(
@@ -137,35 +129,12 @@ class SetupProfileManager:
                 "Display resolution must look like 3840x2160."
             )
 
-        restore = playback.get(
-            "restore_desktop_after_playback"
-        )
-        state_healing = playback.get(
-            "state_healing_enabled",
-            False,
-        )
         hdr = display.get("hdr")
 
-        if not all(
-            isinstance(value, bool)
-            for value in (restore, state_healing, hdr)
-        ):
+        if not isinstance(hdr, bool):
             raise SetupProfileError(
-                "The media profile contains invalid switches."
+                "The display profile contains an invalid HDR switch."
             )
-
-        try:
-
-            receiver_adapter, receiver_host = (
-                ReceiverManager.validate_configuration(
-                    audio.get("receiver_adapter"),
-                    audio.get("receiver_host"),
-                )
-            )
-
-        except ReceiverConfigurationError as error:
-
-            raise SetupProfileError(str(error))
 
         try:
             television_adapter, television_host = (
@@ -185,6 +154,177 @@ class SetupProfileManager:
             raise SetupProfileError(
                 "The selected display could not be recognised."
             )
+
+        return {
+            "name": cls._text(
+                display.get("name"),
+                "Display name",
+            ),
+            "desktop_refresh_rate": cls._number(
+                display.get("desktop_refresh_rate"),
+                "Desktop refresh rate",
+                20,
+                360,
+            ),
+            "hdr": hdr,
+            "resolution": resolution,
+            "television_adapter": television_adapter,
+            "television_host": television_host,
+            "monitor_id": monitor_id,
+        }
+
+    @classmethod
+    def _display_profiles(cls, profiles):
+
+        if profiles is None:
+            profiles = []
+
+        if not isinstance(profiles, list):
+            raise SetupProfileError(
+                "The saved display profiles are invalid."
+            )
+
+        if len(profiles) > cls.MAX_DISPLAY_PROFILES:
+            raise SetupProfileError(
+                "Orion supports up to 16 saved display profiles."
+            )
+
+        validated = []
+        identifiers = set()
+        names = set()
+
+        for profile in profiles:
+            if not isinstance(profile, dict):
+                raise SetupProfileError(
+                    "A saved display profile is invalid."
+                )
+
+            identifier = str(
+                profile.get("id") or ""
+            ).strip()
+
+            if not cls.DISPLAY_PROFILE_ID_PATTERN.fullmatch(
+                identifier
+            ):
+                raise SetupProfileError(
+                    "A saved display profile identifier is invalid."
+                )
+
+            display = cls._display(profile)
+            identifier_key = identifier.casefold()
+            name_key = display["name"].casefold()
+
+            if identifier_key in identifiers:
+                raise SetupProfileError(
+                    "The profile contains a duplicate display profile."
+                )
+
+            if name_key in names:
+                raise SetupProfileError(
+                    "Saved display profile names must be unique."
+                )
+
+            identifiers.add(identifier_key)
+            names.add(name_key)
+            validated.append(
+                {
+                    "id": identifier,
+                    **display,
+                }
+            )
+
+        return validated
+
+    @classmethod
+    def _media(cls, document):
+
+        if not isinstance(document, dict):
+            raise SetupProfileError(
+                "The media profile is invalid."
+            )
+
+        display = document.get("display")
+        audio = document.get("audio")
+        playback = document.get("playback")
+
+        if not all(
+            isinstance(section, dict)
+            for section in (display, audio, playback)
+        ):
+            raise SetupProfileError(
+                "The media profile is incomplete."
+            )
+
+        restore = playback.get(
+            "restore_desktop_after_playback"
+        )
+        state_healing = playback.get(
+            "state_healing_enabled",
+            False,
+        )
+        if not all(
+            isinstance(value, bool)
+            for value in (restore, state_healing)
+        ):
+            raise SetupProfileError(
+                "The media profile contains invalid switches."
+            )
+
+        try:
+
+            receiver_adapter, receiver_host = (
+                ReceiverManager.validate_configuration(
+                    audio.get("receiver_adapter"),
+                    audio.get("receiver_host"),
+                )
+            )
+
+        except ReceiverConfigurationError as error:
+
+            raise SetupProfileError(str(error))
+
+        active_display = cls._display(display)
+        display_profiles = cls._display_profiles(
+            document.get("display_profiles")
+        )
+        active_display_profile_id = str(
+            document.get("active_display_profile_id") or ""
+        ).strip()
+
+        if active_display_profile_id and not (
+            cls.DISPLAY_PROFILE_ID_PATTERN.fullmatch(
+                active_display_profile_id
+            )
+        ):
+            raise SetupProfileError(
+                "The active display profile identifier is invalid."
+            )
+
+        active_profile = next(
+            (
+                profile
+                for profile in display_profiles
+                if profile["id"] == active_display_profile_id
+            ),
+            None,
+        )
+
+        if active_display_profile_id and active_profile is None:
+            raise SetupProfileError(
+                "The active display profile could not be found."
+            )
+
+        if active_profile is not None:
+            saved_display = {
+                key: value
+                for key, value in active_profile.items()
+                if key != "id"
+            }
+
+            if saved_display != active_display:
+                raise SetupProfileError(
+                    "The active display settings do not match the saved profile."
+                )
 
         spatial_control = str(
             audio.get("spatial_control") or "guided"
@@ -289,23 +429,9 @@ class SetupProfileManager:
                 )
 
         return {
-            "display": {
-                "name": cls._text(
-                    display.get("name"),
-                    "Display name",
-                ),
-                "desktop_refresh_rate": cls._number(
-                    display.get("desktop_refresh_rate"),
-                    "Desktop refresh rate",
-                    20,
-                    360,
-                ),
-                "hdr": hdr,
-                "resolution": resolution,
-                "television_adapter": television_adapter,
-                "television_host": television_host,
-                "monitor_id": monitor_id,
-            },
+            "display": active_display,
+            "display_profiles": display_profiles,
+            "active_display_profile_id": active_display_profile_id,
             "audio": {
                 "receiver": cls._text(
                     audio.get("receiver"),

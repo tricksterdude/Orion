@@ -41,6 +41,8 @@ class LocalConfiguration:
                     "television_host": "",
                     "monitor_id": "",
                 },
+                "display_profiles": [],
+                "active_display_profile_id": "",
                 "audio": {
                     "receiver": "Not configured",
                     "preferred_format": "Automatic",

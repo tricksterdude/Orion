@@ -59,6 +59,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- Reusable display profiles in Setup for keeping separate screen, desktop
+  baseline, HDR-capability and read-only television-monitoring choices; the
+  selected profile continues through the existing fail-closed multi-display
+  targeting and recovery path
 - Optional LG OLED/webOS monitoring that requests read-only permissions only,
   keeps the pairing key in Windows-protected storage and reuses live cinema
   status, Diagnostics, Cinema Checkup and Playback History without adding TV

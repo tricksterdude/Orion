@@ -18,14 +18,39 @@ Its primary responsibility is to ensure that the display configuration matches t
 - Atomic crash-recovery checkpoints
 - Startup recovery after interrupted cinema sessions
 - Read-only active-session comparison against the confirmed display target
+- Stable selection of a specific connected Windows display
+- Reusable display profiles for different screens and television adapters
 
 ---
 
 ## Planned Features
 
-- Display mode enumeration
+- Friendly display-mode selection from enumerated Windows modes
 - HDR state verification
-- Multi-monitor awareness
+- Independent output-signal verification
+
+---
+
+## Display Profiles
+
+Setup can keep up to 16 named display profiles. Each profile contains the
+physical Windows monitor identifier, normal desktop resolution and refresh
+rate, HDR capability, and optional read-only television adapter. Selecting a
+profile fills those fields; saving both updates the chosen profile and makes it
+Orion's active display configuration. Choosing **Create a new profile** keeps
+the current settings as another reusable profile.
+
+The active display fields remain the runtime source of truth. This preserves
+the existing display-switching, checkpoint and restoration pipeline: profiles
+only choose which validated settings feed that pipeline. A profile whose
+physical screen is disconnected remains visible and selected in Setup, but the
+runtime target is unavailable and Orion must not act on another display.
+
+The active profile cannot be deleted. Select and save another profile first;
+deleting an inactive profile creates the same pre-change backup as every other
+Setup save. Saved profiles are included in Orion's safe profile export and
+import format. Profiles created by older Orion versions remain valid and begin
+with no reusable display entries until Setup is next saved.
 
 ---
 
@@ -33,10 +58,10 @@ Its primary responsibility is to ensure that the display configuration matches t
 
 Before Orion can change the Windows display mode, it writes the
 configured desktop mode to `data/display_recovery.json` using atomic
-file replacement. Orion reads the desktop refresh rate from the existing
-MediaProfile in `data/media_profile.json` (120 Hz for the LG C3); stream
-FPS controls only the temporary cinema rate. If the checkpoint cannot be
-saved, or the configured desktop mode is unsupported, Orion continues
+file replacement. Orion reads the desktop refresh rate from the active
+display configuration in `data/profile/media.json` (120 Hz for the LG C3);
+stream FPS controls only the temporary cinema rate. If the checkpoint cannot
+be saved, or the configured desktop mode is unsupported, Orion continues
 monitoring playback but does not change the display.
 
 After a normal playback session, Orion restores the desktop mode and

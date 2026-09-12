@@ -208,6 +208,27 @@
 
         .field-full { grid-column: 1 / -1; }
 
+        .profile-picker {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 12px;
+        }
+
+        .profile-delete {
+            padding: 0 18px;
+            border: 1px solid rgba(255, 112, 133, 0.55);
+            border-radius: 13px;
+            background: rgba(255, 112, 133, 0.08);
+            color: var(--red);
+            cursor: pointer;
+            font-weight: 800;
+        }
+
+        .profile-delete:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
         label {
             display: block;
             margin-bottom: 9px;
@@ -378,6 +399,8 @@
             }
             .readiness-item:last-child { border-bottom: 0; }
             .field-full { grid-column: auto; }
+            .profile-picker { grid-template-columns: 1fr; }
+            .profile-delete { min-height: 50px; }
             .panel-header, .panel-body { padding: 22px; }
             .service { flex-direction: column; }
             .discovered-service {
@@ -475,6 +498,50 @@
                         </p>
                     </header>
                     <div class="panel-body grid grid-three">
+                        {% set display_profiles = profile.media.get('display_profiles', []) %}
+                        {% set active_display_profile_id = profile.media.get('active_display_profile_id', '') %}
+                        <div class="field-full">
+                            <label for="display-profile-id">
+                                Display profile
+                            </label>
+                            <div class="profile-picker">
+                                <select
+                                    id="display-profile-id"
+                                    name="display_profile_id"
+                                    data-active-profile-id="{{ active_display_profile_id }}"
+                                >
+                                    <option value="">
+                                        Create a new profile from the settings below
+                                    </option>
+                                    {% for saved_profile in display_profiles %}
+                                        <option
+                                            value="{{ saved_profile.id }}"
+                                            {% if active_display_profile_id == saved_profile.id %}selected{% endif %}
+                                        >
+                                            {{ saved_profile.name }}{% if active_display_profile_id == saved_profile.id %} (active){% endif %}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                                <button
+                                    id="delete-display-profile"
+                                    class="profile-delete"
+                                    type="submit"
+                                    name="setup_action"
+                                    value="delete_display_profile"
+                                    formnovalidate
+                                    {% if not active_display_profile_id or display_profiles|length < 2 %}disabled{% endif %}
+                                >
+                                    Delete selected
+                                </button>
+                            </div>
+                            <p class="hint">
+                                Choose a saved profile to fill the display and
+                                television fields below. Saving updates that
+                                profile and makes it active. Choose “Create a
+                                new profile” to keep another screen setup.
+                                The active profile cannot be deleted.
+                            </p>
+                        </div>
                         <div class="field-full">
                             <label for="display-name">Display name</label>
                             <input
@@ -503,6 +570,12 @@
                                         value="{{ display.monitor_id }}"
                                         {% if profile.media.display.monitor_id == display.monitor_id %}selected{% endif %}
                                     >{{ display.friendly_name }}{% if display.primary %} (currently primary){% endif %}</option>
+                                {% endfor %}
+                                {% for saved_display in unavailable_saved_displays %}
+                                    <option
+                                        value="{{ saved_display.monitor_id }}"
+                                        {% if profile.media.display.monitor_id == saved_display.monitor_id %}selected{% endif %}
+                                    >{{ saved_display.name }} (currently unavailable)</option>
                                 {% endfor %}
                             </select>
                             <p class="hint">
@@ -1096,6 +1169,67 @@
         {% endif %}
     </main>
     <script>
+        {% if profile %}
+        const displayProfiles = {{ display_profiles | tojson }};
+        const displayProfileSelect = document.getElementById("display-profile-id");
+        const deleteDisplayProfile = document.getElementById("delete-display-profile");
+
+        function updateDisplayProfileActions() {
+            const selectedId = displayProfileSelect.value;
+            const activeId = displayProfileSelect.dataset.activeProfileId;
+
+            deleteDisplayProfile.disabled = (
+                !selectedId
+                || selectedId === activeId
+                || displayProfiles.length < 2
+            );
+        }
+
+        displayProfileSelect.addEventListener("change", () => {
+            const selected = displayProfiles.find(
+                (profile) => profile.id === displayProfileSelect.value
+            );
+
+            updateDisplayProfileActions();
+
+            if (!selected) {
+                return;
+            }
+
+            const monitorSelect = document.getElementById("monitor-id");
+
+            if (
+                selected.monitor_id
+                && !Array.from(monitorSelect.options).some(
+                    (option) => option.value === selected.monitor_id
+                )
+            ) {
+                const option = document.createElement("option");
+                option.value = selected.monitor_id;
+                option.textContent = `${selected.name} (currently unavailable)`;
+                monitorSelect.appendChild(option);
+            }
+
+            document.getElementById("display-name").value = selected.name;
+            monitorSelect.value = selected.monitor_id;
+            document.getElementById("resolution").value = selected.resolution;
+            document.getElementById("desktop-refresh").value = selected.desktop_refresh_rate;
+            document.querySelector('input[name="hdr"]').checked = selected.hdr;
+            document.getElementById("television-adapter").value = selected.television_adapter;
+            document.getElementById("television-host").value = selected.television_host;
+        });
+
+        deleteDisplayProfile.addEventListener("click", (event) => {
+            if (!window.confirm(
+                "Delete this saved display profile? Orion will keep a backup of the previous setup."
+            )) {
+                event.preventDefault();
+            }
+        });
+
+        updateDisplayProfileActions();
+        {% endif %}
+
         document.querySelectorAll(".receiver-choice").forEach((button) => {
             button.addEventListener("click", () => {
                 const adapter = document.getElementById("receiver-adapter");

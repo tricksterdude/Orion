@@ -82,7 +82,8 @@ class FakeProfileManager:
 
     def save(self, profile):
 
-        self.saved = profile
+        self.saved = json.loads(json.dumps(profile))
+        self.profile = json.loads(json.dumps(profile))
 
     def export_text(self):
 
@@ -257,6 +258,9 @@ try:
     )[1].split(">", 1)[0]
     assert "checked" not in candidate_control
     assert "Living room display" in page
+    assert "Display profile" in page
+    assert "Create a new profile from the settings below" in page
+    assert "The active profile cannot be deleted" in page
     assert "3840x2160" in page
     assert "120 Hz" in page
     assert "Native — derived from stream FPS" in page
@@ -316,38 +320,39 @@ try:
     denied = client.post("/setup/save", data={})
     assert denied.status_code == 403
 
+    setup_data = {
+        "token": routes.settings_management_token,
+        "display_name": "Cinema display",
+        "resolution": "3840x2160",
+        "desktop_refresh_rate": "120",
+        "hdr": "on",
+        "restore_desktop": "on",
+        "state_healing_enabled": "on",
+        "player": "Stremio",
+        "receiver": "AVR",
+        "receiver_adapter": "denon_marantz",
+        "receiver_host": "192.168.1.60",
+        "spatial_control": "automatic",
+        "receiver_control": "automatic",
+        "receiver_power_control": "on",
+        "receiver_input_control": "on",
+        "receiver_input": "AUX1",
+        "receiver_unmute_control": "on",
+        "preferred_audio_format": "Atmos",
+        "providers": [
+            "AIOStreams",
+            "UsenetStreamer",
+        ],
+        "provider_failover_enabled": "on",
+        "preferred_provider": "AIOStreams",
+        "backup_provider": "UsenetStreamer",
+        "discovered_services": [
+            "usenetstreamer-7001",
+        ],
+    }
     saved = client.post(
         "/setup/save",
-        data={
-            "token": routes.settings_management_token,
-            "display_name": "Cinema display",
-            "resolution": "3840x2160",
-            "desktop_refresh_rate": "120",
-            "hdr": "on",
-            "restore_desktop": "on",
-            "state_healing_enabled": "on",
-            "player": "Stremio",
-            "receiver": "AVR",
-            "receiver_adapter": "denon_marantz",
-            "receiver_host": "192.168.1.60",
-            "spatial_control": "automatic",
-            "receiver_control": "automatic",
-            "receiver_power_control": "on",
-            "receiver_input_control": "on",
-            "receiver_input": "AUX1",
-            "receiver_unmute_control": "on",
-            "preferred_audio_format": "Atmos",
-            "providers": [
-                "AIOStreams",
-                "UsenetStreamer",
-            ],
-            "provider_failover_enabled": "on",
-            "preferred_provider": "AIOStreams",
-            "backup_provider": "UsenetStreamer",
-            "discovered_services": [
-                "usenetstreamer-7001",
-            ],
-        },
+        data=setup_data,
     )
 
     assert saved.status_code == 302
@@ -367,6 +372,16 @@ try:
     assert manager.saved["media"]["display"][
         "desktop_refresh_rate"
     ] == "120"
+    first_profile_id = manager.saved["media"][
+        "active_display_profile_id"
+    ]
+    assert first_profile_id.startswith("display-")
+    assert manager.saved["media"]["display_profiles"] == [
+        {
+            "id": first_profile_id,
+            **manager.saved["media"]["display"],
+        }
+    ]
     assert manager.saved["media"]["audio"][
         "preferred_format"
     ] == "Automatic"
@@ -399,6 +414,75 @@ try:
     ] is True
 
     print("✓ Setup changes require a token and preserve services")
+
+    updated_data = dict(setup_data)
+    updated_data["display_profile_id"] = first_profile_id
+    updated_data["display_name"] = "Living room television"
+    updated_data["monitor_id"] = "MONITOR-LIVING-ROOM"
+    updated = client.post("/setup/save", data=updated_data)
+
+    assert updated.status_code == 302
+    assert len(manager.saved["media"]["display_profiles"]) == 1
+    assert manager.saved["media"]["display_profiles"][0][
+        "name"
+    ] == "Living room television"
+    assert manager.saved["media"]["display"]["monitor_id"] == (
+        "MONITOR-LIVING-ROOM"
+    )
+
+    second_data = dict(setup_data)
+    second_data["display_name"] = "Office monitor"
+    second_data["monitor_id"] = "MONITOR-OFFICE"
+    second = client.post("/setup/save", data=second_data)
+
+    assert second.status_code == 302
+    second_profile_id = manager.saved["media"][
+        "active_display_profile_id"
+    ]
+    assert second_profile_id != first_profile_id
+    assert len(manager.saved["media"]["display_profiles"]) == 2
+
+    unavailable_page = client.get("/setup").get_data(as_text=True)
+    assert "Office monitor (currently unavailable)" in unavailable_page
+    unavailable_option = unavailable_page.split(
+        'value="MONITOR-OFFICE"',
+        1,
+    )[1].split(">", 1)[0]
+    assert "selected" in unavailable_option
+
+    print("✓ Disconnected saved screens remain selected without guessing")
+
+    deleted = client.post(
+        "/setup/save",
+        data={
+            "token": routes.settings_management_token,
+            "setup_action": "delete_display_profile",
+            "display_profile_id": first_profile_id,
+        },
+    )
+
+    assert deleted.status_code == 302
+    assert [
+        profile["id"]
+        for profile in manager.saved["media"]["display_profiles"]
+    ] == [second_profile_id]
+
+    active_delete = client.post(
+        "/setup/save",
+        data={
+            "token": routes.settings_management_token,
+            "setup_action": "delete_display_profile",
+            "display_profile_id": second_profile_id,
+        },
+        follow_redirects=True,
+    )
+
+    assert active_delete.status_code == 200
+    assert "before deleting the active one" in (
+        active_delete.get_data(as_text=True)
+    )
+
+    print("✓ Display profiles can be created, updated and safely deleted")
 
     export_denied = client.post(
         "/settings/profile/export"
