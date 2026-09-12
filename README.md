@@ -161,8 +161,9 @@ version numbers.
 - ✅ Generate player choices automatically from the shared capability registry
 - ✅ Add opt-in cinema scenes for room, player and content preferences without
   exposing low-level device commands during ordinary use
-- Add privacy-safe local playback insights, with export or remote sharing only
-  when the user explicitly enables it
+- Add a compact, privacy-safe summary to the existing Playback History page;
+  do not create a separate Insights page, menu or settings area. Export or
+  remote sharing remains off unless the user explicitly enables it
 
 ### 8. Public application experience
 
