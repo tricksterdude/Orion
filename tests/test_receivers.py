@@ -7,6 +7,7 @@ from app.receivers.base import (
 )
 from app.receivers.denon_marantz import DenonMarantzReceiver
 from app.receivers.manager import ReceiverManager
+from app.receivers.yamaha import YamahaReceiver
 
 
 print("=" * 60)
@@ -109,6 +110,125 @@ except ReceiverControlError:
     pass
 
 print("✓ Denon/Marantz control commands are explicit and validated")
+
+
+yamaha_connection = FakeConnection(
+    b"@MAIN:PWR=On\r\n@MAIN:INP=HDMI1\r\n@MAIN:VOL=-30.5\r\n"
+    b"@MAIN:MUTE=Off\r\n@MAIN:SOUNDPRG=Straight\r\n"
+)
+yamaha_addresses = []
+
+
+def yamaha_connect(address, timeout):
+
+    yamaha_addresses.append((address, timeout))
+    return yamaha_connection
+
+
+yamaha_receiver = YamahaReceiver(
+    "192.168.1.60",
+    connection_factory=yamaha_connect,
+    sleeper=lambda seconds: None,
+)
+yamaha_status = yamaha_receiver.status()
+
+assert yamaha_addresses == [(("192.168.1.60", 50000), 0.75)]
+assert yamaha_connection.sent == [
+    b"@MAIN:PWR=?\r\n",
+    b"@MAIN:INP=?\r\n",
+    b"@MAIN:VOL=?\r\n",
+    b"@MAIN:MUTE=?\r\n",
+    b"@MAIN:SOUNDPRG=?\r\n",
+]
+assert yamaha_status.available is True
+assert yamaha_status.power == "on"
+assert yamaha_status.selected_input == "HDMI1"
+assert yamaha_status.volume_db == -30.5
+assert yamaha_status.muted is False
+assert yamaha_status.sound_mode == "Straight"
+assert yamaha_status.capabilities.control is True
+
+print("✓ Yamaha status read through the documented YNCA protocol")
+
+yamaha_receiver.set_power(True)
+yamaha_receiver.select_input("hdmi2")
+yamaha_receiver.set_muted(True)
+
+assert yamaha_connection.sent[-3:] == [
+    b"@MAIN:PWR=On\r\n",
+    b"@MAIN:INP=hdmi2\r\n",
+    b"@MAIN:MUTE=On\r\n",
+]
+
+try:
+    yamaha_receiver.select_input("HDMI1\r\n@MAIN:PWR=Standby")
+    raise AssertionError("Unsafe receiver input was accepted")
+except ReceiverConfigurationError:
+    pass
+
+try:
+    yamaha_receiver.set_power("yes")
+    raise AssertionError("Invalid receiver power request was accepted")
+except ReceiverControlError:
+    pass
+
+print("✓ Yamaha control commands are explicit and validated")
+
+for invalid_host in (
+    "",
+    "http://receiver.local",
+    "receiver.local/path",
+    "bad host",
+    "example.com",
+    "8.8.8.8",
+):
+
+    try:
+
+        YamahaReceiver(invalid_host)
+
+    except ReceiverConfigurationError:
+
+        pass
+
+    else:
+
+        raise AssertionError(
+            f"Invalid Yamaha receiver host accepted: {invalid_host}"
+        )
+
+
+def yamaha_unavailable(address, timeout):
+
+    raise OSError("Receiver offline")
+
+
+try:
+
+    YamahaReceiver(
+        "192.168.1.60",
+        connection_factory=yamaha_unavailable,
+    ).status()
+
+except ReceiverUnavailableError as error:
+
+    assert "read-only status request" in str(error)
+
+else:
+
+    raise AssertionError(
+        "An offline Yamaha receiver did not fail safely"
+    )
+
+print("✓ Unsafe Yamaha receiver addresses rejected")
+print("✓ Yamaha network failures remain harmless")
+
+assert any(
+    option["id"] == "yamaha"
+    for option in ReceiverManager.options()
+)
+
+print("✓ Yamaha is offered as a receiver family alongside Denon/Marantz")
 
 
 for invalid_host in (
