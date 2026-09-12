@@ -23,6 +23,10 @@ class MediaManager:
 
         return self.profile.display["hdr"]
 
+    def get_selected_monitor_id(self):
+
+        return self.profile.display.get("monitor_id", "")
+
     def get_receiver(self):
 
         return self.profile.audio["receiver"]

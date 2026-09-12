@@ -1,0 +1,72 @@
+from app.display.registry import DisplayInfo
+from app.display.selection import resolve_device_name
+
+
+print("=" * 60)
+print("DISPLAY SELECTION TEST")
+print("=" * 60)
+print()
+
+
+class FakeRegistry:
+
+    def __init__(self, displays):
+
+        self._displays = displays
+
+    def find_by_monitor_id(self, monitor_id):
+
+        matches = [
+            display
+            for display in self._displays
+            if display.monitor_id == monitor_id
+        ]
+
+        if len(matches) != 1:
+            return None
+
+        return matches[0]
+
+
+living_room = DisplayInfo(
+    device_name="\\\\.\\DISPLAY1",
+    friendly_name="Living room TV",
+    monitor_id="MONITOR-LIVING-ROOM",
+    primary=True,
+)
+duplicate_a = DisplayInfo(
+    device_name="\\\\.\\DISPLAY2",
+    friendly_name="Office monitor A",
+    monitor_id="MONITOR-DUPLICATE",
+    primary=False,
+)
+duplicate_b = DisplayInfo(
+    device_name="\\\\.\\DISPLAY3",
+    friendly_name="Office monitor B",
+    monitor_id="MONITOR-DUPLICATE",
+    primary=False,
+)
+
+assert resolve_device_name("") is None
+assert resolve_device_name(None) is None
+
+print("✓ A blank or missing saved monitor keeps today's default behaviour")
+
+assert resolve_device_name(
+    "MONITOR-LIVING-ROOM",
+    registry=FakeRegistry([living_room]),
+) == "\\\\.\\DISPLAY1"
+
+print("✓ A uniquely saved monitor resolves to its device name")
+
+assert resolve_device_name(
+    "MONITOR-DUPLICATE",
+    registry=FakeRegistry([duplicate_a, duplicate_b]),
+) is None
+
+assert resolve_device_name(
+    "MONITOR-NOT-CONNECTED",
+    registry=FakeRegistry([living_room]),
+) is None
+
+print("✓ A missing or ambiguous saved monitor never guesses")

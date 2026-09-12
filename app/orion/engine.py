@@ -6,7 +6,7 @@ from app.technical.manager import TechnicalManager
 
 class OrionEngine:
 
-    def __init__(self):
+    def __init__(self, cinema=None):
 
         self.playback = PlaybackSession()
 
@@ -14,7 +14,7 @@ class OrionEngine:
 
         self.technical = TechnicalManager()
 
-        self.cinema = CinemaSession()
+        self.cinema = cinema or CinemaSession()
 
     def analyse(self, context):
 
