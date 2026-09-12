@@ -1,7 +1,10 @@
 from app.display.adapter import DisplayAdapter
 from app.display.mode import DisplayMode
 from app.display.registry import DisplayInfo
-from app.display.selection import resolve_device_name
+from app.display.selection import (
+    resolve_device_name,
+    resolve_saved_display_target,
+)
 from app.display.switcher import DisplaySwitcher
 
 
@@ -91,4 +94,22 @@ assert unavailable_switcher.switch(sample_mode) is False
 print(
     "✓ An unavailable target refuses every read and switch instead of "
     "acting on Windows' default display"
+)
+
+
+def fail_to_read_saved_monitor():
+
+    raise OSError("Saved display could not be read")
+
+
+device_name, unavailable = resolve_saved_display_target(
+    fail_to_read_saved_monitor
+)
+
+assert device_name is None
+assert unavailable is True
+
+print(
+    "✓ A display-selection error fails safely instead of falling back "
+    "to Windows' primary display"
 )

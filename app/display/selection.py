@@ -16,3 +16,18 @@ def resolve_device_name(monitor_id, registry=None):
         return None
 
     return display.device_name
+
+
+def resolve_saved_display_target(get_monitor_id, resolver=resolve_device_name):
+
+    try:
+        monitor_id = get_monitor_id()
+        device_name = resolver(monitor_id)
+    except Exception:
+        # Reading or resolving a saved choice failed. Treat that as an
+        # unavailable target, never as permission to use the primary display.
+        return None, True
+
+    unavailable = bool(monitor_id) and device_name is None
+
+    return device_name, unavailable
