@@ -1003,11 +1003,29 @@
                                 </option>
                             </select>
                             <p class="hint">
-                                Automatic mode requires locally installed
-                                SoundVolumeView and SoundVolumeCommandLine.
-                                Orion changes only the default multimedia
-                                endpoint's spatial format, verifies the GUID,
-                                and restores the previous value after playback.
+                                Windows does not let any program change its
+                                surround-sound format setting on its own -
+                                normally only a person clicking through
+                                Windows' own Sound settings can do that.
+                                Automatic mode uses two free, well-known
+                                NirSoft helpers as a safe stand-in for that
+                                click: SoundVolumeView and
+                                SoundVolumeCommandLine. They are not bundled
+                                with Orion; download both from
+                                <a
+                                    href="https://www.nirsoft.net/utils/sound_volume_view.html"
+                                    target="_blank"
+                                    rel="noopener"
+                                >nirsoft.net</a> and extract them to
+                                <code>%LOCALAPPDATA%\Orion\tools\SoundVolumeView\</code>
+                                and
+                                <code>%LOCALAPPDATA%\Orion\tools\SoundVolumeCommandLine\</code>
+                                respectively. Orion changes only the default
+                                multimedia endpoint's spatial format, verifies
+                                the change, and restores the previous value
+                                after playback. Without these helpers, Orion
+                                still works in guided mode - you switch the
+                                Windows setting yourself when prompted.
                                 {% if spatial_audio_setup.helpers_available %}
                                     Both helpers are detected on this computer.
                                 {% else %}
