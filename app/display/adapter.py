@@ -8,9 +8,10 @@ from app.display.mode import DisplayMode
 
 class DisplayAdapter:
 
-    def __init__(self):
+    def __init__(self, device_name=None):
 
         self.user32 = ctypes.windll.user32
+        self.device_name = device_name
 
     def current_mode(self):
 
@@ -18,7 +19,7 @@ class DisplayAdapter:
         devmode.dmSize = ctypes.sizeof(DEVMODE)
 
         success = self.user32.EnumDisplaySettingsW(
-            None,
+            self.device_name,
             ENUM_CURRENT_SETTINGS,
             ctypes.byref(devmode)
         )
@@ -44,7 +45,7 @@ class DisplayAdapter:
             devmode.dmSize = ctypes.sizeof(DEVMODE)
 
             success = self.user32.EnumDisplaySettingsW(
-                None,
+                self.device_name,
                 index,
                 ctypes.byref(devmode)
             )

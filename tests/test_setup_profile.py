@@ -26,6 +26,7 @@ PROFILE = {
             "resolution": "3840x2160",
             "television_adapter": "lg_webos",
             "television_host": "192.168.1.40",
+            "monitor_id": "",
         },
         "audio": {
             "receiver": "Living room AVR",
@@ -174,6 +175,27 @@ with TemporaryDirectory() as directory:
         assert "spatial-audio" in str(error).casefold()
 
     print("✓ Spatial-audio automation is explicitly allow-listed")
+
+    invalid_monitor = json.loads(json.dumps(PROFILE))
+    invalid_monitor["media"]["display"]["monitor_id"] = "<script>"
+
+    try:
+        manager.validate(invalid_monitor)
+        raise AssertionError("An invalid monitor identifier was accepted")
+    except SetupProfileError as error:
+        assert "display" in str(error).casefold()
+
+    selected_monitor = json.loads(json.dumps(PROFILE))
+    selected_monitor["media"]["display"]["monitor_id"] = (
+        r"\\?\DISPLAY#DON0070#5&14dde438&1&UID280#{e6f07b5f}"
+    )
+    validated_monitor = manager.validate(selected_monitor)
+
+    assert validated_monitor["media"]["display"]["monitor_id"] == (
+        selected_monitor["media"]["display"]["monitor_id"]
+    )
+
+    print("✓ A saved monitor identifier is validated and preserved")
 
     invalid_healing = json.loads(json.dumps(PROFILE))
     invalid_healing["media"]["playback"][

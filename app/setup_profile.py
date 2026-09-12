@@ -35,6 +35,11 @@ class SetupProfileManager:
     RESOLUTION_PATTERN = re.compile(
         r"^(\d{3,5})x(\d{3,5})$"
     )
+    # Windows device interface names look like
+    # "\\?\DISPLAY#DON0070#5&14dde438&1&UID280#{e6f07...}".
+    MONITOR_ID_PATTERN = re.compile(
+        r"^[A-Za-z0-9\\#&_.:{}?-]{0,256}$"
+    )
 
     def __init__(
         self,
@@ -172,6 +177,15 @@ class SetupProfileManager:
         except TelevisionConfigurationError as error:
             raise SetupProfileError(str(error))
 
+        monitor_id = str(
+            display.get("monitor_id") or ""
+        ).strip()
+
+        if not cls.MONITOR_ID_PATTERN.fullmatch(monitor_id):
+            raise SetupProfileError(
+                "The selected display could not be recognised."
+            )
+
         spatial_control = str(
             audio.get("spatial_control") or "guided"
         ).strip()
@@ -290,6 +304,7 @@ class SetupProfileManager:
                 "resolution": resolution,
                 "television_adapter": television_adapter,
                 "television_host": television_host,
+                "monitor_id": monitor_id,
             },
             "audio": {
                 "receiver": cls._text(

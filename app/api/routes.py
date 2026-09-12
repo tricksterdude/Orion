@@ -48,6 +48,7 @@ from app.cinema.scenes import (
 )
 from app.cinema_checkup import CinemaCheckup, CinemaCheckupError
 from app.display.adapter import DisplayAdapter
+from app.display.registry import DisplayRegistry
 from app.display.restore import DisplayRestore
 from app.media.title import friendly_media_title
 from app.nuvio_controller import NuvioController
@@ -114,6 +115,7 @@ system_diagnostics = SystemDiagnostics(
     television_manager=television_manager,
 )
 setup_profile_manager = SetupProfileManager()
+display_registry = DisplayRegistry()
 windows_sound_settings = WindowsSoundSettings()
 spatial_audio_controller = SpatialAudioController()
 receiver_coordinator = ReceiverCoordinator()
@@ -851,6 +853,11 @@ def setup_route():
         else None
     )
 
+    try:
+        available_displays = display_registry.list_displays()
+    except Exception:
+        available_displays = []
+
     response = make_response(
         render_template(
             "setup.html",
@@ -858,6 +865,7 @@ def setup_route():
             profile_error=profile_error,
             onboarding=onboarding,
             detected_display=detected_display,
+            available_displays=available_displays,
             supported_providers=(
                 setup_profile_manager.SUPPORTED_PROVIDERS
             ),
@@ -922,6 +930,10 @@ def setup_save_route():
                     ),
                     "television_host": request.form.get(
                         "television_host",
+                        "",
+                    ),
+                    "monitor_id": request.form.get(
+                        "monitor_id",
                         "",
                     ),
                 },

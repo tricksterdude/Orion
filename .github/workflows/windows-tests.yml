@@ -64,6 +64,8 @@ jobs:
             "tests/test_cinema_scene_routes.py",
             "tests/test_spatial_audio_control.py",
             "tests/test_display_controller.py",
+            "tests/test_display_registry.py",
+            "tests/test_display_selection.py",
             "tests/test_qms_native_switching.py",
             "tests/test_display_handover.py",
             "tests/test_receivers.py",

@@ -39,6 +39,7 @@ class LocalConfiguration:
                     "resolution": "1920x1080",
                     "television_adapter": "none",
                     "television_host": "",
+                    "monitor_id": "",
                 },
                 "audio": {
                     "receiver": "Not configured",

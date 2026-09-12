@@ -486,6 +486,32 @@
                                 value="{{ profile.media.display.name }}"
                             >
                         </div>
+                        <div class="field-full">
+                            <label for="monitor-id">Cinema screen</label>
+                            <select
+                                id="monitor-id"
+                                name="monitor_id"
+                            >
+                                <option
+                                    value=""
+                                    {% if not profile.media.display.monitor_id %}selected{% endif %}
+                                >
+                                    Automatic (Windows default display)
+                                </option>
+                                {% for display in available_displays %}
+                                    <option
+                                        value="{{ display.monitor_id }}"
+                                        {% if profile.media.display.monitor_id == display.monitor_id %}selected{% endif %}
+                                    >{{ display.friendly_name }}{% if display.primary %} (currently primary){% endif %}</option>
+                                {% endfor %}
+                            </select>
+                            <p class="hint">
+                                Choose which physical screen Orion should
+                                switch during cinema playback. Leave this on
+                                Automatic to keep using whatever Windows
+                                currently treats as the primary display.
+                            </p>
+                        </div>
                         <div>
                             <label for="resolution">Resolution</label>
                             <input

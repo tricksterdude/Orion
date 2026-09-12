@@ -3,9 +3,9 @@ from app.cinema.engine import CinemaEngine
 
 class CinemaSession:
 
-    def __init__(self):
+    def __init__(self, engine=None):
 
-        self.engine = CinemaEngine()
+        self.engine = engine or CinemaEngine()
 
     def begin(self, fps):
 

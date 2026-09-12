@@ -5,8 +5,13 @@ from threading import Event, Thread
 from app.api.server import OrionAPIServer
 from app.audio.guidance_status import audio_guidance_status
 from app.audio.spatial_control import SpatialAudioController
+from app.cinema.engine import CinemaEngine
+from app.cinema.session import CinemaSession
 from app.cinema.state_monitor import cinema_state_monitor
+from app.display.adapter import DisplayAdapter
 from app.display.restore import DisplayRestore
+from app.display.selection import resolve_device_name
+from app.display.switcher import DisplaySwitcher
 from app.managers.provider_manager import ProviderManager
 from app.media_manager import MediaManager
 from app.media.session import MediaSession
@@ -27,14 +32,35 @@ class OrionRuntime:
         self.detector = PlaybackDetector()
         self.media_manager = MediaManager()
 
+        selected_monitor_id = (
+            self.media_manager.get_selected_monitor_id()
+        )
+        device_name = resolve_device_name(selected_monitor_id)
+
+        if selected_monitor_id and device_name is None:
+            print(
+                "Orion could not find the display you selected in "
+                "Setup. Using Windows' default display until it is "
+                "reconnected or a different one is chosen."
+            )
+
         self.restore = DisplayRestore(
+            adapter=DisplayAdapter(device_name),
+            switcher=DisplaySwitcher(device_name),
             desktop_refresh=(
                 self.media_manager
                 .get_desktop_refresh_rate()
             )
         )
         self.media = MediaSession()
-        self.engine = OrionEngine()
+        self.engine = OrionEngine(
+            cinema=CinemaSession(
+                engine=CinemaEngine(
+                    adapter=DisplayAdapter(device_name),
+                    switcher=DisplaySwitcher(device_name),
+                )
+            )
+        )
         self.history = PlaybackHistory()
         self.spatial_audio = SpatialAudioController()
         self.receiver_coordinator = ReceiverCoordinator()
@@ -51,6 +77,16 @@ class OrionRuntime:
                 spatial_audio=self.spatial_audio,
                 receiver_coordinator=self.receiver_coordinator,
             )
+
+        configure_display = getattr(
+            self.state_monitor,
+            "configure_display",
+            None,
+        )
+
+        if callable(configure_display):
+            configure_display(DisplayAdapter(device_name))
+
         self.display_checkpoint_ready = False
         self.stop_requested = stop_requested or (lambda: False)
 

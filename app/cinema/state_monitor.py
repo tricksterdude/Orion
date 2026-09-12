@@ -125,6 +125,12 @@ class CinemaStateMonitor:
                 self._observers["audio"].spatial_audio = spatial_audio
             self.receiver_coordinator = receiver_coordinator
 
+    def configure_display(self, display):
+
+        with self._lock:
+            self.display = display
+            self._observers["display"] = DisplayStateObserver(self.display)
+
     def _configured_healing(self):
 
         if isinstance(self.healing_enabled, bool):
