@@ -130,12 +130,11 @@ class JellyfinPlaybackProvider(PlaybackProvider):
 
         item = session["NowPlayingItem"]
         transcoding = session.get("TranscodingInfo")
-        media_sources = item.get("MediaSources") or [{}]
-        media_streams = (
-            media_sources[0].get("MediaStreams", [])
-            if media_sources
-            else []
-        )
+        # The Sessions API (unlike Items) reports MediaStreams directly
+        # on the now-playing item, not nested under MediaSources.
+        # Confirmed live against a real server - Sessions has no
+        # MediaSources field at all.
+        media_streams = item.get("MediaStreams") or []
         video_stream = cls._first_stream(media_streams, "Video")
         audio_stream = cls._first_stream(media_streams, "Audio")
 
@@ -220,8 +219,6 @@ class JellyfinPlaybackProvider(PlaybackProvider):
             ),
             audio_sample_rate=audio_stream.get("SampleRate"),
             audio_bitrate=audio_stream.get("BitRate"),
-            bitrate=media_sources[0].get("Bitrate")
-            if media_sources
-            else None,
+            bitrate=video_stream.get("BitRate"),
             source="Jellyfin",
         )

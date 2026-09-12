@@ -47,34 +47,34 @@ DIRECT_SESSION = {
         "Id": "item-1",
         "Name": "A Movie",
         "Path": "/media/movies/a-movie.mkv",
-        "MediaSources": [
+        # Confirmed live against a real Jellyfin server: the Sessions
+        # API reports MediaStreams directly on the item, unlike Items,
+        # which nests them under MediaSources. No MediaSources field
+        # is present here at all.
+        "MediaStreams": [
             {
-                "Bitrate": 25000000,
-                "MediaStreams": [
-                    {
-                        "Type": "Video",
-                        "Width": 3840,
-                        "Height": 2160,
-                        "Codec": "hevc",
-                        "RealFrameRate": 23.976,
-                        "VideoRange": "HDR",
-                        "VideoRangeType": "DOVIWithHDR10",
-                        "PixelFormat": "yuv420p10le",
-                        "BitDepth": 10,
-                        "ChromaSubsampling": "4:2:0",
-                        "ColorSpace": "bt2020nc",
-                        "ColorTransfer": "smpte2084",
-                        "ColorPrimaries": "bt2020",
-                    },
-                    {
-                        "Type": "Audio",
-                        "Codec": "eac3",
-                        "ChannelLayout": "5.1",
-                        "SampleRate": 48000,
-                        "BitRate": 192000,
-                    },
-                ],
-            }
+                "Type": "Video",
+                "Width": 3840,
+                "Height": 2160,
+                "Codec": "hevc",
+                "RealFrameRate": 23.976,
+                "VideoRange": "HDR",
+                "VideoRangeType": "DOVIWithHDR10",
+                "PixelFormat": "yuv420p10le",
+                "BitDepth": 10,
+                "ChromaSubsampling": "4:2:0",
+                "ColorSpace": "bt2020nc",
+                "ColorTransfer": "smpte2084",
+                "ColorPrimaries": "bt2020",
+                "BitRate": 25000000,
+            },
+            {
+                "Type": "Audio",
+                "Codec": "eac3",
+                "ChannelLayout": "5.1",
+                "SampleRate": 48000,
+                "BitRate": 192000,
+            },
         ],
     }
 }
@@ -132,24 +132,20 @@ TRANSCODED_SESSION = {
     "NowPlayingItem": {
         "Id": "item-2",
         "Name": "Another Movie",
-        "MediaSources": [
+        "MediaStreams": [
             {
-                "MediaStreams": [
-                    {
-                        "Type": "Video",
-                        "Width": 3840,
-                        "Height": 2160,
-                        "Codec": "vc1",
-                        "RealFrameRate": 23.976,
-                        "VideoRange": "SDR",
-                    },
-                    {
-                        "Type": "Audio",
-                        "Codec": "truehd",
-                        "Channels": 6,
-                    },
-                ],
-            }
+                "Type": "Video",
+                "Width": 3840,
+                "Height": 2160,
+                "Codec": "vc1",
+                "RealFrameRate": 23.976,
+                "VideoRange": "SDR",
+            },
+            {
+                "Type": "Audio",
+                "Codec": "truehd",
+                "Channels": 6,
+            },
         ],
     },
     "TranscodingInfo": {
