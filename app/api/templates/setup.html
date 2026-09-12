@@ -577,6 +577,7 @@
                                 {% for display in available_displays %}
                                     <option
                                         value="{{ display.monitor_id }}"
+                                        {% if display.width %}data-resolution="{{ display.width }}x{{ display.height }}" data-refresh="{{ display.refresh }}"{% endif %}
                                         {% if profile.media.display.monitor_id == display.monitor_id %}selected{% endif %}
                                     >{{ display.friendly_name }}{% if display.resolution %} &mdash; {{ display.resolution }}{% endif %}{% if display.primary %} (currently primary){% endif %}</option>
                                 {% endfor %}
@@ -1227,6 +1228,28 @@
             document.getElementById("television-adapter").value = selected.television_adapter;
             document.getElementById("television-host").value = selected.television_host;
         });
+
+        document.getElementById("monitor-id").addEventListener(
+            "change",
+            (event) => {
+                const option = (
+                    event.target.selectedOptions[0]
+                );
+                const resolution = option.dataset.resolution;
+                const refresh = option.dataset.refresh;
+
+                if (!resolution || !refresh) {
+                    return;
+                }
+
+                document.getElementById("resolution").value = (
+                    resolution
+                );
+                document.getElementById(
+                    "desktop-refresh"
+                ).value = refresh;
+            }
+        );
 
         deleteDisplayProfile.addEventListener("click", (event) => {
             if (!window.confirm(

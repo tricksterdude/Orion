@@ -31,6 +31,9 @@ class DisplayInfo:
     monitor_id: str
     primary: bool
     resolution: str = ""
+    width: int = 0
+    height: int = 0
+    refresh: int = 0
 
 
 class DisplayRegistry:
@@ -103,12 +106,17 @@ class DisplayRegistry:
                 adapter.DeviceName
             ).current_mode()
 
-            resolution = (
-                f"{current_mode.width}x{current_mode.height} "
-                f"@ {current_mode.refresh}Hz"
-                if current_mode is not None
-                else ""
-            )
+            if current_mode is not None:
+                resolution = (
+                    f"{current_mode.width}x{current_mode.height} "
+                    f"@ {current_mode.refresh}Hz"
+                )
+                width = current_mode.width
+                height = current_mode.height
+                refresh = current_mode.refresh
+            else:
+                resolution = ""
+                width = height = refresh = 0
 
             displays.append(
                 DisplayInfo(
@@ -119,6 +127,9 @@ class DisplayRegistry:
                         adapter.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE
                     ),
                     resolution=resolution,
+                    width=width,
+                    height=height,
+                    refresh=refresh,
                 )
             )
 
