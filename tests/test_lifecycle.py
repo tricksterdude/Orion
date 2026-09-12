@@ -176,6 +176,9 @@ assert "Update-OrionPlayerMenu" in tray_script
 assert '"Launch $($player.name)"' in tray_script
 assert 'Test-SupportedPlayerInstalled' not in tray_script
 assert "/tray/players/$PlayerId/launch" in tray_script
+assert "$script:PlayerLaunchTimeoutSeconds = 180" in tray_script
+assert "-TimeoutSec $script:PlayerLaunchTimeoutSeconds" in tray_script
+assert "-TimeoutSec 20" not in tray_script
 assert 'assets\\orion.ico' in tray_script
 assert 'orion-launch.vbs' in tray_script
 assert '"Segoe UI Variable Text"' in tray_script
@@ -192,5 +195,6 @@ assert "[switch]$OpenDashboard" in tray_script
 assert "if ($OpenDashboard)" in tray_script
 
 print("✓ Tray exposes supported player launch actions")
+print("✓ Tray allows the bounded player launch path to finish")
 print()
 print("✓ Orion lifecycle test passed")
