@@ -60,6 +60,7 @@ try:
     assert response.status_code == 200
     assert "Settings · Orion" in page
     assert "TMDb metadata" in page
+    assert "Jellyfin" in page
     assert "Not configured" in page
     assert 'type="password"' in page
     assert routes.settings_management_token in page
@@ -130,6 +131,39 @@ try:
     )
 
     print("✓ Saved TMDb key can be removed")
+
+    jellyfin_key = "b" * 32
+    jellyfin_saved = client.post(
+        "/settings/jellyfin",
+        data={
+            "token": routes.settings_management_token,
+            "action": "save",
+            "api_key": jellyfin_key,
+        },
+        follow_redirects=True,
+    )
+    jellyfin_saved_page = jellyfin_saved.get_data(as_text=True)
+
+    assert jellyfin_saved.status_code == 200
+    assert store.value == jellyfin_key
+    assert "encrypted and saved" in jellyfin_saved_page
+    assert jellyfin_key not in jellyfin_saved_page
+
+    print("✓ Jellyfin API key can be saved without being echoed")
+
+    jellyfin_removed = client.post(
+        "/settings/jellyfin",
+        data={
+            "token": routes.settings_management_token,
+            "action": "remove",
+        },
+        follow_redirects=True,
+    )
+    assert jellyfin_removed.status_code == 200
+    assert store.value is None
+    assert "was removed" in jellyfin_removed.get_data(as_text=True)
+
+    print("✓ Saved Jellyfin API key can be removed")
 
     store.fail = True
     unavailable = client.get("/settings")

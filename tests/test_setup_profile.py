@@ -46,6 +46,7 @@ PROFILE = {
             "player": "Stremio",
             "restore_desktop_after_playback": True,
             "state_healing_enabled": True,
+            "jellyfin_host": "",
         },
     },
     "services": [

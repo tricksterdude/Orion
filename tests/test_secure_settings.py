@@ -69,6 +69,19 @@ with TemporaryDirectory() as directory:
 
     print("✓ LG approval keys use the same Windows-protected storage")
 
+    jellyfin_key = "fedcba9876543210fedcba9876543210"
+    store.set(store.JELLYFIN_API_KEY, jellyfin_key)
+    assert store.get(store.JELLYFIN_API_KEY) == jellyfin_key
+    assert jellyfin_key not in private_file.read_text(encoding="utf-8")
+
+    try:
+        store.set(store.JELLYFIN_API_KEY, "not-a-key")
+        raise AssertionError("Invalid Jellyfin key was accepted")
+    except SecureSettingsError as error:
+        assert "32-character" in str(error)
+
+    print("✓ Jellyfin API keys use the same Windows-protected storage")
+
     try:
         store.set(store.TMDB_API_KEY, "not-a-key")
         raise AssertionError("Invalid key was accepted")
@@ -82,6 +95,8 @@ with TemporaryDirectory() as directory:
     assert store.delete(store.TMDB_API_KEY)
     assert private_file.exists()
     assert store.delete(store.LG_WEBOS_CLIENT_KEY)
+    assert private_file.exists()
+    assert store.delete(store.JELLYFIN_API_KEY)
     assert not private_file.exists()
     assert not store.delete(store.TMDB_API_KEY)
 

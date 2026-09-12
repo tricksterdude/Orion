@@ -64,6 +64,7 @@ class FakeProfileManager:
         "AIOStreams",
         "UsenetStreamer",
         "Nuvio",
+        "Jellyfin",
     )
 
     def __init__(self):
@@ -289,6 +290,8 @@ try:
     assert "Playback monitoring" in page
     assert "Stremio player — direct AIOStreams" in page
     assert "Nuvio player — AIOStreams via Orion" in page
+    assert "Jellyfin server — direct Sessions API" in page
+    assert "Jellyfin server address" in page
     assert "Playback providers" not in page
     assert "local bridge manifest" in page
     assert 'list="playback-applications"' in page
@@ -355,6 +358,7 @@ try:
         "receiver_input": "AUX1",
         "receiver_unmute_control": "on",
         "preferred_audio_format": "Atmos",
+        "jellyfin_host": "192.168.1.55:8096",
         "providers": [
             "AIOStreams",
             "UsenetStreamer",
@@ -398,6 +402,9 @@ try:
             **manager.saved["media"]["display"],
         }
     ]
+    assert manager.saved["media"]["playback"][
+        "jellyfin_host"
+    ] == "192.168.1.55:8096"
     assert manager.saved["media"]["audio"][
         "preferred_format"
     ] == "Automatic"

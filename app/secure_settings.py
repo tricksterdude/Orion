@@ -17,12 +17,21 @@ class SecureSettingsStore:
 
     TMDB_API_KEY = "tmdb.api_key"
     LG_WEBOS_CLIENT_KEY = "lg_webos.client_key"
+    JELLYFIN_API_KEY = "jellyfin.api_key"
     TMDB_KEY_PATTERN = re.compile(
         r"^[0-9a-f]{32}$",
         re.IGNORECASE,
     )
     LG_CLIENT_KEY_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{8,256}$")
-    ALLOWED_KEYS = {TMDB_API_KEY, LG_WEBOS_CLIENT_KEY}
+    JELLYFIN_KEY_PATTERN = re.compile(
+        r"^[0-9a-f]{32}$",
+        re.IGNORECASE,
+    )
+    ALLOWED_KEYS = {
+        TMDB_API_KEY,
+        LG_WEBOS_CLIENT_KEY,
+        JELLYFIN_API_KEY,
+    }
 
     def __init__(self, path=None, protector=None):
 
@@ -59,6 +68,14 @@ class SecureSettingsStore:
         ):
             raise SecureSettingsError(
                 "The LG television pairing key is invalid."
+            )
+
+        if (
+            key == cls.JELLYFIN_API_KEY
+            and not cls.JELLYFIN_KEY_PATTERN.fullmatch(value)
+        ):
+            raise SecureSettingsError(
+                "Enter a valid 32-character Jellyfin API key."
             )
 
         return value

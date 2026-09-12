@@ -90,6 +90,7 @@ PLAYBACK_MONITOR_LABELS = {
     "AIOStreams": "Stremio player — direct AIOStreams",
     "UsenetStreamer": "UsenetStreamer service",
     "Nuvio": "Nuvio player — AIOStreams via Orion",
+    "Jellyfin": "Jellyfin server — direct Sessions API",
 }
 
 controller = PlaybackController()
@@ -351,6 +352,24 @@ def _tmdb_setting_status():
         return {
             "configured": secure_settings_store.configured(
                 SecureSettingsStore.TMDB_API_KEY
+            ),
+            "available": True,
+            "message": None,
+        }
+    except SecureSettingsError as error:
+        return {
+            "configured": False,
+            "available": False,
+            "message": str(error),
+        }
+
+
+def _jellyfin_setting_status():
+
+    try:
+        return {
+            "configured": secure_settings_store.configured(
+                SecureSettingsStore.JELLYFIN_API_KEY
             ),
             "available": True,
             "message": None,
@@ -648,6 +667,7 @@ def settings_route():
         render_template(
             "settings.html",
             tmdb_setting=_tmdb_setting_status(),
+            jellyfin_setting=_jellyfin_setting_status(),
             setup_profile=_setup_profile_status(),
             cinema_scenes=_cinema_scenes_status(),
             settings_management_token=(
@@ -1171,6 +1191,10 @@ def setup_save_route():
                         )
                         == "on"
                     ),
+                    "jellyfin_host": request.form.get(
+                        "jellyfin_host",
+                        "",
+                    ),
                 },
             },
             "services": services,
@@ -1369,6 +1393,53 @@ def tmdb_settings_route():
             status = "updated"
             message = (
                 "The TMDb API key was encrypted and saved "
+                "for this Windows account."
+            )
+        else:
+            abort(400)
+    except SecureSettingsError as error:
+        status = "failed"
+        message = str(error)
+
+    return redirect(
+        url_for(
+            "home.settings_route",
+            settings_status=status,
+            settings_message=message,
+        )
+    )
+
+
+@home.post("/settings/jellyfin")
+def jellyfin_settings_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    action = request.form.get("action", "save")
+
+    try:
+        if action == "remove":
+            removed = secure_settings_store.delete(
+                SecureSettingsStore.JELLYFIN_API_KEY
+            )
+            status = "updated"
+            message = (
+                "The Jellyfin API key was removed."
+                if removed
+                else "No Jellyfin API key was stored."
+            )
+        elif action == "save":
+            secure_settings_store.set(
+                SecureSettingsStore.JELLYFIN_API_KEY,
+                request.form.get("api_key", ""),
+            )
+            status = "updated"
+            message = (
+                "The Jellyfin API key was encrypted and saved "
                 "for this Windows account."
             )
         else:
