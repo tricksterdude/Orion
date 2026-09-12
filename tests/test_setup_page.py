@@ -259,7 +259,9 @@ try:
     assert "Living room display" in page
     assert "3840x2160" in page
     assert "120 Hz" in page
-    assert "Automatic — derived from stream FPS" in page
+    assert "Native — derived from stream FPS" in page
+    assert "switches a 120 Hz desktop" in page
+    assert "QMS was used" in page
     assert 'name="movie_refresh_rate"' not in page
     assert 'name="tv_refresh_rate"' not in page
     assert "AIOStreams" in page

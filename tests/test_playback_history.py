@@ -154,6 +154,9 @@ with TemporaryDirectory() as temporary_directory:
         "supported": True,
         "simulation": False,
         "switched": True,
+        "native_rate": True,
+        "refresh_only": True,
+        "qms_candidate": True,
     }
 
     history.start()
@@ -259,6 +262,9 @@ with TemporaryDirectory() as temporary_directory:
     assert record["receiver_control"]["status"] == "prepared"
     assert record["receiver_control"]["actions"] == ["input", "unmute"]
     assert record["receiver_restored"] is True
+    assert record["cinema"]["native_rate"] is True
+    assert record["cinema"]["refresh_only"] is True
+    assert record["cinema"]["qms_candidate"] is True
 
     timeline_titles = [
         event["title"]
@@ -280,6 +286,8 @@ with TemporaryDirectory() as temporary_directory:
     assert "secret-audio-id" not in timeline_text
     assert "192.0.2.1" not in timeline_text
     assert "secret-token" not in timeline_text
+    assert "native 23 Hz rate" in timeline_text
+    assert "cannot verify that QMS engaged" in timeline_text
     assert all(
         set(event) == {
             "at",

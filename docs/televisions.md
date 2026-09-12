@@ -26,12 +26,22 @@ off, change inputs, open apps, adjust volume or write picture settings.
 
 ## 120 Hz, QMS and output verification
 
-The LG C3's normal 120 Hz desktop mode can already be saved as Orion's recovery
-baseline. Current playback switching still asks Windows for a direct film rate
-such as 23/24, 50 or 59/60 Hz. Orion does not yet optimise that choice around
-120 Hz or deliberately engage QMS.
+The LG C3's normal 120 Hz desktop mode can be saved as Orion's recovery
+baseline. During playback, Orion still asks Windows for the stream's native
+rate: 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps maps to Windows' matching
+23, 24, 25, 29, 30, 50, 59 or 60 Hz mode. Orion does not keep film content at
+120 Hz merely because 120 is an even multiple of some film rates.
+
+The request preserves the current resolution and bit depth and changes only
+the refresh rate. That is the kind of transition QMS can make seamless when
+the GPU, driver, HDMI path and television all support and enable it. Orion
+does not turn QMS on, and a mode change still proceeds safely if QMS is absent.
+Unknown or unclear source frame rates are left unchanged rather than rounded
+to the nearest known film rate. The saved 120 Hz desktop baseline is restored
+when playback ends.
 
 The LG status API does not provide enough trustworthy evidence to claim that
 the GPU-to-HDMI path used QMS or that the panel rendered a particular HDR
-format. Orion therefore labels the TV report separately and continues to say
-that the HDMI output was not independently verified.
+format. Orion therefore labels a refresh-only change only as a QMS candidate,
+keeps the TV report separate and continues to say that the HDMI output was not
+independently verified.

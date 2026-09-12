@@ -278,14 +278,33 @@ class PlaybackHistory:
 
         if result.get("supported") is False:
 
+            if result.get("reason") == "unsupported_fps":
+
+                detail = (
+                    "The stream frame rate was not close enough to a "
+                    "supported native playback rate, so Orion left the "
+                    "display unchanged rather than guessing."
+                )
+
+            elif result.get("reason") == "display_unavailable":
+
+                detail = (
+                    "Orion could not read the active Windows display mode, "
+                    "so it left the display unchanged."
+                )
+
+            else:
+
+                detail = (
+                    "The requested refresh rate is not supported by the "
+                    "active display."
+                )
+
             self._add_timeline_event(
                 "display",
                 "skipped",
                 "Display change skipped",
-                (
-                    "The requested refresh rate is not supported by the "
-                    "active display."
-                ),
+                detail,
             )
 
         elif (
@@ -326,8 +345,16 @@ class PlaybackHistory:
 
                 detail = (
                     f"Orion changed the display from {current_refresh} Hz "
-                    f"to {target_refresh} Hz for this stream."
+                    f"to the stream's native {target_refresh} Hz rate."
                 )
+
+                if result.get("qms_candidate"):
+                    detail += (
+                        " Only the refresh rate was requested to change, "
+                        "which is compatible with QMS when the full HDMI "
+                        "chain supports it; Orion cannot verify that QMS "
+                        "engaged."
+                    )
 
             self._add_timeline_event(
                 "display",
@@ -516,6 +543,16 @@ class PlaybackHistory:
             "audio_reconnected": cinema_result.get(
                 "audio_reconnected"
             ),
+            "native_rate": cinema_result.get(
+                "native_rate"
+            ),
+            "refresh_only": cinema_result.get(
+                "refresh_only"
+            ),
+            "qms_candidate": cinema_result.get(
+                "qms_candidate"
+            ),
+            "reason": cinema_result.get("reason"),
         }
         self._record_display_result(cinema_result)
 
