@@ -18,6 +18,11 @@ from app.technical.ffprobe_metadata import (
 class StremioProbe:
 
     DEBUG_URL = "http://127.0.0.1:9222/json"
+    # A real debug endpoint replies in milliseconds. This only needs to
+    # be long enough to cover that; kept short because this same check
+    # blocks the tray icon's context menu until it returns, and the
+    # common case (Stremio isn't running) must fail fast, not fail slow.
+    DEBUG_REQUEST_TIMEOUT = 1.0
 
     def debugger_available(self):
 
@@ -217,7 +222,7 @@ class StremioProbe:
 
         targets = requests.get(
             self.DEBUG_URL,
-            timeout=5,
+            timeout=self.DEBUG_REQUEST_TIMEOUT,
         ).json()
 
         return next(
