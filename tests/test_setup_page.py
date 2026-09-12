@@ -228,12 +228,28 @@ original_manager = routes.setup_profile_manager
 original_display = routes.DisplayAdapter
 original_reload = routes.service_status.reload
 original_onboarding = routes.onboarding_assistant
+original_signal_stop = routes.signal_runtime_stop
+original_spawn_helper = routes.spawn_restart_helper
 
 manager = FakeProfileManager()
 routes.setup_profile_manager = manager
 routes.DisplayAdapter = FakeDisplay
 routes.service_status.reload = lambda: None
 routes.onboarding_assistant = FakeOnboarding()
+
+restart_calls = {"signalled": 0, "spawned": 0}
+routes.signal_runtime_stop = (
+    lambda: restart_calls.__setitem__(
+        "signalled",
+        restart_calls["signalled"] + 1,
+    )
+)
+routes.spawn_restart_helper = (
+    lambda: restart_calls.__setitem__(
+        "spawned",
+        restart_calls["spawned"] + 1,
+    )
+)
 
 try:
     server = OrionAPIServer()
@@ -539,11 +555,34 @@ try:
 
     print("✓ Profile imports are secured and errors are explained")
 
+    restart_denied = client.post("/setup/restart", data={})
+    assert restart_denied.status_code == 403
+    assert restart_calls == {"signalled": 0, "spawned": 0}
+
+    restart_response = client.post(
+        "/setup/restart",
+        data={"token": routes.settings_management_token},
+    )
+
+    assert restart_response.status_code == 200
+    assert restart_calls == {"signalled": 1, "spawned": 1}
+    assert (
+        "restarting"
+        in restart_response.get_json()["status"]
+    )
+
+    print(
+        "✓ Restarting Orion from Setup requires the settings token "
+        "and hands off to an independent helper"
+    )
+
 finally:
     routes.setup_profile_manager = original_manager
     routes.DisplayAdapter = original_display
     routes.service_status.reload = original_reload
     routes.onboarding_assistant = original_onboarding
+    routes.signal_runtime_stop = original_signal_stop
+    routes.spawn_restart_helper = original_spawn_helper
 
 print()
 print("✓ Orion setup page test passed")

@@ -52,6 +52,10 @@ from app.display.registry import DisplayRegistry
 from app.display.restore import DisplayRestore
 from app.display.selection import resolve_saved_display_target
 from app.display.switcher import DisplaySwitcher
+from app.lifecycle import (
+    signal_runtime_stop,
+    spawn_restart_helper,
+)
 from app.media_manager import MediaManager
 from app.media.title import friendly_media_title
 from app.nuvio_controller import NuvioController
@@ -1207,6 +1211,29 @@ def setup_save_route():
             setup_status=status,
             setup_message=message,
         )
+    )
+
+
+@home.post("/setup/restart")
+def setup_restart_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    signal_runtime_stop()
+    spawn_restart_helper()
+
+    return jsonify(
+        {
+            "status": "restarting",
+            "message": (
+                "Orion is restarting. This can take up to fifteen "
+                "seconds; refresh the page once it reconnects."
+            ),
+        }
     )
 
 

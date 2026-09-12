@@ -6,6 +6,7 @@ from app.lifecycle import (
     StartupRegistration,
     runtime_is_running,
     signal_runtime_stop,
+    wait_then_launch,
 )
 
 
@@ -105,6 +106,52 @@ assert controller.stop()["ok"] is True
 assert state.running is False
 
 print("✓ Start, open, restart and safe stop are coordinated externally")
+
+
+class CountedRunning:
+
+    def __init__(self, stop_after):
+        self.calls = 0
+        self.stop_after = stop_after
+
+    def __call__(self):
+        self.calls += 1
+        return self.calls <= self.stop_after
+
+
+launches = []
+launched_once = wait_then_launch(
+    CountedRunning(stop_after=3),
+    lambda: launches.append(True),
+    timeout=5,
+    poll=0,
+    sleeper=lambda _: None,
+)
+
+assert launched_once is True
+assert launches == [True]
+
+print(
+    "✓ The restart helper launches a replacement once the old "
+    "instance actually exits"
+)
+
+never_launched = []
+gave_up = wait_then_launch(
+    lambda: True,
+    lambda: never_launched.append(True),
+    timeout=0.05,
+    poll=0,
+    sleeper=lambda _: None,
+)
+
+assert gave_up is False
+assert never_launched == []
+
+print(
+    "✓ The restart helper refuses to launch a second instance if the "
+    "old one never exits"
+)
 
 
 class RegistryKey:

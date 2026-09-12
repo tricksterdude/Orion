@@ -11,6 +11,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 BACKGROUND_SCRIPT = PROJECT_ROOT / "background.py"
 TRAY_LAUNCHER = PROJECT_ROOT / "scripts" / "orion-launch.vbs"
 TRAY_SCRIPT = PROJECT_ROOT / "scripts" / "orion-tray.ps1"
+RESTART_HELPER_SCRIPT = (
+    PROJECT_ROOT / "scripts" / "restart_helper.py"
+)
 ORION_URL = "http://127.0.0.1:8765"
 STOP_EVENT_NAME = "Local\\OrionHomeCinemaStop"
 STARTUP_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -207,6 +210,61 @@ def launch_runtime():
         [
             str(pythonw_executable()),
             str(BACKGROUND_SCRIPT),
+        ],
+        cwd=str(PROJECT_ROOT),
+        close_fds=True,
+        creationflags=creationflags,
+    )
+
+
+RESTART_HELPER_TIMEOUT_SECONDS = 15.0
+RESTART_HELPER_POLL_SECONDS = 0.2
+
+
+def wait_then_launch(
+    is_running,
+    launch,
+    timeout=RESTART_HELPER_TIMEOUT_SECONDS,
+    poll=RESTART_HELPER_POLL_SECONDS,
+    sleeper=time.sleep,
+    clock=time.monotonic,
+):
+
+    deadline = clock() + timeout
+
+    while clock() < deadline and is_running():
+        sleeper(poll)
+
+    if is_running():
+        # The old instance did not exit in time. Do not launch a
+        # second instance on top of it.
+        return False
+
+    launch()
+
+    return True
+
+
+def spawn_restart_helper():
+
+    # Runs the wait-then-relaunch sequence (wait_then_launch, above)
+    # in an independent process rather than inline. A request handler
+    # inside Orion's own runtime cannot safely do this itself: it
+    # lives on a daemon thread that is killed the instant the process
+    # it's waiting to exit actually exits, before it would ever reach
+    # the "launch the replacement" step.
+    creationflags = 0
+
+    if os.name == "nt":
+        creationflags = (
+            CREATE_NEW_PROCESS_GROUP
+            | DETACHED_PROCESS
+        )
+
+    return subprocess.Popen(
+        [
+            str(pythonw_executable()),
+            str(RESTART_HELPER_SCRIPT),
         ],
         cwd=str(PROJECT_ROOT),
         close_fds=True,

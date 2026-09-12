@@ -433,7 +433,16 @@
                 class="notice {% if result.status == 'updated' %}notice-success{% else %}notice-error{% endif %}"
                 role="status"
             >
-                {{ result.message }}
+                <span id="setup-result-message">{{ result.message }}</span>
+                {% if result.status == 'updated' %}
+                    <button
+                        type="button"
+                        id="restart-orion-button"
+                        class="button"
+                    >
+                        Restart Orion now
+                    </button>
+                {% endif %}
             </div>
         {% endif %}
 
@@ -1249,6 +1258,53 @@
                 button.textContent = "Selected";
             });
         });
+
+        const restartButton = document.getElementById(
+            "restart-orion-button"
+        );
+
+        if (restartButton) {
+            restartButton.addEventListener("click", async () => {
+                restartButton.disabled = true;
+                restartButton.textContent = "Restarting...";
+
+                try {
+                    const response = await fetch(
+                        "{{ url_for('home.setup_restart_route') }}",
+                        {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": (
+                                    "application/x-www-form-urlencoded"
+                                ),
+                            },
+                            body: new URLSearchParams({
+                                token: (
+                                    {{ settings_management_token | tojson }}
+                                ),
+                            }),
+                        }
+                    );
+
+                    const data = await response.json();
+
+                    document.getElementById(
+                        "setup-result-message"
+                    ).textContent = (
+                        data.message || "Orion is restarting."
+                    );
+                } catch (error) {
+                    document.getElementById(
+                        "setup-result-message"
+                    ).textContent = (
+                        "Could not reach Orion to restart it. "
+                        + "Use the tray icon instead."
+                    );
+                } finally {
+                    restartButton.remove();
+                }
+            });
+        }
     </script>
 </body>
 </html>
