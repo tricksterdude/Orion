@@ -22,7 +22,7 @@ class StremioProbe:
     # be long enough to cover that; kept short because this same check
     # blocks the tray icon's context menu until it returns, and the
     # common case (Stremio isn't running) must fail fast, not fail slow.
-    DEBUG_REQUEST_TIMEOUT = 1.0
+    DEBUG_REQUEST_TIMEOUT = 0.5
 
     def debugger_available(self):
 
