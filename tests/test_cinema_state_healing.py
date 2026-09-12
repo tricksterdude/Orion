@@ -57,6 +57,12 @@ class RecordingDisplayHealer:
         }
 
 
+class NoTelevisionManager:
+
+    def observe(self):
+        return None
+
+
 def build_monitor(
     display,
     healer,
@@ -69,6 +75,7 @@ def build_monitor(
         display=display,
         audio_output=FakeAudioOutput(),
         receiver_manager=SimpleNamespace(observe=lambda: None),
+        television_manager=NoTelevisionManager(),
         healing_enabled=True,
         display_restore=healer,
         clock=clock,
@@ -202,6 +209,7 @@ disabled_monitor = CinemaStateMonitor(
     audio_output=FakeAudioOutput(),
     healing_enabled=False,
     display_restore=disabled_healer,
+    television_manager=NoTelevisionManager(),
     mismatch_observations=1,
 )
 disabled_monitor.begin(background=False)

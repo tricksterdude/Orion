@@ -17,11 +17,13 @@ existing system checks into one clear result before a film starts.
 - The most recent source audio and settled receiver mode agree where the AVR
   can report that evidence
 - The configured Windows audio output and optional AVR monitor are available
+- The optional LG television monitor is paired and reachable
 
 ## Safety
 
 The checkup is read-only. It does not start a title, switch refresh rate,
 change the Windows spatial format, control the AVR, or modify Docker. Orion
+does not change television power, inputs or picture settings. Orion
 refuses to run it during active playback so that the temporary cinema state is
 never mistaken for the normal desktop baseline.
 

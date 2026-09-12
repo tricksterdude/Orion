@@ -20,12 +20,13 @@ Orion checks:
 - Docker Desktop is available to Orion's background process.
 - FFprobe is available for playback metadata analysis.
 - The current Windows display mode can be read.
+- A configured, paired LG webOS television answers read-only status requests.
 - Only one independent Orion runtime is active.
 - Stremio is installed or AIOStreams detection is ready when Stremio is open.
 - Configured service health endpoints are responding.
 
 The checks do not start or stop containers, launch or close Stremio, change
-the display mode, or modify Orion's configuration.
+the display mode, control the television, or modify Orion's configuration.
 
 Results are cached briefly so normal homepage refreshes do not repeatedly
 start dependency checks. Use **Run checks again** on the diagnostics page to

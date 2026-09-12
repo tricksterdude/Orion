@@ -114,6 +114,14 @@ verification. Orion can compare source metadata with the configured display
 capability, but it does not claim that Windows, the GPU, HDMI path or television
 rendered HDR until a future output adapter can measure that independently.
 
+An optional LG OLED/webOS adapter adds television-side observations without
+becoming a remote control. Its protocol allowlist contains only power-state,
+foreground-app, system-information and picture-preset reads. The approval key
+is protected for the current Windows account, while the local address stays in
+the ignored machine profile. Live status and history explicitly keep this TV
+report separate from source facts and do not claim independent HDMI-signal,
+HDR, QMS or refresh-rate verification.
+
 ### Cinema and display
 
 The cinema coordinator chooses a display refresh rate from the analysed

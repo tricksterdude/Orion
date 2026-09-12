@@ -24,6 +24,8 @@ PROFILE = {
             "desktop_refresh_rate": 120,
             "hdr": True,
             "resolution": "3840x2160",
+            "television_adapter": "lg_webos",
+            "television_host": "192.168.1.40",
         },
         "audio": {
             "receiver": "Living room AVR",
@@ -102,6 +104,8 @@ with TemporaryDirectory() as directory:
     legacy["media"]["audio"].pop("receiver_input")
     legacy["media"]["audio"].pop("receiver_unmute_control")
     legacy["media"]["playback"].pop("state_healing_enabled")
+    legacy["media"]["display"].pop("television_adapter")
+    legacy["media"]["display"].pop("television_host")
     legacy.pop("provider_failover")
     migrated = manager.validate(legacy)
 
@@ -114,6 +118,8 @@ with TemporaryDirectory() as directory:
     assert migrated["media"]["audio"]["receiver_input"] == ""
     assert migrated["media"]["audio"]["receiver_unmute_control"] is False
     assert migrated["media"]["playback"]["state_healing_enabled"] is False
+    assert migrated["media"]["display"]["television_adapter"] == "none"
+    assert migrated["media"]["display"]["television_host"] == ""
     assert migrated["provider_failover"] == {
         "enabled": False,
         "preferred": "",

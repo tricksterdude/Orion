@@ -25,6 +25,7 @@ class CinemaCheckup:
         "docker": "Foundation",
         "ffprobe": "Playback",
         "display": "Picture",
+        "television": "Picture",
         "audio_output": "Audio",
         "single_instance": "Foundation",
         "stremio": "Playback",

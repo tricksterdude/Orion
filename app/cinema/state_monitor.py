@@ -7,6 +7,7 @@ from app.audio.windows_output import WindowsAudioOutput
 from app.display.adapter import DisplayAdapter
 from app.local_configuration import local_configuration
 from app.receivers.manager import ReceiverManager
+from app.televisions.manager import TelevisionManager
 
 
 class CinemaStateMonitor:
@@ -22,6 +23,7 @@ class CinemaStateMonitor:
         audio_output=None,
         spatial_audio=None,
         receiver_manager=None,
+        television_manager=None,
         interval=None,
         configuration=None,
         healing_enabled=None,
@@ -37,6 +39,7 @@ class CinemaStateMonitor:
         self.audio_output = audio_output or WindowsAudioOutput()
         self.spatial_audio = spatial_audio or SpatialAudioController()
         self.receiver_manager = receiver_manager or ReceiverManager()
+        self.television_manager = television_manager or TelevisionManager()
         self.interval = float(interval or self.INTERVAL_SECONDS)
         self.configuration = configuration or local_configuration
         self.healing_enabled = healing_enabled
@@ -153,6 +156,9 @@ class CinemaStateMonitor:
                 ),
                 "receiver": cls._component(
                     "not_monitored", None, None, "No active AVR target."
+                ),
+                "television": cls._component(
+                    "not_monitored", None, None, "No television monitor is configured."
                 ),
             },
         }
@@ -299,6 +305,12 @@ class CinemaStateMonitor:
                             if receiver is not None
                             else "No receiver is configured."
                         ),
+                    ),
+                    "television": self._component(
+                        "checking",
+                        None,
+                        None,
+                        "Waiting for read-only television status.",
                     ),
                 },
             }
@@ -582,6 +594,48 @@ class CinemaStateMonitor:
             expected_text,
             observed_text,
             message,
+        )
+
+    def _observe_television(self):
+
+        try:
+            observed = self.television_manager.observe()
+        except Exception:
+            observed = {"available": False}
+
+        if observed is None:
+            return self._component(
+                "not_monitored",
+                None,
+                None,
+                "No television monitor is configured.",
+            )
+
+        if not isinstance(observed, dict) or not observed.get("available"):
+            return self._component(
+                "unavailable",
+                None,
+                None,
+                "Orion could not safely read the configured television.",
+            )
+
+        parts = [
+            observed.get("model") or observed.get("name"),
+            observed.get("power"),
+        ]
+        if observed.get("picture_mode"):
+            parts.append("Picture " + str(observed["picture_mode"]))
+        if observed.get("foreground_app"):
+            parts.append("TV app/input " + str(observed["foreground_app"]))
+
+        return self._component(
+            "healthy",
+            None,
+            " · ".join(str(part) for part in parts if part),
+            (
+                "LG status was read without control; the HDMI signal itself "
+                "is not independently verified."
+            ),
         )
 
     def _healing_summary(self):
@@ -872,6 +926,7 @@ class CinemaStateMonitor:
             intent,
             current_generation,
         )
+        components["television"] = self._observe_television()
         mismatches = sum(
             component["status"] == "mismatch"
             for component in components.values()
@@ -892,6 +947,7 @@ class CinemaStateMonitor:
             healing_statuses = {
                 component["healing"]["status"]
                 for component in components.values()
+                if "healing" in component
             }
 
             if "corrected" in healing_statuses:

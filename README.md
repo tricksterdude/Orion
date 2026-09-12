@@ -16,6 +16,8 @@ the Docker services that support the cinema system.
 - Dolby Vision, HDR10+, HDR10 and HLG source classification with bit depth,
   chroma and colour metadata when the stream exposes it
 - Live source-picture facts beside receiver-aware audio guidance
+- Optional read-only LG OLED/webOS monitoring for power state, the active TV
+  app or input and the current picture preset, with no television controls
 - Active-session display, Windows audio and AVR state comparison, with
   read-only reporting by default and optional bounded correction of only
   verified, checkpointed transient fallbacks
@@ -135,7 +137,7 @@ version numbers.
 ### 5. Broader cinema hardware
 
 - Display profiles and multi-display support
-- Optional television adapters, beginning with LG OLED where useful
+- ✅ Add an optional read-only LG OLED/webOS television adapter
 - Per-device capabilities so unsupported controls are never offered
 - Guided audio/video calibration with reusable room and equipment profiles
 - Add independent output-signal verification only where a supported local TV,

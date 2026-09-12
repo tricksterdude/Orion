@@ -70,6 +70,8 @@ from app.setup_profile import (
 )
 from app.stremio_controller import StremioController
 from app.system_diagnostics import SystemDiagnostics
+from app.televisions.base import TelevisionPairingError
+from app.televisions.manager import TelevisionManager
 
 
 home = Blueprint("home", __name__)
@@ -104,11 +106,13 @@ nuvio_bridge = nuvio_aiostreams_bridge
 aiostreams_template_updates = (
     AIOStreamsTemplateUpdates()
 )
+secure_settings_store = SecureSettingsStore()
+television_manager = TelevisionManager()
 system_diagnostics = SystemDiagnostics(
     service_status=service_status,
     stremio_controller=stremio_controller,
+    television_manager=television_manager,
 )
-secure_settings_store = SecureSettingsStore()
 setup_profile_manager = SetupProfileManager()
 windows_sound_settings = WindowsSoundSettings()
 spatial_audio_controller = SpatialAudioController()
@@ -325,6 +329,14 @@ def _tmdb_setting_status():
             "available": False,
             "message": str(error),
         }
+
+
+def _television_paired():
+
+    try:
+        return television_manager.paired()
+    except SecureSettingsError:
+        return False
 
 
 def _setup_profile_status():
@@ -854,6 +866,8 @@ def setup_route():
                 player_capability_registry.profile_names()
             ),
             receiver_adapters=ReceiverManager.options(),
+            television_adapters=TelevisionManager.options(),
+            television_paired=_television_paired(),
             spatial_audio_setup=spatial_audio_controller.status(),
             settings_management_token=(
                 settings_management_token
@@ -901,6 +915,14 @@ def setup_save_route():
                     ),
                     "hdr": (
                         request.form.get("hdr") == "on"
+                    ),
+                    "television_adapter": request.form.get(
+                        "television_adapter",
+                        "none",
+                    ),
+                    "television_host": request.form.get(
+                        "television_host",
+                        "",
                     ),
                 },
                 "audio": {
@@ -998,6 +1020,35 @@ def setup_save_route():
             "before the next playback session."
         )
     except (SetupProfileError, OnboardingError) as error:
+        status = "failed"
+        message = str(error)
+
+    return redirect(
+        url_for(
+            "home.setup_route",
+            setup_status=status,
+            setup_message=message,
+        )
+    )
+
+
+@home.post("/setup/television/pair")
+def television_pair_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    try:
+        television_manager.pair()
+        status = "updated"
+        message = (
+            "The LG television approved Orion's read-only monitor. "
+            "Orion cannot change its power, input or picture settings."
+        )
+    except (TelevisionPairingError, SecureSettingsError) as error:
         status = "failed"
         message = str(error)
 

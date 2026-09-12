@@ -12,6 +12,8 @@ from app.local_configuration import (
 )
 from app.receivers.base import ReceiverConfigurationError
 from app.receivers.manager import ReceiverManager
+from app.televisions.base import TelevisionConfigurationError
+from app.televisions.manager import TelevisionManager
 
 
 class SetupProfileError(RuntimeError):
@@ -160,6 +162,16 @@ class SetupProfileManager:
 
             raise SetupProfileError(str(error))
 
+        try:
+            television_adapter, television_host = (
+                TelevisionManager.validate_configuration(
+                    display.get("television_adapter"),
+                    display.get("television_host"),
+                )
+            )
+        except TelevisionConfigurationError as error:
+            raise SetupProfileError(str(error))
+
         spatial_control = str(
             audio.get("spatial_control") or "guided"
         ).strip()
@@ -276,6 +288,8 @@ class SetupProfileManager:
                 ),
                 "hdr": hdr,
                 "resolution": resolution,
+                "television_adapter": television_adapter,
+                "television_host": television_host,
             },
             "audio": {
                 "receiver": cls._text(

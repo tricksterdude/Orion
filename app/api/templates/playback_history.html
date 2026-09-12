@@ -675,6 +675,7 @@
         {% for session in sessions %}
             {% set media = session.playback or {} %}
             {% set video_signal = session.video_signal or {} %}
+            {% set television = session.television or {} %}
             {% set cinema = session.cinema or {} %}
             {% set current = cinema.current_mode or {} %}
             {% set target = cinema.target_mode or {} %}
@@ -829,6 +830,34 @@
                                 <br><span class="no">
                                     Source/profile evidence; TV output not measured
                                 </span>
+                            {% endif %}
+                        </span>
+                    </div>
+
+                    <div class="detail">
+                        <span class="detail-label">
+                            Television report
+                        </span>
+
+                        <span class="detail-value">
+                            {% if television.available %}
+                                {{ television.model or television.name or "LG webOS television" }}
+                                {% if television.power %}
+                                    &middot; {{ television.power }}
+                                {% endif %}
+                                {% if television.picture_mode %}
+                                    <br>Picture mode: {{ television.picture_mode }}
+                                {% endif %}
+                                {% if television.foreground_app %}
+                                    <br>Active TV app/input: {{ television.foreground_app }}
+                                {% endif %}
+                                <br><span class="no">
+                                    Read only; HDMI signal not independently verified
+                                </span>
+                            {% elif television.error %}
+                                {{ television.error }}
+                            {% else %}
+                                Not monitored for this session
                             {% endif %}
                         </span>
                     </div>

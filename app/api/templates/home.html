@@ -538,8 +538,8 @@
 
             <p id="cinema-state-summary" class="signal-summary">{{ cinema_state.summary }}</p>
 
-            <div class="signal-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
-                {% for key, name in (("display", "Display"), ("audio", "Windows audio"), ("receiver", "AV receiver")) %}
+            <div class="signal-grid" style="grid-template-columns: repeat(4, minmax(0, 1fr));">
+                {% for key, name in (("display", "Display"), ("audio", "Windows audio"), ("receiver", "AV receiver"), ("television", "Television")) %}
                     {% set component = cinema_state.components[key] %}
                     <div class="signal-detail" data-cinema-component="{{ key }}">
                         <span class="label">{{ name }}</span>

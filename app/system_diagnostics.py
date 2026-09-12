@@ -18,6 +18,8 @@ from app.ffprobe_cli import ffprobe_executable
 from app.local_configuration import LocalConfiguration
 from app.receivers.manager import ReceiverManager
 from app.stremio_controller import StremioController
+from app.secure_settings import SecureSettingsStore
+from app.televisions.manager import TelevisionManager
 from config.version import VERSION
 
 
@@ -48,6 +50,7 @@ class SystemDiagnostics:
         audio_output_factory=None,
         spatial_processors_factory=None,
         receiver_manager=None,
+        television_manager=None,
         command_runner=None,
         process_iter=None,
         clock=None,
@@ -85,6 +88,19 @@ class SystemDiagnostics:
                 configuration=LocalConfiguration(
                     self.project_root
                 )
+            )
+        )
+        self.television_manager = (
+            television_manager
+            or TelevisionManager(
+                configuration=LocalConfiguration(self.project_root),
+                secure_settings=SecureSettingsStore(
+                    path=(
+                        self.project_root
+                        / "data"
+                        / "television_secure_settings.json"
+                    )
+                ),
             )
         )
         self.command_runner = (
@@ -670,6 +686,78 @@ class SystemDiagnostics:
             ),
         )
 
+    def _television_check(self):
+
+        try:
+            adapter = self.television_manager.configured()
+        except Exception:
+            return self._check(
+                "television",
+                "Television monitor",
+                "warning",
+                "The television monitoring profile is invalid.",
+                "Review the television family and local address in Setup.",
+            )
+
+        if adapter is None:
+            return self._check(
+                "television",
+                "Television monitor",
+                "healthy",
+                "Optional television monitoring is not configured.",
+                "No action is required.",
+                report_detail="No television monitoring address is configured.",
+            )
+
+        try:
+            paired = self.television_manager.paired()
+        except Exception:
+            paired = False
+
+        if not paired:
+            return self._check(
+                "television",
+                "Television monitor",
+                "warning",
+                "The LG television is configured but has not approved Orion.",
+                "Turn on the television and pair the read-only monitor in Setup.",
+                report_detail="Television monitoring is configured but not paired.",
+            )
+
+        try:
+            observed = self.television_manager.observe()
+        except Exception:
+            observed = None
+
+        if not isinstance(observed, dict) or not observed.get("available"):
+            return self._check(
+                "television",
+                "Television monitor",
+                "warning",
+                "The configured LG television did not answer safely.",
+                (
+                    "Confirm the television is on and on the same local "
+                    "network, then refresh Diagnostics."
+                ),
+                report_detail="The paired television did not answer a read-only check.",
+            )
+
+        parts = [
+            observed.get("model"),
+            observed.get("power"),
+            observed.get("picture_mode"),
+        ]
+        detail = " · ".join(str(part) for part in parts if part)
+        return self._check(
+            "television",
+            "Television monitor",
+            "healthy",
+            "Orion can read the LG television without controlling it.",
+            "No action is required.",
+            detail or "Read-only LG webOS status is available.",
+            "Read-only LG webOS status is available; the address is excluded.",
+        )
+
     @staticmethod
     def _is_orion_command(command_line):
 
@@ -913,6 +1001,11 @@ class SystemDiagnostics:
                 "audio_output",
                 "Windows audio output",
                 self._audio_check,
+            ),
+            (
+                "television",
+                "Television monitor",
+                self._television_check,
             ),
             (
                 "single_instance",
