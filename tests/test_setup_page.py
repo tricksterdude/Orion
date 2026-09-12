@@ -1,5 +1,6 @@
 import io
 import json
+from pathlib import Path
 
 from app.api import routes
 from app.api.server import OrionAPIServer
@@ -281,7 +282,15 @@ try:
     assert "3840x2160" in page
     assert "120 Hz" in page
     assert "Native — derived from stream FPS" in page
-    assert "switches a 120 Hz desktop" in page
+    assert 'id="display-refresh-guidance"' in page
+    assert page.count(
+        'class="desktop-refresh-guidance-value">120</span>'
+    ) == 2
+    assert (
+        "updateDisplayRefreshGuidance(selected.desktop_refresh_rate)"
+        in page
+    )
+    assert "updateDisplayRefreshGuidance(event.target.value)" in page
     assert "QMS was used" in page
     assert 'name="movie_refresh_rate"' not in page
     assert 'name="tv_refresh_rate"' not in page
@@ -322,6 +331,29 @@ try:
     assert "no-store" in response.headers["Cache-Control"]
 
     print("✓ Setup page shows current and detected configuration")
+
+    original_refresh = manager.profile["media"]["display"][
+        "desktop_refresh_rate"
+    ]
+    manager.profile["media"]["display"][
+        "desktop_refresh_rate"
+    ] = 60
+    dell_page = client.get("/setup").get_data(as_text=True)
+    manager.profile["media"]["display"][
+        "desktop_refresh_rate"
+    ] = original_refresh
+
+    assert dell_page.count(
+        'class="desktop-refresh-guidance-value">60</span>'
+    ) == 2
+
+    template_source = (
+        Path(routes.__file__).parent / "templates" / "setup.html"
+    ).read_text(encoding="utf-8")
+    assert "switches a 120 Hz desktop" not in template_source
+    assert "restores 120 Hz" not in template_source
+
+    print("✓ Display guidance has no fixed 120 Hz assumption")
 
     saved_failover = manager.profile.pop(
         "provider_failover"

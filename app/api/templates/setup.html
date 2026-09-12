@@ -636,12 +636,18 @@
                             >
                             HDR-capable display
                         </label>
-                        <p class="hint field-full">
-                            Orion switches a 120 Hz desktop to the stream's
-                            native rate during playback, then restores 120 Hz
-                            afterwards. A refresh-only change may use QMS when
-                            the complete HDMI chain supports it, but Orion does
-                            not claim that QMS was used.
+                        <p
+                            id="display-refresh-guidance"
+                            class="hint field-full"
+                        >
+                            Orion switches a
+                            <span class="desktop-refresh-guidance-value">{{ profile.media.display.desktop_refresh_rate }}</span>
+                            Hz desktop to the stream's native rate during
+                            playback, then restores
+                            <span class="desktop-refresh-guidance-value">{{ profile.media.display.desktop_refresh_rate }}</span>
+                            Hz afterwards. A refresh-only change may use QMS
+                            when the complete HDMI chain supports it, but Orion
+                            does not claim that QMS was used.
                         </p>
                         <label class="choice">
                             <input
@@ -1243,6 +1249,15 @@
         const displayProfiles = {{ display_profiles | tojson }};
         const displayProfileSelect = document.getElementById("display-profile-id");
         const deleteDisplayProfile = document.getElementById("delete-display-profile");
+        const desktopRefresh = document.getElementById("desktop-refresh");
+
+        function updateDisplayRefreshGuidance(refreshRate) {
+            document.querySelectorAll(
+                ".desktop-refresh-guidance-value"
+            ).forEach((value) => {
+                value.textContent = refreshRate;
+            });
+        }
 
         function updateDisplayProfileActions() {
             const selectedId = displayProfileSelect.value;
@@ -1283,7 +1298,8 @@
             document.getElementById("display-name").value = selected.name;
             monitorSelect.value = selected.monitor_id;
             document.getElementById("resolution").value = selected.resolution;
-            document.getElementById("desktop-refresh").value = selected.desktop_refresh_rate;
+            desktopRefresh.value = selected.desktop_refresh_rate;
+            updateDisplayRefreshGuidance(selected.desktop_refresh_rate);
             document.querySelector('input[name="hdr"]').checked = selected.hdr;
             document.getElementById("television-adapter").value = selected.television_adapter;
             document.getElementById("television-host").value = selected.television_host;
@@ -1305,11 +1321,14 @@
                 document.getElementById("resolution").value = (
                     resolution
                 );
-                document.getElementById(
-                    "desktop-refresh"
-                ).value = refresh;
+                desktopRefresh.value = refresh;
+                updateDisplayRefreshGuidance(refresh);
             }
         );
+
+        desktopRefresh.addEventListener("input", (event) => {
+            updateDisplayRefreshGuidance(event.target.value);
+        });
 
         deleteDisplayProfile.addEventListener("click", (event) => {
             if (!window.confirm(
