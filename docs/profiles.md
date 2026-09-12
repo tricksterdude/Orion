@@ -13,6 +13,7 @@ into `data/profile`:
 - `providers.json` — enabled playback-provider adapters and optional preferred
   and backup selection
 - `media.json` — display baseline, automatic audio policy and player
+- `cinema_scenes.json` — opt-in room, player and content shortcuts
 - `setup.json` — whether the guided setup has been reviewed
 
 The whole directory is ignored by Git. Existing installations keep their
@@ -71,3 +72,7 @@ creating a backup and changing any local file. Unsupported providers,
 malformed service URLs, invalid ports and duplicate services are rejected.
 Enabled failover also requires two different providers that are both enabled
 in the same profile.
+
+Cinema Scenes are backed up with the local profile files but are not currently
+part of `orion-profile.json`. They contain no secrets or playback history. See
+[Cinema Scenes](cinema-scenes.md) for their behaviour and safety boundary.

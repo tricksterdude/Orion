@@ -484,6 +484,56 @@
                 </form>
             </div>
         </section>
+
+        <section class="panel">
+            <header class="panel-header">
+                <div>
+                    <h2>Cinema Scenes</h2>
+                    <p>
+                        Create simple room, player and content choices
+                        for the way you usually watch.
+                    </p>
+                </div>
+
+                <span
+                    class="status{% if cinema_scenes.enabled %} status-configured{% endif %}"
+                >
+                    {% if not cinema_scenes.available %}
+                        Needs attention
+                    {% elif cinema_scenes.enabled %}
+                        Enabled
+                    {% else %}
+                        Optional
+                    {% endif %}
+                </span>
+            </header>
+
+            <div class="form-body">
+                {% if cinema_scenes.available %}
+                    <p>
+                        Scenes stay on this computer. They launch your
+                        chosen player while Orion keeps technical device
+                        controls and safety checks out of the way.
+                    </p>
+                    <div class="actions">
+                        <a
+                            class="button button-link"
+                            href="{{ url_for('home.cinema_scenes_route') }}"
+                        >
+                            {% if cinema_scenes.enabled %}
+                                Manage scenes
+                            {% else %}
+                                Set up Cinema Scenes
+                            {% endif %}
+                        </a>
+                    </div>
+                {% else %}
+                    <div class="result result-failed" role="alert">
+                        {{ cinema_scenes.message }}
+                    </div>
+                {% endif %}
+            </div>
+        </section>
     </main>
 </body>
 </html>

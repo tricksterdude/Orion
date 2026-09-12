@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Cinema Scenes · Orion</title>
+
+    <style>
+        :root {
+            color-scheme: dark;
+            --background: #050a13;
+            --surface: #0d1728;
+            --surface-light: #132039;
+            --border: #294363;
+            --text: #f4f7ff;
+            --muted: #9bb9e5;
+            --cyan: #38cfff;
+            --green: #51efbc;
+            --red: #ff7085;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            min-height: 100vh;
+            margin: 0;
+            background:
+                radial-gradient(circle at top right, rgba(56, 207, 255, 0.1), transparent 32rem),
+                var(--background);
+            color: var(--text);
+            font-family: Inter, Segoe UI, Arial, sans-serif;
+        }
+
+        button, input, select { font: inherit; }
+
+        .page {
+            width: min(1040px, calc(100% - 40px));
+            margin: 0 auto;
+            padding: 50px 0 80px;
+        }
+
+        .back {
+            display: inline-block;
+            margin-bottom: 34px;
+            color: var(--muted);
+            font-weight: 750;
+            text-decoration: none;
+        }
+
+        .back:hover { color: var(--cyan); }
+
+        .eyebrow, label {
+            color: var(--cyan);
+            font-size: 13px;
+            font-weight: 850;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+        }
+
+        .eyebrow { margin: 0 0 12px; }
+
+        h1 {
+            margin: 0;
+            font-size: clamp(46px, 8vw, 78px);
+            letter-spacing: -0.05em;
+        }
+
+        .subtitle {
+            max-width: 720px;
+            margin: 18px 0 0;
+            color: var(--muted);
+            font-size: 19px;
+            line-height: 1.55;
+        }
+
+        .result, .panel, .scene-card {
+            border: 1px solid var(--border);
+            background: linear-gradient(145deg, var(--surface-light), var(--surface));
+        }
+
+        .result {
+            margin-top: 28px;
+            padding: 16px 18px;
+            border-radius: 16px;
+        }
+
+        .result-updated { border-color: rgba(81, 239, 188, 0.4); color: var(--green); }
+        .result-failed { border-color: rgba(255, 112, 133, 0.45); color: var(--red); }
+
+        .panel {
+            margin-top: 36px;
+            padding: 28px 30px;
+            border-radius: 24px;
+        }
+
+        .panel-header, .scene-top, .actions, .toggle-row {
+            display: flex;
+            align-items: center;
+        }
+
+        .panel-header, .scene-top, .toggle-row {
+            justify-content: space-between;
+            gap: 22px;
+        }
+
+        h2, h3 { margin: 0; letter-spacing: -0.025em; }
+        h2 { font-size: 30px; }
+        h3 { font-size: 23px; }
+
+        .panel-copy, .empty, .scene-details, .hint {
+            color: var(--muted);
+            line-height: 1.5;
+        }
+
+        .panel-copy { margin: 9px 0 0; }
+
+        .status {
+            flex: 0 0 auto;
+            padding: 9px 13px;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 850;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+        }
+
+        .status-active {
+            border-color: rgba(81, 239, 188, 0.4);
+            color: var(--green);
+        }
+
+        .toggle-row { margin-top: 24px; }
+        .toggle-row p { margin: 0; }
+        .toggle-row input { width: 22px; height: 22px; accent-color: var(--green); }
+
+        .scene-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+            margin-top: 22px;
+        }
+
+        .scene-card {
+            padding: 22px;
+            border-radius: 18px;
+        }
+
+        .scene-card.active { border-color: rgba(81, 239, 188, 0.48); }
+        .scene-details { margin: 12px 0 0; }
+
+        .actions { flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+        form { margin: 0; }
+
+        .button {
+            min-height: 46px;
+            padding: 10px 18px;
+            border: 1px solid var(--cyan);
+            border-radius: 13px;
+            background: rgba(56, 207, 255, 0.11);
+            color: var(--cyan);
+            cursor: pointer;
+            font-weight: 850;
+        }
+
+        .button-primary {
+            border-color: var(--green);
+            background: rgba(81, 239, 188, 0.12);
+            color: var(--green);
+        }
+
+        .button-remove {
+            border-color: rgba(255, 112, 133, 0.65);
+            background: rgba(255, 112, 133, 0.08);
+            color: var(--red);
+        }
+
+        .button:disabled { cursor: default; opacity: 0.45; }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 18px;
+            margin-top: 24px;
+        }
+
+        label { display: block; margin-bottom: 9px; }
+
+        input[type="text"], select {
+            width: 100%;
+            min-height: 50px;
+            padding: 12px 14px;
+            border: 1px solid var(--border);
+            border-radius: 13px;
+            outline: none;
+            background: #081220;
+            color: var(--text);
+        }
+
+        input:focus, select:focus { border-color: var(--cyan); }
+        .hint { margin: 18px 0 0; font-size: 14px; }
+
+        @media (max-width: 660px) {
+            .page { width: min(100% - 24px, 1040px); padding-top: 28px; }
+            .scene-grid, .form-grid { grid-template-columns: 1fr; }
+            .panel-header, .scene-top, .toggle-row { align-items: flex-start; flex-direction: column; }
+            .panel { padding: 22px; }
+            .button { width: 100%; }
+            .actions, .actions form { width: 100%; }
+        }
+    </style>
+</head>
+
+<body>
+    <main class="page">
+        <a class="back" href="{{ url_for('home.settings_route') }}">← Back to Settings</a>
+
+        <header>
+            <p class="eyebrow">Optional daily shortcuts</p>
+            <h1>Cinema Scenes</h1>
+            <p class="subtitle">
+                Give your usual ways of watching a friendly name. One button
+                remembers the room, player and kind of content you chose.
+            </p>
+        </header>
+
+        {% if result %}
+            <div class="result result-{{ result.status }}" role="status">
+                {{ result.message }}
+            </div>
+        {% endif %}
+
+        {% if not cinema_scenes.available %}
+            <div class="result result-failed" role="alert">
+                {{ cinema_scenes.message }}
+            </div>
+        {% else %}
+            <section class="panel">
+                <div class="panel-header">
+                    <div>
+                        <h2>Choose whether to use scenes</h2>
+                        <p class="panel-copy">
+                            Scenes are off unless you choose to enable them.
+                            Saved choices stay on this computer.
+                        </p>
+                    </div>
+                    <span class="status{% if cinema_scenes.enabled %} status-active{% endif %}">
+                        {% if cinema_scenes.enabled %}Enabled{% else %}Off{% endif %}
+                    </span>
+                </div>
+
+                <form method="post" action="{{ url_for('home.cinema_scenes_toggle_route') }}">
+                    <input type="hidden" name="token" value="{{ cinema_scene_token }}">
+                    <input type="hidden" name="enabled" value="off">
+                    <div class="toggle-row">
+                        <p>Show my Cinema Scenes on the Orion homepage.</p>
+                        <input
+                            type="checkbox"
+                            name="enabled"
+                            value="on"
+                            aria-label="Enable Cinema Scenes"
+                            {% if cinema_scenes.enabled %}checked{% endif %}
+                        >
+                    </div>
+                    <div class="actions">
+                        <button class="button button-primary" type="submit">Save choice</button>
+                    </div>
+                </form>
+            </section>
+
+            {% if cinema_scenes.enabled %}
+                <section class="panel">
+                    <div class="panel-header">
+                        <div>
+                            <h2>Your scenes</h2>
+                            <p class="panel-copy">
+                                Start a scene from here or from the homepage.
+                            </p>
+                        </div>
+                        <span class="status">{{ cinema_scenes.scenes|length }} of {{ maximum_scenes }}</span>
+                    </div>
+
+                    {% if cinema_scenes.scenes %}
+                        <div class="scene-grid">
+                            {% for scene in cinema_scenes.scenes %}
+                                <article class="scene-card{% if scene.active %} active{% endif %}">
+                                    <div class="scene-top">
+                                        <h3>{{ scene.name }}</h3>
+                                        {% if scene.active %}<span class="status status-active">Selected</span>{% endif %}
+                                    </div>
+                                    <p class="scene-details">
+                                        {{ scene.room }} · {{ scene.content_label }} · {{ scene.player_name }}
+                                    </p>
+                                    <div class="actions">
+                                        <form method="post" action="{{ url_for('home.cinema_scene_launch_route', scene_id=scene.id) }}">
+                                            <input type="hidden" name="token" value="{{ cinema_scene_token }}">
+                                            <button class="button button-primary" type="submit"{% if not scene.can_launch %} disabled{% endif %}>
+                                                Start scene
+                                            </button>
+                                        </form>
+                                        <form
+                                            method="post"
+                                            action="{{ url_for('home.cinema_scene_delete_route', scene_id=scene.id) }}"
+                                            onsubmit="return confirm('Delete this cinema scene?');"
+                                        >
+                                            <input type="hidden" name="token" value="{{ cinema_scene_token }}">
+                                            <button class="button button-remove" type="submit">Delete</button>
+                                        </form>
+                                    </div>
+                                    {% if not scene.player_available %}
+                                        <p class="hint">Install {{ scene.player_name }} before starting this scene.</p>
+                                    {% elif not scene.can_launch %}
+                                        <p class="hint">{{ scene.player_name }} is installed but is not ready to open.</p>
+                                    {% endif %}
+                                </article>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <p class="empty">You have not added a scene yet.</p>
+                    {% endif %}
+                </section>
+
+                {% if cinema_scenes.scenes|length < maximum_scenes %}
+                    <section class="panel">
+                        <h2>Add a scene</h2>
+                        <p class="panel-copy">
+                            Use familiar names such as “Movie night” and
+                            “Living room”. Orion keeps the technical setup separate.
+                        </p>
+
+                        <form method="post" action="{{ url_for('home.cinema_scene_create_route') }}">
+                            <input type="hidden" name="token" value="{{ cinema_scene_token }}">
+                            <div class="form-grid">
+                                <div>
+                                    <label for="scene-name">Scene name</label>
+                                    <input id="scene-name" name="name" type="text" maxlength="40" required placeholder="Movie night">
+                                </div>
+                                <div>
+                                    <label for="scene-room">Room</label>
+                                    <input id="scene-room" name="room" type="text" maxlength="60" required placeholder="Living room">
+                                </div>
+                                <div>
+                                    <label for="scene-player">Preferred player</label>
+                                    <select id="scene-player" name="player" required>
+                                        {% for player in player_capabilities %}
+                                            <option value="{{ player.id }}">{{ player.name }}{% if not player.available %} — not installed{% endif %}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label for="scene-content">Content preference</label>
+                                    <select id="scene-content" name="content" required>
+                                        {% for value, label in content_choices.items() %}
+                                            <option value="{{ value }}">{{ label }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+                            <p class="hint">
+                                A scene launches the selected player. Display,
+                                audio and receiver changes still follow your safe Orion setup.
+                            </p>
+                            <div class="actions">
+                                <button class="button button-primary" type="submit">Save scene</button>
+                            </div>
+                        </form>
+                    </section>
+                {% endif %}
+            {% endif %}
+        {% endif %}
+    </main>
+</body>
+</html>
