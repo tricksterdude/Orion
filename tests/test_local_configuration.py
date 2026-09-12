@@ -71,6 +71,12 @@ with TemporaryDirectory() as directory:
     assert configuration.read("services") == legacy_services
     assert configuration.read("providers") == legacy_providers
     assert configuration.read("media") == legacy_media
+    assert configuration.read("cinema_scenes") == {
+        "version": 1,
+        "enabled": False,
+        "active_scene": None,
+        "scenes": [],
+    }
 
     print("✓ Existing installation copied into a local profile")
 
@@ -126,6 +132,7 @@ with TemporaryDirectory() as directory:
     services = configuration.read("services")
     providers = configuration.read("providers")
     media = configuration.read("media")
+    scenes = configuration.read("cinema_scenes")
 
     assert services == {"services": []}
     assert providers["failover"]["enabled"] is False
@@ -142,6 +149,9 @@ with TemporaryDirectory() as directory:
     assert "movie_refresh_rate" not in media["display"]
     assert "tv_refresh_rate" not in media["display"]
     assert configuration.local_path("media").is_file()
+    assert scenes["enabled"] is False
+    assert scenes["scenes"] == []
+    assert configuration.local_path("cinema_scenes").is_file()
 
     print("✓ New installations receive neutral safe defaults")
 

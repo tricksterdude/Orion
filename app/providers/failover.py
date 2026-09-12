@@ -113,9 +113,9 @@ class ProviderFailoverStatus:
         return {
             "enabled": False,
             "state": "disabled",
-            "label": "Independent providers",
+            "label": "All playback connections monitored",
             "summary": (
-                "Enabled playback providers are monitored independently."
+                "Enabled playback connections are monitored independently."
             ),
             "preferred": None,
             "backup": None,

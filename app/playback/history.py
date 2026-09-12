@@ -249,7 +249,7 @@ class PlaybackHistory:
             title = "Playback details received"
             detail = (
                 "Orion received media details from the active playback "
-                "provider."
+                "connection."
             )
 
         self._add_timeline_event(

@@ -42,6 +42,10 @@ from app.audio.spatial_control import SpatialAudioController
 from app.audio.windows_output import WindowsAudioOutput
 from app.audio.windows_settings import WindowsSoundSettings
 from app.cinema.state_monitor import cinema_state_monitor
+from app.cinema.scenes import (
+    CinemaSceneError,
+    CinemaSceneManager,
+)
 from app.cinema_checkup import CinemaCheckup, CinemaCheckupError
 from app.display.adapter import DisplayAdapter
 from app.display.restore import DisplayRestore
@@ -71,6 +75,12 @@ from app.system_diagnostics import SystemDiagnostics
 home = Blueprint("home", __name__)
 playback = Blueprint("playback", __name__)
 history = Blueprint("history", __name__)
+
+PLAYBACK_MONITOR_LABELS = {
+    "AIOStreams": "Stremio player — direct AIOStreams",
+    "UsenetStreamer": "UsenetStreamer service",
+    "Nuvio": "Nuvio player — AIOStreams via Orion",
+}
 
 controller = PlaybackController()
 history_store = PlaybackHistory()
@@ -114,6 +124,7 @@ cinema_checkup = CinemaCheckup(
     receiver_coordinator=receiver_coordinator,
     nuvio=nuvio_controller,
 )
+cinema_scene_manager = CinemaSceneManager()
 
 container_update_token = (
     secrets.token_urlsafe(32)
@@ -150,6 +161,10 @@ audio_guidance_token = (
 )
 
 cinema_checkup_token = (
+    secrets.token_urlsafe(32)
+)
+
+cinema_scene_token = (
     secrets.token_urlsafe(32)
 )
 
@@ -227,6 +242,71 @@ onboarding_assistant = OnboardingAssistant(
     receiver_discovery=receiver_discovery,
     player_registry=player_capability_registry,
 )
+
+
+def _clear_scene_selection():
+
+    try:
+        cinema_scene_manager.clear_active()
+    except CinemaSceneError:
+        pass
+
+
+def _cinema_scenes_status(players=None):
+
+    try:
+        document = cinema_scene_manager.snapshot()
+    except CinemaSceneError as error:
+        return {
+            "available": False,
+            "enabled": False,
+            "active_scene": None,
+            "scenes": [],
+            "message": str(error),
+        }
+
+    players = (
+        list(players)
+        if players is not None
+        else player_capability_registry.snapshot()
+    )
+    players_by_id = {
+        player["id"]: player
+        for player in players
+    }
+    scenes = []
+
+    for scene in document["scenes"]:
+        player = players_by_id.get(scene["player"], {})
+        scenes.append(
+            {
+                **scene,
+                "content_label": (
+                    CinemaSceneManager.CONTENT_CHOICES[
+                        scene["content"]
+                    ]
+                ),
+                "player_name": player.get(
+                    "name",
+                    scene["player"].title(),
+                ),
+                "player_available": bool(
+                    player.get("available")
+                ),
+                "can_launch": bool(player.get("can_open")),
+                "active": (
+                    scene["id"] == document["active_scene"]
+                ),
+            }
+        )
+
+    return {
+        "available": True,
+        "enabled": document["enabled"],
+        "active_scene": document["active_scene"],
+        "scenes": scenes,
+        "message": None,
+    }
 
 
 def _tmdb_setting_status():
@@ -413,6 +493,10 @@ def _dashboard_context():
         "stremio_status": stremio_status,
         "nuvio_status": nuvio_status,
         "player_capabilities": player_capabilities,
+        "cinema_scenes": _cinema_scenes_status(
+            player_capabilities
+        ),
+        "cinema_scene_token": cinema_scene_token,
         "nuvio_bridge_status": nuvio_bridge_status,
         "cinema_checkup": cinema_checkup.latest(),
     }
@@ -521,6 +605,7 @@ def settings_route():
             "settings.html",
             tmdb_setting=_tmdb_setting_status(),
             setup_profile=_setup_profile_status(),
+            cinema_scenes=_cinema_scenes_status(),
             settings_management_token=(
                 settings_management_token
             ),
@@ -533,6 +618,186 @@ def settings_route():
     response.headers["Pragma"] = "no-cache"
 
     return response
+
+
+@home.get("/scenes")
+def cinema_scenes_route():
+
+    result = None
+    result_status = request.args.get("scene_status")
+    result_message = request.args.get("scene_message")
+
+    if result_status and result_message:
+        result = {
+            "status": result_status,
+            "message": result_message,
+        }
+
+    players = sorted(
+        player_capability_registry.snapshot(),
+        key=lambda player: (
+            not player["available"],
+            player["name"].casefold(),
+        ),
+    )
+    response = make_response(
+        render_template(
+            "cinema_scenes.html",
+            cinema_scenes=_cinema_scenes_status(players),
+            player_capabilities=players,
+            content_choices=(
+                CinemaSceneManager.CONTENT_CHOICES
+            ),
+            cinema_scene_token=cinema_scene_token,
+            maximum_scenes=CinemaSceneManager.MAX_SCENES,
+            result=result,
+        )
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+def _valid_cinema_scene_token():
+
+    return hmac.compare_digest(
+        request.form.get("token", ""),
+        cinema_scene_token,
+    )
+
+
+def _scene_redirect(status, message, destination="scenes"):
+
+    endpoint = (
+        "home.home_route"
+        if destination == "home"
+        else "home.cinema_scenes_route"
+    )
+    prefix = "update" if destination == "home" else "scene"
+
+    return redirect(
+        url_for(
+            endpoint,
+            **{
+                f"{prefix}_status": status,
+                f"{prefix}_message": message,
+            },
+        )
+    )
+
+
+@home.post("/scenes/toggle")
+def cinema_scenes_toggle_route():
+
+    if not _valid_cinema_scene_token():
+        abort(403)
+
+    enabled = "on" in request.form.getlist("enabled")
+
+    try:
+        cinema_scene_manager.set_enabled(enabled)
+        status = "updated"
+        message = (
+            "Cinema Scenes are enabled. Add a scene when you are ready."
+            if enabled
+            else "Cinema Scenes are off. Existing scenes remain saved locally."
+        )
+    except CinemaSceneError as error:
+        status = "failed"
+        message = str(error)
+
+    return _scene_redirect(status, message)
+
+
+@home.post("/scenes/create")
+def cinema_scene_create_route():
+
+    if not _valid_cinema_scene_token():
+        abort(403)
+
+    try:
+        supported_players = {
+            player["id"]
+            for player in player_capability_registry.snapshot()
+        }
+        cinema_scene_manager.create(
+            request.form.get("name"),
+            request.form.get("room"),
+            request.form.get("player"),
+            request.form.get("content"),
+            supported_players=supported_players,
+        )
+        status = "updated"
+        message = "The cinema scene was saved locally."
+    except CinemaSceneError as error:
+        status = "failed"
+        message = str(error)
+
+    return _scene_redirect(status, message)
+
+
+@home.post("/scenes/<scene_id>/delete")
+def cinema_scene_delete_route(scene_id):
+
+    if not _valid_cinema_scene_token():
+        abort(403)
+
+    try:
+        deleted = cinema_scene_manager.delete(scene_id)
+        status = "updated" if deleted else "current"
+        message = (
+            "The cinema scene was deleted."
+            if deleted
+            else "That cinema scene no longer exists."
+        )
+    except CinemaSceneError as error:
+        status = "failed"
+        message = str(error)
+
+    return _scene_redirect(status, message)
+
+
+@home.post("/scenes/<scene_id>/launch")
+def cinema_scene_launch_route(scene_id):
+
+    if not _valid_cinema_scene_token():
+        abort(403)
+
+    try:
+        scene = cinema_scene_manager.get(
+            scene_id,
+            require_enabled=True,
+        )
+        player = next(
+            (
+                item
+                for item in player_capability_registry.snapshot()
+                if item["id"] == scene["player"]
+            ),
+            None,
+        )
+
+        if not player or not player["available"]:
+            raise CinemaSceneError(
+                "The scene's preferred player is not installed."
+            )
+
+        if not player["can_open"]:
+            raise CinemaSceneError(
+                "The scene's preferred player is not ready to open."
+            )
+
+        cinema_scene_manager.activate(scene_id)
+        launch = player_capability_registry.launch(scene["player"])
+        status = "updated" if launch.get("ok") else "failed"
+        message = (
+            f"{scene['name']} selected. "
+            + str(launch.get("message") or "The player was opened.")
+        )
+    except (CinemaSceneError, KeyError) as error:
+        status = "failed"
+        message = str(error)
+
+    return _scene_redirect(status, message, destination="home")
 
 
 @home.get("/setup")
@@ -584,6 +849,7 @@ def setup_route():
             supported_providers=(
                 setup_profile_manager.SUPPORTED_PROVIDERS
             ),
+            playback_monitor_labels=PLAYBACK_MONITOR_LABELS,
             playback_applications=(
                 player_capability_registry.profile_names()
             ),
@@ -1391,6 +1657,7 @@ def stremio_launch_route():
 
         abort(404)
 
+    _clear_scene_selection()
     result = _launch_stremio()
 
     if request.form.get("return_to") == "home":
@@ -1436,6 +1703,7 @@ def nuvio_launch_route():
 
         abort(403)
 
+    _clear_scene_selection()
     result = _launch_nuvio()
 
     return redirect(
@@ -1479,6 +1747,7 @@ def tray_player_launch_route(player_id):
         abort(403)
 
     try:
+        _clear_scene_selection()
         result = player_capability_registry.launch(player_id)
     except KeyError:
         abort(404)

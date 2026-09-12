@@ -34,7 +34,7 @@ class SystemDiagnostics:
     CONFIG_FILES = (
         ("settings.json", "application settings"),
         ("services.json", "service configuration"),
-        ("providers.json", "playback providers"),
+        ("providers.json", "playback monitoring"),
     )
 
     def __init__(

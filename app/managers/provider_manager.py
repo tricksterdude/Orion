@@ -203,11 +203,11 @@ class ProviderManager:
     def _publish(self, state, summary):
 
         labels = {
-            "preferred": "Preferred provider ready",
-            "degraded": "Checking preferred provider",
-            "backup": "Backup provider active",
-            "held": "Current provider retained",
-            "unavailable": "Providers unavailable",
+            "preferred": "Preferred playback connection ready",
+            "degraded": "Checking preferred playback connection",
+            "backup": "Backup playback connection active",
+            "held": "Current playback connection retained",
+            "unavailable": "Playback connections unavailable",
         }
         self.status_store.set(
             {
@@ -215,7 +215,7 @@ class ProviderManager:
                 "state": state,
                 "label": labels.get(
                     state,
-                    "Provider failover",
+                    "Monitoring fallback",
                 ),
                 "summary": summary,
                 "active": sorted(self._started),
@@ -344,7 +344,7 @@ class ProviderManager:
                     state = "unavailable"
                     summary = (
                         "Neither the preferred nor backup playback "
-                        "provider could be started."
+                        "connection could be started."
                     )
             elif (
                 backup_health["healthy"]
@@ -366,13 +366,13 @@ class ProviderManager:
                     state = "unavailable"
                     summary = (
                         "Neither the preferred nor backup playback "
-                        "provider could be started."
+                        "connection could be started."
                     )
             else:
                 state = "unavailable"
                 summary = (
                     "Neither the preferred nor backup playback "
-                    "provider is currently available."
+                    "connection is currently available."
                 )
 
             self._publish(state, summary)
@@ -394,7 +394,8 @@ class ProviderManager:
                 self._publish(
                     "held",
                     f"{preferred} needs attention, but Orion will "
-                    "not switch providers during active playback.",
+                    "not switch monitoring connections during active "
+                    "playback.",
                 )
             elif backup_health["healthy"]:
                 if self._select_only(backup):
@@ -414,7 +415,7 @@ class ProviderManager:
                 self._publish(
                     "unavailable",
                     "Neither the preferred nor backup playback "
-                    "provider is currently healthy.",
+                    "connection is currently healthy.",
                 )
 
             return self.status_store.get()
@@ -457,7 +458,7 @@ class ProviderManager:
                 self._publish(
                     "unavailable",
                     "Neither the preferred nor backup playback "
-                    "provider is currently healthy.",
+                    "connection is currently healthy.",
                 )
             else:
                 self._publish(

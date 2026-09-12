@@ -53,6 +53,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- Opt-in Cinema Scenes with validated local room, player and content
+  preferences, protected create/delete/launch actions and friendly homepage
+  shortcuts that continue to use Orion's existing player and hardware safety
+  boundaries
 - Opt-in playback-provider failover with user-selected preferred and backup
   providers, service-aware health checks, three-check failure confirmation,
   two-check recovery confirmation and a hard no-switch boundary during active

@@ -412,7 +412,8 @@ class SetupProfileManager:
 
             if name not in cls.SUPPORTED_PROVIDERS:
                 raise SetupProfileError(
-                    f"The playback provider {name or 'unknown'} is not supported."
+                    "The playback connection "
+                    f"{name or 'unknown'} is not supported."
                 )
 
             if name not in selected:
@@ -428,14 +429,14 @@ class SetupProfileManager:
 
         if not isinstance(failover, dict):
             raise SetupProfileError(
-                "The provider failover profile is invalid."
+                "The monitoring fallback profile is invalid."
             )
 
         enabled = failover.get("enabled", False)
 
         if not isinstance(enabled, bool):
             raise SetupProfileError(
-                "The provider failover switch is invalid."
+                "The monitoring fallback switch is invalid."
             )
 
         preferred = str(
@@ -448,7 +449,7 @@ class SetupProfileManager:
         for name in (preferred, backup):
             if name and name not in cls.SUPPORTED_PROVIDERS:
                 raise SetupProfileError(
-                    "The selected failover provider is not supported."
+                    "The selected fallback connection is not supported."
                 )
 
         if enabled:

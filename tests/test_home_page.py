@@ -20,6 +20,7 @@ originals = {
     "setup_status": routes._setup_profile_status,
     "tmdb_status": routes._tmdb_setting_status,
     "provider_failover": routes.provider_failover_status.get(),
+    "cinema_scene_manager": routes.cinema_scene_manager,
 }
 
 
@@ -64,6 +65,27 @@ class HomeDiagnostics:
             "counts": {"healthy": 7, "warning": 0, "action_required": 0},
             "checks": [{"id": str(index)} for index in range(7)],
         }
+
+
+class HomeScenes:
+    def snapshot(self):
+        return {
+            "version": 1,
+            "enabled": True,
+            "active_scene": "0123456789abcdef",
+            "scenes": [
+                {
+                    "id": "0123456789abcdef",
+                    "name": "Movie night",
+                    "room": "Living room",
+                    "player": "stremio",
+                    "content": "films",
+                }
+            ],
+        }
+
+    def clear_active(self):
+        return None
 
 
 services = [
@@ -133,10 +155,11 @@ try:
     routes._tmdb_setting_status = lambda: {
         "available": True, "configured": False,
     }
+    routes.cinema_scene_manager = HomeScenes()
     routes.provider_failover_status.set({
         "enabled": True,
         "state": "backup",
-        "label": "Backup provider active",
+        "label": "Backup playback connection active",
         "summary": (
             "AIOStreams remained unavailable, so Orion is "
             "monitoring UsenetStreamer."
@@ -196,8 +219,13 @@ try:
     assert "/cinema-state/status" in page
     assert "Read-only observation" in page
     assert 'id="provider-failover"' in page
-    assert "Backup provider active" in page
+    assert "Backup playback connection active" in page
     assert "/provider-failover/status" in page
+    assert "Cinema Scenes" in page
+    assert "Movie night" in page
+    assert "Living room · Films · Stremio" in page
+    assert 'action="/scenes/0123456789abcdef/launch"' in page
+    assert routes.cinema_scene_token in page
 
     failover_response = client.get(
         "/provider-failover/status"
@@ -292,6 +320,7 @@ finally:
     routes.cinema_checkup.latest = originals["checkup_latest"]
     routes._setup_profile_status = originals["setup_status"]
     routes._tmdb_setting_status = originals["tmdb_status"]
+    routes.cinema_scene_manager = originals["cinema_scene_manager"]
     routes.provider_failover_status.set(
         originals["provider_failover"]
     )
