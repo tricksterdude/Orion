@@ -37,8 +37,11 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   a dedicated Operations page, removing duplicate navigation and actions
 - Consolidated the future roadmap around resilient playback recovery,
   self-healing signal verification, provider failover, automatic player
-  discovery, cinema scenes, privacy-safe insights, homepage simplification and
-  an optional Oracle/private-server control plane with a PWA companion
+  discovery, cinema scenes, compact privacy-safe Playback History summaries,
+  homepage simplification and an optional Oracle/private-server control plane
+  with a PWA companion
+- Clarified that future playback summaries belong inside Playback History and
+  must not introduce a separate Insights page, menu or settings area
 
 ### Fixed
 
