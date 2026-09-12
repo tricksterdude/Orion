@@ -112,8 +112,9 @@ version numbers.
 - ✅ Build read-only Denon/Marantz monitoring as the first adapter
 - ✅ Add opt-in Denon/Marantz power-on, approved-input and unmute actions
   with command verification and a recovery checkpoint
-- Add Yamaha, Onkyo/Pioneer and other vendors without changing Orion’s
-  cinema logic
+- ✅ Add a Yamaha (YNCA) adapter without changing Orion’s cinema logic;
+  not yet verified against real hardware
+- Add Onkyo/Pioneer and other vendors the same way
 - ✅ Allow read-only monitoring before users opt into control
 - ✅ Restore reversible input/mute state safely, preserve manual changes,
   and leave an AVR powered on for the next title
