@@ -125,6 +125,31 @@ class JellyfinPlaybackProvider(PlaybackProvider):
             {},
         )
 
+    @classmethod
+    def _selected_audio_stream(cls, media_streams, stream_index):
+
+        # A title can carry several audio tracks (e.g. a TrueHD+Atmos
+        # track alongside plain DTS-HD and AC3 alternates). PlayState
+        # names which one is actually selected; falling back to
+        # "whichever is listed first" would silently report the wrong
+        # track's format the moment someone picks a different one.
+        if stream_index is not None:
+
+            selected = next(
+                (
+                    stream
+                    for stream in media_streams
+                    if stream.get("Type") == "Audio"
+                    and stream.get("Index") == stream_index
+                ),
+                None,
+            )
+
+            if selected is not None:
+                return selected
+
+        return cls._first_stream(media_streams, "Audio")
+
     # Jellyfin's own EDID/codec detection already knows whether a
     # track carries object-based audio, exposed directly on the
     # stream. Confirmed live: a plain 5.1 EAC3 track reports
@@ -156,23 +181,34 @@ class JellyfinPlaybackProvider(PlaybackProvider):
         # MediaSources field at all.
         media_streams = item.get("MediaStreams") or []
         video_stream = cls._first_stream(media_streams, "Video")
-        audio_stream = cls._first_stream(media_streams, "Audio")
-
-        # Jellyfin can transcode video/audio for a client that can't
-        # decode the source directly. When it does, what actually
-        # reaches the screen is TranscodingInfo, not the source
-        # MediaStreams - except frame rate, which Jellyfin does not
-        # alter when transcoding, so the source's own rate stays the
-        # reliable one to read.
-        direct = transcoding is None or bool(
-            transcoding.get("IsVideoDirect")
+        audio_stream = cls._selected_audio_stream(
+            media_streams,
+            (session.get("PlayState") or {}).get(
+                "AudioStreamIndex"
+            ),
         )
 
-        if direct:
+        # Jellyfin can transcode video and audio independently for a
+        # client that can't decode one or the other directly - a real
+        # session confirmed video passing through untouched while
+        # audio was transcoded to plain AAC despite the source being
+        # Dolby TrueHD + Atmos. Trusting a single combined "direct"
+        # flag for both would have reported Atmos playing when the
+        # actual output no longer carried it at all. Frame rate is the
+        # one exception: Jellyfin does not alter it when transcoding,
+        # so the source's own rate stays the reliable one to read
+        # regardless of either flag.
+        video_direct = transcoding is None or bool(
+            transcoding.get("IsVideoDirect")
+        )
+        audio_direct = transcoding is None or bool(
+            transcoding.get("IsAudioDirect")
+        )
+
+        if video_direct:
             width = video_stream.get("Width")
             height = video_stream.get("Height")
             video_codec = video_stream.get("Codec")
-            audio_codec = audio_stream.get("Codec")
             video_range = str(
                 video_stream.get("VideoRange") or ""
             )
@@ -189,12 +225,33 @@ class JellyfinPlaybackProvider(PlaybackProvider):
             video_codec = transcoding.get(
                 "VideoCodec"
             ) or video_stream.get("Codec")
-            audio_codec = transcoding.get(
-                "AudioCodec"
-            ) or audio_stream.get("Codec")
             # A transcode target rarely preserves HDR metadata.
             video_range = ""
             video_range_type = ""
+
+        if audio_direct:
+            audio_codec = audio_stream.get("Codec")
+            audio_channels = audio_stream.get(
+                "ChannelLayout"
+            ) or (
+                str(audio_stream["Channels"])
+                if audio_stream.get("Channels")
+                else None
+            )
+            immersive_audio = cls._immersive_audio(audio_stream)
+        else:
+            audio_codec = transcoding.get(
+                "AudioCodec"
+            ) or audio_stream.get("Codec")
+            audio_channels = (
+                str(transcoding["AudioChannels"])
+                if transcoding.get("AudioChannels")
+                else None
+            )
+            # A transcode target does not reproduce object-based
+            # audio (Atmos/DTS:X) - it's gone from the actual output
+            # even when the source carried it.
+            immersive_audio = None
 
         fps = (
             video_stream.get("RealFrameRate")
@@ -205,7 +262,6 @@ class JellyfinPlaybackProvider(PlaybackProvider):
         )
         hdr = video_range == "HDR"
         dolby_vision = "DOVI" in video_range_type.upper()
-        immersive_audio = cls._immersive_audio(audio_stream)
 
         return PlaybackRequest(
             title=item.get("Name"),
@@ -230,14 +286,7 @@ class JellyfinPlaybackProvider(PlaybackProvider):
             ),
             video_signal_source="stream_metadata",
             audio_codec=audio_codec,
-            audio_channels=(
-                audio_stream.get("ChannelLayout")
-                or (
-                    str(audio_stream["Channels"])
-                    if audio_stream.get("Channels")
-                    else None
-                )
-            ),
+            audio_channels=audio_channels,
             audio_sample_rate=audio_stream.get("SampleRate"),
             audio_bitrate=audio_stream.get("BitRate"),
             bitrate=video_stream.get("BitRate"),

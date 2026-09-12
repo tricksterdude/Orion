@@ -152,10 +152,12 @@ TRANSCODED_SESSION = {
     },
     "TranscodingInfo": {
         "IsVideoDirect": False,
+        "IsAudioDirect": False,
         "Width": 1920,
         "Height": 1080,
         "VideoCodec": "h264",
         "AudioCodec": "aac",
+        "AudioChannels": 6,
     },
 }
 
@@ -182,7 +184,103 @@ print(
     "✓ A plain track is never mistaken for an immersive audio format"
 )
 
+# Confirmed live tonight: a real session with video passing through
+# untouched (h264 source, already client-compatible) while its Dolby
+# TrueHD + Atmos audio track was transcoded down to plain AAC for a
+# browser that couldn't decode TrueHD. Video and audio direct-play
+# status are independent - a session can have one without the other.
+MIXED_SESSION = {
+    "NowPlayingItem": {
+        "Id": "item-3",
+        "Name": "A Concert Film",
+        "MediaStreams": [
+            {
+                "Type": "Video",
+                "Width": 1920,
+                "Height": 1080,
+                "Codec": "h264",
+                "RealFrameRate": 23.976,
+                "VideoRange": "SDR",
+            },
+            {
+                "Type": "Audio",
+                "Index": 1,
+                "Codec": "truehd",
+                "ChannelLayout": "7.1",
+                "AudioSpatialFormat": "DolbyAtmos",
+            },
+        ],
+    },
+    "PlayState": {"AudioStreamIndex": 1},
+    "TranscodingInfo": {
+        "IsVideoDirect": True,
+        "IsAudioDirect": False,
+        "AudioCodec": "aac",
+        "AudioChannels": 6,
+    },
+}
+
+controller.session = MIXED_SESSION
+
+assert wait_for(lambda: len(requests) == 3)
+mixed_request = requests[2]
+
+# Video came straight from the source, since IsVideoDirect is true.
+assert mixed_request.resolution == "1920x1080"
+assert mixed_request.video_codec == "h264"
+# Audio did not: the real output is transcoded AAC, not TrueHD+Atmos,
+# even though the source track (and its AudioSpatialFormat) says so.
+assert mixed_request.audio_codec == "aac"
+assert mixed_request.audio_channels == "6"
+assert mixed_request.immersive_audio is None
+
+print(
+    "✓ Video and audio direct-play are judged independently - a "
+    "transcoded audio track is never reported as Atmos just because "
+    "the untouched video track's session says video is direct"
+)
+
 provider.stop()
+
+multi_track_streams = [
+    {
+        "Type": "Audio",
+        "Index": 1,
+        "Codec": "truehd",
+        "AudioSpatialFormat": "DolbyAtmos",
+    },
+    {
+        "Type": "Audio",
+        "Index": 2,
+        "Codec": "dts",
+        "AudioSpatialFormat": "DTSX",
+    },
+]
+
+selected_second = JellyfinPlaybackProvider._selected_audio_stream(
+    multi_track_streams,
+    2,
+)
+assert selected_second["Codec"] == "dts"
+
+selected_first = JellyfinPlaybackProvider._selected_audio_stream(
+    multi_track_streams,
+    1,
+)
+assert selected_first["Codec"] == "truehd"
+
+# No PlayState.AudioStreamIndex at all - fall back to the first
+# audio track rather than finding nothing.
+selected_fallback = JellyfinPlaybackProvider._selected_audio_stream(
+    multi_track_streams,
+    None,
+)
+assert selected_fallback["Codec"] == "truehd"
+
+print(
+    "✓ The actually-selected audio track is used, not whichever "
+    "track happens to be listed first"
+)
 
 print()
 print("✓ Jellyfin playback provider test passed")
