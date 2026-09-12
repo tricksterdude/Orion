@@ -18,6 +18,8 @@ $script:StartupPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 $script:StartupName = "OrionHomeCinema"
 $script:LogDirectory = Join-Path $script:ProjectRoot "logs"
 $script:LogFile = Join-Path $script:LogDirectory "orion-tray.log"
+# AVR preparation and rollback can precede Stremio's window wait.
+$script:PlayerLaunchTimeoutSeconds = 180
 
 function Write-TrayLog {
     param([string]$Message)
@@ -221,7 +223,7 @@ function Invoke-OrionPlayer {
             -Method Post `
             -Body @{ token = [string]$catalog.token } `
             -ContentType "application/x-www-form-urlencoded" `
-            -TimeoutSec 20
+            -TimeoutSec $script:PlayerLaunchTimeoutSeconds
         Write-TrayLog $response.message
         return [string]$response.message
     }
