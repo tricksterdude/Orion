@@ -16,10 +16,11 @@ from app.display.mode import DisplayMode
 
 class DisplaySwitcher:
 
-    def __init__(self):
+    def __init__(self, device_name=None):
 
         self.user32 = ctypes.windll.user32
-        self.adapter = DisplayAdapter()
+        self.device_name = device_name
+        self.adapter = DisplayAdapter(device_name)
 
     def can_switch(self, target: DisplayMode) -> bool:
 
@@ -31,7 +32,7 @@ class DisplaySwitcher:
         devmode.dmSize = ctypes.sizeof(DEVMODE)
 
         success = self.user32.EnumDisplaySettingsW(
-            None,
+            self.device_name,
             ENUM_CURRENT_SETTINGS,
             ctypes.byref(devmode),
         )
@@ -61,7 +62,7 @@ class DisplaySwitcher:
             return False
 
         result = self.user32.ChangeDisplaySettingsExW(
-            None,
+            self.device_name,
             ctypes.byref(devmode),
             None,
             CDS_TEST,
@@ -78,7 +79,7 @@ class DisplaySwitcher:
             return False
 
         result = self.user32.ChangeDisplaySettingsExW(
-            None,
+            self.device_name,
             ctypes.byref(devmode),
             None,
             0,
