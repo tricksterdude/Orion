@@ -884,6 +884,41 @@ def setup_route():
     except Exception:
         available_displays = []
 
+    available_monitor_ids = {
+        display.monitor_id
+        for display in available_displays
+        if display.monitor_id
+    }
+    unavailable_saved_displays = []
+    saved_monitor_ids = set()
+
+    if profile:
+        saved_displays = [
+            profile["media"]["display"],
+            *profile["media"].get("display_profiles", []),
+        ]
+
+        for saved_display in saved_displays:
+            monitor_id = saved_display.get("monitor_id", "")
+
+            if (
+                not monitor_id
+                or monitor_id in available_monitor_ids
+                or monitor_id in saved_monitor_ids
+            ):
+                continue
+
+            saved_monitor_ids.add(monitor_id)
+            unavailable_saved_displays.append(
+                {
+                    "monitor_id": monitor_id,
+                    "name": saved_display.get(
+                        "name",
+                        "Saved display",
+                    ),
+                }
+            )
+
     response = make_response(
         render_template(
             "setup.html",
@@ -892,6 +927,9 @@ def setup_route():
             onboarding=onboarding,
             detected_display=detected_display,
             available_displays=available_displays,
+            unavailable_saved_displays=(
+                unavailable_saved_displays
+            ),
             supported_providers=(
                 setup_profile_manager.SUPPORTED_PROVIDERS
             ),
@@ -927,42 +965,144 @@ def setup_save_route():
 
     try:
         current = setup_profile_manager.snapshot()
+
+        if request.form.get("setup_action") == "delete_display_profile":
+            selected_profile_id = request.form.get(
+                "display_profile_id",
+                "",
+            )
+            active_profile_id = current["media"].get(
+                "active_display_profile_id",
+                "",
+            )
+
+            if not selected_profile_id:
+                raise SetupProfileError(
+                    "Choose a saved display profile to delete."
+                )
+
+            if selected_profile_id == active_profile_id:
+                raise SetupProfileError(
+                    "Choose and save another display profile before deleting the active one."
+                )
+
+            profiles = current["media"].get(
+                "display_profiles",
+                [],
+            )
+            remaining_profiles = [
+                profile
+                for profile in profiles
+                if profile.get("id") != selected_profile_id
+            ]
+
+            if len(remaining_profiles) == len(profiles):
+                raise SetupProfileError(
+                    "The selected display profile could not be found."
+                )
+
+            current["media"]["display_profiles"] = (
+                remaining_profiles
+            )
+            setup_profile_manager.save(current)
+            service_status.reload()
+
+            return redirect(
+                url_for(
+                    "home.setup_route",
+                    setup_status="updated",
+                    setup_message=(
+                        "The saved display profile was deleted. "
+                        "Orion kept a backup of the previous setup."
+                    ),
+                )
+            )
+
         services = onboarding_assistant.merge_services(
             current["services"],
             request.form.getlist("discovered_services"),
         )
+        display = {
+            "name": request.form.get(
+                "display_name",
+                "",
+            ),
+            "resolution": request.form.get(
+                "resolution",
+                "",
+            ),
+            "desktop_refresh_rate": request.form.get(
+                "desktop_refresh_rate",
+                "",
+            ),
+            "hdr": (
+                request.form.get("hdr") == "on"
+            ),
+            "television_adapter": request.form.get(
+                "television_adapter",
+                "none",
+            ),
+            "television_host": request.form.get(
+                "television_host",
+                "",
+            ),
+            "monitor_id": request.form.get(
+                "monitor_id",
+                "",
+            ),
+        }
+        display_profiles = list(
+            current["media"].get("display_profiles", [])
+        )
+        selected_profile_id = request.form.get(
+            "display_profile_id",
+            "",
+        ).strip()
+
+        if selected_profile_id:
+            matching_profiles = [
+                saved
+                for saved in display_profiles
+                if saved.get("id") == selected_profile_id
+            ]
+
+            if len(matching_profiles) != 1:
+                raise SetupProfileError(
+                    "The selected display profile could not be found."
+                )
+
+            display_profiles = [
+                (
+                    {"id": selected_profile_id, **display}
+                    if saved.get("id") == selected_profile_id
+                    else saved
+                )
+                for saved in display_profiles
+            ]
+        else:
+            existing_ids = {
+                saved.get("id")
+                for saved in display_profiles
+            }
+
+            while True:
+                selected_profile_id = (
+                    "display-" + secrets.token_hex(8)
+                )
+
+                if selected_profile_id not in existing_ids:
+                    break
+
+            display_profiles.append(
+                {"id": selected_profile_id, **display}
+            )
+
         profile = {
             "version": setup_profile_manager.VERSION,
             "media": {
-                "display": {
-                    "name": request.form.get(
-                        "display_name",
-                        "",
-                    ),
-                    "resolution": request.form.get(
-                        "resolution",
-                        "",
-                    ),
-                    "desktop_refresh_rate": request.form.get(
-                        "desktop_refresh_rate",
-                        "",
-                    ),
-                    "hdr": (
-                        request.form.get("hdr") == "on"
-                    ),
-                    "television_adapter": request.form.get(
-                        "television_adapter",
-                        "none",
-                    ),
-                    "television_host": request.form.get(
-                        "television_host",
-                        "",
-                    ),
-                    "monitor_id": request.form.get(
-                        "monitor_id",
-                        "",
-                    ),
-                },
+                "display": display,
+                "display_profiles": display_profiles,
+                "active_display_profile_id": selected_profile_id,
                 "audio": {
                     "receiver": request.form.get(
                         "receiver",

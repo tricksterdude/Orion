@@ -12,7 +12,8 @@ into `data/profile`:
 - `services.json` — monitored service names, containers, ports and addresses
 - `providers.json` — enabled playback-provider adapters and optional preferred
   and backup selection
-- `media.json` — display baseline, automatic audio policy and player
+- `media.json` — active display baseline, reusable display profiles, automatic
+  audio policy and player
 - `cinema_scenes.json` — opt-in room, player and content shortcuts
 - `setup.json` — whether the guided setup has been reviewed
 
@@ -37,6 +38,15 @@ Movie and television refresh targets are not profile settings: Orion measures
 each stream's FPS and selects the closest supported display mode for that
 playback session.
 
+The Display section can keep up to 16 named profiles for different screens.
+Each one remembers its stable Windows monitor identifier, normal desktop mode,
+HDR capability and optional read-only television adapter. Selecting and saving
+a profile makes a validated copy the active display configuration used by the
+existing playback and recovery path. A disconnected saved screen is preserved
+in Setup but remains unavailable at runtime; Orion never substitutes another
+screen. The active display profile cannot be deleted until another profile has
+been selected and saved.
+
 Saving creates a timestamped ZIP backup, validates every field, writes the
 local files atomically, and verifies the result. Restart Orion before the next
 playback session so all runtime components reload the profile.
@@ -56,7 +66,7 @@ added deliberately later.
 The Settings page exports `orion-profile.json`. Its versioned, allow-listed
 schema contains only:
 
-- Media/display preferences
+- Active media/display preferences and reusable display profiles
 - Receiver description, optional local adapter/address, automatic
   content-directed audio and playback preferences
 - Configured Docker service endpoints

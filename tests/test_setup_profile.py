@@ -28,6 +28,8 @@ PROFILE = {
             "television_host": "192.168.1.40",
             "monitor_id": "",
         },
+        "display_profiles": [],
+        "active_display_profile_id": "",
         "audio": {
             "receiver": "Living room AVR",
             "preferred_format": "Automatic",
@@ -121,6 +123,8 @@ with TemporaryDirectory() as directory:
     assert migrated["media"]["playback"]["state_healing_enabled"] is False
     assert migrated["media"]["display"]["television_adapter"] == "none"
     assert migrated["media"]["display"]["television_host"] == ""
+    assert migrated["media"]["display_profiles"] == []
+    assert migrated["media"]["active_display_profile_id"] == ""
     assert migrated["provider_failover"] == {
         "enabled": False,
         "preferred": "",
@@ -196,6 +200,71 @@ with TemporaryDirectory() as directory:
     )
 
     print("✓ A saved monitor identifier is validated and preserved")
+
+    profiled = json.loads(json.dumps(PROFILE))
+    saved_display = {
+        "id": "living-room",
+        **profiled["media"]["display"],
+    }
+    profiled["media"]["display_profiles"] = [saved_display]
+    profiled["media"]["active_display_profile_id"] = "living-room"
+    validated_profiles = manager.validate(profiled)
+
+    assert validated_profiles["media"]["display_profiles"] == [
+        saved_display
+    ]
+    assert validated_profiles["media"][
+        "active_display_profile_id"
+    ] == "living-room"
+
+    manager.save(profiled)
+    exported_profiles = json.loads(manager.export_text())
+    assert exported_profiles["media"]["display_profiles"] == [
+        saved_display
+    ]
+
+    mismatched = json.loads(json.dumps(profiled))
+    mismatched["media"]["display"]["resolution"] = "1920x1080"
+
+    try:
+        manager.validate(mismatched)
+        raise AssertionError("A mismatched active display was accepted")
+    except SetupProfileError as error:
+        assert "do not match" in str(error).casefold()
+
+    duplicate_name = json.loads(json.dumps(profiled))
+    duplicate_name["media"]["display_profiles"].append(
+        {
+            "id": "living-room-copy",
+            **profiled["media"]["display"],
+        }
+    )
+
+    try:
+        manager.validate(duplicate_name)
+        raise AssertionError("A duplicate display profile name was accepted")
+    except SetupProfileError as error:
+        assert "names must be unique" in str(error).casefold()
+
+    too_many = json.loads(json.dumps(PROFILE))
+    too_many["media"]["display_profiles"] = [
+        {
+            "id": f"display-{index}",
+            **{
+                **too_many["media"]["display"],
+                "name": f"Display {index}",
+            },
+        }
+        for index in range(17)
+    ]
+
+    try:
+        manager.validate(too_many)
+        raise AssertionError("Too many display profiles were accepted")
+    except SetupProfileError as error:
+        assert "up to 16" in str(error).casefold()
+
+    print("✓ Saved display profiles are bounded and internally consistent")
 
     invalid_healing = json.loads(json.dumps(PROFILE))
     invalid_healing["media"]["playback"][

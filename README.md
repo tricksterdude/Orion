@@ -136,7 +136,7 @@ version numbers.
 
 ### 5. Broader cinema hardware
 
-- Display profiles and multi-display support
+- ✅ Add reusable display profiles and safe multi-display targeting
 - ✅ Add an optional read-only LG OLED/webOS television adapter
 - Per-device capabilities so unsupported controls are never offered
 - Guided audio/video calibration with reusable room and equipment profiles
