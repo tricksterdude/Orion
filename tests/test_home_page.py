@@ -159,7 +159,7 @@ try:
     routes.provider_failover_status.set({
         "enabled": True,
         "state": "backup",
-        "label": "Backup provider active",
+        "label": "Backup playback connection active",
         "summary": (
             "AIOStreams remained unavailable, so Orion is "
             "monitoring UsenetStreamer."
@@ -219,7 +219,7 @@ try:
     assert "/cinema-state/status" in page
     assert "Read-only observation" in page
     assert 'id="provider-failover"' in page
-    assert "Backup provider active" in page
+    assert "Backup playback connection active" in page
     assert "/provider-failover/status" in page
     assert "Cinema Scenes" in page
     assert "Movie night" in page

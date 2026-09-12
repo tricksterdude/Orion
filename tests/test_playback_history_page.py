@@ -135,7 +135,7 @@ try:
                     "title": "Playback details received",
                     "detail": (
                         "Orion received media details from the active "
-                        "playback provider."
+                        "playback connection."
                     ),
                 },
                 {

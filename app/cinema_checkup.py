@@ -101,7 +101,8 @@ class CinemaCheckup:
             "The local system profile is confirmed.",
             "No action is required.",
             (
-                f"{len(profile['providers'])} playback provider(s) and "
+                f"{len(profile['providers'])} playback monitoring "
+                "connection(s) and "
                 f"{len(profile['services'])} service(s) are configured."
             ),
         )

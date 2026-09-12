@@ -582,7 +582,8 @@
                             {% if onboarding and onboarding.get('nuvio') and onboarding.nuvio.installed %}
                                 <p class="hint">
                                     Nuvio Desktop {{ onboarding.nuvio.version or '' }}
-                                    was detected. Enable the Nuvio provider below
+                                    was detected. Turn on Nuvio playback
+                                    monitoring below
                                     and install Orion's local bridge manifest from
                                     the homepage for automatic stream analysis.
                                 </p>
@@ -830,7 +831,7 @@
                         </div>
                         <div class="field-full">
                             {% set provider_failover = profile.get('provider_failover', {'enabled': false, 'preferred': '', 'backup': ''}) %}
-                            <label>Playback providers</label>
+                            <label>Playback monitoring</label>
                             <div class="choice-list">
                                 {% for provider in supported_providers %}
                                     <label class="choice">
@@ -840,17 +841,17 @@
                                             value="{{ provider }}"
                                             {% if provider in profile.providers %}checked{% endif %}
                                         >
-                                        {{ provider }}
+                                        {{ playback_monitor_labels.get(provider, provider) }}
                                     </label>
                                 {% endfor %}
                             </div>
                             <p class="hint">
-                                By default Orion monitors every enabled
-                                provider independently. Optional failover
-                                monitors one preferred provider and moves to
-                                the backup only after repeated failed health
-                                checks. It never switches during active
-                                playback.
+                                Choose where Orion should listen for active
+                                playback. These are monitoring connections,
+                                not a list of streaming providers. Optional
+                                fallback uses a backup connection only after
+                                repeated failed health checks and never
+                                switches during active playback.
                             </p>
                         </div>
                         <div class="field-full">
@@ -860,40 +861,40 @@
                                     name="provider_failover_enabled"
                                     {% if provider_failover.enabled %}checked{% endif %}
                                 >
-                                Enable health-aware provider failover
+                                Enable automatic monitoring fallback
                             </label>
                         </div>
                         <div>
                             <label for="preferred-provider">
-                                Preferred provider
+                                Preferred playback connection
                             </label>
                             <select
                                 id="preferred-provider"
                                 name="preferred_provider"
                             >
-                                <option value="">Choose a provider</option>
+                                <option value="">Choose a connection</option>
                                 {% for provider in supported_providers %}
                                     <option
                                         value="{{ provider }}"
                                         {% if provider_failover.preferred == provider %}selected{% endif %}
-                                    >{{ provider }}</option>
+                                    >{{ playback_monitor_labels.get(provider, provider) }}</option>
                                 {% endfor %}
                             </select>
                         </div>
                         <div>
                             <label for="backup-provider">
-                                Backup provider
+                                Backup playback connection
                             </label>
                             <select
                                 id="backup-provider"
                                 name="backup_provider"
                             >
-                                <option value="">Choose a provider</option>
+                                <option value="">Choose a connection</option>
                                 {% for provider in supported_providers %}
                                     <option
                                         value="{{ provider }}"
                                         {% if provider_failover.backup == provider %}selected{% endif %}
-                                    >{{ provider }}</option>
+                                    >{{ playback_monitor_labels.get(provider, provider) }}</option>
                                 {% endfor %}
                             </select>
                         </div>

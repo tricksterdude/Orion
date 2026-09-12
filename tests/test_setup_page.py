@@ -264,6 +264,10 @@ try:
     assert 'name="tv_refresh_rate"' not in page
     assert "AIOStreams" in page
     assert 'value="Nuvio"' in page
+    assert "Playback monitoring" in page
+    assert "Stremio player — direct AIOStreams" in page
+    assert "Nuvio player — AIOStreams via Orion" in page
+    assert "Playback providers" not in page
     assert "local bridge manifest" in page
     assert 'list="playback-applications"' in page
     assert '<option value="Stremio"></option>' in page
@@ -286,7 +290,7 @@ try:
     assert 'name="state_healing_enabled"' in page
     assert "Enable bounded active-session self-healing" in page
     assert 'name="provider_failover_enabled"' in page
-    assert "Enable health-aware provider failover" in page
+    assert "Enable automatic monitoring fallback" in page
     assert 'name="preferred_provider"' in page
     assert 'name="backup_provider"' in page
     assert routes.settings_management_token in page
@@ -301,7 +305,7 @@ try:
     manager.profile["provider_failover"] = saved_failover
 
     assert legacy_response.status_code == 200
-    assert "Enable health-aware provider failover" in (
+    assert "Enable automatic monitoring fallback" in (
         legacy_response.get_data(as_text=True)
     )
 

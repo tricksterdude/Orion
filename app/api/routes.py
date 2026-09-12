@@ -76,6 +76,12 @@ home = Blueprint("home", __name__)
 playback = Blueprint("playback", __name__)
 history = Blueprint("history", __name__)
 
+PLAYBACK_MONITOR_LABELS = {
+    "AIOStreams": "Stremio player — direct AIOStreams",
+    "UsenetStreamer": "UsenetStreamer service",
+    "Nuvio": "Nuvio player — AIOStreams via Orion",
+}
+
 controller = PlaybackController()
 history_store = PlaybackHistory()
 service_status = ServiceStatus()
@@ -843,6 +849,7 @@ def setup_route():
             supported_providers=(
                 setup_profile_manager.SUPPORTED_PROVIDERS
             ),
+            playback_monitor_labels=PLAYBACK_MONITOR_LABELS,
             playback_applications=(
                 player_capability_registry.profile_names()
             ),
