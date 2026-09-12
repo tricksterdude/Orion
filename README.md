@@ -128,7 +128,9 @@ version numbers.
 - Replace the version-gated Nuvio event parser when its Windows app exposes a
   stable, supported playback signal
 - Retain Stremio/AIOStreams and UsenetStreamer as independent providers
-- Add Jellyfin and Plex adapters after the provider contract is stable
+- ✅ Add a Jellyfin playback provider, detecting real sessions through
+  its own Sessions API with direct-play-aware technical metadata
+- Add a Plex adapter after the provider contract is stable
 - ✅ Detect installed media players through one capability registry that drives
   setup, homepage and tray launch choices without hard-coded menus
 - ✅ Add optional health-aware provider failover, allowing a user-selected
