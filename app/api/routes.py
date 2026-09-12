@@ -50,6 +50,9 @@ from app.cinema_checkup import CinemaCheckup, CinemaCheckupError
 from app.display.adapter import DisplayAdapter
 from app.display.registry import DisplayRegistry
 from app.display.restore import DisplayRestore
+from app.display.selection import resolve_device_name
+from app.display.switcher import DisplaySwitcher
+from app.media_manager import MediaManager
 from app.media.title import friendly_media_title
 from app.nuvio_controller import NuvioController
 from app.nuvio_bridge import nuvio_aiostreams_bridge
@@ -120,11 +123,22 @@ windows_sound_settings = WindowsSoundSettings()
 spatial_audio_controller = SpatialAudioController()
 receiver_coordinator = ReceiverCoordinator()
 receiver_discovery = ReceiverDiscovery()
+
+try:
+    selected_device_name = resolve_device_name(
+        MediaManager().get_selected_monitor_id()
+    )
+except Exception:
+    selected_device_name = None
+
 cinema_checkup = CinemaCheckup(
     diagnostics=system_diagnostics,
     setup_profile=setup_profile_manager,
-    display=DisplayAdapter(),
-    display_recovery=DisplayRestore(),
+    display=DisplayAdapter(selected_device_name),
+    display_recovery=DisplayRestore(
+        adapter=DisplayAdapter(selected_device_name),
+        switcher=DisplaySwitcher(selected_device_name),
+    ),
     spatial_audio=spatial_audio_controller,
     history=history_store,
     receiver_coordinator=receiver_coordinator,
@@ -240,7 +254,7 @@ player_capability_registry = (
 )
 
 onboarding_assistant = OnboardingAssistant(
-    display=DisplayAdapter(),
+    display=DisplayAdapter(selected_device_name),
     audio_output=WindowsAudioOutput(),
     stremio=stremio_controller,
     nuvio=nuvio_controller,
