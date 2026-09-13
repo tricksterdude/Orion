@@ -151,6 +151,7 @@ class FakeNuvio:
         self.installed = True
         self.running = False
         self.capture_active = False
+        self.supported = True
 
     def status(self):
 
@@ -158,6 +159,7 @@ class FakeNuvio:
             "installed": self.installed,
             "running": self.running,
             "playback_capture_active": self.capture_active,
+            "playback_detection": self.supported,
             "version": "1.1.22",
         }
 
@@ -322,14 +324,28 @@ with TemporaryDirectory() as directory:
     nuvio.capture_active = True
     result = checkup.run(services=services)
 
-    assert find_check(result, "nuvio")["status"] == "warning"
+    running_check = find_check(result, "nuvio")
+    assert running_check["status"] == "healthy"
+    assert "detection active" in running_check["summary"]
 
+    print(
+        "✓ Nuvio running without Orion's capture is a persistent, "
+        "actionable warning, and clears once capture is confirmed active"
+    )
+
+    nuvio.supported = False
+    result = checkup.run(services=services)
+
+    unsupported_check = find_check(result, "nuvio")
+    assert unsupported_check["status"] == "warning"
+    assert "not yet been verified" in unsupported_check["summary"]
+
+    nuvio.supported = True
     nuvio.running = False
     nuvio.capture_active = False
 
     print(
-        "✓ Nuvio running without Orion's capture is a persistent, "
-        "actionable warning"
+        "✓ An unverified Nuvio version is flagged even while running"
     )
 
     nuvio.installed = False
