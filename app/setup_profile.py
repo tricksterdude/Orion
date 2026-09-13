@@ -412,18 +412,45 @@ class SetupProfileManager:
             receiver_input = ""
             receiver_unmute_control = False
 
-        elif receiver_input:
+        else:
 
-            try:
+            if receiver_input:
 
-                receiver_input = ReceiverManager.validate_input(
-                    receiver_adapter,
-                    receiver_input,
+                try:
+
+                    receiver_input = (
+                        ReceiverManager.validate_input(
+                            receiver_adapter,
+                            receiver_input,
+                        )
+                    )
+
+                except ReceiverConfigurationError as error:
+
+                    raise SetupProfileError(str(error))
+
+            # Never persist an automatic action the selected
+            # receiver's own adapter doesn't actually support -
+            # harmless at runtime either way (the coordinator already
+            # checks capabilities before acting), but a saved switch
+            # that can never do anything is confusing and misleading.
+            adapter_capabilities = (
+                ReceiverManager.capabilities(
+                    receiver_adapter
                 )
+            )
 
-            except ReceiverConfigurationError as error:
+            if adapter_capabilities is not None:
 
-                raise SetupProfileError(str(error))
+                if not adapter_capabilities.power:
+                    receiver_power_control = False
+
+                if not adapter_capabilities.selected_input:
+                    receiver_input_control = False
+                    receiver_input = ""
+
+                if not adapter_capabilities.mute:
+                    receiver_unmute_control = False
 
         if receiver_input_control and not receiver_input:
 

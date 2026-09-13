@@ -171,6 +171,64 @@ with TemporaryDirectory() as directory:
 
     print("✓ Disabling a receiver clears stale automatic actions")
 
+    from app.receivers.manager import ReceiverManager
+    from app.receivers.models import ReceiverCapabilities
+
+    class ReducedCapabilityReceiver:
+
+        adapter_id = "reduced_test_adapter"
+        adapter_name = "Reduced Test Receiver"
+        CAPABILITIES = ReceiverCapabilities(
+            power=True,
+            selected_input=False,
+            volume=False,
+            mute=False,
+            sound_mode=True,
+            signal_format=False,
+            control=True,
+        )
+
+        @classmethod
+        def validate_host(cls, value):
+            return str(value or "").strip()
+
+        @classmethod
+        def validate_input(cls, value):
+            return str(value or "").strip()
+
+    ReceiverManager.ADAPTERS[
+        ReducedCapabilityReceiver.adapter_id
+    ] = ReducedCapabilityReceiver
+
+    try:
+        reduced = json.loads(json.dumps(PROFILE))
+        reduced["media"]["audio"]["receiver_adapter"] = (
+            ReducedCapabilityReceiver.adapter_id
+        )
+        reduced["media"]["audio"]["receiver_host"] = (
+            "192.168.1.51"
+        )
+        validated = manager.validate(reduced)["media"]["audio"]
+
+        # This adapter doesn't support selecting an input or muting -
+        # those switches must never be saved as enabled, even though
+        # the incoming profile asked for them, since they could never
+        # actually do anything.
+        assert validated["receiver_power_control"] is True
+        assert validated["receiver_input_control"] is False
+        assert validated["receiver_input"] == ""
+        assert validated["receiver_unmute_control"] is False
+    finally:
+        ReceiverManager.ADAPTERS.pop(
+            ReducedCapabilityReceiver.adapter_id,
+            None,
+        )
+
+    print(
+        "✓ Automatic actions a receiver's own adapter doesn't "
+        "support are never saved as enabled"
+    )
+
     invalid_spatial = json.loads(json.dumps(PROFILE))
     invalid_spatial["media"]["audio"]["spatial_control"] = "forced"
 

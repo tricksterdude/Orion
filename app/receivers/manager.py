@@ -34,9 +34,25 @@ class ReceiverManager:
             {
                 "id": adapter_id,
                 "name": adapter.adapter_name,
+                "capabilities": (
+                    adapter.CAPABILITIES.as_dict()
+                ),
             }
             for adapter_id, adapter in cls.ADAPTERS.items()
         ]
+
+    @classmethod
+    def capabilities(cls, adapter_id):
+
+        adapter = cls.ADAPTERS.get(
+            str(adapter_id or "").strip()
+        )
+
+        return (
+            adapter.CAPABILITIES
+            if adapter is not None
+            else None
+        )
 
     @classmethod
     def validate_configuration(cls, adapter_id, host):
