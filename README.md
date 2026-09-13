@@ -33,6 +33,9 @@ the Docker services that support the cinema system.
 - Crash-safe display recovery after an interrupted Orion session
 - A maximum of 15 local playback-history entries with individual and bulk
   deletion
+- Fail-closed output-signal evidence: source metadata, Windows mode requests,
+  television picture presets and receiver listening-mode labels stay separate;
+  unsupported end-to-end facts are shown as unavailable
 
 ### Operations
 
@@ -95,8 +98,8 @@ version numbers.
 - ✅ Surface stream audio and the observed output in playback history
 - ✅ Add a vendor-neutral receiver contract and read-only Denon/Marantz
   monitoring
-- ✅ Compare expected Atmos or DTS:X content with the receiver's reported
-  sound mode when network monitoring is configured
+- ✅ Keep expected Atmos or DTS:X source metadata separate from the receiver's
+  listening-mode label when network monitoring is configured
 - ✅ Show live mismatch guidance and open the supported Windows sound
   settings page from a protected Orion action
 - ✅ Offer opt-in Atmos/DTS:X switching through separately installed NirSoft

@@ -36,8 +36,8 @@ checking = status.update(
         "name": "Denon / Marantz",
         "sound_mode": "STEREO",
         "selected_input": "AUX1",
-        "matches_expected_audio": False,
-        "match_quality": "mismatch",
+        "listening_mode_matches_source": False,
+        "listening_mode_match_quality": "mismatch",
     },
     settled=False,
 )
@@ -58,8 +58,8 @@ mismatch = status.update(
         "name": "Denon / Marantz",
         "sound_mode": "DTS:X MSTR",
         "selected_input": "AUX1",
-        "matches_expected_audio": False,
-        "match_quality": "mismatch",
+        "listening_mode_matches_source": False,
+        "listening_mode_match_quality": "mismatch",
     },
     settled=True,
 )
@@ -79,8 +79,8 @@ matched = status.update(
         "available": True,
         "name": "Denon / Marantz",
         "sound_mode": "DOLBY ATMOS",
-        "matches_expected_audio": True,
-        "match_quality": "exact",
+        "listening_mode_matches_source": True,
+        "listening_mode_match_quality": "exact",
     },
     settled=True,
 )
@@ -94,8 +94,8 @@ compatible = status.update(
         "available": True,
         "name": "Denon / Marantz",
         "sound_mode": "DOLBY AUDIO-DSUR",
-        "matches_expected_audio": True,
-        "match_quality": "compatible",
+        "listening_mode_matches_source": True,
+        "listening_mode_match_quality": "compatible",
     },
     settled=True,
 )

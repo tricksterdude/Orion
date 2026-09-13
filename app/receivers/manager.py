@@ -200,7 +200,7 @@ class ReceiverManager:
                     match_quality = "mismatch"
 
         result["expected_immersive_audio"] = expected or None
-        result["matches_expected_audio"] = matches
-        result["match_quality"] = match_quality
+        result["listening_mode_matches_source"] = matches
+        result["listening_mode_match_quality"] = match_quality
 
         return result

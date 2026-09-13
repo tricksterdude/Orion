@@ -58,9 +58,11 @@ class AudioGuidanceStatus:
             getattr(request, "immersive_audio", None)
         )
         matches = receiver.get(
-            "matches_expected_audio"
+            "listening_mode_matches_source"
         )
-        match_quality = receiver.get("match_quality")
+        match_quality = receiver.get(
+            "listening_mode_match_quality"
+        )
 
         if expected and not receiver.get("available"):
 

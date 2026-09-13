@@ -748,6 +748,9 @@
             {% set audio_control = session.audio_control or {} %}
             {% set receiver = session.receiver or {} %}
             {% set receiver_control = session.receiver_control or {} %}
+            {% set output_signal = session.output_signal or {} %}
+            {% set output_picture = output_signal.picture or {} %}
+            {% set output_audio = output_signal.audio or {} %}
             {% set timeline = session.timeline or [] %}
 
             <article class="session">
@@ -836,7 +839,7 @@
 
                     <div class="detail">
                         <span class="detail-label">
-                            Display
+                            Windows display request
                         </span>
 
                         <span class="detail-value">
@@ -848,6 +851,9 @@
                             {% else %}
                                 No switch recorded
                             {% endif %}
+                            <br><span class="no">
+                                Windows-reported/requested only; not HDMI proof
+                            </span>
                         </span>
                     </div>
 
@@ -900,7 +906,7 @@
 
                     <div class="detail">
                         <span class="detail-label">
-                            Television report
+                            Television / picture proof
                         </span>
 
                         <span class="detail-value">
@@ -910,18 +916,29 @@
                                     &middot; {{ television.power }}
                                 {% endif %}
                                 {% if television.picture_mode %}
-                                    <br>Picture mode: {{ television.picture_mode }}
+                                    <br>Picture preset: {{ television.picture_mode }}
+                                    <span class="no">(not HDR proof)</span>
                                 {% endif %}
                                 {% if television.foreground_app %}
                                     <br>Active TV app/input: {{ television.foreground_app }}
                                 {% endif %}
-                                <br><span class="no">
-                                    Read only; HDMI signal not independently verified
-                                </span>
                             {% elif television.error %}
                                 {{ television.error }}
                             {% else %}
                                 Not monitored for this session
+                            {% endif %}
+                            {% if output_picture.status == 'verified' %}
+                                <br><span class="yes">
+                                    {{ output_picture.summary }}
+                                </span>
+                            {% elif output_picture.status == 'ambiguous' %}
+                                <br><span class="status-bad">
+                                    Independent picture verification unclear
+                                </span>
+                            {% else %}
+                                <br><span class="no">
+                                    Independent picture verification unavailable
+                                </span>
                             {% endif %}
                         </span>
                     </div>
@@ -987,6 +1004,9 @@
                             {% if audio_output.form_factor %}
                                 &middot; {{ audio_output.form_factor }}
                             {% endif %}
+                            <br><span class="no">
+                                Endpoint only; not receiver input proof
+                            </span>
                         </span>
                     </div>
 
@@ -999,26 +1019,27 @@
                             {% if receiver.available %}
                                 {{ receiver.name or "Receiver" }}
                                 {% if receiver.sound_mode %}
-                                    &middot; {{ receiver.sound_mode }}
+                                    <br>Listening mode: {{ receiver.sound_mode }}
                                 {% endif %}
                                 {% if receiver.selected_input %}
                                     &middot; {{ receiver.selected_input }}
                                 {% endif %}
-                                {% if receiver.match_quality == 'exact' %}
-                                    <br><span class="yes">
-                                        Exact immersive mode
+                                {% if receiver.sound_mode %}
+                                    <br><span class="no">
+                                        Listening-mode label only; not received-audio proof
                                     </span>
-                                {% elif receiver.match_quality == 'compatible' %}
+                                {% endif %}
+                                {% if output_audio.status == 'verified' %}
                                     <br><span class="yes">
-                                        Compatible audio family
+                                        {{ output_audio.summary }}
                                     </span>
-                                {% elif receiver.matches_expected_audio is sameas true %}
-                                    <br><span class="yes">
-                                        Matches stream audio
-                                    </span>
-                                {% elif receiver.matches_expected_audio is sameas false %}
+                                {% elif output_audio.status == 'ambiguous' %}
                                     <br><span class="status-bad">
-                                        Does not match stream audio
+                                        Independent audio verification unclear
+                                    </span>
+                                {% else %}
+                                    <br><span class="no">
+                                        Independent audio verification unavailable
                                     </span>
                                 {% endif %}
                                 {% if receiver_control.status == 'prepared' %}

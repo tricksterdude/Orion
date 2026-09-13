@@ -36,9 +36,10 @@ started immediately. Volume and listening mode are never controlled by this
 first version.
 
 Receiver listening-mode observation is not proof of the exact input signal.
-Orion therefore distinguishes an exact immersive mode from a compatible
-Dolby or DTS family. A Denon without configured height speakers may report
-`DOLBY AUDIO-DSUR` for the correct Dolby path instead of `DOLBY ATMOS`.
+Orion may note that a listening-mode label is consistent with, or differs from,
+the source family, but that note never verifies the received or decoded format.
+A Denon without configured height speakers may report `DOLBY AUDIO-DSUR` for a
+Dolby path instead of `DOLBY ATMOS`.
 
 Windows' public Spatial Audio APIs let applications render spatial objects and
 test whether spatial streams are available. Microsoft documents the selected
@@ -91,7 +92,8 @@ setter. Guided spatial mode and observe-only AVR mode remain reporting only.
 - Compare the configured receiver description with that endpoint
 - Detect Dolby Access and DTS Sound Unbound for the current Windows account
 - Report stream and Windows observations without changing the system
-- Guide confirmed mismatches through the supported Windows sound-settings page
+- Offer cautious review guidance when source metadata and the receiver's
+  listening-mode label differ
 - Optionally checkpoint, switch, verify and restore Atmos/DTS:X endpoint GUIDs
   with separately installed SoundVolume helpers
 
@@ -127,8 +129,8 @@ silent.
 - The first adapter reports power, input, volume, mute and sound mode
 - Explicit opt-in control supports power, input and mute; volume and listening
   mode remain read-only
-- Playback history distinguishes exact immersive modes, compatible Dolby/DTS
-  family modes and confirmed cross-family mismatches
+- Playback history labels receiver sound-mode text as a listening-mode label
+  and keeps it separate from independent input-signal proof
 - Yamaha and Onkyo/Pioneer next where their network APIs permit
 - Additional manufacturers without changes to the playback pipeline
 - Manual IP configuration whenever automatic discovery is unavailable
@@ -159,3 +161,8 @@ silent.
 - No volume or listening-mode control in the first automatic version
 - Timeouts and fail-safe behaviour for network loss
 - Credentials stored through Orion’s private settings layer
+
+The current Denon/Marantz and Yamaha network adapters do not expose a supported
+input-format query, so independent received-audio verification is displayed as
+**Unavailable**. A source codec, Windows endpoint or listening-mode label is
+never promoted to a received-audio fact.

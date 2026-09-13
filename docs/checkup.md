@@ -14,8 +14,10 @@ existing system checks into one clear result before a film starts.
 - The most recent completed playback confirmed display, spatial-audio and any
   automatic AVR session cleanup
 - The most recent source picture format matches the configured HDR capability
-- The most recent source audio and settled receiver mode agree where the AVR
-  can report that evidence
+- The latest session contains independently observed picture and received-audio
+  facts where configured adapters explicitly support them
+- Source audio and receiver listening-mode labels are kept as separate context,
+  never treated as received-signal proof
 - The configured Windows audio output and optional AVR monitor are available
 - The optional LG television monitor is paired and reachable
 
@@ -37,3 +39,9 @@ is excluded from Git and contains no credentials or playback URLs.
   such as confirming setup or completing a first playback proof.
 - **Needs attention** means a required component or recovery guarantee could
   not be verified. Follow the guidance shown for that check before playback.
+
+The independent-output note is deliberately persistent: marking ordinary notes
+as read cannot hide missing signal proof. With today's supported LG and
+Denon/Marantz adapters, Cinema Checkup remains **Ready with notes** even when all
+operational checks pass. This does not block playback or ask Orion to change any
+device; it prevents an unsupported **Ready** claim.

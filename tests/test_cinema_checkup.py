@@ -205,8 +205,8 @@ class FakeHistory:
                 "receiver": {
                     "available": True,
                     "sound_mode": "DOLBY AUDIO-DSUR",
-                    "matches_expected_audio": True,
-                    "match_quality": "compatible",
+                    "listening_mode_matches_source": True,
+                    "listening_mode_match_quality": "compatible",
                 },
                 "display_restored": True,
                 "audio_restored": True,
@@ -251,9 +251,13 @@ with TemporaryDirectory() as directory:
 
     result = checkup.run(services=services)
 
-    assert result["status"] == "healthy"
-    assert result["label"] == "Ready"
-    assert result["counts"]["healthy"] == 14
+    assert result["status"] == "warning"
+    assert result["label"] == "Ready with notes"
+    assert result["counts"] == {
+        "healthy": 13,
+        "warning": 2,
+        "action_required": 0,
+    }
     assert diagnostics.calls == [
         {
             "services": services,
@@ -266,9 +270,14 @@ with TemporaryDirectory() as directory:
     assert find_check(result, "audio_output")["category"] == "Audio"
     assert find_check(result, "docker")["label"] == "Ready"
     assert find_check(result, "picture_signal")["status"] == "healthy"
-    assert find_check(result, "audio_signal")["status"] == "healthy"
+    assert find_check(result, "audio_signal")["status"] == "warning"
+    assert find_check(result, "output_signal")["status"] == "warning"
+    assert "unavailable" in find_check(
+        result,
+        "output_signal",
+    )["summary"]
 
-    print("✓ Complete cinema path produces a saved Ready result")
+    print("✓ Complete cinema path keeps unverified output as a saved note")
     print("✓ Existing diagnostics are refreshed and grouped clearly")
 
     profile.profile["media"]["playback"]["player"] = "Nuvio Desktop"
@@ -284,17 +293,18 @@ with TemporaryDirectory() as directory:
 
     assert checkup.acknowledge_notes() is True
     acknowledged = checkup.latest()
-    assert acknowledged["status"] == "healthy"
-    assert acknowledged["display_status"] == "healthy"
-    assert acknowledged["label"] == "Ready"
-    assert acknowledged["counts"]["warning"] == 0
-    assert not any(
-        check["status"] == "warning"
-        for check in acknowledged["checks"]
-    )
+    assert acknowledged["status"] == "warning"
+    assert acknowledged["display_status"] == "warning"
+    assert acknowledged["label"] == "Ready with notes"
+    assert acknowledged["counts"]["warning"] == 1
+    assert acknowledged["has_acknowledgeable_notes"] is False
+    assert find_check(
+        acknowledged,
+        "output_signal",
+    )["acknowledgeable"] is False
     assert checkup.acknowledge_notes() is False
 
-    print("✓ Read notes are removed and the result returns to Ready")
+    print("✓ Read notes clear without hiding unavailable signal proof")
 
     nuvio.installed = False
     result = checkup.run(services=services)
@@ -406,8 +416,8 @@ with TemporaryDirectory() as directory:
             "receiver": {
                 "available": True,
                 "sound_mode": "DTS:X MSTR",
-                "matches_expected_audio": False,
-                "match_quality": "mismatch",
+                "listening_mode_matches_source": False,
+                "listening_mode_match_quality": "mismatch",
             },
             "display_restored": True,
             "audio_restored": True,
@@ -416,12 +426,14 @@ with TemporaryDirectory() as directory:
     ]
     result = checkup.run()
 
-    assert result["status"] == "action_required"
-    assert find_check(result, "audio_signal")["status"] == (
-        "action_required"
-    )
+    assert result["status"] == "warning"
+    assert find_check(result, "audio_signal")["status"] == "warning"
+    assert "label alone cannot verify" in find_check(
+        result,
+        "audio_signal",
+    )["summary"]
 
-    print("✓ Settled immersive-audio mismatches require attention")
+    print("✓ Listening-mode differences are not treated as signal proof")
 
     path.write_text("not-json", encoding="utf-8")
     assert checkup.latest() is None

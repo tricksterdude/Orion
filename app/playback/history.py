@@ -10,6 +10,7 @@ from uuid import uuid4
 from app.audio.guidance_status import audio_guidance_status
 from app.audio.spatial_processors import SpatialAudioProcessors
 from app.audio.windows_output import WindowsAudioOutput
+from app.output_signal import OutputSignalReadModel
 from app.receivers.manager import ReceiverManager
 from app.technical.video_signal import VideoSignalVerifier
 from app.televisions.manager import TelevisionManager
@@ -31,6 +32,7 @@ class PlaybackHistory:
         guidance_status=None,
         video_signal=None,
         television_manager=None,
+        output_signal=None,
     ):
 
         self.path = Path(path)
@@ -53,6 +55,9 @@ class PlaybackHistory:
         )
         self.television_manager = (
             television_manager or TelevisionManager()
+        )
+        self.output_signal = (
+            output_signal or OutputSignalReadModel()
         )
         self._receiver_request = None
         self._receiver_attached_monotonic = None
@@ -422,6 +427,7 @@ class PlaybackHistory:
             "audio_control": None,
             "audio_restored": None,
             "receiver": None,
+            "output_signal": None,
             "receiver_control": None,
             "receiver_restored": None,
             "cinema": None,
@@ -514,6 +520,8 @@ class PlaybackHistory:
                 "error": "Receiver status was not available.",
             }
 
+        self._refresh_output_signal()
+
         self._receiver_refreshed_monotonic = time.monotonic()
         self._publish_audio_guidance(
             settled=self._receiver_settled
@@ -555,6 +563,20 @@ class PlaybackHistory:
             "reason": cinema_result.get("reason"),
         }
         self._record_display_result(cinema_result)
+
+    def _refresh_output_signal(self):
+
+        if self.current is None:
+            return
+
+        try:
+            self.current["output_signal"] = (
+                self.output_signal.from_session(self.current)
+            )
+        except Exception:
+            self.current["output_signal"] = (
+                OutputSignalReadModel.from_session({})
+            )
 
     def attach_audio_control(self, result):
 
@@ -924,6 +946,7 @@ class PlaybackHistory:
             return False
 
         self.current["receiver"] = observed
+        self._refresh_output_signal()
         self._receiver_settled = True
         self._publish_audio_guidance(
             settled=True
