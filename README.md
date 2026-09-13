@@ -141,10 +141,14 @@ version numbers.
   its own Sessions API with direct-play-aware technical metadata
 - ✅ Add a Plex playback provider, detecting real sessions through its own
   sessions API with direct-play-aware technical metadata, mirroring Jellyfin
-- Confirm real Atmos/DTS:X detection against a genuine direct-play Plex
-  desktop-app session; every local test so far has been forced into a
-  transcoded/relayed connection by Plex itself (audio codec confirmed
-  correct in each case, but the positive immersive-audio path is unverified)
+- ✅ Confirm real Atmos/DTS:X detection against a genuine direct-play Plex
+  desktop-app session - fixed and verified live: Plex only puts
+  "audioProfile" on the outer Media object for a direct-play session, never
+  the individual audio Stream, so the original stream-only check silently
+  missed every real direct-play Atmos session until Media was added as a
+  fallback (checked only once audio is confirmed direct, never for a
+  transcoded session, where Media's own audioProfile still describes the
+  untranscoded source and would be a false positive)
 - ✅ Add a Kodi playback provider, detecting real playback through its own
   JSON-RPC API; unlike Jellyfin/Plex, Kodi is a single-user local player
   with no shared-server session ambiguity to filter against
