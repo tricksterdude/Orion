@@ -30,6 +30,7 @@ class ProviderManager:
     REFRESH_INTERVAL = 15
     FAILURE_THRESHOLD = 3
     RECOVERY_THRESHOLD = 2
+    STARTUP_RETRY_INTERVAL = 30
 
     PROVIDERS = {
         "AIOStreams": AIOStreamsPlaybackProvider,
@@ -49,6 +50,7 @@ class ProviderManager:
         health_check=None,
         status_store=None,
         clock=None,
+        startup_retry_interval=None,
     ):
 
         if enabled_providers is None:
@@ -104,6 +106,13 @@ class ProviderManager:
         self._stopping = Event()
         self._failures = {}
         self._recoveries = {}
+        self._startup_retry_thread = None
+        self._startup_retry_stop = Event()
+        self.startup_retry_interval = (
+            self.STARTUP_RETRY_INTERVAL
+            if startup_retry_interval is None
+            else startup_retry_interval
+        )
 
     def _normalise_failover(self, failover):
 
@@ -240,6 +249,8 @@ class ProviderManager:
         self._stopping.clear()
 
         if not self.failover["enabled"]:
+            pending = []
+
             for provider in self.providers:
                 try:
                     available = provider.is_available()
@@ -248,6 +259,8 @@ class ProviderManager:
 
                 if available:
                     self._start(provider.name)
+                else:
+                    pending.append(provider.name)
 
             self.status_store.set(
                 {
@@ -255,9 +268,73 @@ class ProviderManager:
                     "active": sorted(self._started),
                 }
             )
+
+            if pending:
+                self._start_startup_retry(pending)
+
             return
 
         self.refresh(force=True)
+
+    def _start_startup_retry(self, pending_names):
+        """A provider unavailable at the exact moment Orion starts -
+        such as Jellyfin's Docker container still coming up after a
+        reboot - was previously skipped forever, with no way to join
+        later short of a manual restart. Keep checking the ones that
+        didn't start until they do, or until Orion stops."""
+
+        if (
+            self._startup_retry_thread is not None
+            and self._startup_retry_thread.is_alive()
+        ):
+            return
+
+        self._startup_retry_stop.clear()
+
+        def retry_loop():
+            remaining = set(pending_names)
+
+            while remaining and not (
+                self._startup_retry_stop.wait(
+                    self.startup_retry_interval
+                )
+            ):
+                for name in list(remaining):
+                    provider = self._providers_by_name.get(
+                        name
+                    )
+
+                    if provider is None:
+                        remaining.discard(name)
+                        continue
+
+                    try:
+                        available = (
+                            provider.is_available()
+                        )
+                    except Exception:
+                        available = False
+
+                    if not available:
+                        continue
+
+                    if self._start(name):
+                        remaining.discard(name)
+                        self.status_store.set(
+                            {
+                                "enabled": False,
+                                "active": sorted(
+                                    self._started
+                                ),
+                            }
+                        )
+
+        self._startup_retry_thread = Thread(
+            target=retry_loop,
+            name="orion-provider-startup-retry",
+            daemon=True,
+        )
+        self._startup_retry_thread.start()
 
     def refresh(self, session_active=False, force=False):
 
@@ -476,12 +553,19 @@ class ProviderManager:
     def stop(self):
 
         self._stopping.set()
+        self._startup_retry_stop.set()
 
         if (
             self._refresh_thread is not None
             and self._refresh_thread.is_alive()
         ):
             self._refresh_thread.join(timeout=6)
+
+        if (
+            self._startup_retry_thread is not None
+            and self._startup_retry_thread.is_alive()
+        ):
+            self._startup_retry_thread.join(timeout=2)
 
         for name in tuple(self._started):
             self._stop(name)
