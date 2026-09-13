@@ -197,6 +197,64 @@ for invalid_host in (
             f"Invalid Yamaha receiver host accepted: {invalid_host}"
         )
 
+# An echoed, unanswered query ("=?" reflected back) must never be
+# mistaken for a real value. Without filtering it, all five parameters
+# would appear "present" as soon as the echo arrives, ending the read
+# loop before the real answer - arriving in a later chunk - is ever
+# read at all. Denon/Marantz already guards against this explicitly;
+# Yamaha's own free-form fields (input name, sound program) had no
+# other validation to catch it.
+class ChunkedConnection:
+
+    def __init__(self, chunks):
+
+        self.chunks = list(chunks)
+        self.sent = []
+
+    def __enter__(self):
+
+        return self
+
+    def __exit__(self, *arguments):
+
+        return False
+
+    def settimeout(self, timeout):
+
+        self.timeout = timeout
+
+    def sendall(self, payload):
+
+        self.sent.append(payload)
+
+    def recv(self, size):
+
+        if not self.chunks:
+
+            return b""
+
+        return self.chunks.pop(0)
+
+
+echoed_query_connection = ChunkedConnection(
+    [
+        b"@MAIN:PWR=On\r\n@MAIN:INP=?\r\n@MAIN:SOUNDPRG=?\r\n"
+        b"@MAIN:VOL=-30.5\r\n@MAIN:MUTE=Off\r\n",
+        b"@MAIN:INP=HDMI2\r\n@MAIN:SOUNDPRG=Straight\r\n",
+    ]
+)
+echoed_query_receiver = YamahaReceiver(
+    "192.168.1.60",
+    connection_factory=lambda address, timeout: echoed_query_connection,
+    sleeper=lambda seconds: None,
+)
+echoed_status = echoed_query_receiver.status()
+
+assert echoed_status.selected_input == "HDMI2"
+assert echoed_status.sound_mode == "Straight"
+
+print("✓ An echoed, unanswered Yamaha query is never mistaken for real data")
+
 
 def yamaha_unavailable(address, timeout):
 
