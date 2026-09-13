@@ -145,6 +145,13 @@ version numbers.
   desktop-app session; every local test so far has been forced into a
   transcoded/relayed connection by Plex itself (audio codec confirmed
   correct in each case, but the positive immersive-audio path is unverified)
+- ✅ Add a Kodi playback provider, detecting real playback through its own
+  JSON-RPC API; unlike Jellyfin/Plex, Kodi is a single-user local player
+  with no shared-server session ambiguity to filter against
+- Kodi's JSON-RPC API and its own on-screen info labels never expose frame
+  rate, HDR type or whether a TrueHD/DTS-HD track carries Atmos/DTS:X -
+  confirmed live, not assumed. Those fields are reported as unknown for
+  Kodi rather than guessed from codec or channel count
 - ✅ Detect installed media players through one capability registry that drives
   setup, homepage and tray launch choices without hard-coded menus
 - ✅ Add optional health-aware provider failover, allowing a user-selected
