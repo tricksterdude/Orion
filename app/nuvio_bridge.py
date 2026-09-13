@@ -551,6 +551,13 @@ class NuvioPlaybackTelemetry:
                     self._pending_stop_handle = handle
 
     def process_stopped(self):
+        """Fires when Orion's capture of Nuvio's console output ends -
+        which happens both when Nuvio genuinely exits AND whenever
+        Orion's own process is restarting and tears down that capture
+        itself. It must not clear the saved checkpoint: that would
+        erase the very thing a restart needs to rejoin an
+        already-playing session. Only a real stop event parsed from
+        Nuvio's own output (_finish_pending_stop) does that."""
 
         with self._lock:
             if self._playing or self._selected:
@@ -561,7 +568,6 @@ class NuvioPlaybackTelemetry:
                 self._ignored_stop_handles.clear()
                 self._suppressed_resume_url = None
                 self._stop_generation += 1
-                self._clear_checkpoint()
 
     def snapshot(self):
 
