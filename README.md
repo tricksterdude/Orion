@@ -139,7 +139,12 @@ version numbers.
   guessing which of several offered sources is actually playing
 - ✅ Add a Jellyfin playback provider, detecting real sessions through
   its own Sessions API with direct-play-aware technical metadata
-- Add a Plex adapter after the provider contract is stable
+- ✅ Add a Plex playback provider, detecting real sessions through its own
+  sessions API with direct-play-aware technical metadata, mirroring Jellyfin
+- Confirm real Atmos/DTS:X detection against a genuine direct-play Plex
+  desktop-app session; every local test so far has been forced into a
+  transcoded/relayed connection by Plex itself (audio codec confirmed
+  correct in each case, but the positive immersive-audio path is unverified)
 - ✅ Detect installed media players through one capability registry that drives
   setup, homepage and tray launch choices without hard-coded menus
 - ✅ Add optional health-aware provider failover, allowing a user-selected
