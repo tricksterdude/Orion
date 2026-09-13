@@ -13,16 +13,12 @@ class PlaybackController:
 
     def play(self, request: PlaybackRequest):
 
-        print()
-        print("=" * 60)
-        print("PLAYBACK API")
-        print("=" * 60)
-        print()
-
-        print("Title :", request.title)
-        print("IMDb  :", request.imdb_id)
-        print("File  :", request.filename)
-        print("FPS   :", request.fps)
+        print(
+            f"Playback API: title={request.title!r} "
+            f"imdb_id={request.imdb_id!r} "
+            f"filename={request.filename!r} "
+            f"fps={request.fps!r}"
+        )
 
         if self.on_playback is not None:
 

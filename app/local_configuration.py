@@ -68,6 +68,15 @@ class LocalConfiguration:
                 },
             },
         },
+        "docker": {
+            "legacy": Path("config") / "docker.json",
+            "local": Path("data") / "profile" / "docker.json",
+            # This is where Orion's own optional Docker services were
+            # first installed on this machine - kept as the default so
+            # existing installs keep working unchanged, but now
+            # overridable per-machine instead of hardcoded in code.
+            "default": {"stack_root": r"C:\usenet-stack"},
+        },
         "cinema_scenes": {
             "legacy": Path("config") / "cinema_scenes.json",
             "local": Path("data") / "profile" / "cinema_scenes.json",
@@ -262,3 +271,13 @@ def providers_config_path():
 def media_config_path():
 
     return local_configuration.ensure("media")
+
+
+def docker_stack_root():
+
+    return Path(
+        local_configuration.read("docker").get("stack_root")
+        or LocalConfiguration.KINDS["docker"]["default"][
+            "stack_root"
+        ]
+    )
