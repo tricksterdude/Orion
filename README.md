@@ -132,11 +132,20 @@ version numbers.
 - Replace the version-gated Nuvio event parser when its Windows app exposes a
   stable, supported playback signal
 - Retain Stremio/AIOStreams and UsenetStreamer as independent providers
-- Stremio's current desktop shell (WebView2/mpv based) removed the devtools
-  signal this detection relied on, with no equivalent replacement found yet;
-  automatic detection is paused until Stremio exposes a verifiable playback
-  signal again, or a stream-level verification approach is built without
-  guessing which of several offered sources is actually playing
+- ✅ Stremio/AIOStreams detection confirmed working again (2026-09-13),
+  reversing an earlier "paused" status - a prior Stremio desktop shell
+  build appeared to have removed the Chrome DevTools debug signal this
+  detection relies on, but the currently-installed build (`stremio-shell-ng.exe`)
+  exposes it again. Live-verified against two different real files with
+  distinct codecs (TrueHD/Atmos and Dolby Digital Plus/Atmos), both
+  correctly detected with a real display switch, plus a clean stop that
+  correctly restored the desktop. This is a WebView2 launch-configuration
+  behaviour entirely on Stremio's own client side, not something Orion
+  changed or controls - it could regress on a future Stremio update just
+  as unpredictably as it started working again, so this is worth an
+  occasional live re-check rather than treating it as permanently fixed.
+  UsenetStreamer's own detection (Docker traffic log-scraping, unrelated
+  to Stremio's internals) was never affected by any of this either way.
 - ✅ Add a Jellyfin playback provider, detecting real sessions through
   its own Sessions API with direct-play-aware technical metadata
 - ✅ Add a Plex playback provider, detecting real sessions through its own
