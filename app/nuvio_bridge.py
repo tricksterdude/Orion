@@ -1,3 +1,4 @@
+import base64
 import json
 import re
 import threading
@@ -38,20 +39,82 @@ def java_string_hash(value):
     return number
 
 
+STABLE_SOURCE_SEGMENT = re.compile(r"^[A-Za-z0-9_-]{8,}$")
+
+
+def stable_source_id(url):
+    """AIOStreams re-signs a stream's outer playback token on every
+    query, so the exact URL - and the (length, hash) fingerprint
+    Nuvio's own console reports - changes even for what is otherwise
+    the same underlying source. That breaks Nuvio's Resume, which
+    attaches using whatever URL it cached from a much earlier query;
+    nothing freshly refetched will ever share that fingerprint again.
+
+    Debrid-sourced playback URLs embed a stable torrent hash in one
+    of their base64-encoded path segments, unaffected by the outer
+    token changing - confirmed against real, live AIOStreams via
+    Orion responses. Streams without this shape (direct addon URLs,
+    non-debrid sources) simply have no stable id, and fall back to
+    ordinary exact-fingerprint matching only."""
+
+    try:
+        parts = urlparse(url).path.split("/")
+    except ValueError:
+        return None
+
+    for part in parts:
+
+        if not part or not STABLE_SOURCE_SEGMENT.fullmatch(
+            part
+        ):
+            continue
+
+        try:
+            padding = "=" * ((-len(part)) % 4)
+            decoded = base64.urlsafe_b64decode(
+                part + padding
+            )
+            payload = json.loads(decoded)
+        except (ValueError, TypeError):
+            continue
+
+        if not isinstance(payload, dict):
+            continue
+
+        source_hash = payload.get("hash")
+
+        if isinstance(source_hash, str) and source_hash:
+            return f"torrent:{source_hash.casefold()}"
+
+    return None
+
+
 class NuvioStreamRegistry:
 
     MAX_QUERIES = 32
     MAX_AGE_SECONDS = 180
+    MAX_STABLE_SOURCES = 64
 
     def __init__(self, clock=None):
 
         self.clock = clock or time.monotonic
         self._lock = threading.Lock()
         self._queries = {}
+        # A longer-lived index, separate from the short-lived
+        # per-query fingerprints above: maps a stable source identity
+        # to whatever fingerprint most recently pointed at it, and
+        # that identity to the latest known-good candidate for it.
+        # This is what lets a stale Resume fingerprint - unresolvable
+        # against any freshly refetched query - still be matched to
+        # a current, playable URL.
+        self._stable_candidates = {}
+        self._fingerprint_aliases = {}
+        self._stable_order = []
 
     def remember(self, content_type, content_id, streams):
 
         fingerprints = {}
+        stable_updates = []
 
         for stream in streams:
 
@@ -83,6 +146,13 @@ class NuvioStreamRegistry:
                 [],
             ).append(candidate)
 
+            stable_id = stable_source_id(stream_url)
+
+            if stable_id is not None:
+                stable_updates.append(
+                    (stable_id, fingerprint, candidate)
+                )
+
         now = self.clock()
 
         with self._lock:
@@ -102,6 +172,64 @@ class NuvioStreamRegistry:
                     ]["saved_at"],
                 )
                 self._queries.pop(oldest, None)
+
+            for (
+                stable_id,
+                fingerprint,
+                candidate,
+            ) in stable_updates:
+                self._remember_stable_locked(
+                    stable_id,
+                    fingerprint,
+                    candidate,
+                )
+
+    def _remember_stable_locked(
+        self,
+        stable_id,
+        fingerprint,
+        candidate,
+    ):
+
+        self._stable_candidates[stable_id] = candidate
+        self._fingerprint_aliases[fingerprint] = stable_id
+
+        if stable_id in self._stable_order:
+            self._stable_order.remove(stable_id)
+
+        self._stable_order.append(stable_id)
+
+        while (
+            len(self._stable_order)
+            > self.MAX_STABLE_SOURCES
+        ):
+            evicted = self._stable_order.pop(0)
+            self._stable_candidates.pop(evicted, None)
+
+    def resolve_stable(self, length, fingerprint_hash):
+
+        fingerprint = (
+            int(length),
+            int(fingerprint_hash),
+        )
+
+        with self._lock:
+            stable_id = self._fingerprint_aliases.get(
+                fingerprint
+            )
+
+            if stable_id is None:
+                return None
+
+            candidate = self._stable_candidates.get(
+                stable_id
+            )
+
+            return (
+                dict(candidate)
+                if candidate is not None
+                else None
+            )
 
     def resolve(
         self,
@@ -402,6 +530,25 @@ class NuvioPlaybackTelemetry:
                 length,
                 fingerprint_hash,
             )
+
+        if selected is None:
+            # Resume attaches using a URL cached from a much earlier
+            # query - AIOStreams re-signs its outer playback token on
+            # every request, so that fingerprint will never appear in
+            # anything freshly refetched. A stable source identity
+            # embedded in the URL itself, surviving the re-signing,
+            # is the last resort. Each stable identity maps to exactly
+            # one current candidate, so this still fails closed rather
+            # than guessing among several options.
+            stable = self.registry.resolve_stable(
+                length,
+                fingerprint_hash,
+            )
+
+            if stable is not None and content_type and content_id:
+                stable["content_type"] = content_type
+                stable["content_id"] = content_id
+                selected = stable
 
         if selected is None:
             return False

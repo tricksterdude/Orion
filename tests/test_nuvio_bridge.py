@@ -1,3 +1,4 @@
+import base64
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,7 +9,31 @@ from app.nuvio_bridge import (
     NuvioPlaybackTelemetry,
     NuvioStreamRegistry,
     java_string_hash,
+    stable_source_id,
 )
+
+
+def debrid_url(token, torrent_hash):
+    """Build a URL shaped like a real AIOStreams via Orion debrid
+    playback link: an outer signed token that changes on every query,
+    wrapping a stable torrent-hash payload that doesn't."""
+
+    metadata = base64.urlsafe_b64encode(
+        json.dumps(
+            {
+                "type": "torrent",
+                "title": "Cinema.Test.mkv",
+                "hash": torrent_hash,
+                "sources": [],
+                "index": 0,
+            }
+        ).encode("utf-8")
+    ).decode("ascii").rstrip("=")
+
+    return (
+        f"http://localhost:3500/api/v1/debrid/playback/"
+        f"{token}/sig/{metadata}/tail"
+    )
 
 
 print("=" * 60)
@@ -391,6 +416,92 @@ with TemporaryDirectory() as directory:
         raise AssertionError("Unsafe bridge path was accepted")
 
     print("✓ Unsafe proxy paths fail closed")
+
+# AIOStreams re-signs a stream's outer playback token on every query,
+# so Resume - which attaches using a URL cached from a much earlier
+# query - can never be matched against a freshly refetched list by
+# exact fingerprint alone. A stable torrent hash embedded in the URL
+# survives the re-signing and bridges the gap.
+old_url = debrid_url("old-signed-token", "abc123torrenthash")
+new_url = debrid_url("freshly-resigned-token", "abc123torrenthash")
+
+assert stable_source_id(old_url) == stable_source_id(new_url)
+assert stable_source_id(old_url) == "torrent:abc123torrenthash"
+
+different_url = debrid_url("some-token", "different-hash")
+assert stable_source_id(different_url) != stable_source_id(old_url)
+
+# A stream URL with no embedded torrent metadata (a direct addon URL,
+# not one of AIOStreams' own debrid links) simply has no stable id -
+# ordinary exact matching is the only option for those, unchanged.
+assert (
+    stable_source_id("https://example.invalid/direct/stream.mkv")
+    is None
+)
+
+print(
+    "✓ A stable source identity survives AIOStreams re-signing its "
+    "outer token"
+)
+
+resume_now = [1000.0]
+resume_registry = NuvioStreamRegistry(
+    clock=lambda: resume_now[0]
+)
+resume_telemetry = NuvioPlaybackTelemetry(
+    registry=resume_registry,
+    clock=lambda: resume_now[0],
+)
+
+# The original session: AIOStreams offers old_url, Nuvio attaches to
+# it and it resolves normally through the short-lived registry.
+resume_registry.remember(
+    "movie",
+    "tt5551234",
+    [{"url": old_url, "behaviorHints": {"filename": "Original.mkv"}}],
+)
+resume_telemetry.consume(
+    "Debug: (NativePlayerControls) attach requested "
+    f"source=scheme=http length={len(old_url)} "
+    f"hash={java_string_hash(old_url)} headers=0"
+)
+assert resume_telemetry.snapshot()["selected"]["url"] == old_url
+
+print("✓ The original session resolves normally through exact match")
+
+# Time passes well beyond the short-lived registry's expiry, and the
+# title is queried again - AIOStreams returns the same underlying
+# torrent, but re-signed with a different outer token.
+resume_now[0] += NuvioStreamRegistry.MAX_AGE_SECONDS + 60
+resume_registry.remember(
+    "movie",
+    "tt5551234",
+    [{"url": new_url, "behaviorHints": {"filename": "Resumed.mkv"}}],
+)
+
+# Resume attaches using the exact same fingerprint it cached from the
+# original session - nothing in the short-lived registry matches it
+# any more, but the stable identity does.
+resume_telemetry.consume(
+    "Debug: (StreamsRepo) Found 2 addons for stream "
+    "type=movie id=tt5551234"
+)
+resume_telemetry.consume(
+    "Debug: (NativePlayerControls) attach requested "
+    f"source=scheme=http length={len(old_url)} "
+    f"hash={java_string_hash(old_url)} headers=0"
+)
+
+resumed_selection = resume_telemetry.snapshot()["selected"]
+assert resumed_selection is not None
+assert resumed_selection["url"] == new_url
+assert resumed_selection["content_type"] == "movie"
+assert resumed_selection["content_id"] == "tt5551234"
+
+print(
+    "✓ Resume is matched to the current, playable URL via its "
+    "stable source identity, long after the exact fingerprint expired"
+)
 
 print()
 print("✓ Nuvio AIOStreams bridge test passed")
