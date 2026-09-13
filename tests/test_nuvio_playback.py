@@ -55,6 +55,30 @@ class Probe:
         }
 
 
+class AnalysisStatus:
+
+    def __init__(self):
+        self.events = []
+
+    def analysing(self, player):
+        self.events.append(("analysing", player))
+
+    def succeeded(self, player):
+        self.events.append(("succeeded", player))
+
+    def failed(self, player):
+        self.events.append(("failed", player))
+
+
+class FailingProbe:
+
+    @staticmethod
+    def analyse(selected):
+        raise RuntimeError(
+            "private signed URL must not reach the dashboard"
+        )
+
+
 def wait_for(predicate, timeout=2):
     deadline = time.monotonic() + timeout
 
@@ -125,6 +149,52 @@ assert request.resolution == "3840x2160"
 assert request.immersive_audio == "Dolby Atmos"
 
 print("✓ Exact bridged selection is converted into cinema metadata")
+
+failure_registry = NuvioStreamRegistry()
+failure_telemetry = NuvioPlaybackTelemetry(
+    registry=failure_registry,
+)
+failure_status = AnalysisStatus()
+failure_url = "https://private.invalid/signed/secret"
+failure_registry.remember(
+    "movie",
+    "tt0000001",
+    [{"url": failure_url}],
+)
+failing_provider = NuvioPlaybackProvider(
+    object(),
+    lambda request: None,
+    lambda: None,
+    telemetry=failure_telemetry,
+    controller=Controller(),
+    probe=FailingProbe(),
+    analysis_status=failure_status,
+)
+failing_provider.start()
+failure_telemetry.consume(
+    "Debug: (StreamsRepo) Found 1 addons for stream "
+    "type=movie id=tt0000001"
+)
+failure_telemetry.consume(
+    "Debug: (NativePlayerControls) attach requested "
+    f"source=scheme=https length={len(failure_url)} "
+    f"hash={java_string_hash(failure_url)} headers=0"
+)
+failure_telemetry.consume(
+    "Debug: (NativePlayerControls) updateControls "
+    "title=Failure Test pos=1 duration=7200"
+)
+
+assert wait_for(
+    lambda: failure_status.events[-1:] == [("failed", "Nuvio")]
+)
+assert failure_status.events == [
+    ("analysing", "Nuvio"),
+    ("failed", "Nuvio"),
+]
+failing_provider.stop()
+
+print("✓ Failed Nuvio analysis is published for the dashboard")
 
 now[0] += telemetry.HANDOVER_GRACE_SECONDS + 0.1
 telemetry.consume(

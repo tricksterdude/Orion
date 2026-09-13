@@ -442,6 +442,16 @@
                 <strong id="provider-failover-label">{{ provider_failover.label }}</strong>
                 <span id="provider-failover-summary">{{ provider_failover.summary }}</span>
             </div>
+
+            <div
+                id="playback-analysis"
+                class="notice state-red"
+                role="alert"
+                {% if playback_analysis.state != 'failed' %}hidden{% endif %}
+            >
+                <strong id="playback-analysis-label">{{ playback_analysis.label }}</strong>
+                <span id="playback-analysis-summary">{{ playback_analysis.summary }}</span>
+            </div>
         </header>
 
         {% if cinema_scenes.enabled %}
@@ -593,6 +603,30 @@
     {% endif %}
 
     <script>
+        (() => {
+            const notice = document.getElementById("playback-analysis");
+            const label = document.getElementById("playback-analysis-label");
+            const summary = document.getElementById("playback-analysis-summary");
+
+            const applyStatus = (data) => {
+                notice.hidden = data.state !== "failed";
+                label.textContent = data.label || "Playback needs attention";
+                summary.textContent = data.summary || "Orion could not read the playback details.";
+            };
+
+            const refresh = async () => {
+                try {
+                    const response = await fetch("{{ url_for('home.playback_analysis_status_route') }}", {cache: "no-store"});
+                    if (response.ok) applyStatus(await response.json());
+                } catch (error) {
+                    // Status display cannot affect playback.
+                }
+            };
+
+            applyStatus({{ playback_analysis | tojson }});
+            window.setInterval(refresh, 5000);
+        })();
+
         (() => {
             const notice = document.getElementById("provider-failover");
             const label = document.getElementById("provider-failover-label");

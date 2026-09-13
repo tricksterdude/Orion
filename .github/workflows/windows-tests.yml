@@ -101,6 +101,7 @@ jobs:
             "tests/test_nuvio_routes.py",
             "tests/test_nuvio_bridge.py",
             "tests/test_nuvio_playback.py",
+            "tests/test_playback_analysis_status.py",
             "tests/test_jellyfin_controller.py",
             "tests/test_jellyfin_playback.py",
             "tests/test_aiostreams_playback.py",

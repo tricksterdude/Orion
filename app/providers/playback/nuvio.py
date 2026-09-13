@@ -3,6 +3,9 @@ import threading
 from app.api.models import PlaybackRequest
 from app.nuvio_bridge import nuvio_playback_telemetry
 from app.nuvio_controller import NuvioController
+from app.playback.analysis_status import (
+    playback_analysis_status,
+)
 from app.providers.playback.base import PlaybackProvider
 from app.technical.stremio_probe import StremioProbe
 
@@ -19,6 +22,7 @@ class NuvioPlaybackProvider(PlaybackProvider):
         telemetry=None,
         controller=None,
         probe=None,
+        analysis_status=None,
     ):
 
         super().__init__(session)
@@ -32,6 +36,9 @@ class NuvioPlaybackProvider(PlaybackProvider):
             controller or NuvioController()
         )
         self.probe = probe or StremioProbe()
+        self.analysis_status = (
+            analysis_status or playback_analysis_status
+        )
         self._thread = None
         self._stop_event = threading.Event()
         self._selection_generation = 0
@@ -169,12 +176,15 @@ class NuvioPlaybackProvider(PlaybackProvider):
             print("✓ Nuvio AIOStreams media detected")
             print("Running direct FFprobe analysis...")
 
+            self._publish_analysis_status("analysing")
+
             try:
                 technical = self.probe.analyse(selected)
                 request = self._request_from_technical(
                     technical
                 )
             except Exception as error:
+                self._publish_analysis_status("failed")
                 print()
                 print("✗ Nuvio analysis failed:")
                 print(error)
@@ -182,6 +192,7 @@ class NuvioPlaybackProvider(PlaybackProvider):
                 self._wait()
                 continue
 
+            self._publish_analysis_status("succeeded")
             self._playing = True
 
             print("✓ Technical metadata extracted")
@@ -199,6 +210,23 @@ class NuvioPlaybackProvider(PlaybackProvider):
                 self.on_playback(request)
 
             self._wait()
+
+    def _publish_analysis_status(self, method_name):
+
+        method = getattr(
+            self.analysis_status,
+            method_name,
+            None,
+        )
+
+        if not callable(method):
+            return
+
+        try:
+            method("Nuvio")
+        except Exception:
+            # Status reporting must never interrupt playback detection.
+            return
 
     @staticmethod
     def _request_from_technical(technical):
