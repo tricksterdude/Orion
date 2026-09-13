@@ -16,6 +16,9 @@ print()
 
 class Controller:
 
+    def __init__(self, running=False):
+        self.running = running
+
     @staticmethod
     def is_installed():
         return True
@@ -23,6 +26,9 @@ class Controller:
     @staticmethod
     def playback_detection_supported():
         return True
+
+    def is_running(self):
+        return self.running
 
 
 class Probe:
@@ -163,5 +169,76 @@ assert wait_for(lambda: stops == [True])
 provider.stop()
 
 print("✓ Nuvio stop restores Orion's cinema session")
+
+# A restart mid-playback has nothing live to poll the way Jellyfin or
+# AIOStreams do, so it must rejoin from a saved checkpoint instead -
+# but only while Nuvio itself is confirmed still running.
+import json
+import tempfile
+from pathlib import Path
+
+with tempfile.TemporaryDirectory() as tmp:
+    checkpoint_path = Path(tmp) / "nuvio_playback_recovery.json"
+    checkpoint_path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "saved_at": time.time(),
+                "selected": {
+                    "url": stream_url,
+                    "filename": "Cinema.Test.mkv",
+                    "content_type": "movie",
+                    "content_id": "tt7654321",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    fresh_telemetry = NuvioPlaybackTelemetry(
+        registry=NuvioStreamRegistry(),
+        checkpoint_path=checkpoint_path,
+    )
+    recovered_requests = []
+
+    not_running_provider = NuvioPlaybackProvider(
+        object(),
+        recovered_requests.append,
+        lambda: None,
+        telemetry=fresh_telemetry,
+        controller=Controller(running=False),
+        probe=Probe([stream_url, next_url]),
+    )
+    not_running_provider.start()
+    time.sleep(0.2)
+    assert recovered_requests == []
+    not_running_provider.stop()
+
+    print(
+        "✓ A saved checkpoint is ignored while Nuvio itself "
+        "isn't confirmed running"
+    )
+
+    recovering_provider = NuvioPlaybackProvider(
+        object(),
+        recovered_requests.append,
+        lambda: None,
+        telemetry=fresh_telemetry,
+        controller=Controller(running=True),
+        probe=Probe([stream_url, next_url]),
+    )
+    recovering_provider.start()
+
+    assert wait_for(lambda: len(recovered_requests) == 1)
+    recovered_request = recovered_requests[0]
+    assert recovered_request.filename == "Cinema.Test.mkv"
+    assert recovered_request.immersive_audio == "Dolby Atmos"
+    recovering_provider.stop()
+
+    print(
+        "✓ An already-playing Nuvio session is rejoined from a "
+        "saved checkpoint after Orion restarts"
+    )
+
 print()
 print("✓ Nuvio playback provider test passed")

@@ -60,10 +60,20 @@ class NuvioPlaybackProvider(PlaybackProvider):
         ):
             return
 
+        recovered = self._recover_active_session()
+
         snapshot = self.telemetry.snapshot()
         self._selection_generation = snapshot[
             "selection_generation"
         ]
+
+        if recovered:
+            # The recovered selection already bumped the telemetry's
+            # generation counter. Rewind our own baseline by one so the
+            # watch loop below treats it as a new selection to analyse,
+            # the same as a live attach event.
+            self._selection_generation -= 1
+
         self._stop_generation = snapshot[
             "stop_generation"
         ]
@@ -79,6 +89,29 @@ class NuvioPlaybackProvider(PlaybackProvider):
 
         self._stop_event.set()
         self._thread = None
+
+    def _recover_active_session(self):
+        """Nuvio's own playback state only ever reaches Orion through
+        one-time console events, so a restart that lands mid-playback
+        has nothing live to poll, unlike Jellyfin or AIOStreams. Only
+        trust a saved checkpoint if Nuvio itself is still running -
+        otherwise a stale checkpoint from an already-finished session
+        could be resurrected."""
+
+        try:
+            if not self.controller.is_running():
+                return False
+        except Exception:
+            return False
+
+        checkpoint = self.telemetry.load_checkpoint()
+
+        if checkpoint is None:
+            return False
+
+        self.telemetry.adopt_recovered_selection(checkpoint)
+
+        return True
 
     def reset(self):
 
