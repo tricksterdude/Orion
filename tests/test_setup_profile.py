@@ -48,6 +48,8 @@ PROFILE = {
             "state_healing_enabled": True,
             "jellyfin_host": "",
             "jellyfin_device_name": "",
+            "plex_host": "",
+            "plex_device_name": "",
         },
     },
     "services": [

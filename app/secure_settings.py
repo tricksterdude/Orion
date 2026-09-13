@@ -18,6 +18,7 @@ class SecureSettingsStore:
     TMDB_API_KEY = "tmdb.api_key"
     LG_WEBOS_CLIENT_KEY = "lg_webos.client_key"
     JELLYFIN_API_KEY = "jellyfin.api_key"
+    PLEX_TOKEN = "plex.token"
     TMDB_KEY_PATTERN = re.compile(
         r"^[0-9a-f]{32}$",
         re.IGNORECASE,
@@ -27,10 +28,16 @@ class SecureSettingsStore:
         r"^[0-9a-f]{32}$",
         re.IGNORECASE,
     )
+    # Plex's X-Plex-Token doesn't follow a fixed length or a
+    # published spec, unlike Jellyfin's 32-character hex API key -
+    # bound it loosely enough to accept real tokens while still
+    # rejecting obvious garbage (whitespace, URLs, etc.).
+    PLEX_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{10,64}$")
     ALLOWED_KEYS = {
         TMDB_API_KEY,
         LG_WEBOS_CLIENT_KEY,
         JELLYFIN_API_KEY,
+        PLEX_TOKEN,
     }
 
     def __init__(self, path=None, protector=None):
@@ -76,6 +83,14 @@ class SecureSettingsStore:
         ):
             raise SecureSettingsError(
                 "Enter a valid 32-character Jellyfin API key."
+            )
+
+        if (
+            key == cls.PLEX_TOKEN
+            and not cls.PLEX_TOKEN_PATTERN.fullmatch(value)
+        ):
+            raise SecureSettingsError(
+                "Enter a valid Plex authentication token."
             )
 
         return value

@@ -1,0 +1,203 @@
+import time
+
+from app.providers.playback.plex import PlexPlaybackProvider
+
+
+print("=" * 60)
+print("PLEX PLAYBACK PROVIDER TEST")
+print("=" * 60)
+print()
+
+
+class FakeController:
+
+    def __init__(self, configured=True, reachable=True):
+
+        self.configured = configured
+        self.reachable = reachable
+        self.session = None
+
+    def is_configured(self):
+
+        return self.configured
+
+    def is_reachable(self):
+
+        return self.reachable
+
+    def now_playing(self):
+
+        return self.session
+
+
+def wait_for(predicate, timeout=2):
+
+    deadline = time.monotonic() + timeout
+
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.01)
+
+    return False
+
+
+DIRECT_SESSION = {
+    "title": "A Movie",
+    "sessionKey": "1",
+    "Player": {"product": "Plex Web", "device": "Chrome"},
+    "Media": [
+        {
+            "width": 3840,
+            "height": 2160,
+            # Confirmed live: this coarse text label ("24p", "PAL")
+            # must never be read for fps - only the stream's own
+            # numeric "frameRate" is real.
+            "videoFrameRate": "24p",
+            "bitrate": 25000,
+            "videoResolution": "4k",
+            "Part": [
+                {
+                    "file": "/media/movies/a-movie.mkv",
+                    "Stream": [
+                        {
+                            "streamType": 1,
+                            "codec": "hevc",
+                            "frameRate": 23.976,
+                            "colorTrc": "smpte2084",
+                            "chromaSubsampling": "4:2:0",
+                            "bitDepth": 10,
+                            "colorSpace": "bt2020nc",
+                            "colorPrimaries": "bt2020",
+                            "DOVIPresent": True,
+                        },
+                        {
+                            "streamType": 2,
+                            "codec": "eac3",
+                            "channels": 6,
+                            "samplingRate": 48000,
+                            "bitrate": 192,
+                            # Confirmed live: Plex's audioProfile is
+                            # free text combining codec and immersive
+                            # format together, not a clean enum.
+                            "audioProfile": "dolby truehd + dolby atmos",
+                        },
+                    ],
+                }
+            ],
+        }
+    ],
+}
+
+controller = FakeController()
+requests = []
+stops = []
+
+provider = PlexPlaybackProvider(
+    object(),
+    requests.append,
+    lambda: stops.append(True),
+    controller=controller,
+    poll_seconds=0.01,
+)
+
+assert provider.is_available() is True
+
+provider.start()
+time.sleep(0.05)
+assert requests == []
+
+controller.session = DIRECT_SESSION
+
+assert wait_for(lambda: len(requests) == 1)
+request = requests[0]
+
+assert request.source == "Plex"
+assert request.playback_client == "Plex Web"
+assert request.title == "A Movie"
+assert request.resolution == "3840x2160"
+assert request.fps == 23.976
+assert request.hdr is True
+assert request.dolby_vision is True
+assert request.dynamic_range == "Dolby Vision"
+assert request.video_codec == "hevc"
+assert request.audio_codec == "eac3"
+assert request.audio_channels == "6"
+assert request.immersive_audio == "Dolby Atmos"
+
+print("✓ A direct-play session is converted into cinema metadata")
+
+# Same session key, unchanged - must not fire a second time.
+time.sleep(0.05)
+assert len(requests) == 1
+
+print("✓ An unchanged now-playing session does not repeat")
+
+controller.session = None
+
+assert wait_for(lambda: stops == [True])
+assert len(requests) == 1
+
+print("✓ Playback ending restores Orion's cinema session")
+
+TRANSCODED_SESSION = {
+    "title": "Another Movie",
+    "sessionKey": "2",
+    "Player": {"product": "Plex for Windows", "device": "HTPC"},
+    "Media": [
+        {
+            "width": 3840,
+            "height": 2160,
+            "videoFrameRate": 23.976,
+            "Part": [
+                {
+                    "file": "/media/movies/another-movie.mkv",
+                    "Stream": [
+                        {
+                            "streamType": 1,
+                            "codec": "vc1",
+                            "colorTrc": "bt709",
+                        },
+                        {
+                            "streamType": 2,
+                            "codec": "truehd",
+                            "channels": 6,
+                        },
+                    ],
+                }
+            ],
+        }
+    ],
+    "TranscodeSession": {
+        "videoDecision": "transcode",
+        "audioDecision": "transcode",
+        "videoCodec": "h264",
+        "audioCodec": "aac",
+        "audioChannels": 6,
+    },
+}
+
+controller.session = TRANSCODED_SESSION
+
+assert wait_for(lambda: len(requests) == 2)
+transcoded_request = requests[1]
+
+assert transcoded_request.video_codec == "h264"
+assert transcoded_request.audio_codec == "aac"
+assert transcoded_request.audio_channels == "6"
+# No audioProfile at all on the transcode target must never be
+# mistaken for an immersive format.
+assert transcoded_request.immersive_audio is None
+
+print(
+    "✓ A transcoded session reports what's actually reaching the "
+    "screen"
+)
+print(
+    "✓ A plain track is never mistaken for an immersive audio format"
+)
+
+provider.stop()
+
+print()
+print("✓ Plex playback provider test passed")

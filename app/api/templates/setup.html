@@ -1116,6 +1116,48 @@
                             </p>
                         </div>
                         <div class="field-full">
+                            <label for="plex-host">
+                                Plex server address
+                            </label>
+                            <input
+                                id="plex-host"
+                                name="plex_host"
+                                type="text"
+                                placeholder="192.168.1.50:32400"
+                                value="{{ profile.media.playback.plex_host }}"
+                            >
+                            <p class="hint">
+                                Needed only if Plex is selected above.
+                                Must be on your local network. Add the
+                                authentication token on the Settings page.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label for="plex-device-name">
+                                Plex device name (optional)
+                            </label>
+                            <input
+                                id="plex-device-name"
+                                name="plex_device_name"
+                                type="text"
+                                placeholder="e.g. Chrome"
+                                value="{{ profile.media.playback.plex_device_name }}"
+                            >
+                            <p class="hint">
+                                Plex is a shared server - other people's
+                                phones or tablets can be playing something
+                                through it at the same time. Orion always
+                                recognises this PC's own Plex app safely on
+                                its own. Only fill this in if you also want
+                                to trigger cinema switching by playing
+                                through a browser on this same PC - type the
+                                exact device name Plex's dashboard shows for
+                                that browser (e.g. "Chrome"). Leave blank
+                                otherwise; a phone or tablet elsewhere in the
+                                house is never picked up by mistake.
+                            </p>
+                        </div>
+                        <div class="field-full">
                             <label class="choice">
                                 <input
                                     type="checkbox"

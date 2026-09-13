@@ -23,6 +23,9 @@ from app.providers.playback.nuvio import (
 from app.providers.playback.jellyfin import (
     JellyfinPlaybackProvider,
 )
+from app.providers.playback.plex import (
+    PlexPlaybackProvider,
+)
 
 
 class ProviderManager:
@@ -37,6 +40,7 @@ class ProviderManager:
         "UsenetStreamer": UsenetStreamerPlaybackProvider,
         "Nuvio": NuvioPlaybackProvider,
         "Jellyfin": JellyfinPlaybackProvider,
+        "Plex": PlexPlaybackProvider,
     }
 
     def __init__(
