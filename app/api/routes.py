@@ -2182,8 +2182,25 @@ def nuvio_bridge_route(subpath):
     return response
 
 
-@home.get("/players/stremio/bridge/<path:subpath>")
+@home.route(
+    "/players/stremio/bridge/<path:subpath>",
+    methods=["GET", "OPTIONS"],
+)
 def stremio_bridge_route(subpath):
+
+    # Stremio's own addon-install and catalog screens fetch this from
+    # its webview's JavaScript, unlike Nuvio which fetches natively -
+    # that means the browser's CORS policy applies here and this must
+    # explicitly allow it, the same way Stremio's own addon SDK does.
+    if request.method == "OPTIONS":
+        response = make_response("", 204)
+        response.headers["Access-Control-Allow-Methods"] = (
+            "GET, OPTIONS"
+        )
+        response.headers["Access-Control-Allow-Headers"] = "*"
+        response.headers["Access-Control-Allow-Origin"] = "*"
+
+        return response
 
     try:
         result = stremio_bridge.fetch(
@@ -2207,6 +2224,7 @@ def stremio_bridge_route(subpath):
             content_type=result.content_type,
         )
 
+    response.headers["Access-Control-Allow-Origin"] = "*"
     response.headers["Cache-Control"] = (
         "no-store, max-age=0"
     )
