@@ -147,8 +147,11 @@ class StremioAIOStreamsBridge:
     @staticmethod
     def manifest_url():
 
+        # Stremio's own addon-install fetch has been seen rejecting a
+        # raw 127.0.0.1 URL ("Failed to fetch") while accepting the
+        # equivalent localhost address, unlike Nuvio's bridge.
         return (
-            "http://127.0.0.1:8765/"
+            "http://localhost:8765/"
             "players/stremio/bridge/manifest.json"
         )
 
