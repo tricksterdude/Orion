@@ -6,29 +6,46 @@ from datetime import datetime
 from pathlib import Path
 
 from app.docker_cli import docker_executable
-from app.local_configuration import services_config_path
+from app.local_configuration import (
+    docker_stack_root,
+    services_config_path,
+)
 
 
 class OptionalServiceManager:
 
+    # Paths are relative to the configured Docker stack root (see
+    # app.local_configuration.docker_stack_root) rather than a fixed
+    # absolute path, so an install elsewhere on disk doesn't require a
+    # code change.
     OPTIONAL_SERVICES = {
         "nzbhydra2": {
             "name": "NZBHydra2",
             "slug": "nzbhydra2",
             "container": "nzbhydra2",
             "compose_service": "hydra",
-            "compose_folder": Path(
-                r"C:\usenet-stack"
-            ),
-            "compose_file": Path(
-                r"C:\usenet-stack"
-                r"\docker-compose.yml"
-            ),
-            "config_folder": Path(
-                r"C:\usenet-stack\hydra"
-            ),
+            "compose_file_name": "docker-compose.yml",
+            "config_subfolder": Path("hydra"),
         },
     }
+
+    @classmethod
+    def _resolve_services(cls, services, stack_root):
+
+        return {
+            slug: {
+                **definition,
+                "compose_folder": stack_root,
+                "compose_file": (
+                    stack_root / definition["compose_file_name"]
+                ),
+                "config_folder": (
+                    stack_root
+                    / definition["config_subfolder"]
+                ),
+            }
+            for slug, definition in services.items()
+        }
 
     def __init__(
         self,
@@ -36,6 +53,7 @@ class OptionalServiceManager:
         backup_root=None,
         services_config=None,
         optional_services=None,
+        stack_root=None,
     ):
 
         self.command_runner = (
@@ -61,10 +79,13 @@ class OptionalServiceManager:
             or services_config_path()
         )
 
-        self.optional_services = (
-            optional_services
-            or self.OPTIONAL_SERVICES
-        )
+        if optional_services is not None:
+            self.optional_services = optional_services
+        else:
+            self.optional_services = self._resolve_services(
+                self.OPTIONAL_SERVICES,
+                Path(stack_root or docker_stack_root()),
+            )
 
         self._change_lock = threading.Lock()
 

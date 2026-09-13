@@ -2,7 +2,10 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from app.local_configuration import LocalConfiguration
+from app.local_configuration import (
+    LocalConfiguration,
+    docker_stack_root,
+)
 
 
 print("=" * 60)
@@ -153,7 +156,43 @@ with TemporaryDirectory() as directory:
     assert scenes["scenes"] == []
     assert configuration.local_path("cinema_scenes").is_file()
 
+    docker = configuration.read("docker")
+
+    assert docker["stack_root"] == r"C:\usenet-stack"
+    assert configuration.local_path("docker").is_file()
+
     print("✓ New installations receive neutral safe defaults")
+
+import app.local_configuration as local_configuration_module
+
+original_shared = local_configuration_module.local_configuration
+
+with TemporaryDirectory() as directory:
+
+    local_configuration_module.local_configuration = (
+        LocalConfiguration(project_root=directory)
+    )
+
+    try:
+        # Nothing configured yet - falls back to the same default
+        # every existing install already uses on disk.
+        assert docker_stack_root() == Path(r"C:\usenet-stack")
+
+        local_configuration_module.local_configuration.write(
+            "docker",
+            {"stack_root": r"D:\media-stack"},
+        )
+
+        assert docker_stack_root() == Path(r"D:\media-stack")
+    finally:
+        local_configuration_module.local_configuration = (
+            original_shared
+        )
+
+print(
+    "✓ The Docker stack root is configurable per machine, "
+    "not hardcoded"
+)
 
 print()
 print("✓ Local configuration test passed")

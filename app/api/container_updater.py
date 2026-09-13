@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.docker_cli import docker_executable
+from app.local_configuration import docker_stack_root
 
 
 class ContainerUpdater:
@@ -14,6 +15,10 @@ class ContainerUpdater:
     HEALTH_TIMEOUT_SECONDS = 120
     HEALTH_POLL_SECONDS = 2
 
+    # Config folders are relative to the configured Docker stack root
+    # (see app.local_configuration.docker_stack_root) rather than a
+    # fixed absolute path, so an install elsewhere on disk doesn't
+    # require a code change.
     CONTAINERS = {
         "aiostreams": {
             "name": "AIOStreams",
@@ -24,12 +29,7 @@ class ContainerUpdater:
                 "ghcr.io/viren070/"
                 "aiostreams:latest"
             ),
-            "compose_folder": Path(
-                r"C:\usenet-stack"
-            ),
-            "config_folder": Path(
-                r"C:\usenet-stack\aiostreams\data"
-            ),
+            "config_subfolder": Path("aiostreams") / "data",
         },
         "usenetstreamer": {
             "name": "UsenetStreamer",
@@ -40,15 +40,24 @@ class ContainerUpdater:
                 "gavpyro/"
                 "usenetstreamer:latest"
             ),
-            "compose_folder": Path(
-                r"C:\usenet-stack"
-            ),
-            "config_folder": Path(
-                r"C:\usenet-stack"
-                r"\usenetstreamer-config"
-            ),
+            "config_subfolder": Path("usenetstreamer-config"),
         },
     }
+
+    @classmethod
+    def _resolve_containers(cls, containers, stack_root):
+
+        return {
+            slug: {
+                **definition,
+                "compose_folder": stack_root,
+                "config_folder": (
+                    stack_root
+                    / definition["config_subfolder"]
+                ),
+            }
+            for slug, definition in containers.items()
+        }
 
     def __init__(
         self,
@@ -58,6 +67,7 @@ class ContainerUpdater:
         sleep_function=None,
         monotonic_function=None,
         containers=None,
+        stack_root=None,
     ):
 
         self.command_runner = (
@@ -90,10 +100,13 @@ class ContainerUpdater:
             or time.monotonic
         )
 
-        self.containers = (
-            containers
-            or self.CONTAINERS
-        )
+        if containers is not None:
+            self.containers = containers
+        else:
+            self.containers = self._resolve_containers(
+                self.CONTAINERS,
+                Path(stack_root or docker_stack_root()),
+            )
 
         self._update_lock = threading.Lock()
 

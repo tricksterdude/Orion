@@ -27,4 +27,9 @@ class OrionAPIServer:
             port=8765,
             debug=False,
             use_reloader=False,
+            # A container update's own subprocess calls can take up
+            # to 300 seconds - without this, Flask's single-threaded
+            # dev server would block every other request (including
+            # the dashboard's own status polling) for that whole time.
+            threaded=True,
         )
