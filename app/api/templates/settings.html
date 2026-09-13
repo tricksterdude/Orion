@@ -497,6 +497,117 @@
         <section class="panel">
             <header class="panel-header">
                 <div>
+                    <h2>Plex</h2>
+                    <p>
+                        Lets Orion detect Plex playback and switch the
+                        display automatically, the same way it already
+                        does for Stremio, Nuvio and Jellyfin. Set the
+                        server's address in Setup, under Playback
+                        monitoring.
+                    </p>
+                </div>
+
+                <span
+                    class="status{% if plex_setting.configured %} status-configured{% endif %}"
+                >
+                    {% if plex_setting.configured %}
+                        Configured
+                    {% elif not plex_setting.available %}
+                        Needs attention
+                    {% else %}
+                        Not configured
+                    {% endif %}
+                </span>
+            </header>
+
+            <div class="form-body">
+                {% if not plex_setting.available %}
+                    <div class="result result-failed" role="alert">
+                        {{ plex_setting.message }}
+                    </div>
+                {% endif %}
+
+                <form method="post" action="{{ url_for('home.plex_settings_route') }}">
+                    <input
+                        type="hidden"
+                        name="token"
+                        value="{{ settings_management_token }}"
+                    >
+                    <input type="hidden" name="action" value="save">
+
+                    <label for="plex-api-key">
+                        {% if plex_setting.configured %}
+                            Replacement token
+                        {% else %}
+                            Authentication token
+                        {% endif %}
+                    </label>
+                    <input
+                        id="plex-api-key"
+                        name="api_key"
+                        type="password"
+                        required
+                        minlength="10"
+                        maxlength="64"
+                        pattern="[0-9A-Za-z_-]{10,64}"
+                        autocomplete="new-password"
+                        spellcheck="false"
+                        placeholder="Plex authentication token"
+                    >
+
+                    <p class="hint">
+                        Find your token in Plex's own dashboard, or in
+                        <code>Preferences.xml</code> under Plex's config
+                        folder (<code>PlexOnlineToken</code>). Orion never
+                        sends the saved token back to this page or
+                        includes it in diagnostic reports.
+                    </p>
+
+                    <div class="actions">
+                        <button class="button" type="submit">
+                            {% if plex_setting.configured %}
+                                Replace securely
+                            {% else %}
+                                Save securely
+                            {% endif %}
+                        </button>
+                    </div>
+                </form>
+
+                {% if plex_setting.configured %}
+                    <form
+                        method="post"
+                        action="{{ url_for('home.plex_settings_route') }}"
+                        onsubmit="return confirm('Remove the saved Plex token?');"
+                    >
+                        <input
+                            type="hidden"
+                            name="token"
+                            value="{{ settings_management_token }}"
+                        >
+                        <input type="hidden" name="action" value="remove">
+                        <div class="actions">
+                            <button
+                                class="button button-remove"
+                                type="submit"
+                            >
+                                Remove saved token
+                            </button>
+                        </div>
+                    </form>
+                {% endif %}
+
+                <p class="privacy">
+                    The encrypted settings file works only for the
+                    Windows account that created it and is excluded
+                    from Git.
+                </p>
+            </div>
+        </section>
+
+        <section class="panel">
+            <header class="panel-header">
+                <div>
                     <h2>System profile</h2>
                     <p>
                         Keep display, playback and Docker service

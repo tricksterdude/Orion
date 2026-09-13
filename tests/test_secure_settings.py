@@ -82,6 +82,19 @@ with TemporaryDirectory() as directory:
 
     print("✓ Jellyfin API keys use the same Windows-protected storage")
 
+    plex_token = "y2yngKayswBWUiGazzv-"
+    store.set(store.PLEX_TOKEN, plex_token)
+    assert store.get(store.PLEX_TOKEN) == plex_token
+    assert plex_token not in private_file.read_text(encoding="utf-8")
+
+    try:
+        store.set(store.PLEX_TOKEN, "  ")
+        raise AssertionError("An empty Plex token was accepted")
+    except SecureSettingsError as error:
+        assert "valid Plex" in str(error)
+
+    print("✓ Plex tokens use the same Windows-protected storage")
+
     try:
         store.set(store.TMDB_API_KEY, "not-a-key")
         raise AssertionError("Invalid key was accepted")
@@ -97,6 +110,8 @@ with TemporaryDirectory() as directory:
     assert store.delete(store.LG_WEBOS_CLIENT_KEY)
     assert private_file.exists()
     assert store.delete(store.JELLYFIN_API_KEY)
+    assert private_file.exists()
+    assert store.delete(store.PLEX_TOKEN)
     assert not private_file.exists()
     assert not store.delete(store.TMDB_API_KEY)
 

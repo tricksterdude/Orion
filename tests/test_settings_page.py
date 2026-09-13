@@ -61,6 +61,7 @@ try:
     assert "Settings · Orion" in page
     assert "TMDb metadata" in page
     assert "Jellyfin" in page
+    assert "Plex" in page
     assert "Not configured" in page
     assert 'type="password"' in page
     assert routes.settings_management_token in page
@@ -164,6 +165,39 @@ try:
     assert "was removed" in jellyfin_removed.get_data(as_text=True)
 
     print("✓ Saved Jellyfin API key can be removed")
+
+    plex_token = "y2yngKayswBWUiGazzv-"
+    plex_saved = client.post(
+        "/settings/plex",
+        data={
+            "token": routes.settings_management_token,
+            "action": "save",
+            "api_key": plex_token,
+        },
+        follow_redirects=True,
+    )
+    plex_saved_page = plex_saved.get_data(as_text=True)
+
+    assert plex_saved.status_code == 200
+    assert store.value == plex_token
+    assert "encrypted and saved" in plex_saved_page
+    assert plex_token not in plex_saved_page
+
+    print("✓ Plex token can be saved without being echoed")
+
+    plex_removed = client.post(
+        "/settings/plex",
+        data={
+            "token": routes.settings_management_token,
+            "action": "remove",
+        },
+        follow_redirects=True,
+    )
+    assert plex_removed.status_code == 200
+    assert store.value is None
+    assert "was removed" in plex_removed.get_data(as_text=True)
+
+    print("✓ Saved Plex token can be removed")
 
     store.fail = True
     unavailable = client.get("/settings")
