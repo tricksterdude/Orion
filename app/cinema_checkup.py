@@ -173,6 +173,40 @@ class CinemaCheckup:
         version = status.get("version")
         detail = f"Installed version: {version}." if version else None
 
+        if not status.get("playback_detection"):
+            return self._check(
+                "nuvio",
+                "Playback",
+                "Nuvio Desktop",
+                "warning",
+                (
+                    "This Nuvio Desktop version has not yet been verified "
+                    "for safe playback detection."
+                ),
+                (
+                    "Automatic stream, refresh-rate and audio analysis "
+                    "remains off until this version is confirmed "
+                    "supported."
+                ),
+                detail,
+            )
+
+        if status.get("running") and status.get(
+            "playback_capture_active"
+        ):
+            return self._check(
+                "nuvio",
+                "Playback",
+                "Nuvio Desktop",
+                "healthy",
+                (
+                    "Nuvio Desktop is running with Orion's playback "
+                    "detection active."
+                ),
+                "No action is required.",
+                detail,
+            )
+
         return self._check(
             "nuvio",
             "Playback",
@@ -180,9 +214,8 @@ class CinemaCheckup:
             "warning",
             "Nuvio Desktop is installed and can be launched by Orion.",
             (
-                "Automatic stream, refresh-rate and audio analysis remains "
-                "off until the Windows app exposes a supported playback "
-                "signal."
+                "Automatic stream, refresh-rate and audio analysis "
+                "begins once Nuvio is launched from Orion."
             ),
             detail,
         )
