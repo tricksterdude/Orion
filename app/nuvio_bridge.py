@@ -180,6 +180,8 @@ class NuvioPlaybackTelemetry:
 
     HANDOVER_GRACE_SECONDS = 12.0
     NEXT_SELECTION_GRACE_SECONDS = 45.0
+    CHECKPOINT_VERSION = 1
+    CHECKPOINT_MAX_AGE_SECONDS = 180.0
 
     STREAM_EVENT = re.compile(
         r"\(StreamsRepo\) Found \d+ addons "
@@ -200,10 +202,19 @@ class NuvioPlaybackTelemetry:
         r"(?: .*?\bhandle=(\S+))?"
     )
 
-    def __init__(self, registry=None, clock=None):
+    def __init__(
+        self,
+        registry=None,
+        clock=None,
+        checkpoint_path=None,
+    ):
 
         self.registry = registry or NuvioStreamRegistry()
         self.clock = clock or time.monotonic
+        self.checkpoint_path = Path(
+            checkpoint_path
+            or "data/nuvio_playback_recovery.json"
+        )
         self._lock = threading.Lock()
         self._content_type = None
         self._content_id = None
@@ -231,6 +242,7 @@ class NuvioPlaybackTelemetry:
         self._playing = False
         self._selected = None
         self._stop_generation += 1
+        self._clear_checkpoint()
 
     def _discard_ignored_stops(self, now):
 
@@ -246,6 +258,100 @@ class NuvioPlaybackTelemetry:
                 handle,
                 None,
             )
+
+    def _write_checkpoint_locked(self):
+
+        if self._selected is None:
+            return
+
+        try:
+            self.checkpoint_path.parent.mkdir(
+                parents=True,
+                exist_ok=True,
+            )
+
+            temporary_path = self.checkpoint_path.with_name(
+                f"{self.checkpoint_path.name}.tmp"
+            )
+            payload = {
+                "version": self.CHECKPOINT_VERSION,
+                "saved_at": time.time(),
+                "selected": dict(self._selected),
+            }
+
+            with open(
+                temporary_path,
+                "w",
+                encoding="utf-8",
+            ) as handle:
+                json.dump(payload, handle)
+
+            temporary_path.replace(self.checkpoint_path)
+        except OSError:
+            pass
+
+    def _clear_checkpoint(self):
+
+        try:
+            self.checkpoint_path.unlink()
+        except OSError:
+            pass
+
+    def load_checkpoint(self):
+        """Read the last known selection saved before Orion last
+        stopped. Nuvio only reports playback through one-time console
+        events, so a fresh Orion process cannot ask it what is
+        currently playing the way it can poll Jellyfin or AIOStreams;
+        this checkpoint is the only way to rejoin a title that was
+        already playing across a restart."""
+
+        try:
+            payload = json.loads(
+                self.checkpoint_path.read_text(
+                    encoding="utf-8"
+                )
+            )
+        except (OSError, ValueError, TypeError):
+            return None
+
+        if (
+            not isinstance(payload, dict)
+            or payload.get("version")
+            != self.CHECKPOINT_VERSION
+        ):
+            return None
+
+        saved_at = payload.get("saved_at")
+
+        if not isinstance(saved_at, (int, float)):
+            return None
+
+        if (
+            time.time() - saved_at
+            > self.CHECKPOINT_MAX_AGE_SECONDS
+        ):
+            return None
+
+        selected = payload.get("selected")
+
+        if (
+            not isinstance(selected, dict)
+            or not selected.get("url")
+        ):
+            return None
+
+        return dict(selected)
+
+    def adopt_recovered_selection(self, selected):
+
+        with self._lock:
+            self._content_type = selected.get(
+                "content_type"
+            )
+            self._content_id = selected.get("content_id")
+            self._selected = dict(selected)
+            self._playing = True
+            self._selection_generation += 1
 
     def consume(self, line):
 
@@ -374,6 +480,7 @@ class NuvioPlaybackTelemetry:
                         # does not emit another updateControls line.
                         self._playing = True
                         self._selection_generation += 1
+                        self._write_checkpoint_locked()
                     else:
                         self._playing = False
             return
@@ -403,6 +510,7 @@ class NuvioPlaybackTelemetry:
                         self._playing = True
                         self._pending_stop_at = None
                         self._selection_generation += 1
+                        self._write_checkpoint_locked()
             return
 
         stop = self.STOP_EVENT.search(line)
@@ -448,6 +556,7 @@ class NuvioPlaybackTelemetry:
                 self._ignored_stop_handles.clear()
                 self._suppressed_resume_url = None
                 self._stop_generation += 1
+                self._clear_checkpoint()
 
     def snapshot(self):
 
