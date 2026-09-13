@@ -30,6 +30,24 @@ class FakeController:
         return self.payload
 
 
+class FakeProbe:
+
+    def __init__(self, results=None, error=None):
+
+        self.results = results or {}
+        self.error = error
+        self.calls = []
+
+    def analyse(self, filename):
+
+        self.calls.append(filename)
+
+        if self.error is not None:
+            raise self.error
+
+        return self.results.get(filename)
+
+
 def wait_for(predicate, timeout=2):
 
     deadline = time.monotonic() + timeout
@@ -42,10 +60,11 @@ def wait_for(predicate, timeout=2):
     return False
 
 
+ATMOS_FILE = "C:\\Media\\Movies\\a-movie.mkv"
 DIRECT_PAYLOAD = {
     "item": {
         "title": "A Movie",
-        "file": "C:\\Media\\Movies\\a-movie.mkv",
+        "file": ATMOS_FILE,
     },
     "properties": {
         "currentvideostream": {
@@ -62,7 +81,39 @@ DIRECT_PAYLOAD = {
     },
 }
 
+# Confirmed live against a real Atmos REMUX: ffprobe's own audio
+# stream profile reports "Dolby TrueHD + Dolby Atmos" directly - this
+# is what a genuine direct-play file's probe result looks like.
+ATMOS_TECHNICAL = {
+    "filename": ATMOS_FILE,
+    "fps": 23.976,
+    "width": 3840,
+    "height": 2160,
+    "codec": "hevc",
+    "video_profile": "Main 10",
+    "pixel_format": "yuv420p10le",
+    "video_bit_depth": 10,
+    "chroma_subsampling": "4:2:0",
+    "color_range": "tv",
+    "color_space": "bt2020nc",
+    "color_transfer": "smpte2084",
+    "color_primaries": "BT.2020",
+    "dynamic_range": "Dolby Vision",
+    "video_signal_source": "stream_metadata",
+    "hdr": True,
+    "dolby_vision": True,
+    "hdr10_plus": False,
+    "audio_codec": "Dolby TrueHD",
+    "audio_profile": "Dolby TrueHD + Dolby Atmos",
+    "audio_channels": "7.1",
+    "audio_sample_rate": 48000,
+    "audio_bitrate": None,
+    "immersive_audio": "Dolby Atmos",
+    "bitrate": 44278403,
+}
+
 controller = FakeController()
+probe = FakeProbe(results={ATMOS_FILE: ATMOS_TECHNICAL})
 requests = []
 stops = []
 
@@ -71,6 +122,7 @@ provider = KodiPlaybackProvider(
     requests.append,
     lambda: stops.append(True),
     controller=controller,
+    probe=probe,
     poll_seconds=0.01,
 )
 
@@ -85,27 +137,24 @@ controller.payload = DIRECT_PAYLOAD
 assert wait_for(lambda: len(requests) == 1)
 request = requests[0]
 
+assert probe.calls == [ATMOS_FILE]
 assert request.source == "Kodi"
 assert request.playback_client == "Kodi"
 assert request.title == "A Movie"
-assert request.filename == "C:\\Media\\Movies\\a-movie.mkv"
+assert request.filename == ATMOS_FILE
 assert request.resolution == "3840x2160"
+assert request.fps == 23.976
+assert request.hdr is True
+assert request.dolby_vision is True
+assert request.dynamic_range == "Dolby Vision"
 assert request.video_codec == "hevc"
-assert request.audio_codec == "truehd"
-assert request.audio_channels == "8"
-# Kodi never confirms Atmos/DTS:X presence, and a real REMUX file's
-# lossless bitrate/sample rate are routinely unreported as zero - both
-# must come through as genuinely unknown, not a guessed value.
-assert request.immersive_audio is None
-assert request.audio_bitrate is None
-assert request.audio_sample_rate is None
-# Kodi never exposes frame rate or HDR type at all - never guessed.
-assert request.fps is None
-assert request.hdr is False
+assert request.audio_codec == "Dolby TrueHD"
+assert request.audio_channels == "7.1"
+assert request.immersive_audio == "Dolby Atmos"
 
 print(
-    "✓ A playing item is converted into cinema metadata without "
-    "claiming fields Kodi never actually reports"
+    "✓ A probed file reports real frame rate, HDR and Atmos - "
+    "confirmed data, not values Kodi's own API can provide"
 )
 
 # Same file, unchanged - must not fire a second time.
@@ -121,10 +170,17 @@ assert len(requests) == 1
 
 print("✓ Playback ending restores Orion's cinema session")
 
-DIFFERENT_FILE_PAYLOAD = {
+provider.stop()
+
+# A second provider covers the fallback path: the file can't be
+# probed (a network share Orion can't reach, or a non-file source),
+# so Kodi's own reported stream properties are used instead - and the
+# fields Kodi never actually provides must stay genuinely unknown.
+UNPROBEABLE_FILE = "C:\\Media\\Movies\\another-movie.mkv"
+FALLBACK_PAYLOAD = {
     "item": {
         "title": "Another Movie",
-        "file": "C:\\Media\\Movies\\another-movie.mkv",
+        "file": UNPROBEABLE_FILE,
     },
     "properties": {
         "currentvideostream": {
@@ -141,22 +197,42 @@ DIFFERENT_FILE_PAYLOAD = {
     },
 }
 
-controller.payload = DIFFERENT_FILE_PAYLOAD
+fallback_controller = FakeController()
+fallback_probe = FakeProbe(error=RuntimeError("FFprobe failed"))
+fallback_requests = []
 
-assert wait_for(lambda: len(requests) == 2)
-second_request = requests[1]
+fallback_provider = KodiPlaybackProvider(
+    object(),
+    fallback_requests.append,
+    lambda: None,
+    controller=fallback_controller,
+    probe=fallback_probe,
+    poll_seconds=0.01,
+)
+fallback_provider.start()
 
-assert second_request.title == "Another Movie"
-assert second_request.audio_codec == "ac3"
-assert second_request.audio_bitrate == 448000
-assert second_request.audio_sample_rate == 48000
+fallback_controller.payload = FALLBACK_PAYLOAD
+
+assert wait_for(lambda: len(fallback_requests) == 1)
+fallback_request = fallback_requests[0]
+
+assert fallback_request.title == "Another Movie"
+assert fallback_request.video_codec == "h264"
+assert fallback_request.audio_codec == "ac3"
+assert fallback_request.audio_channels == "6"
+assert fallback_request.audio_bitrate == 448000
+assert fallback_request.audio_sample_rate == 48000
+# Never guessed when the probe fails and only Kodi's own API is left.
+assert fallback_request.fps is None
+assert fallback_request.hdr is False
+assert fallback_request.immersive_audio is None
 
 print(
-    "✓ A real reported bitrate and sample rate are used when Kodi "
-    "actually provides them"
+    "✓ When the real file can't be probed, Kodi's own reported "
+    "stream properties are used, and unavailable fields stay unknown"
 )
 
-provider.stop()
+fallback_provider.stop()
 
 print()
 print("✓ Kodi playback provider test passed")

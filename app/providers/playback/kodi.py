@@ -2,6 +2,7 @@ import threading
 
 from app.api.models import PlaybackRequest
 from app.kodi_controller import KodiController
+from app.technical.kodi_probe import KodiProbe
 from app.providers.playback.base import PlaybackProvider
 
 
@@ -16,6 +17,7 @@ class KodiPlaybackProvider(PlaybackProvider):
         on_playback=None,
         on_stopped=None,
         controller=None,
+        probe=None,
         poll_seconds=None,
     ):
 
@@ -24,6 +26,7 @@ class KodiPlaybackProvider(PlaybackProvider):
         self.on_playback = on_playback
         self.on_stopped = on_stopped
         self.controller = controller or KodiController()
+        self.probe = probe or KodiProbe()
         self.poll_seconds = (
             self.POLL_SECONDS
             if poll_seconds is None
@@ -112,11 +115,75 @@ class KodiPlaybackProvider(PlaybackProvider):
 
             self._wait()
 
-    @staticmethod
-    def _request_from_payload(payload):
+    def _request_from_payload(self, payload):
 
         item = payload["item"]
-        properties = payload.get("properties") or {}
+        title = item.get("title") or item.get("label")
+        file_path = item.get("file")
+
+        # Unlike Jellyfin/Plex, Kodi hands Orion a genuine local file
+        # path - probing it directly with ffprobe (already used for
+        # Nuvio) gets the real frame rate, HDR/Dolby Vision and
+        # Atmos/DTS:X presence that Kodi's own JSON-RPC API and info
+        # labels never expose. Only fall back to Kodi's own reported
+        # stream properties if the file can't be probed (e.g. it's on
+        # a network share Orion can't reach, or isn't a real file at
+        # all - a DVD/BD menu or add-on stream).
+        try:
+            technical = self.probe.analyse(file_path)
+        except Exception:
+            technical = None
+
+        if technical is not None:
+            return self._request_from_technical(title, technical)
+
+        return self._request_from_properties(
+            title, file_path, payload.get("properties") or {}
+        )
+
+    @staticmethod
+    def _request_from_technical(title, technical):
+
+        resolution = None
+
+        if technical.get("width") and technical.get("height"):
+            resolution = (
+                f"{technical['width']}x{technical['height']}"
+            )
+
+        return PlaybackRequest(
+            title=title,
+            filename=technical.get("filename"),
+            resolution=resolution,
+            fps=technical.get("fps"),
+            hdr=technical.get("hdr", False),
+            dolby_vision=technical.get("dolby_vision", False),
+            video_codec=technical.get("codec"),
+            video_profile=technical.get("video_profile"),
+            pixel_format=technical.get("pixel_format"),
+            video_bit_depth=technical.get("video_bit_depth"),
+            chroma_subsampling=technical.get("chroma_subsampling"),
+            color_range=technical.get("color_range"),
+            color_space=technical.get("color_space"),
+            color_transfer=technical.get("color_transfer"),
+            color_primaries=technical.get("color_primaries"),
+            dynamic_range=technical.get("dynamic_range"),
+            video_signal_source=technical.get("video_signal_source"),
+            hdr10_plus=technical.get("hdr10_plus", False),
+            audio_codec=technical.get("audio_codec"),
+            audio_profile=technical.get("audio_profile"),
+            audio_channels=technical.get("audio_channels"),
+            audio_sample_rate=technical.get("audio_sample_rate"),
+            audio_bitrate=technical.get("audio_bitrate"),
+            immersive_audio=technical.get("immersive_audio"),
+            bitrate=technical.get("bitrate"),
+            source="Kodi",
+            playback_client="Kodi",
+        )
+
+    @staticmethod
+    def _request_from_properties(title, file_path, properties):
+
         video_stream = properties.get("currentvideostream") or {}
         audio_stream = properties.get("currentaudiostream") or {}
 
@@ -124,15 +191,15 @@ class KodiPlaybackProvider(PlaybackProvider):
         height = video_stream.get("height")
 
         return PlaybackRequest(
-            title=item.get("title") or item.get("label"),
-            filename=item.get("file"),
+            title=title,
+            filename=file_path,
             resolution=(
                 f"{width}x{height}" if width and height else None
             ),
-            # Confirmed live: Kodi's JSON-RPC API and its own on-screen
-            # info labels never expose the video frame rate, HDR type
-            # or Dolby Vision presence - not a gap in this client, a
-            # real absence in what Kodi reports. Never guessed at.
+            # Kodi's own JSON-RPC properties never carry frame rate,
+            # HDR type or Atmos/DTS:X presence - this path only runs
+            # when the real file couldn't be probed directly, so
+            # these stay genuinely unknown rather than guessed.
             fps=None,
             hdr=False,
             dolby_vision=False,
@@ -145,13 +212,6 @@ class KodiPlaybackProvider(PlaybackProvider):
             ),
             audio_sample_rate=audio_stream.get("samplerate") or None,
             audio_bitrate=audio_stream.get("bitrate") or None,
-            # Confirmed live: Kodi reports the base codec only
-            # (e.g. "truehd") for both audio and info-label queries -
-            # it never indicates whether a TrueHD/DTS-HD track also
-            # carries Atmos or DTS:X object-audio metadata, unlike
-            # Jellyfin's AudioSpatialFormat or Plex's audioProfile.
-            # Claiming Atmos from codec/channel count alone would be a
-            # guess, not a confirmed fact - always None here.
             immersive_audio=None,
             source="Kodi",
             playback_client="Kodi",
