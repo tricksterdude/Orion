@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 from app.api.models import PlaybackRequest
 from app.local_configuration import services_config_path
 from app.providers.playback.base import PlaybackProvider
+from app.stremio_bridge import stremio_playback_telemetry
 from app.technical.stremio_probe import StremioProbe
 
 
@@ -20,6 +21,7 @@ class AIOStreamsPlaybackProvider(PlaybackProvider):
         on_playback=None,
         on_stopped=None,
         services_path=None,
+        telemetry=None,
     ):
 
         super().__init__(session)
@@ -28,6 +30,9 @@ class AIOStreamsPlaybackProvider(PlaybackProvider):
         self.on_stopped = on_stopped
 
         self.probe = StremioProbe()
+        self.telemetry = (
+            telemetry or stremio_playback_telemetry
+        )
 
         self.services_path = Path(
             services_path
@@ -37,7 +42,6 @@ class AIOStreamsPlaybackProvider(PlaybackProvider):
         self._thread = None
         self._stop_event = threading.Event()
         self._last_url = None
-        self._playing = False
 
     def is_available(self):
 
@@ -69,20 +73,7 @@ class AIOStreamsPlaybackProvider(PlaybackProvider):
     def reset(self):
 
         self._last_url = None
-        self._playing = False
-
-    def _notify_stopped(self):
-
-        if not self._playing:
-
-            return
-
-        self._playing = False
-        self._last_url = None
-
-        if self.on_stopped is not None:
-
-            self.on_stopped()
+        self.telemetry.reset()
 
     def _wait(self, seconds=1):
 
@@ -197,61 +188,24 @@ class AIOStreamsPlaybackProvider(PlaybackProvider):
             in self._local_aiostreams_ports()
         )
 
-    def _ready_for_initial_analysis(self):
-
-        if self._playing:
-
-            return True
-
-        try:
-
-            return self.probe.playback_active()
-
-        except Exception:
-
-            return False
-
     def _watch(self):
 
         while not self._stop_event.is_set():
 
-            if not self.probe.debugger_available():
-
-                self._notify_stopped()
-                self._last_url = None
-                self._wait(2)
-
-                continue
-
             try:
 
                 selected = (
-                    self.probe.selected_stream()
+                    self.telemetry.confirmed_selection()
                 )
 
             except Exception:
 
-                if not self.probe.debugger_available():
-
-                    self._notify_stopped()
-                    self._last_url = None
-
-                self._wait()
-                continue
+                selected = None
 
             if selected is None:
 
-                self._notify_stopped()
-                self._wait()
-
-                continue
-
-            if not self._ready_for_initial_analysis():
-
                 self._wait()
                 continue
-
-            self._playing = True
 
             stream_url = selected["url"]
 

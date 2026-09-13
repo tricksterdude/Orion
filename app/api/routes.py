@@ -77,6 +77,7 @@ from app.setup_profile import (
     SetupProfileError,
     SetupProfileManager,
 )
+from app.stremio_bridge import stremio_aiostreams_bridge
 from app.stremio_controller import StremioController
 from app.system_diagnostics import SystemDiagnostics
 from app.televisions.base import TelevisionPairingError
@@ -113,6 +114,7 @@ service_controller = ServiceController()
 stremio_controller = StremioController()
 nuvio_controller = NuvioController()
 nuvio_bridge = nuvio_aiostreams_bridge
+stremio_bridge = stremio_aiostreams_bridge
 aiostreams_template_updates = (
     AIOStreamsTemplateUpdates()
 )
@@ -2159,6 +2161,41 @@ def nuvio_bridge_route(subpath):
         response = make_response(
             {
                 "error": "Nuvio bridge unavailable",
+                "message": str(error),
+            },
+            503,
+        )
+    else:
+        response = Response(
+            result.body,
+            status=result.status_code,
+            content_type=result.content_type,
+        )
+
+    response.headers["Cache-Control"] = (
+        "no-store, max-age=0"
+    )
+    response.headers["X-Content-Type-Options"] = (
+        "nosniff"
+    )
+
+    return response
+
+
+@home.get("/players/stremio/bridge/<path:subpath>")
+def stremio_bridge_route(subpath):
+
+    try:
+        result = stremio_bridge.fetch(
+            subpath,
+            request.query_string.decode(
+                "latin-1"
+            ),
+        )
+    except TemplateUpdateError as error:
+        response = make_response(
+            {
+                "error": "Stremio bridge unavailable",
                 "message": str(error),
             },
             503,
