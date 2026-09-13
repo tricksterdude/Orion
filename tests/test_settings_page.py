@@ -62,6 +62,7 @@ try:
     assert "TMDb metadata" in page
     assert "Jellyfin" in page
     assert "Plex" in page
+    assert "Kodi" in page
     assert "Not configured" in page
     assert 'type="password"' in page
     assert routes.settings_management_token in page
@@ -198,6 +199,39 @@ try:
     assert "was removed" in plex_removed.get_data(as_text=True)
 
     print("✓ Saved Plex token can be removed")
+
+    kodi_password = "hunter2"
+    kodi_saved = client.post(
+        "/settings/kodi",
+        data={
+            "token": routes.settings_management_token,
+            "action": "save",
+            "api_key": kodi_password,
+        },
+        follow_redirects=True,
+    )
+    kodi_saved_page = kodi_saved.get_data(as_text=True)
+
+    assert kodi_saved.status_code == 200
+    assert store.value == kodi_password
+    assert "encrypted and saved" in kodi_saved_page
+    assert kodi_password not in kodi_saved_page
+
+    print("✓ Kodi password can be saved without being echoed")
+
+    kodi_removed = client.post(
+        "/settings/kodi",
+        data={
+            "token": routes.settings_management_token,
+            "action": "remove",
+        },
+        follow_redirects=True,
+    )
+    assert kodi_removed.status_code == 200
+    assert store.value is None
+    assert "was removed" in kodi_removed.get_data(as_text=True)
+
+    print("✓ Saved Kodi password can be removed")
 
     store.fail = True
     unavailable = client.get("/settings")

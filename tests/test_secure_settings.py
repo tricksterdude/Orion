@@ -95,6 +95,19 @@ with TemporaryDirectory() as directory:
 
     print("✓ Plex tokens use the same Windows-protected storage")
 
+    kodi_password = "hunter2"
+    store.set(store.KODI_PASSWORD, kodi_password)
+    assert store.get(store.KODI_PASSWORD) == kodi_password
+    assert kodi_password not in private_file.read_text(encoding="utf-8")
+
+    try:
+        store.set(store.KODI_PASSWORD, "")
+        raise AssertionError("An empty Kodi password was accepted")
+    except SecureSettingsError as error:
+        assert "valid Kodi" in str(error)
+
+    print("✓ Kodi passwords use the same Windows-protected storage")
+
     try:
         store.set(store.TMDB_API_KEY, "not-a-key")
         raise AssertionError("Invalid key was accepted")
@@ -112,6 +125,8 @@ with TemporaryDirectory() as directory:
     assert store.delete(store.JELLYFIN_API_KEY)
     assert private_file.exists()
     assert store.delete(store.PLEX_TOKEN)
+    assert private_file.exists()
+    assert store.delete(store.KODI_PASSWORD)
     assert not private_file.exists()
     assert not store.delete(store.TMDB_API_KEY)
 

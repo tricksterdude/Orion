@@ -14,6 +14,10 @@ from app.plex_controller import (
     PlexConfigurationError,
     PlexController,
 )
+from app.kodi_controller import (
+    KodiConfigurationError,
+    KodiController,
+)
 from app.local_configuration import (
     LocalConfiguration,
     LocalConfigurationError,
@@ -38,6 +42,7 @@ class SetupProfileManager:
         "Nuvio",
         "Jellyfin",
         "Plex",
+        "Kodi",
     )
     CONTAINER_PATTERN = re.compile(
         r"^[A-Za-z0-9][A-Za-z0-9_.-]*$"
@@ -305,6 +310,18 @@ class SetupProfileManager:
             raise SetupProfileError(str(error))
 
         try:
+            kodi_host = KodiController.validate_host(
+                playback.get("kodi_host")
+            )
+            kodi_username = (
+                KodiController.validate_username(
+                    playback.get("kodi_username")
+                )
+            )
+        except KodiConfigurationError as error:
+            raise SetupProfileError(str(error))
+
+        try:
 
             receiver_adapter, receiver_host = (
                 ReceiverManager.validate_configuration(
@@ -522,6 +539,8 @@ class SetupProfileManager:
                 "jellyfin_device_name": jellyfin_device_name,
                 "plex_host": plex_host,
                 "plex_device_name": plex_device_name,
+                "kodi_host": kodi_host,
+                "kodi_username": kodi_username,
             },
         }
 

@@ -19,6 +19,7 @@ class SecureSettingsStore:
     LG_WEBOS_CLIENT_KEY = "lg_webos.client_key"
     JELLYFIN_API_KEY = "jellyfin.api_key"
     PLEX_TOKEN = "plex.token"
+    KODI_PASSWORD = "kodi.password"
     TMDB_KEY_PATTERN = re.compile(
         r"^[0-9a-f]{32}$",
         re.IGNORECASE,
@@ -33,11 +34,16 @@ class SecureSettingsStore:
     # bound it loosely enough to accept real tokens while still
     # rejecting obvious garbage (whitespace, URLs, etc.).
     PLEX_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{10,64}$")
+    # Kodi's webserver password is an arbitrary user-chosen string with
+    # no published format - only reject empty values and stray control
+    # characters, not specific character sets.
+    KODI_PASSWORD_PATTERN = re.compile(r"^[\x20-\x7E]{1,256}$")
     ALLOWED_KEYS = {
         TMDB_API_KEY,
         LG_WEBOS_CLIENT_KEY,
         JELLYFIN_API_KEY,
         PLEX_TOKEN,
+        KODI_PASSWORD,
     }
 
     def __init__(self, path=None, protector=None):
@@ -91,6 +97,14 @@ class SecureSettingsStore:
         ):
             raise SecureSettingsError(
                 "Enter a valid Plex authentication token."
+            )
+
+        if (
+            key == cls.KODI_PASSWORD
+            and not cls.KODI_PASSWORD_PATTERN.fullmatch(value)
+        ):
+            raise SecureSettingsError(
+                "Enter a valid Kodi webserver password."
             )
 
         return value
