@@ -148,10 +148,13 @@ version numbers.
 - ✅ Add a Kodi playback provider, detecting real playback through its own
   JSON-RPC API; unlike Jellyfin/Plex, Kodi is a single-user local player
   with no shared-server session ambiguity to filter against
-- Kodi's JSON-RPC API and its own on-screen info labels never expose frame
-  rate, HDR type or whether a TrueHD/DTS-HD track carries Atmos/DTS:X -
-  confirmed live, not assumed. Those fields are reported as unknown for
-  Kodi rather than guessed from codec or channel count
+- ✅ Fill the gap in Kodi's own API (it never exposes frame rate, HDR type,
+  or Atmos/DTS:X presence, confirmed live) by probing the real local file
+  directly with ffprobe - reusing the same analysis already built for
+  Nuvio. Unlike Jellyfin/Plex, Kodi hands Orion a genuine local file path,
+  so this reads confirmed data straight from the file, not a guess. Falls
+  back to Kodi's own reported stream properties only if the file can't be
+  probed (e.g. an unreachable network share)
 - ✅ Detect installed media players through one capability registry that drives
   setup, homepage and tray launch choices without hard-coded menus
 - ✅ Add optional health-aware provider failover, allowing a user-selected
