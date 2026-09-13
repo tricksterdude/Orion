@@ -181,7 +181,12 @@ class NuvioPlaybackTelemetry:
     HANDOVER_GRACE_SECONDS = 12.0
     NEXT_SELECTION_GRACE_SECONDS = 45.0
     CHECKPOINT_VERSION = 1
-    CHECKPOINT_MAX_AGE_SECONDS = 180.0
+    # Nuvio's own process still being confirmed running is the real
+    # safety gate here - this age limit only guards against a
+    # completely different, long-past session. It needs to be
+    # generous enough to survive a realistic restart or maintenance
+    # gap, not just a same-minute crash recovery.
+    CHECKPOINT_MAX_AGE_SECONDS = 3600.0
 
     STREAM_EVENT = re.compile(
         r"\(StreamsRepo\) Found \d+ addons "
