@@ -67,6 +67,7 @@ class FakeProfileManager:
         "Nuvio",
         "Jellyfin",
         "Plex",
+        "Kodi",
     )
 
     def __init__(self):
@@ -304,6 +305,8 @@ try:
     assert "Jellyfin server address" in page
     assert "Plex server — direct sessions API" in page
     assert "Plex server address" in page
+    assert "Kodi player — direct JSON-RPC API" in page
+    assert "Kodi address" in page
     assert "Playback providers" not in page
     assert "local bridge manifest" in page
     assert 'list="playback-applications"' in page
@@ -395,6 +398,7 @@ try:
         "preferred_audio_format": "Atmos",
         "jellyfin_host": "192.168.1.55:8096",
         "plex_host": "192.168.1.55:32400",
+        "kodi_host": "192.168.1.55:8080",
         "providers": [
             "AIOStreams",
             "UsenetStreamer",
@@ -444,6 +448,9 @@ try:
     assert manager.saved["media"]["playback"][
         "plex_host"
     ] == "192.168.1.55:32400"
+    assert manager.saved["media"]["playback"][
+        "kodi_host"
+    ] == "192.168.1.55:8080"
     assert manager.saved["media"]["audio"][
         "preferred_format"
     ] == "Automatic"

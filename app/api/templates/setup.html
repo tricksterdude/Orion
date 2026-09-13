@@ -1158,6 +1158,48 @@
                             </p>
                         </div>
                         <div class="field-full">
+                            <label for="kodi-host">
+                                Kodi address
+                            </label>
+                            <input
+                                id="kodi-host"
+                                name="kodi_host"
+                                type="text"
+                                placeholder="192.168.1.60:8080"
+                                value="{{ profile.media.playback.kodi_host }}"
+                            >
+                            <p class="hint">
+                                Needed only if Kodi is selected above.
+                                Must be on your local network and have
+                                "Allow remote control via HTTP" turned
+                                on in Kodi's own Settings &rarr;
+                                Services &rarr; Control. Add a password
+                                on the Settings page only if Kodi's own
+                                webserver password is set.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label for="kodi-username">
+                                Kodi username (optional)
+                            </label>
+                            <input
+                                id="kodi-username"
+                                name="kodi_username"
+                                type="text"
+                                placeholder="kodi"
+                                value="{{ profile.media.playback.kodi_username }}"
+                            >
+                            <p class="hint">
+                                Only needed if Kodi's webserver password
+                                is set and you changed its default
+                                username away from "kodi". Unlike
+                                Jellyfin and Plex, Kodi is a single-user
+                                local player, not a shared server - there
+                                is no other device's session to
+                                accidentally pick up.
+                            </p>
+                        </div>
+                        <div class="field-full">
                             <label class="choice">
                                 <input
                                     type="checkbox"

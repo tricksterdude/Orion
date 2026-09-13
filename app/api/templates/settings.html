@@ -608,6 +608,115 @@
         <section class="panel">
             <header class="panel-header">
                 <div>
+                    <h2>Kodi</h2>
+                    <p>
+                        Lets Orion detect Kodi playback and switch the
+                        display automatically, the same way it already
+                        does for Stremio, Nuvio, Jellyfin and Plex. Set
+                        Kodi's address in Setup, under Playback
+                        monitoring.
+                    </p>
+                </div>
+
+                <span
+                    class="status{% if kodi_setting.configured %} status-configured{% endif %}"
+                >
+                    {% if kodi_setting.configured %}
+                        Configured
+                    {% elif not kodi_setting.available %}
+                        Needs attention
+                    {% else %}
+                        Not required
+                    {% endif %}
+                </span>
+            </header>
+
+            <div class="form-body">
+                {% if not kodi_setting.available %}
+                    <div class="result result-failed" role="alert">
+                        {{ kodi_setting.message }}
+                    </div>
+                {% endif %}
+
+                <form method="post" action="{{ url_for('home.kodi_settings_route') }}">
+                    <input
+                        type="hidden"
+                        name="token"
+                        value="{{ settings_management_token }}"
+                    >
+                    <input type="hidden" name="action" value="save">
+
+                    <label for="kodi-api-key">
+                        {% if kodi_setting.configured %}
+                            Replacement password
+                        {% else %}
+                            Webserver password (optional)
+                        {% endif %}
+                    </label>
+                    <input
+                        id="kodi-api-key"
+                        name="api_key"
+                        type="password"
+                        autocomplete="new-password"
+                        spellcheck="false"
+                        placeholder="Kodi webserver password"
+                    >
+
+                    <p class="hint">
+                        Only needed if Kodi's own Settings &rarr;
+                        Services &rarr; Control &rarr; webserver
+                        password is set. Leave blank if Kodi's remote
+                        control has no password - Orion will connect
+                        without credentials. Orion never sends the
+                        saved password back to this page or includes
+                        it in diagnostic reports.
+                    </p>
+
+                    <div class="actions">
+                        <button class="button" type="submit">
+                            {% if kodi_setting.configured %}
+                                Replace securely
+                            {% else %}
+                                Save securely
+                            {% endif %}
+                        </button>
+                    </div>
+                </form>
+
+                {% if kodi_setting.configured %}
+                    <form
+                        method="post"
+                        action="{{ url_for('home.kodi_settings_route') }}"
+                        onsubmit="return confirm('Remove the saved Kodi password?');"
+                    >
+                        <input
+                            type="hidden"
+                            name="token"
+                            value="{{ settings_management_token }}"
+                        >
+                        <input type="hidden" name="action" value="remove">
+                        <div class="actions">
+                            <button
+                                class="button button-remove"
+                                type="submit"
+                            >
+                                Remove saved password
+                            </button>
+                        </div>
+                    </form>
+                {% endif %}
+
+                <p class="privacy">
+                    The encrypted settings file works only for the
+                    Windows account that created it and is excluded
+                    from Git.
+                </p>
+            </div>
+        </section>
+
+        <section class="panel">
+            <header class="panel-header">
+                <div>
                     <h2>System profile</h2>
                     <p>
                         Keep display, playback and Docker service

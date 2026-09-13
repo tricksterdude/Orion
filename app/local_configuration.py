@@ -63,6 +63,8 @@ class LocalConfiguration:
                     "jellyfin_device_name": "",
                     "plex_host": "",
                     "plex_device_name": "",
+                    "kodi_host": "",
+                    "kodi_username": "",
                 },
             },
         },

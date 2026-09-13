@@ -96,6 +96,7 @@ PLAYBACK_MONITOR_LABELS = {
     "Nuvio": "Nuvio player — AIOStreams via Orion",
     "Jellyfin": "Jellyfin server — direct Sessions API",
     "Plex": "Plex server — direct sessions API",
+    "Kodi": "Kodi player — direct JSON-RPC API",
 }
 
 controller = PlaybackController()
@@ -393,6 +394,24 @@ def _plex_setting_status():
         return {
             "configured": secure_settings_store.configured(
                 SecureSettingsStore.PLEX_TOKEN
+            ),
+            "available": True,
+            "message": None,
+        }
+    except SecureSettingsError as error:
+        return {
+            "configured": False,
+            "available": False,
+            "message": str(error),
+        }
+
+
+def _kodi_setting_status():
+
+    try:
+        return {
+            "configured": secure_settings_store.configured(
+                SecureSettingsStore.KODI_PASSWORD
             ),
             "available": True,
             "message": None,
@@ -704,6 +723,7 @@ def settings_route():
             tmdb_setting=_tmdb_setting_status(),
             jellyfin_setting=_jellyfin_setting_status(),
             plex_setting=_plex_setting_status(),
+            kodi_setting=_kodi_setting_status(),
             setup_profile=_setup_profile_status(),
             cinema_scenes=_cinema_scenes_status(),
             settings_management_token=(
@@ -1243,6 +1263,14 @@ def setup_save_route():
                         "plex_device_name",
                         "",
                     ),
+                    "kodi_host": request.form.get(
+                        "kodi_host",
+                        "",
+                    ),
+                    "kodi_username": request.form.get(
+                        "kodi_username",
+                        "",
+                    ),
                 },
             },
             "services": services,
@@ -1535,6 +1563,53 @@ def plex_settings_route():
             status = "updated"
             message = (
                 "The Plex token was encrypted and saved "
+                "for this Windows account."
+            )
+        else:
+            abort(400)
+    except SecureSettingsError as error:
+        status = "failed"
+        message = str(error)
+
+    return redirect(
+        url_for(
+            "home.settings_route",
+            settings_status=status,
+            settings_message=message,
+        )
+    )
+
+
+@home.post("/settings/kodi")
+def kodi_settings_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    action = request.form.get("action", "save")
+
+    try:
+        if action == "remove":
+            removed = secure_settings_store.delete(
+                SecureSettingsStore.KODI_PASSWORD
+            )
+            status = "updated"
+            message = (
+                "The Kodi password was removed."
+                if removed
+                else "No Kodi password was stored."
+            )
+        elif action == "save":
+            secure_settings_store.set(
+                SecureSettingsStore.KODI_PASSWORD,
+                request.form.get("api_key", ""),
+            )
+            status = "updated"
+            message = (
+                "The Kodi password was encrypted and saved "
                 "for this Windows account."
             )
         else:
