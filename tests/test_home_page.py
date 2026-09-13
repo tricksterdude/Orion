@@ -20,6 +20,7 @@ originals = {
     "setup_status": routes._setup_profile_status,
     "tmdb_status": routes._tmdb_setting_status,
     "provider_failover": routes.provider_failover_status.get(),
+    "playback_analysis": routes.playback_analysis_status.get(),
     "cinema_scene_manager": routes.cinema_scene_manager,
 }
 
@@ -168,6 +169,7 @@ try:
         "backup": "UsenetStreamer",
         "active": ["UsenetStreamer"],
     })
+    routes.playback_analysis_status.failed("Nuvio")
 
     client = OrionAPIServer().app.test_client()
     response = client.get("/")
@@ -221,6 +223,10 @@ try:
     assert 'id="provider-failover"' in page
     assert "Backup playback connection active" in page
     assert "/provider-failover/status" in page
+    assert 'id="playback-analysis"' in page
+    assert "Nuvio playback needs attention" in page
+    assert "The display and audio were left unchanged" in page
+    assert "/playback-analysis/status" in page
     assert "Cinema Scenes" in page
     assert "Movie night" in page
     assert "Living room · Films · Stremio" in page
@@ -233,6 +239,18 @@ try:
     assert failover_response.status_code == 200
     assert failover_response.json["state"] == "backup"
     assert "no-store" in failover_response.headers[
+        "Cache-Control"
+    ]
+
+    analysis_response = client.get(
+        "/playback-analysis/status"
+    )
+    assert analysis_response.status_code == 200
+    assert analysis_response.json["state"] == "failed"
+    assert "private" not in analysis_response.get_data(
+        as_text=True
+    ).casefold()
+    assert "no-store" in analysis_response.headers[
         "Cache-Control"
     ]
 
@@ -324,6 +342,11 @@ finally:
     routes.provider_failover_status.set(
         originals["provider_failover"]
     )
+    routes.playback_analysis_status.clear()
+    if originals["playback_analysis"]["state"] == "failed":
+        routes.playback_analysis_status.failed(
+            originals["playback_analysis"]["player"]
+        )
 
 print()
 print("✓ Orion home page test passed")

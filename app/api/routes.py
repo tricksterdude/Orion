@@ -63,6 +63,9 @@ from app.nuvio_bridge import nuvio_aiostreams_bridge
 from app.onboarding import OnboardingAssistant, OnboardingError
 from app.output_signal import OutputSignalReadModel
 from app.playback.history import PlaybackHistory
+from app.playback.analysis_status import (
+    playback_analysis_status,
+)
 from app.player_capabilities import PlayerCapabilityRegistry
 from app.providers.failover import provider_failover_status
 from app.recovery_status import display_recovery_status
@@ -552,6 +555,7 @@ def _dashboard_context():
         "audio_guidance": audio_guidance_status.get(),
         "cinema_state": cinema_state_monitor.get(),
         "provider_failover": provider_failover_status.get(),
+        "playback_analysis": playback_analysis_status.get(),
         "audio_guidance_token": audio_guidance_token,
         "service_control_token": service_control_token,
         "stremio_status": stremio_status,
@@ -611,6 +615,17 @@ def provider_failover_status_route():
 
     response = make_response(
         provider_failover_status.get()
+    )
+    response.headers["Cache-Control"] = "no-store"
+
+    return response
+
+
+@home.get("/playback-analysis/status")
+def playback_analysis_status_route():
+
+    response = make_response(
+        playback_analysis_status.get()
     )
     response.headers["Cache-Control"] = "no-store"
 
