@@ -132,6 +132,11 @@ version numbers.
 - Replace the version-gated Nuvio event parser when its Windows app exposes a
   stable, supported playback signal
 - Retain Stremio/AIOStreams and UsenetStreamer as independent providers
+- Stremio's current desktop shell (WebView2/mpv based) removed the devtools
+  signal this detection relied on, with no equivalent replacement found yet;
+  automatic detection is paused until Stremio exposes a verifiable playback
+  signal again, or a stream-level verification approach is built without
+  guessing which of several offered sources is actually playing
 - ✅ Add a Jellyfin playback provider, detecting real sessions through
   its own Sessions API with direct-play-aware technical metadata
 - Add a Plex adapter after the provider contract is stable
