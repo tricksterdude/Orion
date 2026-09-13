@@ -197,6 +197,57 @@ print(
     "✓ A plain track is never mistaken for an immersive audio format"
 )
 
+# Confirmed live: for a genuine direct-play session, Plex only puts
+# "audioProfile" on the outer Media object - the per-stream field
+# stays empty even though the track really does carry Atmos. Without
+# checking Media as a fallback (only when audio is confirmed direct),
+# this would silently miss every real direct-play Atmos session.
+DIRECT_PLAY_NO_STREAM_PROFILE_SESSION = {
+    "title": "A Third Movie",
+    "sessionKey": "3",
+    "Player": {"product": "Plex for Windows", "device": "HTPC"},
+    "Media": [
+        {
+            "width": 3840,
+            "height": 2160,
+            "videoFrameRate": 23.976,
+            "audioProfile": "dolby truehd + dolby atmos",
+            "Part": [
+                {
+                    "file": "/media/movies/a-third-movie.mkv",
+                    "decision": "directplay",
+                    "Stream": [
+                        {
+                            "streamType": 1,
+                            "codec": "hevc",
+                        },
+                        {
+                            "streamType": 2,
+                            "codec": "truehd",
+                            "channels": 8,
+                            # No audioProfile here - confirmed real
+                            # Plex behaviour for direct play.
+                        },
+                    ],
+                }
+            ],
+        }
+    ],
+}
+
+controller.session = DIRECT_PLAY_NO_STREAM_PROFILE_SESSION
+
+assert wait_for(lambda: len(requests) == 3)
+direct_play_request = requests[2]
+
+assert direct_play_request.audio_codec == "truehd"
+assert direct_play_request.immersive_audio == "Dolby Atmos"
+
+print(
+    "✓ A direct-play session's Atmos is detected from Media even when "
+    "Plex leaves the per-stream audioProfile empty"
+)
+
 provider.stop()
 
 print()

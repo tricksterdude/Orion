@@ -160,10 +160,19 @@ class PlexPlaybackProvider(PlaybackProvider):
     # not a clean enum like Jellyfin's AudioSpatialFormat - a substring
     # check is required, not an exact match.
     @classmethod
-    def _immersive_audio(cls, audio_stream):
+    def _immersive_audio(cls, audio_stream, media=None):
 
+        # Confirmed live: for a genuine direct-play session, Plex only
+        # puts "audioProfile" on the outer Media object, never on the
+        # individual audio Stream - the per-stream field stays empty
+        # even though the track really does carry Atmos. Only checked
+        # here when audio is confirmed direct (the caller never passes
+        # media for a transcoded session, where Media.audioProfile
+        # still describes the source and would be a false positive).
         profile = str(
-            audio_stream.get("audioProfile") or ""
+            audio_stream.get("audioProfile")
+            or (media or {}).get("audioProfile")
+            or ""
         ).strip().lower()
 
         if "atmos" in profile:
@@ -210,7 +219,9 @@ class PlexPlaybackProvider(PlaybackProvider):
                 if audio_stream.get("channels")
                 else None
             )
-            immersive_audio = cls._immersive_audio(audio_stream)
+            immersive_audio = cls._immersive_audio(
+                audio_stream, media
+            )
         else:
             audio_codec = (
                 transcoding.get("audioCodec")
