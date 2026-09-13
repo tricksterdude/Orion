@@ -206,7 +206,11 @@ class YamahaReceiver(ReceiverAdapter):
 
             parameter, value = match.group(1), match.group(2).strip()
 
-            if parameter not in cls.PARAMETERS or not value:
+            if (
+                parameter not in cls.PARAMETERS
+                or not value
+                or value == "?"
+            ):
 
                 continue
 
