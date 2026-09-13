@@ -180,6 +180,13 @@ class NuvioPlaybackTelemetry:
 
     HANDOVER_GRACE_SECONDS = 12.0
     NEXT_SELECTION_GRACE_SECONDS = 45.0
+    # Resume can attach to a remembered stream immediately, before the
+    # bridge's own refetch of that title's stream list has completed -
+    # unlike a fresh manual selection, which necessarily waits for that
+    # list before the user can pick anything. Without this grace
+    # window, an attach that arrives first would never be matched, since
+    # nothing has been recorded for its fingerprint yet.
+    PENDING_ATTACH_TIMEOUT_SECONDS = 8.0
     CHECKPOINT_VERSION = 1
     # Nuvio's own process still being confirmed running is the real
     # safety gate here - this age limit only guards against a
@@ -232,6 +239,7 @@ class NuvioPlaybackTelemetry:
         self._pending_stop_handle = None
         self._ignored_stop_handles = {}
         self._suppressed_resume_url = None
+        self._pending_attach = None
 
     def _finish_pending_stop(self):
 
@@ -358,6 +366,135 @@ class NuvioPlaybackTelemetry:
             self._playing = True
             self._selection_generation += 1
 
+    def _resolve_attach(
+        self,
+        content_type,
+        content_id,
+        length,
+        fingerprint_hash,
+        handover_active,
+        force_playing=False,
+    ):
+        """Try to match a native attach against the bridge registry
+        and, if found, apply it. Returns whether a match was found."""
+
+        selected = None
+
+        if content_type and content_id:
+            selected = self.registry.resolve(
+                content_type,
+                content_id,
+                length,
+                fingerprint_hash,
+            )
+
+            if selected is not None:
+                selected["content_type"] = content_type
+                selected["content_id"] = content_id
+
+        if selected is None:
+            # Nuvio's Play Next Episode path can omit the normal
+            # StreamsRepo console event. The bridge has still recorded
+            # the exact, short-lived response fingerprints, so resolve
+            # the attachment across those recent queries. Ambiguous
+            # fingerprints continue to fail closed.
+            selected = self.registry.resolve_recent(
+                length,
+                fingerprint_hash,
+            )
+
+        if selected is None:
+            return False
+
+        incoming = (
+            selected["content_type"],
+            selected["content_id"],
+        )
+        current = (content_type, content_id)
+
+        with self._lock:
+            previous_url = (
+                self._selected.get("url")
+                if self._selected is not None
+                else None
+            )
+            incoming_url = selected.get("url")
+
+            # Back navigation can briefly attach the exact same native
+            # stream again while its stop grace is active. Keep waiting
+            # for the real stop instead of publishing a false
+            # next-title selection and refreshing HDMI twice.
+            if previous_url and incoming_url == previous_url:
+                self._selected = selected
+
+                if self._pending_stop_at is not None:
+                    self._suppressed_resume_url = incoming_url
+
+                return True
+
+            now = self.clock()
+
+            if handover_active and self._pending_stop_handle:
+                self._ignored_stop_handles[
+                    self._pending_stop_handle
+                ] = (now + self.HANDOVER_GRACE_SECONDS)
+
+            self._content_type = incoming[0]
+            self._content_id = incoming[1]
+            self._selected = selected
+            self._pending_stop_at = None
+            self._pending_stop_handle = None
+            self._suppressed_resume_url = None
+
+            if (
+                handover_active and incoming != current
+            ) or force_playing:
+                # A new, exact bridged attachment is sufficient
+                # evidence of an active handover even when Nuvio does
+                # not emit another updateControls line. force_playing
+                # covers the equivalent case for a delayed resolution:
+                # Nuvio already confirmed real playback progress while
+                # this attach was still pending a match, so that
+                # confirmation must not be lost now that it resolves.
+                self._playing = True
+                self._selection_generation += 1
+                self._write_checkpoint_locked()
+            else:
+                self._playing = False
+
+        return True
+
+    def retry_pending_attach(self):
+        """Re-attempt matching an attach that arrived before the bridge
+        had recorded its stream, such as Nuvio's Resume path. Meant to
+        be polled by the playback provider's own watch loop."""
+
+        with self._lock:
+            pending = self._pending_attach
+
+            if pending is None:
+                return
+
+            if self.clock() > pending["expires_at"]:
+                self._pending_attach = None
+                return
+
+        resolved = self._resolve_attach(
+            pending["content_type"],
+            pending["content_id"],
+            pending["length"],
+            pending["hash"],
+            pending["handover_active"],
+            force_playing=pending.get(
+                "confirmed_playing",
+                False,
+            ),
+        )
+
+        if resolved:
+            with self._lock:
+                self._pending_attach = None
+
     def consume(self, line):
 
         stream = self.STREAM_EVENT.search(line)
@@ -399,95 +536,35 @@ class NuvioPlaybackTelemetry:
                     or self._pending_stop_at is not None
                 )
 
-            selected = None
+            length = int(attach.group(1))
+            fingerprint_hash = int(attach.group(2))
 
-            if content_type and content_id:
-                selected = self.registry.resolve(
-                    content_type,
-                    content_id,
-                    int(attach.group(1)),
-                    int(attach.group(2)),
-                )
+            resolved = self._resolve_attach(
+                content_type,
+                content_id,
+                length,
+                fingerprint_hash,
+                handover_active,
+            )
 
-                if selected is not None:
-                    selected["content_type"] = content_type
-                    selected["content_id"] = content_id
-
-            if selected is None:
-                # Nuvio's Play Next Episode path can omit the normal
-                # StreamsRepo console event. The bridge has still recorded
-                # the exact, short-lived response fingerprints, so resolve
-                # the attachment across those recent queries. Ambiguous
-                # fingerprints continue to fail closed.
-                selected = self.registry.resolve_recent(
-                    int(attach.group(1)),
-                    int(attach.group(2)),
-                )
-
-            if selected is not None:
-                incoming = (
-                    selected["content_type"],
-                    selected["content_id"],
-                )
-                current = (
-                    content_type,
-                    content_id,
-                )
-
+            if not resolved:
+                # Nothing has been recorded for this fingerprint yet -
+                # most likely a Resume that attached before the bridge's
+                # refetch of this title's streams completed. Keep trying
+                # for a short window instead of giving up immediately.
                 with self._lock:
-                    previous_url = (
-                        self._selected.get("url")
-                        if self._selected is not None
-                        else None
-                    )
-                    incoming_url = selected.get("url")
-
-                    # Back navigation can briefly attach the exact same
-                    # native stream again while its stop grace is active.
-                    # Keep waiting for the real stop instead of publishing a
-                    # false next-title selection and refreshing HDMI twice.
-                    if (
-                        previous_url
-                        and incoming_url == previous_url
-                    ):
-                        self._selected = selected
-
-                        if self._pending_stop_at is not None:
-                            self._suppressed_resume_url = (
-                                incoming_url
-                            )
-
-                        return
-
-                    now = self.clock()
-
-                    if (
-                        handover_active
-                        and self._pending_stop_handle
-                    ):
-                        self._ignored_stop_handles[
-                            self._pending_stop_handle
-                        ] = (
-                            now
-                            + self.HANDOVER_GRACE_SECONDS
-                        )
-
-                    self._content_type = incoming[0]
-                    self._content_id = incoming[1]
-                    self._selected = selected
-                    self._pending_stop_at = None
-                    self._pending_stop_handle = None
-                    self._suppressed_resume_url = None
-
-                    if handover_active and incoming != current:
-                        # A new, exact bridged attachment is sufficient
-                        # evidence of an active handover even when Nuvio
-                        # does not emit another updateControls line.
-                        self._playing = True
-                        self._selection_generation += 1
-                        self._write_checkpoint_locked()
-                    else:
-                        self._playing = False
+                    self._pending_attach = {
+                        "content_type": content_type,
+                        "content_id": content_id,
+                        "length": length,
+                        "hash": fingerprint_hash,
+                        "handover_active": handover_active,
+                        "confirmed_playing": False,
+                        "expires_at": (
+                            self.clock()
+                            + self.PENDING_ATTACH_TIMEOUT_SECONDS
+                        ),
+                    }
             return
 
         playing = self.PLAYING_EVENT.search(line)
@@ -516,6 +593,17 @@ class NuvioPlaybackTelemetry:
                         self._pending_stop_at = None
                         self._selection_generation += 1
                         self._write_checkpoint_locked()
+                    elif (
+                        self._selected is None
+                        and self._pending_attach is not None
+                    ):
+                        # This attach hasn't resolved yet, but Nuvio
+                        # has already confirmed real playback progress
+                        # for it - that confirmation must not be lost
+                        # once the bridge catches up and it resolves.
+                        self._pending_attach[
+                            "confirmed_playing"
+                        ] = True
             return
 
         stop = self.STOP_EVENT.search(line)

@@ -131,6 +131,8 @@ class NuvioPlaybackProvider(PlaybackProvider):
     def _watch(self):
 
         while not self._stop_event.is_set():
+            self.telemetry.retry_pending_attach()
+
             snapshot = self.telemetry.snapshot()
 
             if (
