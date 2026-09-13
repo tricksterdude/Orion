@@ -150,6 +150,26 @@ class CinemaCheckup:
                 "Install Nuvio Desktop or select another playback app in Setup.",
             )
 
+        if status.get("running") and not status.get(
+            "playback_capture_active"
+        ):
+            return self._check(
+                "nuvio",
+                "Playback",
+                "Nuvio Desktop",
+                "action_required",
+                (
+                    "Nuvio Desktop is running without Orion's playback "
+                    "detection."
+                ),
+                (
+                    "Close Nuvio Desktop fully, then launch it again from "
+                    "Orion's homepage or tray icon to restore automatic "
+                    "cinema switching. This happens whenever Nuvio was "
+                    "already open before Orion started or restarted."
+                ),
+            )
+
         version = status.get("version")
         detail = f"Installed version: {version}." if version else None
 

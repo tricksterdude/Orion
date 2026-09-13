@@ -149,12 +149,15 @@ class FakeNuvio:
     def __init__(self):
 
         self.installed = True
+        self.running = False
+        self.capture_active = False
 
     def status(self):
 
         return {
             "installed": self.installed,
-            "running": False,
+            "running": self.running,
+            "playback_capture_active": self.capture_active,
             "version": "1.1.22",
         }
 
@@ -305,6 +308,29 @@ with TemporaryDirectory() as directory:
     assert checkup.acknowledge_notes() is False
 
     print("✓ Read notes clear without hiding unavailable signal proof")
+
+    nuvio.running = True
+    result = checkup.run(services=services)
+
+    assert result["status"] == "action_required"
+    nuvio_check = find_check(result, "nuvio")
+    assert nuvio_check["status"] == "action_required"
+    assert "without Orion's playback detection" in (
+        nuvio_check["summary"]
+    )
+
+    nuvio.capture_active = True
+    result = checkup.run(services=services)
+
+    assert find_check(result, "nuvio")["status"] == "warning"
+
+    nuvio.running = False
+    nuvio.capture_active = False
+
+    print(
+        "✓ Nuvio running without Orion's capture is a persistent, "
+        "actionable warning"
+    )
 
     nuvio.installed = False
     result = checkup.run(services=services)
