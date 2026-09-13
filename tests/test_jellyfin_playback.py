@@ -43,6 +43,7 @@ def wait_for(predicate, timeout=2):
 
 
 DIRECT_SESSION = {
+    "Client": "Jellyfin Desktop",
     "NowPlayingItem": {
         "Id": "item-1",
         "Name": "A Movie",
@@ -104,6 +105,7 @@ assert wait_for(lambda: len(requests) == 1)
 request = requests[0]
 
 assert request.source == "Jellyfin"
+assert request.playback_client == "Jellyfin Desktop"
 assert request.title == "A Movie"
 assert request.resolution == "3840x2160"
 assert request.fps == 23.976
@@ -280,6 +282,87 @@ assert selected_fallback["Codec"] == "truehd"
 print(
     "✓ The actually-selected audio track is used, not whichever "
     "track happens to be listed first"
+)
+
+# Jellyfin Media Player (the stable 1.12.0 client) replaces the
+# retired Jellyfin Desktop prerelease for HDMI passthrough playback.
+# A transition to a different client afterwards must be reported
+# accurately too, not left stuck on the previous session's value.
+client_controller = FakeController()
+client_requests = []
+
+client_provider = JellyfinPlaybackProvider(
+    object(),
+    client_requests.append,
+    lambda: None,
+    controller=client_controller,
+    poll_seconds=0.01,
+)
+client_provider.start()
+
+MEDIA_PLAYER_SESSION = {
+    "Client": "Jellyfin Media Player",
+    "NowPlayingItem": {
+        "Id": "item-4",
+        "Name": "A Movie",
+        "MediaStreams": [
+            {
+                "Type": "Video",
+                "Width": 1920,
+                "Height": 1080,
+                "Codec": "h264",
+                "RealFrameRate": 23.976,
+                "VideoRange": "SDR",
+            },
+            {
+                "Type": "Audio",
+                "Codec": "truehd",
+                "ChannelLayout": "7.1",
+                "AudioSpatialFormat": "DolbyAtmos",
+            },
+        ],
+    },
+}
+
+client_controller.session = MEDIA_PLAYER_SESSION
+
+assert wait_for(lambda: len(client_requests) == 1)
+assert (
+    client_requests[0].playback_client
+    == "Jellyfin Media Player"
+)
+
+WEB_SESSION = {
+    "Client": "Jellyfin Web",
+    "NowPlayingItem": {
+        "Id": "item-5",
+        "Name": "Another Movie",
+        "MediaStreams": [
+            {
+                "Type": "Video",
+                "Width": 1920,
+                "Height": 1080,
+                "Codec": "h264",
+                "RealFrameRate": 23.976,
+                "VideoRange": "SDR",
+            },
+            {
+                "Type": "Audio",
+                "Codec": "aac",
+                "ChannelLayout": "2.0",
+            },
+        ],
+    },
+}
+
+client_controller.session = WEB_SESSION
+
+assert wait_for(lambda: len(client_requests) == 2)
+assert client_requests[1].playback_client == "Jellyfin Web"
+
+print(
+    "✓ Jellyfin Media Player is reported accurately, and a "
+    "transition to a different client updates it correctly"
 )
 
 print()

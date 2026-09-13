@@ -145,6 +145,70 @@ with TemporaryDirectory() as directory:
 
     print("✓ Guided mode and already-correct formats remain unchanged")
 
+    player_tools = FakeTools(DTS)
+    player_controller = SpatialAudioController(
+        configuration=FakeConfiguration(),
+        tools=player_tools,
+        checkpoint_path=checkpoint,
+    )
+    jellyfin_desktop_atmos = SimpleNamespace(
+        immersive_audio="Dolby Atmos",
+        source="Jellyfin",
+        playback_client="Jellyfin Desktop",
+    )
+
+    player_managed = player_controller.begin(
+        jellyfin_desktop_atmos
+    )
+
+    assert player_managed["status"] == "player_managed"
+    assert player_managed["changed"] is False
+    assert player_tools.changes == []
+    assert player_tools.current_guid == DTS
+    assert not checkpoint.exists()
+
+    jellyfin_web_atmos = SimpleNamespace(
+        immersive_audio="Dolby Atmos",
+        source="Jellyfin",
+        playback_client="Jellyfin Web",
+    )
+    web_managed = player_controller.begin(jellyfin_web_atmos)
+
+    assert web_managed["status"] == "switched"
+    assert player_tools.current_guid == DOLBY
+    assert checkpoint.is_file()
+    assert player_controller.restore() is True
+
+    # Jellyfin Media Player (the stable 1.12.0 client) replaces the
+    # retired Jellyfin Desktop prerelease and must be recognised too.
+    media_player_tools = FakeTools(DTS)
+    media_player_controller = SpatialAudioController(
+        configuration=FakeConfiguration(),
+        tools=media_player_tools,
+        checkpoint_path=checkpoint,
+    )
+    jellyfin_media_player_atmos = SimpleNamespace(
+        immersive_audio="Dolby Atmos",
+        source="Jellyfin",
+        playback_client="Jellyfin Media Player",
+    )
+
+    media_player_managed = media_player_controller.begin(
+        jellyfin_media_player_atmos
+    )
+
+    assert media_player_managed["status"] == "player_managed"
+    assert media_player_managed["changed"] is False
+    assert media_player_tools.changes == []
+    assert media_player_tools.current_guid == DTS
+    assert not checkpoint.exists()
+
+    print(
+        "✓ Jellyfin's desktop players keep exclusive HDMI audio "
+        "attached"
+    )
+    print("✓ Other Jellyfin clients retain normal automatic spatial control")
+
     failed_tools = FakeTools(DTS, switch_ok=False)
     failed_controller = SpatialAudioController(
         configuration=FakeConfiguration(),

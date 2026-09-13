@@ -292,4 +292,5 @@ class JellyfinPlaybackProvider(PlaybackProvider):
             bitrate=video_stream.get("BitRate"),
             immersive_audio=immersive_audio,
             source="Jellyfin",
+            playback_client=session.get("Client"),
         )

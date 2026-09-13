@@ -59,3 +59,5 @@ class PlaybackRequest:
     bitrate: int | None = None
 
     source: str | None = None
+
+    playback_client: str | None = None

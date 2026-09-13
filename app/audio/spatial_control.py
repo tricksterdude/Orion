@@ -293,6 +293,33 @@ class SpatialAudioController:
         "Dolby Atmos": "{A289735D-FA3E-4E35-9D7D-B6F896ACB2E7}",
         "DTS:X": "{10201B4A-3322-4967-BF40-2CAA9BAFCA44}",
     }
+    # Jellyfin's own desktop players (the retired Jellyfin Desktop and
+    # its stable replacement, Jellyfin Media Player) send supported
+    # compressed formats directly to the HDMI receiver. Changing the
+    # Windows spatial format after playback has begun forces WASAPI to
+    # reopen that same device and can interrupt or crash the player.
+    # Other Jellyfin clients are deliberately not assumed to have the
+    # same passthrough behaviour.
+    PLAYER_MANAGED_CLIENTS = {
+        "jellyfin desktop",
+        "jellyfin media player",
+    }
+
+    @staticmethod
+    def _player_manages_immersive_audio(request):
+
+        source = str(
+            getattr(request, "source", None) or ""
+        ).strip().casefold()
+        client = str(
+            getattr(request, "playback_client", None) or ""
+        ).strip().casefold()
+
+        return (
+            source == "jellyfin"
+            and client
+            in SpatialAudioController.PLAYER_MANAGED_CLIENTS
+        )
 
     def __init__(
         self,
@@ -439,6 +466,18 @@ class SpatialAudioController:
                 "status": "not_required",
                 "changed": False,
                 "message": "The stream does not require an immersive format switch.",
+            }
+
+        if self._player_manages_immersive_audio(request):
+
+            return {
+                "status": "player_managed",
+                "changed": False,
+                "message": (
+                    "Jellyfin's desktop player is managing immersive "
+                    "HDMI audio; the Windows spatial format was left "
+                    "unchanged."
+                ),
             }
 
         with self._lock:
@@ -694,6 +733,18 @@ class SpatialAudioController:
                 "message": (
                     "The current Windows audio path was retained across "
                     "the playback handover."
+                ),
+            }
+
+        if self._player_manages_immersive_audio(request):
+
+            return {
+                "status": "player_managed",
+                "changed": False,
+                "message": (
+                    "Jellyfin's desktop player is managing immersive "
+                    "HDMI audio; the Windows spatial format was "
+                    "retained."
                 ),
             }
 

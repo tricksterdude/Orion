@@ -640,6 +640,18 @@ class PlaybackHistory:
                 ),
             )
 
+        elif status == "player_managed":
+
+            self._add_timeline_event(
+                "audio",
+                "skipped",
+                "Audio managed by Jellyfin's desktop player",
+                (
+                    "Orion left Windows spatial audio unchanged so the "
+                    "player could keep its direct HDMI connection."
+                ),
+            )
+
         elif status == "guided":
 
             self._add_timeline_event(
