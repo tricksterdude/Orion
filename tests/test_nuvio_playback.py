@@ -240,5 +240,70 @@ with tempfile.TemporaryDirectory() as tmp:
         "saved checkpoint after Orion restarts"
     )
 
+# Resume can attach to a remembered stream before the bridge's own
+# refetch of that title's streams has completed - unlike a fresh manual
+# selection, which necessarily waits for that response before the user
+# can pick anything. Without a retry, that attach would never be
+# matched, since nothing had been recorded for its fingerprint yet.
+resume_registry = NuvioStreamRegistry()
+resume_now = [200.0]
+resume_telemetry = NuvioPlaybackTelemetry(
+    registry=resume_registry,
+    clock=lambda: resume_now[0],
+)
+resume_requests = []
+resume_url = "https://media.invalid/resumed/signed/url"
+
+resume_provider = NuvioPlaybackProvider(
+    object(),
+    resume_requests.append,
+    lambda: None,
+    telemetry=resume_telemetry,
+    controller=Controller(),
+    probe=Probe([resume_url]),
+)
+resume_provider.start()
+
+resume_telemetry.consume(
+    "Debug: (StreamsRepo) Found 2 addons for stream "
+    "type=movie id=tt9999999"
+)
+resume_telemetry.consume(
+    "Debug: (NativePlayerControls) attach requested "
+    f"source=scheme=https length={len(resume_url)} "
+    f"hash={java_string_hash(resume_url)} headers=0"
+)
+
+time.sleep(0.1)
+assert resume_requests == []
+
+# The bridge's refetch of this title's streams only completes now,
+# after Nuvio already attached to the resumed stream.
+resume_registry.remember(
+    "movie",
+    "tt9999999",
+    [
+        {
+            "url": resume_url,
+            "behaviorHints": {
+                "filename": "Resumed.Cinema.Test.mkv"
+            },
+        }
+    ],
+)
+
+resume_telemetry.consume(
+    "Debug: (NativePlayerControls) updateControls "
+    "title=Cinema Test pos=1 duration=7200"
+)
+
+assert wait_for(lambda: len(resume_requests) == 1)
+resume_provider.stop()
+
+print(
+    "✓ Resume is matched once the bridge catches up, even though "
+    "it attached before the fingerprint was recorded"
+)
+
 print()
 print("✓ Nuvio playback provider test passed")
