@@ -5,6 +5,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
+from app.output_signal import OutputSignalReadModel
 from app.technical.video_signal import VideoSignalVerifier
 
 
@@ -14,7 +15,7 @@ class CinemaCheckupError(RuntimeError):
 
 class CinemaCheckup:
 
-    VERSION = 1
+    VERSION = 2
     STATUS_LABELS = {
         "healthy": "Ready",
         "warning": "Ready with notes",
@@ -26,6 +27,8 @@ class CinemaCheckup:
         "ffprobe": "Playback",
         "display": "Picture",
         "television": "Picture",
+        "output_signal": "Proof",
+        "output_signal_capability": "Proof",
         "audio_output": "Audio",
         "single_instance": "Foundation",
         "stremio": "Playback",
@@ -41,6 +44,7 @@ class CinemaCheckup:
         spatial_audio,
         history,
         video_signal=None,
+        output_signal=None,
         receiver_coordinator=None,
         nuvio=None,
         path="data/cinema_checkup.json",
@@ -54,6 +58,9 @@ class CinemaCheckup:
         self.history = history
         self.video_signal = (
             video_signal or VideoSignalVerifier()
+        )
+        self.output_signal = (
+            output_signal or OutputSignalReadModel()
         )
         self.receiver_coordinator = receiver_coordinator
         self.nuvio = nuvio
@@ -69,6 +76,7 @@ class CinemaCheckup:
         summary,
         guidance,
         detail=None,
+        acknowledgeable=True,
     ):
 
         return {
@@ -80,6 +88,7 @@ class CinemaCheckup:
             "summary": summary,
             "guidance": guidance,
             "detail": detail,
+            "acknowledgeable": bool(acknowledgeable),
         }
 
     def _profile_check(self, profile):
@@ -523,8 +532,12 @@ class CinemaCheckup:
         )
         immersive = playback.get("immersive_audio")
         receiver_mode = receiver.get("sound_mode")
-        match_quality = receiver.get("match_quality")
-        matches = receiver.get("matches_expected_audio")
+        match_quality = receiver.get(
+            "listening_mode_match_quality"
+        )
+        matches = receiver.get(
+            "listening_mode_matches_source"
+        )
         details = []
 
         if audio:
@@ -547,27 +560,30 @@ class CinemaCheckup:
             matches is True
             or match_quality in {"exact", "compatible"}
         ):
-            status = "healthy"
+            status = "warning"
             summary = (
-                "The settled receiver mode matched the recent immersive "
-                "audio family."
-            )
-            guidance = "No action is required."
-        elif immersive and matches is False:
-            status = "action_required"
-            summary = (
-                "The settled receiver mode did not match the recent "
-                "immersive audio family."
+                "The receiver listening-mode label was consistent with the "
+                "source family, but it did not verify the received signal."
             )
             guidance = (
-                "Review Playback History and the Windows spatial-audio "
-                "setting before the next title."
+                "Treat the source, Windows endpoint and listening-mode label "
+                "as separate facts."
+            )
+        elif immersive and matches is False:
+            status = "warning"
+            summary = (
+                "The source and receiver listening-mode label differed, but "
+                "the label alone cannot verify an audio mismatch."
+            )
+            guidance = (
+                "Review Playback History if needed; Orion has no independent "
+                "receiver input-signal proof for this session."
             )
         elif immersive:
             status = "warning"
             summary = (
                 "The immersive source audio was identified, but receiver "
-                "confirmation was unavailable."
+                "input-signal verification was unavailable."
             )
             guidance = (
                 "Confirm receiver monitoring in Setup if end-to-end audio "
@@ -576,7 +592,8 @@ class CinemaCheckup:
         elif output.get("name"):
             status = "healthy"
             summary = (
-                "The recent source audio and Windows output were observed."
+                "The recent source audio and Windows endpoint were observed; "
+                "this does not verify the receiver input signal."
             )
             guidance = "No action is required."
         else:
@@ -597,6 +614,92 @@ class CinemaCheckup:
             " · ".join(details) or None,
         )
 
+    def _output_signal_check(self):
+
+        try:
+            sessions = self.history.read(limit=1)
+        except Exception:
+            sessions = []
+
+        if not sessions:
+            return self._check(
+                "output_signal",
+                "Proof",
+                "Independent output verification",
+                "warning",
+                "No completed playback session is available to verify yet.",
+                "Play and stop one title, then run Cinema Checkup again.",
+                acknowledgeable=False,
+            )
+
+        observation = self.output_signal.from_session(sessions[0])
+        picture = observation["picture"]
+        audio = observation["audio"]
+        detail = (
+            f"Picture: {picture['status_label']} · "
+            f"Audio: {audio['status_label']}"
+        )
+
+        if (
+            picture["status"] == "verified"
+            and audio["status"] == "verified"
+        ):
+            return self._check(
+                "output_signal",
+                "Proof",
+                "Independent output verification",
+                "healthy",
+                "Independent picture and audio facts were verified.",
+                "No action is required.",
+                detail,
+                acknowledgeable=False,
+            )
+
+        if observation["status"] == "ambiguous":
+            return self._check(
+                "output_signal",
+                "Proof",
+                "Independent output verification",
+                "warning",
+                "Output details were returned without enough proof to use.",
+                (
+                    "Orion has hidden the unclear values and kept source and "
+                    "Windows facts separate."
+                ),
+                detail,
+                acknowledgeable=False,
+            )
+
+        if observation["status"] == "verified":
+            return self._check(
+                "output_signal",
+                "Proof",
+                "Independent output verification",
+                "warning",
+                "Only part of the output signal was independently verified.",
+                (
+                    "Treat the remaining picture or audio details as "
+                    "unavailable; do not infer them from source metadata or "
+                    "device labels."
+                ),
+                detail,
+                acknowledgeable=False,
+            )
+
+        return self._check(
+            "output_signal",
+            "Proof",
+            "Independent output verification",
+            "warning",
+            observation["summary"],
+            (
+                "No setting change is required. Orion will continue to report "
+                "verification as unavailable rather than infer it."
+            ),
+            detail,
+            acknowledgeable=False,
+        )
+
     @staticmethod
     def _diagnostic_checks(snapshot):
 
@@ -614,6 +717,9 @@ class CinemaCheckup:
                 check["label"] = CinemaCheckup.STATUS_LABELS[
                     status
                 ]
+
+            if check.get("id") == "output_signal_capability":
+                check["acknowledgeable"] = False
 
             checks.append(check)
 
@@ -725,6 +831,7 @@ class CinemaCheckup:
                     self._playback_evidence_check(),
                     self._picture_signal_check(profile),
                     self._audio_signal_check(),
+                    self._output_signal_check(),
                 ]
             )
             status, counts = self._summary(checks)
@@ -739,6 +846,11 @@ class CinemaCheckup:
                 "counts": counts,
                 "checks": checks,
                 "notes_acknowledged": False,
+                "has_acknowledgeable_notes": (
+                    self._has_acknowledgeable_notes(
+                        {"checks": checks}
+                    )
+                ),
             }
             self._write(snapshot)
             return copy.deepcopy(snapshot)
@@ -771,7 +883,10 @@ class CinemaCheckup:
         result["checks"] = [
             check
             for check in result["checks"]
-            if check.get("status") != "warning"
+            if (
+                check.get("status") != "warning"
+                or check.get("acknowledgeable") is False
+            )
         ]
         status, counts = cls._summary(result["checks"])
         result["status"] = status
@@ -779,7 +894,17 @@ class CinemaCheckup:
         result["label"] = cls.STATUS_LABELS[status]
         result["counts"] = counts
         result["notes_acknowledged"] = False
+        result["has_acknowledgeable_notes"] = False
         return result
+
+    @staticmethod
+    def _has_acknowledgeable_notes(snapshot):
+
+        return any(
+            check.get("status") == "warning"
+            and check.get("acknowledgeable") is not False
+            for check in snapshot.get("checks", [])
+        )
 
     def latest(self):
 
@@ -796,6 +921,9 @@ class CinemaCheckup:
 
         result["notes_acknowledged"] = False
         result["display_status"] = result["status"]
+        result["has_acknowledgeable_notes"] = (
+            self._has_acknowledgeable_notes(result)
+        )
         return result
 
     def acknowledge_notes(self):
@@ -814,6 +942,9 @@ class CinemaCheckup:
                 )
 
             if latest["status"] != "warning":
+                return False
+
+            if not self._has_acknowledgeable_notes(latest):
                 return False
 
             cleared = self._without_notes(latest)

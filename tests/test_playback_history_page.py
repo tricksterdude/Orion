@@ -101,8 +101,8 @@ try:
                 "sound_mode": "DOLBY ATMOS",
                 "selected_input": "GAME",
                 "expected_immersive_audio": "Dolby Atmos",
-                "matches_expected_audio": True,
-                "match_quality": "exact",
+                "listening_mode_matches_source": True,
+                "listening_mode_match_quality": "exact",
             },
             "audio_control": {
                 "status": "switched",
@@ -241,7 +241,14 @@ try:
         assert "Dolby Access" in page
         assert "Denon / Marantz" in page
         assert "DOLBY ATMOS" in page
-        assert "Exact immersive mode" in page
+        assert "Windows display request" in page
+        assert "Windows-reported/requested only; not HDMI proof" in page
+        assert "Independent picture verification unavailable" in page
+        assert "Listening-mode label only; not received-audio proof" in page
+        assert "Independent audio verification unavailable" in page
+        assert "Exact immersive mode" not in page
+        assert "Matches stream audio" not in page
+        assert "Does not match stream audio" not in page
         assert "Spatial format switched automatically" in page
         assert "Previous spatial format restored" in page
         assert "AVR prepared automatically" in page

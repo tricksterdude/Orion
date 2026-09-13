@@ -61,6 +61,7 @@ from app.media.title import friendly_media_title
 from app.nuvio_controller import NuvioController
 from app.nuvio_bridge import nuvio_aiostreams_bridge
 from app.onboarding import OnboardingAssistant, OnboardingError
+from app.output_signal import OutputSignalReadModel
 from app.playback.history import PlaybackHistory
 from app.player_capabilities import PlayerCapabilityRegistry
 from app.providers.failover import provider_failover_status
@@ -2391,6 +2392,10 @@ def history_view_route():
         }
 
     for session in sessions:
+
+        session["output_signal"] = (
+            OutputSignalReadModel.from_session(session)
+        )
 
         playback_data = session.get(
             "playback"

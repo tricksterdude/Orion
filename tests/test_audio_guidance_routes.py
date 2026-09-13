@@ -50,7 +50,7 @@ try:
             "available": True,
             "name": "Denon / Marantz",
             "sound_mode": "DTS:X MSTR",
-            "matches_expected_audio": False,
+            "listening_mode_matches_source": False,
         },
         settled=True,
     )

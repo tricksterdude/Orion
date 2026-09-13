@@ -112,6 +112,10 @@ class FakeReceiverManager:
 
         return self.result
 
+    def configured(self):
+
+        return None
+
 
 class FakeTelevisionManager:
 
@@ -267,11 +271,11 @@ try:
         services=services
     )
 
-    assert snapshot["status"] == "healthy"
-    assert snapshot["label"] == "Healthy"
+    assert snapshot["status"] == "warning"
+    assert snapshot["label"] == "Warning"
     assert snapshot["counts"] == {
         "healthy": 9,
-        "warning": 0,
+        "warning": 1,
         "action_required": 0,
     }
     assert [
@@ -284,12 +288,22 @@ try:
         "display",
         "audio_output",
         "television",
+        "output_signal_capability",
         "single_instance",
         "stremio",
         "services",
     ]
 
-    print("✓ Healthy system produces a healthy summary")
+    output_check = next(
+        check
+        for check in snapshot["checks"]
+        if check["id"] == "output_signal_capability"
+    )
+    assert output_check["status"] == "warning"
+    assert "cannot independently report" in output_check["summary"]
+    assert "HDR/Dolby Vision: unavailable" in output_check["detail"]
+
+    print("✓ Healthy foundations still disclose unavailable signal proof")
 
     audio_check = next(
         check

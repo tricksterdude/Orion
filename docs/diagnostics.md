@@ -21,12 +21,18 @@ Orion checks:
 - FFprobe is available for playback metadata analysis.
 - The current Windows display mode can be read.
 - A configured, paired LG webOS television answers read-only status requests.
+- Configured television and receiver adapters declare whether they can supply
+  independent resolution, refresh-rate, dynamic-range and audio-format facts.
 - Only one independent Orion runtime is active.
 - Stremio is installed or AIOStreams detection is ready when Stremio is open.
 - Configured service health endpoints are responding.
 
 The checks do not start or stop containers, launch or close Stremio, change
 the display mode, control the television, or modify Orion's configuration.
+The output-proof capability check does not contact hardware. With the current
+LG and Denon/Marantz adapters it remains a visible **Warning**, because their
+supported read-only APIs do not supply those signal facts. This warning is an
+honest capability boundary, not a request to change a setting.
 
 Results are cached briefly so normal homepage refreshes do not repeatedly
 start dependency checks. Use **Run checks again** on the diagnostics page to

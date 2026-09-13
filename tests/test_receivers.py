@@ -336,10 +336,10 @@ mismatch = manager.observe(
     SimpleNamespace(immersive_audio="Dolby Atmos")
 )
 
-assert matching["matches_expected_audio"] is True
-assert mismatch["matches_expected_audio"] is False
-assert matching["match_quality"] == "exact"
-assert mismatch["match_quality"] == "mismatch"
+assert matching["listening_mode_matches_source"] is True
+assert mismatch["listening_mode_matches_source"] is False
+assert matching["listening_mode_match_quality"] == "exact"
+assert mismatch["listening_mode_match_quality"] == "mismatch"
 
 
 class DolbyCompatibleAdapter(FakeAdapter):
@@ -366,8 +366,8 @@ compatible = ReceiverManager(
     SimpleNamespace(immersive_audio="Dolby Atmos")
 )
 
-assert compatible["matches_expected_audio"] is True
-assert compatible["match_quality"] == "compatible"
+assert compatible["listening_mode_matches_source"] is True
+assert compatible["listening_mode_match_quality"] == "compatible"
 
 disabled = ReceiverManager(
     configuration=FakeConfiguration(adapter="none", host=""),

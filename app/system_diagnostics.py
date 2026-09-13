@@ -16,6 +16,7 @@ from app.display.adapter import DisplayAdapter
 from app.docker_cli import docker_executable
 from app.ffprobe_cli import ffprobe_executable
 from app.local_configuration import LocalConfiguration
+from app.output_signal import OutputSignalReadModel
 from app.receivers.manager import ReceiverManager
 from app.stremio_controller import StremioController
 from app.secure_settings import SecureSettingsStore
@@ -51,6 +52,7 @@ class SystemDiagnostics:
         spatial_processors_factory=None,
         receiver_manager=None,
         television_manager=None,
+        output_signal=None,
         command_runner=None,
         process_iter=None,
         clock=None,
@@ -102,6 +104,9 @@ class SystemDiagnostics:
                     )
                 ),
             )
+        )
+        self.output_signal = (
+            output_signal or OutputSignalReadModel()
         )
         self.command_runner = (
             command_runner or self._run_command
@@ -758,6 +763,96 @@ class SystemDiagnostics:
             "Read-only LG webOS status is available; the address is excluded.",
         )
 
+    def _output_signal_check(self):
+
+        try:
+            television = self.television_manager.configured()
+            receiver = self.receiver_manager.configured()
+            capabilities = self.output_signal.configured_capabilities(
+                television_adapter=television,
+                receiver_adapter=receiver,
+            )
+        except Exception:
+            return self._check(
+                "output_signal_capability",
+                "Independent output verification",
+                "warning",
+                "Orion could not safely read the configured signal capabilities.",
+                "Review the television and receiver selections in Setup.",
+                report_detail=(
+                    "Configured signal capabilities could not be read safely."
+                ),
+            )
+
+        picture = capabilities["picture"]
+        audio = capabilities["audio"]
+        detail = (
+            "Resolution: "
+            + ("available" if picture["resolution"] else "unavailable")
+            + " · refresh rate: "
+            + ("available" if picture["refresh_rate"] else "unavailable")
+            + " · HDR/Dolby Vision: "
+            + ("available" if picture["dynamic_range"] else "unavailable")
+            + " · audio format: "
+            + ("available" if audio["format"] else "unavailable")
+        )
+
+        if capabilities["all_available"]:
+            return self._check(
+                "output_signal_capability",
+                "Independent output verification",
+                "healthy",
+                (
+                    "The configured adapters can report every independent "
+                    "picture and audio signal fact."
+                ),
+                "Verified facts will appear after a completed playback session.",
+                detail,
+                (
+                    "Independent signal capability is available; no source, "
+                    "device or address details are included."
+                ),
+            )
+
+        if capabilities["any_available"]:
+            return self._check(
+                "output_signal_capability",
+                "Independent output verification",
+                "warning",
+                (
+                    "The configured adapters can report only part of the "
+                    "transported picture and audio signal."
+                ),
+                (
+                    "Orion will verify supported facts and leave every "
+                    "remaining fact unavailable."
+                ),
+                detail,
+                (
+                    "Independent signal capability is partial; no source, "
+                    "device or address details are included."
+                ),
+            )
+
+        return self._check(
+            "output_signal_capability",
+            "Independent output verification",
+            "warning",
+            (
+                "The configured adapters cannot independently report the "
+                "transported picture or audio signal."
+            ),
+            (
+                "No setting change is required. Orion will report verification "
+                "as unavailable rather than infer it."
+            ),
+            detail,
+            (
+                "Independent resolution, refresh-rate, HDR/Dolby Vision and "
+                "audio-format verification are unavailable."
+            ),
+        )
+
     @staticmethod
     def _is_orion_command(command_line):
 
@@ -1006,6 +1101,11 @@ class SystemDiagnostics:
                 "television",
                 "Television monitor",
                 self._television_check,
+            ),
+            (
+                "output_signal_capability",
+                "Independent output verification",
+                self._output_signal_check,
             ),
             (
                 "single_instance",

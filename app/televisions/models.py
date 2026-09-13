@@ -7,6 +7,9 @@ class TelevisionCapabilities:
     power_state: bool = False
     foreground_app: bool = False
     picture_mode: bool = False
+    signal_resolution: bool = False
+    signal_refresh_rate: bool = False
+    signal_dynamic_range: bool = False
     control: bool = False
 
     def as_dict(self):
@@ -25,6 +28,7 @@ class TelevisionStatus:
     foreground_app: str | None = None
     picture_mode: str | None = None
     output_verified: bool = False
+    signal: dict | None = None
 
     def as_dict(self):
         document = asdict(self)

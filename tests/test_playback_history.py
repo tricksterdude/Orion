@@ -65,8 +65,8 @@ class FakeReceiverManager:
             "sound_mode": sound_mode,
             "selected_input": "GAME",
             "expected_immersive_audio": "Dolby Atmos",
-            "matches_expected_audio": True,
-            "match_quality": "exact",
+            "listening_mode_matches_source": True,
+            "listening_mode_match_quality": "exact",
         }
 
 
@@ -256,7 +256,7 @@ with TemporaryDirectory() as temporary_directory:
     assert record["audio_processing"]["processor"] == "Dolby Access"
     assert record["audio_processing"]["control"] == "observe_only"
     assert record["receiver"]["sound_mode"] == "DOLBY ATMOS"
-    assert record["receiver"]["matches_expected_audio"] is True
+    assert record["receiver"]["listening_mode_matches_source"] is True
     assert record["audio_control"]["status"] == "switched"
     assert record["audio_restored"] is True
     assert record["receiver_control"]["status"] == "prepared"

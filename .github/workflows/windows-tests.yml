@@ -51,6 +51,7 @@ jobs:
             "tests/test_ffprobe_cli.py",
             "tests/test_ffprobe_metadata.py",
             "tests/test_video_signal.py",
+            "tests/test_output_signal.py",
             "tests/test_media_probes.py",
             "tests/test_windows_audio_output.py",
             "tests/test_spatial_audio.py",

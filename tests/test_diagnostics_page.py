@@ -28,6 +28,15 @@ SNAPSHOT = {
             "detail": None,
         },
         {
+            "id": "output_signal_capability",
+            "name": "Independent output signal",
+            "status": "warning",
+            "label": "Warning",
+            "summary": "Independent output-signal verification is unavailable.",
+            "guidance": "No setting change is required.",
+            "detail": "Resolution: unavailable · Audio format: unavailable.",
+        },
+        {
             "id": "services",
             "name": "Configured services",
             "status": "warning",
@@ -103,6 +112,8 @@ try:
     assert "Overall state" in page
     assert "Warning" in page
     assert "Docker engine" in page
+    assert "Independent output signal" in page
+    assert "Independent output-signal verification is unavailable." in page
     assert "Configured services" in page
     assert "Playback analysis" in page
     assert "What to do:" in page

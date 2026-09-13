@@ -114,6 +114,14 @@ verification. Orion can compare source metadata with the configured display
 capability, but it does not claim that Windows, the GPU, HDMI path or television
 rendered HDR until a future output adapter can measure that independently.
 
+One fail-closed output-signal read model owns that boundary for history,
+diagnostics and Cinema Checkup. It accepts only allow-listed values accompanied
+by an adapter capability, an explicit verified status and an independent-
+observation marker. Legacy records, Windows mode requests, TV picture presets
+and AVR listening-mode labels cannot satisfy the contract. Unsupported facts
+are **Unavailable**; malformed or contradictory claims are **Unclear** and their
+values are hidden. The model copies no titles, addresses, device names or URLs.
+
 An optional LG OLED/webOS adapter adds television-side observations without
 becoming a remote control. Its protocol allowlist contains only power-state,
 foreground-app, system-information and picture-preset reads. The approval key

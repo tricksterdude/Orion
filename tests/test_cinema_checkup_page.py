@@ -10,7 +10,7 @@ print()
 
 
 SNAPSHOT = {
-    "version": 1,
+    "version": 2,
     "generated_at": "2026-09-05T12:00:00+00:00",
     "status": "warning",
     "label": "Ready with notes",
@@ -43,6 +43,24 @@ SNAPSHOT = {
     ],
 }
 
+PERSISTENT_SNAPSHOT = {
+    **SNAPSHOT,
+    "has_acknowledgeable_notes": False,
+    "checks": [
+        {
+            "id": "output_signal",
+            "category": "Proof",
+            "name": "Independent output verification",
+            "status": "warning",
+            "label": "Ready with notes",
+            "summary": "Independent picture and audio verification is unavailable.",
+            "guidance": "No setting change is required.",
+            "detail": "Picture: Unavailable · Audio: Unavailable",
+            "acknowledgeable": False,
+        },
+    ],
+}
+
 
 class FakeCheckup:
 
@@ -50,10 +68,11 @@ class FakeCheckup:
 
         self.calls = []
         self.acknowledged = 0
+        self.snapshot = SNAPSHOT
 
     def latest(self):
 
-        return SNAPSHOT
+        return self.snapshot
 
     def acknowledge_notes(self):
 
@@ -145,6 +164,16 @@ try:
     assert fake_checkup.acknowledged == 1
 
     print("✓ Checkup notes can be marked as read safely")
+
+    fake_checkup.snapshot = PERSISTENT_SNAPSHOT
+    persistent_response = client.get("/checkup")
+    persistent_page = persistent_response.get_data(as_text=True)
+    assert "Independent output verification" in persistent_page
+    assert "Mark notes as read" not in persistent_page
+
+    print("✓ Missing signal proof stays visible and cannot be dismissed")
+
+    fake_checkup.snapshot = SNAPSHOT
 
     run_response = client.post(
         "/checkup/run",

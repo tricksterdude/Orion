@@ -31,6 +31,7 @@ class ReceiverStatus:
     muted: bool | None = None
     sound_mode: str | None = None
     signal_format: str | None = None
+    signal: dict | None = None
     error: str | None = None
 
     def as_dict(self):
