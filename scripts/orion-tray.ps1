@@ -7,7 +7,16 @@ $ErrorActionPreference = "Stop"
 $script:ProjectRoot = [System.IO.Path]::GetFullPath(
     (Join-Path $PSScriptRoot "..")
 )
-$script:Pythonw = Join-Path $script:ProjectRoot ".venv\Scripts\pythonw.exe"
+$script:PackagedPythonw = Join-Path $script:ProjectRoot "runtime\pythonw.exe"
+$script:DevelopmentPythonw = Join-Path $script:ProjectRoot ".venv\Scripts\pythonw.exe"
+$script:Pythonw = if (
+    Test-Path -LiteralPath $script:PackagedPythonw -PathType Leaf
+) {
+    $script:PackagedPythonw
+}
+else {
+    $script:DevelopmentPythonw
+}
 $script:Background = Join-Path $script:ProjectRoot "background.py"
 $script:IconPath = Join-Path $script:ProjectRoot "assets\orion.ico"
 $script:LauncherScript = Join-Path $script:ProjectRoot "scripts\orion-launch.vbs"
