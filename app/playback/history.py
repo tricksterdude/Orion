@@ -243,7 +243,7 @@ class PlaybackHistory:
             title = "Nuvio playback identified"
             detail = (
                 "Nuvio is playing through the local “AIOStreams via "
-                "Orion” bridge; Orion matched the selected stream."
+                "StreamGaffer” bridge; StreamGaffer matched the selected stream."
             )
 
         elif source == "AIOStreams":
@@ -251,7 +251,7 @@ class PlaybackHistory:
             title = "Stremio playback identified"
             detail = (
                 "Stremio is playing through its own direct AIOStreams "
-                "add-on; Orion is monitoring the selected stream."
+                "add-on; StreamGaffer is monitoring the selected stream."
             )
 
         else:

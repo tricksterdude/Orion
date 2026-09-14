@@ -366,7 +366,7 @@ with TemporaryDirectory() as temporary_directory:
         for event in history.current["timeline"]
     )
     assert "its own direct AIOStreams add-on" in stremio_timeline
-    assert "local “AIOStreams via Orion” bridge" not in stremio_timeline
+    assert "local “AIOStreams via StreamGaffer” bridge" not in stremio_timeline
 
     nuvio_request = replace(
         request,
@@ -399,7 +399,7 @@ with TemporaryDirectory() as temporary_directory:
         event["detail"]
         for event in history.current["timeline"]
     )
-    assert "local “AIOStreams via Orion” bridge" in nuvio_timeline
+    assert "local “AIOStreams via StreamGaffer” bridge" in nuvio_timeline
     assert "its own direct AIOStreams add-on" not in nuvio_timeline
     assert "private.example" not in nuvio_timeline
     assert "receiver password" not in nuvio_timeline

@@ -201,7 +201,7 @@ class SetupProfileManager:
 
         if len(profiles) > cls.MAX_DISPLAY_PROFILES:
             raise SetupProfileError(
-                "Orion supports up to 16 saved display profiles."
+                "StreamGaffer supports up to 16 saved display profiles."
             )
 
         validated = []
@@ -489,7 +489,7 @@ class SetupProfileManager:
         if receiver_input_control and not receiver_input:
 
             raise SetupProfileError(
-                "Enter the receiver input Orion should select."
+                "Enter the receiver input StreamGaffer should select."
             )
 
         if receiver_control == "automatic":
@@ -721,14 +721,14 @@ class SetupProfileManager:
 
         if not isinstance(profile, dict):
             raise SetupProfileError(
-                "The Orion profile is invalid."
+                "The StreamGaffer profile is invalid."
             )
 
         version = profile.get("version")
 
         if version != cls.VERSION:
             raise SetupProfileError(
-                "This Orion profile version is not supported."
+                "This StreamGaffer profile version is not supported."
             )
 
         providers = cls._providers(
@@ -905,7 +905,7 @@ class SetupProfileManager:
                 raise
 
             raise SetupProfileError(
-                "Orion could not save the profile; the previous profile was restored."
+                "StreamGaffer could not save the profile; the previous profile was restored."
             ) from error
 
         return backup
@@ -914,7 +914,7 @@ class SetupProfileManager:
 
         if not content or len(content) > self.MAX_IMPORT_BYTES:
             raise SetupProfileError(
-                "Choose a valid Orion profile smaller than 256 KB."
+                "Choose a valid StreamGaffer profile smaller than 256 KB."
             )
 
         try:
@@ -923,7 +923,7 @@ class SetupProfileManager:
             )
         except (UnicodeError, ValueError) as error:
             raise SetupProfileError(
-                "The selected file is not a valid Orion profile."
+                "The selected file is not a valid StreamGaffer profile."
             ) from error
 
         return self.save(profile)

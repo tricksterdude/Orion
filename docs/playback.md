@@ -73,7 +73,11 @@ spatial-audio and receiver checkpoints and rejoins that session. If no active
 media evidence appears, the normal interrupted-session restoration runs. A
 player process by itself is never treated as proof of playback.
 
-Orion resolves FFprobe from the active command path, an explicit `ORION_FFPROBE` override, the current user's WinGet links, standard FFmpeg installations, or Chocolatey. This keeps technical analysis available when Orion runs in the background with a different `PATH` from an interactive terminal.
+Orion resolves FFprobe from the active command path, an explicit
+`STREAMGAFFER_FFPROBE` override (legacy `ORION_FFPROBE` is still accepted),
+the current user's WinGet links, standard FFmpeg installations, or Chocolatey.
+This keeps technical analysis available when Orion runs in the background with
+a different `PATH` from an interactive terminal.
 
 ### Provider failover
 

@@ -317,7 +317,7 @@ with TemporaryDirectory() as directory:
     assert result["status"] == "action_required"
     nuvio_check = find_check(result, "nuvio")
     assert nuvio_check["status"] == "action_required"
-    assert "without Orion's playback detection" in (
+    assert "without StreamGaffer's playback detection" in (
         nuvio_check["summary"]
     )
 
@@ -329,7 +329,7 @@ with TemporaryDirectory() as directory:
     assert "detection active" in running_check["summary"]
 
     print(
-        "✓ Nuvio running without Orion's capture is a persistent, "
+        "✓ Nuvio running without StreamGaffer's capture is a persistent, "
         "actionable warning, and clears once capture is confirmed active"
     )
 

@@ -3,6 +3,8 @@ import shutil
 from functools import lru_cache
 from pathlib import Path
 
+from app.product_identity import ffprobe_override
+
 try:
 
     import winreg
@@ -67,13 +69,11 @@ def _registry_path():
 
 def _candidate_paths():
 
-    configured = os.environ.get(
-        "ORION_FFPROBE"
-    )
+    configured = ffprobe_override()
 
     if configured:
 
-        yield Path(configured.strip('"'))
+        yield Path(configured)
 
     local_app_data_roots = []
 
@@ -150,9 +150,7 @@ def _candidate_paths():
 @lru_cache(maxsize=1)
 def ffprobe_executable():
 
-    configured = os.environ.get(
-        "ORION_FFPROBE"
-    )
+    configured = ffprobe_override()
 
     if not configured:
 

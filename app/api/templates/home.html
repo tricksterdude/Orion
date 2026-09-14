@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Orion</title>
+    <title>StreamGaffer</title>
 
     <style>
         :root {
@@ -391,9 +391,9 @@
             <div class="brand-row">
                 <div>
                     <p class="eyebrow">Home Cinema</p>
-                    <h1>Orion</h1>
+                    <h1>StreamGaffer</h1>
                     <p class="subtitle">
-                        Launch a player and let Orion coordinate the cinema.
+                        Launch a player and let StreamGaffer coordinate the cinema.
                     </p>
                 </div>
 
@@ -501,7 +501,7 @@
             </div>
 
             <p id="audio-guidance-summary" class="signal-summary">
-                Orion is checking the current cinema signal.
+                StreamGaffer is checking the current cinema signal.
             </p>
 
             <div class="signal-grid">
@@ -561,7 +561,7 @@
             </div>
         </section>
 
-        <nav class="controls" aria-label="Orion controls">
+        <nav class="controls" aria-label="StreamGaffer controls">
             <a class="control-button {% if cinema_checkup and cinema_checkup.get('display_status', cinema_checkup.status) == 'healthy' %}state-green{% elif cinema_checkup and cinema_checkup.status == 'action_required' %}state-red{% else %}state-amber{% endif %}" href="{{ url_for('home.cinema_checkup_route') }}">
                 <span class="control-title">Cinema Checkup</span>
                 <span class="control-status"><span class="dot"></span>{% if cinema_checkup %}{{ cinema_checkup.label }}{% else %}Run your first checkup{% endif %}</span>
@@ -611,7 +611,7 @@
             const applyStatus = (data) => {
                 notice.hidden = data.state !== "failed";
                 label.textContent = data.label || "Playback needs attention";
-                summary.textContent = data.summary || "Orion could not read the playback details.";
+                summary.textContent = data.summary || "StreamGaffer could not read the playback details.";
             };
 
             const refresh = async () => {
@@ -643,7 +643,7 @@
                             : "state-red"
                 );
                 label.textContent = data.label || "Monitoring fallback";
-                summary.textContent = data.summary || "Orion is checking playback connections.";
+                summary.textContent = data.summary || "StreamGaffer is checking playback connections.";
             };
 
             const refresh = async () => {
@@ -733,7 +733,7 @@
                 label.className = `signal-state ${stateClass(data.status)}`;
                 labelText.textContent = data.label || "Monitoring";
                 mode.textContent = data.healing?.enabled ? "Bounded self-healing" : "Read-only observation";
-                summary.textContent = data.summary || "Orion is observing the active cinema state.";
+                summary.textContent = data.summary || "StreamGaffer is observing the active cinema state.";
 
                 Object.entries(data.components || {}).forEach(([name, component]) => {
                     const card = panel.querySelector(`[data-cinema-component="${name}"]`);
@@ -791,15 +791,15 @@
                 const receiverName = data.receiver_name || "The receiver";
                 const receiverMode = data.receiver_mode || "an unknown mode";
                 let automatic = "";
-                if (data.control_status === "switched") automatic = `Orion automatically selected ${data.processor || expected}. `;
+                if (data.control_status === "switched") automatic = `StreamGaffer automatically selected ${data.processor || expected}. `;
                 if (data.control_status === "current") automatic = `${data.processor || expected} was already selected. `;
                 if (data.state === "matched") return `${automatic}${receiverName}'s listening-mode label is ${receiverMode}; that label does not verify the received signal.`;
                 if (data.state === "compatible") return `${automatic}${receiverName}'s listening-mode label is consistent with ${expected}; that label does not verify the received signal.`;
                 if (data.state === "mismatch") return `The ${expected} source and ${receiverName}'s listening-mode label differ; the label alone cannot verify an audio mismatch.`;
-                if (data.state === "unavailable") return "Orion cannot currently read the configured receiver.";
-                if (data.state === "recovery_failed") return "Orion could not restore the saved Windows spatial-audio format.";
-                if (data.state === "checking") return "Orion is waiting for the receiver mode to settle.";
-                return "Orion is observing the current cinema signal.";
+                if (data.state === "unavailable") return "StreamGaffer cannot currently read the configured receiver.";
+                if (data.state === "recovery_failed") return "StreamGaffer could not restore the saved Windows spatial-audio format.";
+                if (data.state === "checking") return "StreamGaffer is waiting for the receiver mode to settle.";
+                return "StreamGaffer is observing the current cinema signal.";
             };
 
             const applyStatus = (data) => {

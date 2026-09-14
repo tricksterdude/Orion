@@ -16,8 +16,8 @@ class JellyfinConfigurationError(RuntimeError):
 class JellyfinController:
 
     REQUEST_TIMEOUT = 3.0
-    CLIENT_NAME = "Orion"
-    DEVICE_NAME = "Orion"
+    CLIENT_NAME = "StreamGaffer"
+    DEVICE_NAME = "StreamGaffer"
     DEVICE_ID = "orion-home-cinema"
     CLIENT_VERSION = "1.0"
     HOST_PATTERN = re.compile(

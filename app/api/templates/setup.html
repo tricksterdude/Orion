@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
-    <title>System Setup · Orion</title>
+    <title>System Setup · StreamGaffer</title>
 
     <style>
         :root {
@@ -415,14 +415,14 @@
 <body>
     <main class="page">
         <a class="back" href="{{ url_for('home.home_route') }}">
-            ← Back to Orion
+            ← Back to StreamGaffer
         </a>
 
         <header>
             <p class="eyebrow">One-page guided setup</p>
-            <h1>Set up Orion</h1>
+            <h1>Set up StreamGaffer</h1>
             <p class="subtitle">
-                Orion has detected what it safely can. Review the
+                StreamGaffer has detected what it safely can. Review the
                 pre-filled choices once, adjust anything unusual, then
                 confirm the whole cinema system with one button.
             </p>
@@ -440,7 +440,7 @@
                         id="restart-orion-button"
                         class="button"
                     >
-                        Restart Orion now
+                        Restart StreamGaffer now
                     </button>
                 {% endif %}
             </div>
@@ -589,7 +589,7 @@
                                 {% endfor %}
                             </select>
                             <p class="hint">
-                                Choose which physical screen Orion should
+                                Choose which physical screen StreamGaffer should
                                 switch during cinema playback. Leave this on
                                 Automatic to keep using whatever Windows
                                 currently treats as the primary display.
@@ -640,13 +640,13 @@
                             id="display-refresh-guidance"
                             class="hint field-full"
                         >
-                            Orion switches a
+                            StreamGaffer switches a
                             <span class="desktop-refresh-guidance-value">{{ profile.media.display.desktop_refresh_rate }}</span>
                             Hz desktop to the stream's native rate during
                             playback, then restores
                             <span class="desktop-refresh-guidance-value">{{ profile.media.display.desktop_refresh_rate }}</span>
                             Hz afterwards. A refresh-only change may use QMS
-                            when the complete HDMI chain supports it, but Orion
+                            when the complete HDMI chain supports it, but StreamGaffer
                             does not claim that QMS was used.
                         </p>
                         <label class="choice">
@@ -666,7 +666,7 @@
                             Enable bounded active-session self-healing
                         </label>
                         <p class="hint field-full">
-                            Off by default. Orion waits for three identical
+                            Off by default. StreamGaffer waits for three identical
                             mismatch observations and only retries a verified,
                             checkpointed automatic action twice per component.
                             Later or unfamiliar changes are treated as manual.
@@ -718,7 +718,7 @@
                             <p class="hint">
                                 Save the profile first, then pair once while the
                                 LG television is on. The approval key is kept in
-                                Windows-protected storage. Orion can only ask for
+                                Windows-protected storage. StreamGaffer can only ask for
                                 status; it cannot change power, inputs or picture
                                 settings.
                             </p>
@@ -737,7 +737,7 @@
                                     {% endif %}
                                 </button>
                                 <span class="hint">
-                                    The TV will ask you to approve Orion on screen.
+                                    The TV will ask you to approve StreamGaffer on screen.
                                 </span>
                             </div>
                         </details>
@@ -748,8 +748,8 @@
                     <header class="panel-header">
                         <h2>Playback and audio</h2>
                         <p>
-                            Select the playback adapters Orion should watch.
-                            Orion follows the audio format of each playing
+                            Select the playback adapters StreamGaffer should watch.
+                            StreamGaffer follows the audio format of each playing
                             file. AVR control is not enabled by the receiver
                             description.
                         </p>
@@ -776,7 +776,7 @@
                                     Nuvio Desktop {{ onboarding.nuvio.version or '' }}
                                     was detected. Turn on Nuvio playback
                                     monitoring below
-                                    and install Orion's local bridge manifest from
+                                    and install StreamGaffer's local bridge manifest from
                                     the homepage for automatic stream analysis.
                                 </p>
                             {% endif %}
@@ -835,7 +835,7 @@
                                         value="{{ profile.media.audio.receiver_host }}"
                                     >
                                     <p class="hint">
-                                        Optional. Orion always begins with
+                                        Optional. StreamGaffer always begins with
                                         read-only status checks. Automatic
                                         actions require a separate opt-in below.
                                         Denon/Marantz standby power-on also
@@ -916,7 +916,7 @@
                                         are hidden.
                                     </p>
                                     <p class="hint">
-                                        Orion checkpoints the previous state,
+                                        StreamGaffer checkpoints the previous state,
                                         verifies each requested change and
                                         restores reversible input and mute
                                         changes when safe. Power-on remains on
@@ -986,7 +986,7 @@
                                 value="Automatic — follows each playing file"
                             >
                             <p class="hint">
-                                Orion will not force Atmos, DTS or another
+                                StreamGaffer will not force Atmos, DTS or another
                                 codec. Receiver monitoring compares the
                                 expected content with the reported sound mode.
                                 Optional spatial switching changes only the
@@ -1026,7 +1026,7 @@
                                 NirSoft helpers as a safe stand-in for that
                                 click: SoundVolumeView and
                                 SoundVolumeCommandLine. They are not bundled
-                                with Orion; download both from
+                                with StreamGaffer; download both from
                                 <a
                                     href="https://www.nirsoft.net/utils/sound_volume_view.html"
                                     target="_blank"
@@ -1035,10 +1035,10 @@
                                 <code>%LOCALAPPDATA%\Orion\tools\SoundVolumeView\</code>
                                 and
                                 <code>%LOCALAPPDATA%\Orion\tools\SoundVolumeCommandLine\</code>
-                                respectively. Orion changes only the default
+                                respectively. StreamGaffer changes only the default
                                 multimedia endpoint's spatial format, verifies
                                 the change, and restores the previous value
-                                after playback. Without these helpers, Orion
+                                after playback. Without these helpers, StreamGaffer
                                 still works in guided mode - you switch the
                                 Windows setting yourself when prompted.
                                 {% if spatial_audio_setup.helpers_available %}
@@ -1065,7 +1065,7 @@
                                 {% endfor %}
                             </div>
                             <p class="hint">
-                                Choose where Orion should listen for active
+                                Choose where StreamGaffer should listen for active
                                 playback. These are monitoring connections,
                                 not a list of streaming providers. Optional
                                 fallback uses a backup connection only after
@@ -1104,7 +1104,7 @@
                             <p class="hint">
                                 Jellyfin is a shared server - other people's
                                 phones or tablets can be playing something
-                                through it at the same time. Orion always
+                                through it at the same time. StreamGaffer always
                                 recognises this PC's own Jellyfin app safely
                                 on its own. Only fill this in if you also
                                 want to trigger cinema switching by playing
@@ -1146,7 +1146,7 @@
                             <p class="hint">
                                 Plex is a shared server - other people's
                                 phones or tablets can be playing something
-                                through it at the same time. Orion always
+                                through it at the same time. StreamGaffer always
                                 recognises this PC's own Plex app safely on
                                 its own. Only fill this in if you also want
                                 to trigger cinema switching by playing
@@ -1275,11 +1275,11 @@
                             <h3>Found on this computer</h3>
                             <p class="hint">
                                 {% if onboarding.completed %}
-                                    Select any additional service Orion should
+                                    Select any additional service StreamGaffer should
                                     monitor.
                                 {% else %}
                                     Known cinema services are preselected. Uncheck
-                                    anything Orion should not monitor.
+                                    anything StreamGaffer should not monitor.
                                 {% endif %}
                             </p>
                             <div class="discovered-list">
@@ -1307,7 +1307,7 @@
                         {% elif onboarding and onboarding.discovery_errors %}
                             <p class="hint">
                                 Docker discovery is unavailable right now.
-                                You can still confirm the rest of Orion and
+                                You can still confirm the rest of StreamGaffer and
                                 add services later from the homepage.
                             </p>
                         {% endif %}
@@ -1331,7 +1331,7 @@
                         {% endif %}
                     </button>
                     <span class="hint">
-                        Orion creates a backup before applying changes.
+                        StreamGaffer creates a backup before applying changes.
                     </span>
                 </div>
             </form>
@@ -1425,7 +1425,7 @@
 
         deleteDisplayProfile.addEventListener("click", (event) => {
             if (!window.confirm(
-                "Delete this saved display profile? Orion will keep a backup of the previous setup."
+                "Delete this saved display profile? StreamGaffer will keep a backup of the previous setup."
             )) {
                 event.preventDefault();
             }
@@ -1528,13 +1528,13 @@
                     document.getElementById(
                         "setup-result-message"
                     ).textContent = (
-                        data.message || "Orion is restarting."
+                        data.message || "StreamGaffer is restarting."
                     );
                 } catch (error) {
                     document.getElementById(
                         "setup-result-message"
                     ).textContent = (
-                        "Could not reach Orion to restart it. "
+                        "Could not reach StreamGaffer to restart it. "
                         + "Use the tray icon instead."
                     );
                 } finally {

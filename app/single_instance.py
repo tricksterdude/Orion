@@ -1,43 +1,66 @@
 import ctypes
 import os
 
+from app.product_identity import INSTANCE_MUTEX_NAMES
 
-MUTEX_NAME = "Local\\OrionHomeCinema"
+
 ERROR_ALREADY_EXISTS = 183
 
 
-def acquire_single_instance():
+def _kernel32():
+
+    return ctypes.windll.kernel32
+
+
+def acquire_single_instance(kernel32=None):
 
     if os.name != "nt":
 
         return True
 
-    kernel32 = ctypes.windll.kernel32
+    selected = kernel32 or _kernel32()
+    handles = []
 
-    handle = kernel32.CreateMutexW(
-        None,
-        False,
-        MUTEX_NAME,
-    )
+    for name in INSTANCE_MUTEX_NAMES:
 
-    if not handle:
+        handle = selected.CreateMutexW(
+            None,
+            False,
+            name,
+        )
 
-        raise ctypes.WinError()
+        if not handle:
 
-    if kernel32.GetLastError() == (
-        ERROR_ALREADY_EXISTS
-    ):
+            for existing in handles:
+                selected.CloseHandle(existing)
 
-        kernel32.CloseHandle(handle)
-        return None
+            raise ctypes.WinError()
 
-    return handle
+        if selected.GetLastError() == (
+            ERROR_ALREADY_EXISTS
+        ):
+
+            selected.CloseHandle(handle)
+
+            for existing in handles:
+                selected.CloseHandle(existing)
+
+            return None
+
+        handles.append(handle)
+
+    return handles
 
 
-def release_single_instance(handle):
+def release_single_instance(handle, kernel32=None):
 
-    if handle is None or os.name != "nt":
+    if handle is None or handle is True or os.name != "nt":
 
         return
 
-    ctypes.windll.kernel32.CloseHandle(handle)
+    selected = kernel32 or _kernel32()
+    handles = handle if isinstance(handle, (list, tuple)) else [handle]
+
+    for item in handles:
+
+        selected.CloseHandle(item)

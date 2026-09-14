@@ -191,7 +191,7 @@ with TemporaryDirectory() as directory:
     manifest_document = json.loads(manifest.body)
     assert manifest.status_code == 200
     assert manifest_document["id"].endswith(".orion.nuvio")
-    assert manifest_document["name"].endswith(" via Orion")
+    assert manifest_document["name"].endswith(" via StreamGaffer")
     assert "opaque/session+token" not in manifest.body.decode("utf-8")
     assert sessions[-1].closed is True
 

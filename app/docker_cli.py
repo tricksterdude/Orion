@@ -3,6 +3,8 @@ import shutil
 from functools import lru_cache
 from pathlib import Path
 
+from app.product_identity import docker_cli_override
+
 try:
 
     import winreg
@@ -41,13 +43,11 @@ def _registry_value(root, key_path, name):
 
 def _candidate_paths():
 
-    configured = os.environ.get(
-        "ORION_DOCKER_CLI"
-    )
+    configured = docker_cli_override()
 
     if configured:
 
-        yield Path(configured.strip('"'))
+        yield Path(configured)
 
     local_app_data_roots = []
 
@@ -175,9 +175,7 @@ def _candidate_paths():
 @lru_cache(maxsize=1)
 def docker_executable():
 
-    configured = os.environ.get(
-        "ORION_DOCKER_CLI"
-    )
+    configured = docker_cli_override()
 
     if not configured and (
         shutil.which("docker.exe")

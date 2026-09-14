@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Operations · Orion</title>
+    <title>Operations · StreamGaffer</title>
     <style>
         :root {
             color-scheme: dark;
@@ -294,7 +294,7 @@
 <body>
     <main class="page">
         <header class="hero">
-            <a class="back" href="{{ url_for('home.home_route') }}">← Orion home</a>
+            <a class="back" href="{{ url_for('home.home_route') }}">← StreamGaffer home</a>
             <p class="eyebrow">System management</p>
             <h1>Operations</h1>
             <p class="subtitle">Review services, discovery and controlled updates.</p>
@@ -307,13 +307,13 @@
         {% if nuvio_bridge_status.service_configured or nuvio_status.installed %}
             <details class="bridge">
                 <summary>
-                    <span>AIOStreams via Orion for Nuvio</span>
+                    <span>AIOStreams via StreamGaffer for Nuvio</span>
                     <span class="badge {% if nuvio_bridge_status.ready %}green{% else %}amber{% endif %}">
                         {{ "Ready" if nuvio_bridge_status.ready else "Setup needed" }}
                     </span>
                 </summary>
                 <div class="bridge-body">
-                    <p class="muted">{{ nuvio_bridge_status.message }} Orion wraps the existing local AIOStreams configuration without replacing or resetting it.</p>
+                    <p class="muted">{{ nuvio_bridge_status.message }} StreamGaffer wraps the existing local AIOStreams configuration without replacing or resetting it.</p>
                     <ol class="steps">
                         <li class="step {% if not nuvio_bridge_status.service_configured %}missing{% endif %}"><strong>Local AIOStreams service</strong><span>{{ "Ready" if nuvio_bridge_status.service_configured else "Missing" }}</span></li>
                         <li class="step {% if not nuvio_bridge_status.linked %}missing{% endif %}"><strong>Existing configuration linked</strong><span>{% if nuvio_bridge_status.linked %}{% if nuvio_bridge_status.template_version %}Linked · last checked {{ nuvio_bridge_status.template_version }}{% else %}Ready{% endif %}{% else %}Link required{% endif %}</span></li>
@@ -333,12 +333,12 @@
                     {% endif %}
 
                     {% if nuvio_bridge_status.manifest_available %}
-                        <p class="muted">Install this local Orion manifest in Nuvio instead of the direct AIOStreams entry.</p>
+                        <p class="muted">Install this local StreamGaffer manifest in Nuvio instead of the direct AIOStreams entry.</p>
                         <div class="copy-row">
-                            <input id="nuvio-bridge-url" type="text" value="{{ nuvio_bridge_status.manifest_url }}" readonly aria-label="Orion Nuvio bridge manifest URL">
+                            <input id="nuvio-bridge-url" type="text" value="{{ nuvio_bridge_status.manifest_url }}" readonly aria-label="StreamGaffer Nuvio bridge manifest URL">
                             <button id="copy-nuvio-bridge" type="button">Copy URL</button>
                         </div>
-                        <p class="muted">Template changes flow through the linked configuration. If AIOStreams reports a manifest change, reinstall this same Orion URL in Nuvio.</p>
+                        <p class="muted">Template changes flow through the linked configuration. If AIOStreams reports a manifest change, reinstall this same StreamGaffer URL in Nuvio.</p>
                     {% endif %}
                 </div>
             </details>
@@ -363,7 +363,7 @@
 
                         {% for optional in optional_services %}
                             {% if optional.container == service.container %}
-                                <form method="post" action="{{ url_for('home.optional_service_remove_route', service_slug=optional.slug) }}" onsubmit="return confirm('Remove {{ optional.name }}? Orion will back up its configuration first.');">
+                                <form method="post" action="{{ url_for('home.optional_service_remove_route', service_slug=optional.slug) }}" onsubmit="return confirm('Remove {{ optional.name }}? StreamGaffer will back up its configuration first.');">
                                     <input type="hidden" name="token" value="{{ optional_service_token }}">
                                     <button class="remove" type="submit">Remove {{ optional.name }}</button>
                                 </form>
@@ -385,7 +385,7 @@
                         <article class="item">
                             <strong class="item-title">{{ candidate.name }}</strong>
                             <span class="item-meta">{{ candidate.image or "Unknown image" }} · localhost:{{ candidate.port }} · {{ candidate.health or candidate.status }}</span>
-                            <form class="discovery-form" method="post" action="{{ url_for('home.discovered_service_add_route', candidate_id=candidate.id) }}" onsubmit="return confirm('Add this Docker service to Orion?');">
+                            <form class="discovery-form" method="post" action="{{ url_for('home.discovered_service_add_route', candidate_id=candidate.id) }}" onsubmit="return confirm('Add this Docker service to StreamGaffer?');">
                                 <input type="hidden" name="token" value="{{ service_registration_token }}">
                                 <label>Display name<input type="text" name="name" value="{{ candidate.name }}" maxlength="80" required></label>
                                 <button type="submit">Add service</button>
@@ -411,7 +411,7 @@
                         <article class="item update-row">
                             <div><strong class="item-title">{{ container.name }}</strong><span class="item-meta">{{ container.image }}</span></div>
                             {% if container.status == "available" %}
-                                <form method="post" action="{{ url_for('home.container_update_route', container_slug=container.slug) }}" onsubmit="return confirm('Update {{ container.name }} now? Orion will back up its settings first.');">
+                                <form method="post" action="{{ url_for('home.container_update_route', container_slug=container.slug) }}" onsubmit="return confirm('Update {{ container.name }} now? StreamGaffer will back up its settings first.');">
                                     <input type="hidden" name="token" value="{{ container_update_token }}">
                                     <button class="update-button" type="submit">Update {{ container.name }}</button>
                                 </form>
@@ -426,7 +426,7 @@
             {% endif %}
         </section>
 
-        <footer>Orion keeps operational data private and local.</footer>
+        <footer>StreamGaffer keeps operational data private and local.</footer>
     </main>
 
     {% if update_result %}

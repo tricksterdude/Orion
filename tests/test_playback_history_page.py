@@ -268,7 +268,7 @@ try:
         assert "Display already matched" in page
         assert "Timeline details were not recorded for this older" in page
         assert 'href="/"' in page
-        assert "Back to Orion" in page
+        assert "Back to StreamGaffer" in page
         assert "Delete all" in page
         assert "private.example" not in page
         assert "private-account-password" not in page

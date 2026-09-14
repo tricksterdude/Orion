@@ -16,6 +16,11 @@ The setup process:
 7. records a non-secret installation receipt under `%LOCALAPPDATA%\Orion`;
 8. starts the notification-area controller.
 
+StreamGaffer's first renamed release still uses that same `%LOCALAPPDATA%\Orion`
+folder. See [legacy compatibility](legacy-compatibility.md). Do not move that
+folder by hand. `STREAMGAFFER_DATA_DIR` does not change this receipt path;
+it only relocates the optional SoundVolume tools lookup.
+
 The Start Menu, optional Desktop and Windows-startup entries use a silent
 Windows launcher, so opening Orion does not flash a console window. Repair
 automatically migrates an enabled legacy startup entry to the silent launcher.

@@ -12,7 +12,7 @@ def main():
     if mutex is None:
 
         print(
-            "Orion is already running; "
+            "StreamGaffer is already running; "
             "second launch cancelled."
         )
         return

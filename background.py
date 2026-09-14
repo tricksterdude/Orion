@@ -133,13 +133,13 @@ def main():
     if mutex is None:
 
         logger.info(
-            "Orion is already running; "
+            "StreamGaffer is already running; "
             "second launch cancelled."
         )
         return
 
     logger.info(
-        "Orion background runtime starting."
+        "StreamGaffer background runtime starting."
     )
 
     stop_signal = RuntimeStopSignal()
@@ -154,7 +154,7 @@ def main():
     except Exception:
 
         logger.exception(
-            "Orion stopped because of "
+            "StreamGaffer stopped because of "
             "an unexpected error."
         )
         raise
@@ -162,7 +162,7 @@ def main():
     finally:
 
         logger.info(
-            "Orion background runtime stopped."
+            "StreamGaffer background runtime stopped."
         )
 
         stop_signal.close()

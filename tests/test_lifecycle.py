@@ -58,8 +58,8 @@ assert signal.requested() is False
 assert signal_runtime_stop(kernel32=kernel) is True
 assert signal.requested() is True
 signal.close()
-assert kernel.reset == [11]
-assert kernel.closed == [11, 11]
+assert kernel.reset == [11, 11]
+assert kernel.closed == [11, 11, 11, 11]
 assert runtime_is_running(kernel32=kernel) is True
 assert kernel.closed[-1] == 12
 
@@ -95,7 +95,7 @@ controller = OrionLifecycleController(
 
 assert controller.start()["ok"] is True
 assert state.launches == 1
-assert controller.start()["message"] == "Orion is already running."
+assert controller.start()["message"] == "StreamGaffer is already running."
 assert state.launches == 1
 assert controller.restart()["ok"] is True
 assert state.stops == 1

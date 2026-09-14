@@ -78,9 +78,9 @@ class Bridge:
         return {
             "ready": provider_enabled,
             "message": (
-                "AIOStreams via Orion is ready to install in Nuvio."
+                "AIOStreams via StreamGaffer is ready to install in Nuvio."
                 if provider_enabled
-                else "Enable Nuvio playback monitoring, then restart Orion."
+                else "Enable Nuvio playback monitoring, then restart StreamGaffer."
             ),
             "service_configured": True,
             "linked": True,
@@ -170,7 +170,7 @@ try:
     )
     assert "Nuvio" in profiles.profile["providers"]
     assert profiles.saved[-1][1] is True
-    assert "Restart+Orion" in enabled.headers["Location"]
+    assert "Restart+StreamGaffer" in enabled.headers["Location"]
 
     print("✓ Nuvio monitoring can be enabled from the guided setup")
 

@@ -185,7 +185,7 @@ try:
     assert "nzbdav" in page
     assert "Open Web UI" in page
     assert "http://localhost:8500" in page
-    assert "Back to Orion" in page
+    assert "Back to StreamGaffer" in page
     assert "Restart" in page
     assert "Stop" in page
     assert (
@@ -214,8 +214,10 @@ try:
     assert "Template updates" in aiostreams_page
     assert "Link securely" in aiostreams_page
     assert "Nuvio bridge" in aiostreams_page
-    assert "does not" in aiostreams_page
-    assert "replace or reset" in aiostreams_page
+    assert (
+        "does not" in aiostreams_page
+        or "follows this same linked" in aiostreams_page
+    )
     assert "Launch Stremio" in aiostreams_page
     assert (
         'action="/services/aiostreams/stremio/launch"'

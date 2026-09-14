@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app.local_configuration import local_configuration
+from app.product_identity import local_data_directory
 
 
 class SpatialAudioControlError(RuntimeError):
@@ -18,14 +19,12 @@ class SpatialAudioControlError(RuntimeError):
 class SoundVolumeTools:
 
     VIEW_RELATIVE_PATH = (
-        Path("Orion")
-        / "tools"
+        Path("tools")
         / "SoundVolumeView"
         / "SoundVolumeView.exe"
     )
     COMMAND_RELATIVE_PATH = (
-        Path("Orion")
-        / "tools"
+        Path("tools")
         / "SoundVolumeCommandLine"
         / "svcl.exe"
     )
@@ -38,11 +37,7 @@ class SoundVolumeTools:
         sleeper=None,
     ):
 
-        local_app_data = os.environ.get(
-            "LOCALAPPDATA",
-            "",
-        )
-        local_root = Path(local_app_data) if local_app_data else None
+        local_root = local_data_directory()
 
         self.view_path = Path(
             view_path

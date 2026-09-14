@@ -132,7 +132,7 @@ class CinemaCheckup:
                 "Nuvio Desktop",
                 "action_required",
                 "Nuvio Desktop detection is unavailable.",
-                "Restart Orion and run Cinema Checkup again.",
+                "Restart StreamGaffer and run Cinema Checkup again.",
             )
 
         try:
@@ -159,14 +159,14 @@ class CinemaCheckup:
                 "Nuvio Desktop",
                 "action_required",
                 (
-                    "Nuvio Desktop is running without Orion's playback "
+                    "Nuvio Desktop is running without StreamGaffer's playback "
                     "detection."
                 ),
                 (
                     "Close Nuvio Desktop fully, then launch it again from "
-                    "Orion's homepage or tray icon to restore automatic "
+                    "StreamGaffer's homepage or tray icon to restore automatic "
                     "cinema switching. This happens whenever Nuvio was "
-                    "already open before Orion started or restarted."
+                    "already open before StreamGaffer started or restarted."
                 ),
             )
 
@@ -200,7 +200,7 @@ class CinemaCheckup:
                 "Nuvio Desktop",
                 "healthy",
                 (
-                    "Nuvio Desktop is running with Orion's playback "
+                    "Nuvio Desktop is running with StreamGaffer's playback "
                     "detection active."
                 ),
                 "No action is required.",
@@ -212,10 +212,10 @@ class CinemaCheckup:
             "Playback",
             "Nuvio Desktop",
             "warning",
-            "Nuvio Desktop is installed and can be launched by Orion.",
+            "Nuvio Desktop is installed and can be launched by StreamGaffer.",
             (
                 "Automatic stream, refresh-rate and audio analysis "
-                "begins once Nuvio is launched from Orion."
+                "begins once Nuvio is launched from StreamGaffer."
             ),
             detail,
         )
@@ -233,8 +233,8 @@ class CinemaCheckup:
                 "Picture",
                 "Desktop restoration baseline",
                 "action_required",
-                "Orion could not read the current Windows display mode.",
-                "Confirm the television is connected and restart Orion.",
+                "StreamGaffer could not read the current Windows display mode.",
+                "Confirm the television is connected and restart StreamGaffer.",
             )
 
         display = profile["media"]["display"]
@@ -258,7 +258,7 @@ class CinemaCheckup:
                 "Picture",
                 "Desktop restoration baseline",
                 "warning",
-                "The current display mode differs from Orion's desktop baseline.",
+                "The current display mode differs from StreamGaffer's desktop baseline.",
                 (
                     "When no video is playing, confirm the normal desktop "
                     "mode in Setup before testing playback."
@@ -271,7 +271,7 @@ class CinemaCheckup:
             "Picture",
             "Desktop restoration baseline",
             "healthy",
-            "The current display matches Orion's restoration baseline.",
+            "The current display matches StreamGaffer's restoration baseline.",
             "No action is required.",
             detail,
         )
@@ -333,8 +333,8 @@ class CinemaCheckup:
                 "Safety",
                 "Recovery checkpoints",
                 "action_required",
-                "Orion could not verify all recovery checkpoints.",
-                "Restart Orion and run Cinema Checkup again.",
+                "StreamGaffer could not verify all recovery checkpoints.",
+                "Restart StreamGaffer and run Cinema Checkup again.",
                 "Unavailable: " + ", ".join(unavailable) + ".",
             )
 
@@ -364,7 +364,7 @@ class CinemaCheckup:
                 "action_required",
                 "An unfinished cinema recovery checkpoint is present.",
                 (
-                    "Restart Orion and confirm the desktop and Windows "
+                    "Restart StreamGaffer and confirm the desktop and Windows "
                     "spatial format and receiver state are restored before playback."
                 ),
                 "Pending: " + ", ".join(pending) + ".",
@@ -467,7 +467,7 @@ class CinemaCheckup:
                 "action_required",
                 "The most recent playback did not confirm full recovery.",
                 (
-                    "Restart Orion, restore the affected setting, and "
+                    "Restart StreamGaffer, restore the affected setting, and "
                     "review Playback History before trying another title."
                 ),
                 "Not confirmed: " + ", ".join(failed) + ".",
@@ -629,7 +629,7 @@ class CinemaCheckup:
                 "the label alone cannot verify an audio mismatch."
             )
             guidance = (
-                "Review Playback History if needed; Orion has no independent "
+                "Review Playback History if needed; StreamGaffer has no independent "
                 "receiver input-signal proof for this session."
             )
         elif immersive:
@@ -716,7 +716,7 @@ class CinemaCheckup:
                 "warning",
                 "Output details were returned without enough proof to use.",
                 (
-                    "Orion has hidden the unclear values and kept source and "
+                    "StreamGaffer has hidden the unclear values and kept source and "
                     "Windows facts separate."
                 ),
                 detail,
@@ -746,7 +746,7 @@ class CinemaCheckup:
             "warning",
             observation["summary"],
             (
-                "No setting change is required. Orion will continue to report "
+                "No setting change is required. StreamGaffer will continue to report "
                 "verification as unavailable rather than infer it."
             ),
             detail,
@@ -827,7 +827,7 @@ class CinemaCheckup:
                 pass
 
             raise CinemaCheckupError(
-                "Orion completed the checkup but could not save its result."
+                "StreamGaffer completed the checkup but could not save its result."
             ) from error
 
     def run(self, services=None, playback_active=False):
@@ -835,7 +835,7 @@ class CinemaCheckup:
         if playback_active:
             raise CinemaCheckupError(
                 "Cinema Checkup cannot run during playback. Stop the title "
-                "and wait for Orion to restore the desktop first."
+                "and wait for StreamGaffer to restore the desktop first."
             )
 
         if not self._lock.acquire(blocking=False):
@@ -848,7 +848,7 @@ class CinemaCheckup:
                 profile = self.setup_profile.snapshot()
             except Exception as error:
                 raise CinemaCheckupError(
-                    "Orion could not read the local system profile."
+                    "StreamGaffer could not read the local system profile."
                 ) from error
 
             try:
@@ -858,7 +858,7 @@ class CinemaCheckup:
                 )
             except Exception as error:
                 raise CinemaCheckupError(
-                    "Orion could not complete the system checks."
+                    "StreamGaffer could not complete the system checks."
                 ) from error
 
             checks = [self._profile_check(profile)]
