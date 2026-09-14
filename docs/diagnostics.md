@@ -1,34 +1,34 @@
 # Health and Diagnostics
 
-Orion's diagnostics page provides a read-only readiness check for the
+StreamGaffer's diagnostics page provides a read-only readiness check for the
 components used during playback. Open **Diagnostics** from the homepage to
 see the overall state and the result of each check.
 
 ## States
 
 - **Healthy** means every check completed successfully.
-- **Warning** means Orion can continue running, but a configured service or
+- **Warning** means StreamGaffer can continue running, but a configured service or
   background-process check may need attention.
 - **Action required** means a dependency needed for playback detection,
   Docker management, or display switching is unavailable.
 
 ## Checks
 
-Orion checks:
+StreamGaffer checks:
 
 - Configuration files can be read as valid JSON.
-- Docker Desktop is available to Orion's background process.
+- Docker Desktop is available to StreamGaffer's background process.
 - FFprobe is available for playback metadata analysis.
 - The current Windows display mode can be read.
 - A configured, paired LG webOS television answers read-only status requests.
 - Configured television and receiver adapters declare whether they can supply
   independent resolution, refresh-rate, dynamic-range and audio-format facts.
-- Only one independent Orion runtime is active.
+- Only one independent StreamGaffer runtime is active.
 - Stremio is installed or AIOStreams detection is ready when Stremio is open.
 - Configured service health endpoints are responding.
 
 The checks do not start or stop containers, launch or close Stremio, change
-the display mode, control the television, or modify Orion's configuration.
+the display mode, control the television, or modify StreamGaffer's configuration.
 The output-proof capability check does not contact hardware. With the current
 LG and Denon/Marantz adapters it remains a visible **Warning**, because their
 supported read-only APIs do not supply those signal facts. This warning is an
@@ -41,7 +41,7 @@ request a fresh result.
 ## Safe diagnostic report
 
 The diagnostics page can copy or download a text report for troubleshooting.
-The report contains Orion's version, the overall result, check summaries, and
+The report contains StreamGaffer's version, the overall result, check summaries, and
 suggested actions. It intentionally excludes:
 
 - Configuration values and API keys

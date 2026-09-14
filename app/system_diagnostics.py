@@ -185,9 +185,9 @@ class SystemDiagnostics:
                 check_id,
                 name,
                 "action_required",
-                f"Orion could not complete the {name.lower()} check.",
+                f"StreamGaffer could not complete the {name.lower()} check.",
                 (
-                    "Restart Orion and run diagnostics again. "
+                    "Restart StreamGaffer and run diagnostics again. "
                     "If the problem remains, use the safe "
                     "diagnostic report when asking for help."
                 ),
@@ -311,10 +311,10 @@ class SystemDiagnostics:
                 "configuration",
                 "Configuration files",
                 "action_required",
-                "One or more Orion configuration files are unavailable or invalid.",
+                "One or more StreamGaffer configuration files are unavailable or invalid.",
                 (
                     "Restore the affected configuration from a "
-                    "known-good copy before restarting Orion."
+                    "known-good copy before restarting StreamGaffer."
                 ),
                 "Affected areas: " + ", ".join(problems),
             )
@@ -323,7 +323,7 @@ class SystemDiagnostics:
             "configuration",
             "Configuration files",
             "healthy",
-            "Orion's configuration files are readable and valid JSON.",
+            "StreamGaffer's configuration files are readable and valid JSON.",
             "No action is required.",
             "Configuration values are never included in this check.",
         )
@@ -354,7 +354,7 @@ class SystemDiagnostics:
                 "docker",
                 "Docker engine",
                 "action_required",
-                "Orion cannot communicate with Docker Desktop.",
+                "StreamGaffer cannot communicate with Docker Desktop.",
                 (
                     "Start Docker Desktop, wait for it to finish "
                     "starting, then refresh diagnostics."
@@ -365,7 +365,7 @@ class SystemDiagnostics:
             "docker",
             "Docker engine",
             "healthy",
-            "Docker Desktop is available to Orion.",
+            "Docker Desktop is available to StreamGaffer.",
             "No action is required.",
         )
 
@@ -390,11 +390,11 @@ class SystemDiagnostics:
                 "ffprobe",
                 "Playback analysis",
                 "action_required",
-                "FFprobe is not available to Orion's background process.",
+                "FFprobe is not available to StreamGaffer's background process.",
                 (
                     "Install FFmpeg or set STREAMGAFFER_FFPROBE "
                     "(ORION_FFPROBE is still accepted) to the "
-                    "full path of ffprobe.exe, then restart Orion."
+                    "full path of ffprobe.exe, then restart StreamGaffer."
                 ),
             )
 
@@ -416,10 +416,10 @@ class SystemDiagnostics:
                 "display",
                 "Display control",
                 "action_required",
-                "Orion cannot read the current Windows display mode.",
+                "StreamGaffer cannot read the current Windows display mode.",
                 (
                     "Confirm the television is connected and "
-                    "restart Orion in the signed-in Windows session."
+                    "restart StreamGaffer in the signed-in Windows session."
                 ),
             )
 
@@ -427,7 +427,7 @@ class SystemDiagnostics:
             "display",
             "Display control",
             "healthy",
-            "Orion can read the active display mode.",
+            "StreamGaffer can read the active display mode.",
             "No action is required.",
             (
                 f"Current mode: {mode.width}x{mode.height} "
@@ -493,10 +493,10 @@ class SystemDiagnostics:
                 "audio_output",
                 "Windows audio output",
                 "warning",
-                "Orion could not identify the default Windows audio output.",
+                "StreamGaffer could not identify the default Windows audio output.",
                 (
                     "Confirm a playback device is enabled in Windows, "
-                    "then refresh diagnostics. Orion will not change it."
+                    "then refresh diagnostics. StreamGaffer will not change it."
                 ),
             )
 
@@ -616,7 +616,7 @@ class SystemDiagnostics:
                 "warning",
                 (
                     "The default Windows audio output is active, but "
-                    "no receiver is identified in Orion's profile."
+                    "no receiver is identified in StreamGaffer's profile."
                 ),
                 (
                     "Review System Setup and describe the intended "
@@ -678,7 +678,7 @@ class SystemDiagnostics:
             "warning",
             (
                 "The default Windows audio output does not match "
-                "Orion's configured receiver."
+                "StreamGaffer's configured receiver."
             ),
             (
                 "Select the intended HDMI receiver output in Windows "
@@ -725,7 +725,7 @@ class SystemDiagnostics:
                 "television",
                 "Television monitor",
                 "warning",
-                "The LG television is configured but has not approved Orion.",
+                "The LG television is configured but has not approved StreamGaffer.",
                 "Turn on the television and pair the read-only monitor in Setup.",
                 report_detail="Television monitoring is configured but not paired.",
             )
@@ -758,7 +758,7 @@ class SystemDiagnostics:
             "television",
             "Television monitor",
             "healthy",
-            "Orion can read the LG television without controlling it.",
+            "StreamGaffer can read the LG television without controlling it.",
             "No action is required.",
             detail or "Read-only LG webOS status is available.",
             "Read-only LG webOS status is available; the address is excluded.",
@@ -778,7 +778,7 @@ class SystemDiagnostics:
                 "output_signal_capability",
                 "Independent output verification",
                 "warning",
-                "Orion could not safely read the configured signal capabilities.",
+                "StreamGaffer could not safely read the configured signal capabilities.",
                 "Review the television and receiver selections in Setup.",
                 report_detail=(
                     "Configured signal capabilities could not be read safely."
@@ -825,7 +825,7 @@ class SystemDiagnostics:
                     "transported picture and audio signal."
                 ),
                 (
-                    "Orion will verify supported facts and leave every "
+                    "StreamGaffer will verify supported facts and leave every "
                     "remaining fact unavailable."
                 ),
                 detail,
@@ -844,7 +844,7 @@ class SystemDiagnostics:
                 "transported picture or audio signal."
             ),
             (
-                "No setting change is required. Orion will report verification "
+                "No setting change is required. StreamGaffer will report verification "
                 "as unavailable rather than infer it."
             ),
             detail,
@@ -925,12 +925,12 @@ class SystemDiagnostics:
 
             return self._check(
                 "single_instance",
-                "Orion runtime",
+                "StreamGaffer runtime",
                 "action_required",
-                "More than one independent Orion runtime appears to be active.",
+                "More than one independent StreamGaffer runtime appears to be active.",
                 (
-                    "Close the extra Orion instance, then restart "
-                    "Orion once from its normal shortcut."
+                    "Close the extra StreamGaffer instance, then restart "
+                    "StreamGaffer once from its normal shortcut."
                 ),
                 f"Independent runtime trees detected: {len(root_instances)}.",
             )
@@ -939,20 +939,20 @@ class SystemDiagnostics:
 
             return self._check(
                 "single_instance",
-                "Orion runtime",
+                "StreamGaffer runtime",
                 "warning",
                 "The web server is running, but its background process could not be confirmed.",
                 (
                     "If playback monitoring is not working, "
-                    "restart Orion from its normal shortcut."
+                    "restart StreamGaffer from its normal shortcut."
                 ),
             )
 
         return self._check(
             "single_instance",
-            "Orion runtime",
+            "StreamGaffer runtime",
             "healthy",
-            "One independent Orion runtime is active.",
+            "One independent StreamGaffer runtime is active.",
             "No action is required.",
         )
 
@@ -974,7 +974,7 @@ class SystemDiagnostics:
                     "stremio",
                     "AIOStreams detection",
                     "healthy",
-                    "Stremio is installed and ready to be launched by Orion.",
+                    "Stremio is installed and ready to be launched by StreamGaffer.",
                     (
                         "Use Launch Stremio on the AIOStreams "
                         "service page before playback."
@@ -985,10 +985,10 @@ class SystemDiagnostics:
                 "stremio",
                 "AIOStreams detection",
                 "action_required",
-                "Orion cannot find the Stremio application.",
+                "StreamGaffer cannot find the Stremio application.",
                 (
                     "Install Stremio in the current Windows "
-                    "account, then restart Orion."
+                    "account, then restart StreamGaffer."
                 ),
             )
 
@@ -1008,7 +1008,7 @@ class SystemDiagnostics:
             "stremio",
             "AIOStreams detection",
             "action_required",
-            "Stremio is open without Orion playback detection.",
+            "Stremio is open without StreamGaffer playback detection.",
             (
                 "Close Stremio, then launch it from the "
                 "AIOStreams service page."
@@ -1040,8 +1040,8 @@ class SystemDiagnostics:
                 "services",
                 "Configured services",
                 "warning",
-                "No Docker services are configured in Orion.",
-                "Add the services Orion should monitor from the homepage.",
+                "No Docker services are configured in StreamGaffer.",
+                "Add the services StreamGaffer should monitor from the homepage.",
             )
 
         if healthy != total:
@@ -1110,7 +1110,7 @@ class SystemDiagnostics:
             ),
             (
                 "single_instance",
-                "Orion runtime",
+                "StreamGaffer runtime",
                 self._instance_check,
             ),
             (
