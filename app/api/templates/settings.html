@@ -7,7 +7,7 @@
         content="width=device-width, initial-scale=1"
     >
     <meta name="robots" content="noindex, nofollow">
-    <title>Settings · Orion</title>
+    <title>Settings · StreamGaffer</title>
 
     <style>
         :root {
@@ -257,7 +257,7 @@
 <body>
     <main class="page">
         <a class="back" href="{{ url_for('home.home_route') }}">
-            ← Back to Orion
+            ← Back to StreamGaffer
         </a>
 
         <header>
@@ -265,7 +265,7 @@
             <h1>Settings</h1>
             <p class="subtitle">
                 Manage private values and this computer’s local
-                cinema profile without editing Orion’s tracked files.
+                cinema profile without editing StreamGaffer’s tracked files.
                 Saved private values are encrypted for your Windows account.
             </p>
         </header>
@@ -338,7 +338,7 @@
                     >
 
                     <p class="hint">
-                        Orion never sends the saved key back to this
+                        StreamGaffer never sends the saved key back to this
                         page or includes it in diagnostic reports.
                     </p>
 
@@ -389,7 +389,7 @@
                 <div>
                     <h2>Jellyfin</h2>
                     <p>
-                        Lets Orion detect Jellyfin playback and switch
+                        Lets StreamGaffer detect Jellyfin playback and switch
                         the display automatically, the same way it
                         already does for Stremio and Nuvio. Set the
                         server's address in Setup, under Playback
@@ -447,7 +447,7 @@
 
                     <p class="hint">
                         Create one in Jellyfin's own dashboard, under
-                        Advanced &rarr; API Keys. Orion never sends the
+                        Advanced &rarr; API Keys. StreamGaffer never sends the
                         saved key back to this page or includes it in
                         diagnostic reports.
                     </p>
@@ -499,7 +499,7 @@
                 <div>
                     <h2>Plex</h2>
                     <p>
-                        Lets Orion detect Plex playback and switch the
+                        Lets StreamGaffer detect Plex playback and switch the
                         display automatically, the same way it already
                         does for Stremio, Nuvio and Jellyfin. Set the
                         server's address in Setup, under Playback
@@ -558,7 +558,7 @@
                     <p class="hint">
                         Find your token in Plex's own dashboard, or in
                         <code>Preferences.xml</code> under Plex's config
-                        folder (<code>PlexOnlineToken</code>). Orion never
+                        folder (<code>PlexOnlineToken</code>). StreamGaffer never
                         sends the saved token back to this page or
                         includes it in diagnostic reports.
                     </p>
@@ -610,7 +610,7 @@
                 <div>
                     <h2>Kodi</h2>
                     <p>
-                        Lets Orion detect Kodi playback and switch the
+                        Lets StreamGaffer detect Kodi playback and switch the
                         display automatically, the same way it already
                         does for Stremio, Nuvio, Jellyfin and Plex. Set
                         Kodi's address in Setup, under Playback
@@ -666,8 +666,8 @@
                         Only needed if Kodi's own Settings &rarr;
                         Services &rarr; Control &rarr; webserver
                         password is set. Leave blank if Kodi's remote
-                        control has no password - Orion will connect
-                        without credentials. Orion never sends the
+                        control has no password - StreamGaffer will connect
+                        without credentials. StreamGaffer never sends the
                         saved password back to this page or includes
                         it in diagnostic reports.
                     </p>
@@ -720,7 +720,7 @@
                     <h2>System profile</h2>
                     <p>
                         Keep display, playback and Docker service
-                        choices outside Orion’s tracked files.
+                        choices outside StreamGaffer’s tracked files.
                     </p>
                 </div>
 
@@ -842,7 +842,7 @@
                 {% if cinema_scenes.available %}
                     <p>
                         Scenes stay on this computer. They launch your
-                        chosen player while Orion keeps technical device
+                        chosen player while StreamGaffer keeps technical device
                         controls and safety checks out of the way.
                     </p>
                     <div class="actions">

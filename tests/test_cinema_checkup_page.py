@@ -127,7 +127,7 @@ try:
     page = response.get_data(as_text=True)
 
     assert response.status_code == 200
-    assert "Cinema Checkup · Orion" in page
+    assert "Cinema Checkup · StreamGaffer" in page
     assert "One-button preflight" in page
     assert "Safe, read-only preflight" in page
     assert "Run Cinema Checkup" in page

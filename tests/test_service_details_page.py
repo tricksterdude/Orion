@@ -185,7 +185,7 @@ try:
     assert "nzbdav" in page
     assert "Open Web UI" in page
     assert "http://localhost:8500" in page
-    assert "Back to Orion" in page
+    assert "Back to StreamGaffer" in page
     assert "Restart" in page
     assert "Stop" in page
     assert (

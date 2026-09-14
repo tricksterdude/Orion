@@ -134,7 +134,7 @@ auth_controller.is_reachable()
 auth_header = auth_session.calls[0]["headers"]["Authorization"]
 
 assert f'Token="{KEY}"' in auth_header
-assert 'Client="Orion"' in auth_header
+assert 'Client="StreamGaffer"' in auth_header
 assert auth_session.calls[0]["url"] == (
     "http://192.168.1.50:8096/Sessions"
 )

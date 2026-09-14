@@ -3,7 +3,7 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "orion-home-cinema"
+name = "streamgaffer"
 version = "0.6.0-alpha"
 description = "Intelligent Windows Home Cinema Runtime"
 readme = "README.md"
@@ -21,6 +21,7 @@ authors = [
 ]
 
 [project.scripts]
+streamgaffer = "main:main"
 orion = "main:main"
 
 [tool.setuptools]

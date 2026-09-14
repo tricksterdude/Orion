@@ -960,7 +960,7 @@ class NuvioAIOStreamsBridge:
             )
         else:
             message = (
-                "AIOStreams via Orion is ready to install in Nuvio."
+                "AIOStreams via StreamGaffer is ready to install in Nuvio."
             )
 
         return {

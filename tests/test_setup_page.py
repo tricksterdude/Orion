@@ -263,8 +263,8 @@ try:
     page = response.get_data(as_text=True)
 
     assert response.status_code == 200
-    assert "System Setup · Orion" in page
-    assert "Set up Orion" in page
+    assert "System Setup · StreamGaffer" in page
+    assert "Set up StreamGaffer" in page
     assert "Detected for you" not in page
     assert "Current setup" in page
     assert "4/4 areas ready" in page
@@ -300,7 +300,7 @@ try:
     assert 'value="Nuvio"' in page
     assert "Playback monitoring" in page
     assert "Stremio player — direct AIOStreams" in page
-    assert "Nuvio player — AIOStreams via Orion" in page
+    assert "Nuvio player — AIOStreams via StreamGaffer" in page
     assert "Jellyfin server — direct Sessions API" in page
     assert "Jellyfin server address" in page
     assert "Plex server — direct sessions API" in page

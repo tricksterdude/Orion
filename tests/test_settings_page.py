@@ -58,7 +58,7 @@ try:
     page = response.get_data(as_text=True)
 
     assert response.status_code == 200
-    assert "Settings · Orion" in page
+    assert "Settings · StreamGaffer" in page
     assert "TMDb metadata" in page
     assert "Jellyfin" in page
     assert "Plex" in page

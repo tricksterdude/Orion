@@ -59,7 +59,7 @@ try:
         page = page_response.get_data(as_text=True)
 
         assert page_response.status_code == 200
-        assert "Cinema Scenes · Orion" in page
+        assert "Cinema Scenes · StreamGaffer" in page
         assert "Scenes are off unless you choose to enable them" in page
         assert "Add a scene" not in page
         assert "no-store" in page_response.headers["Cache-Control"]

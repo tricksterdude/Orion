@@ -93,7 +93,7 @@ history = Blueprint("history", __name__)
 PLAYBACK_MONITOR_LABELS = {
     "AIOStreams": "Stremio player — direct AIOStreams",
     "UsenetStreamer": "UsenetStreamer service",
-    "Nuvio": "Nuvio player — AIOStreams via Orion",
+    "Nuvio": "Nuvio player — AIOStreams via StreamGaffer",
     "Jellyfin": "Jellyfin server — direct Sessions API",
     "Plex": "Plex server — direct sessions API",
     "Kodi": "Kodi player — direct JSON-RPC API",

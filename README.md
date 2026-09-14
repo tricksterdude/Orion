@@ -1,8 +1,8 @@
-# Orion
+# StreamGaffer
 
 > A local-first Home Cinema Operations Centre for Windows.
 
-Orion watches supported media players, analyses the selected stream,
+StreamGaffer watches supported media players, analyses the selected stream,
 switches the display to the content frame rate, and safely restores the
 desktop when playback ends. Its local dashboard also discovers and manages
 the Docker services that support the cinema system.
@@ -30,7 +30,7 @@ the Docker services that support the cinema system.
 - Continuous Nuvio next-episode handovers that retain display, audio and AVR
   recovery checkpoints until playback genuinely ends
 - Restoration to the configured desktop mode when playback ends
-- Crash-safe display recovery after an interrupted Orion session
+- Crash-safe display recovery after an interrupted StreamGaffer session
 - A maximum of 15 local playback-history entries with individual and bulk
   deletion
 - Fail-closed output-signal evidence: source metadata, Windows mode requests,
@@ -50,10 +50,10 @@ the Docker services that support the cinema system.
 - Guided AIOStreams-to-Nuvio bridge readiness and installation
 - Privacy-safe health diagnostics and downloadable support report
 - Windows notification-area controller for opening, starting, safely stopping
-  and restarting Orion, launching installed Stremio or Nuvio players, with an
+  and restarting StreamGaffer, launching installed Stremio or Nuvio players, with an
   optional Start with Windows setting
 - Per-user Install, Repair and Uninstall entry points that create and verify
-  Orion's private environment without deleting local profiles or settings
+  StreamGaffer's private environment without deleting local profiles or settings
 - One-button Cinema Checkup preflight with clear readiness guidance and no
   hardware or service changes
 - Windows pull-request regression checks for critical workflows
@@ -75,7 +75,7 @@ version numbers.
 ### 1. Secure setup and reusable profiles — foundation complete
 
 - ✅ Move private values out of tracked configuration files
-- ✅ Manage encrypted credentials from Orion’s Settings page
+- ✅ Manage encrypted credentials from StreamGaffer’s Settings page
 - ✅ Add a guided local system-setup screen
 - ✅ Pre-fill safe detected choices and expose setup directly from the homepage
 - ✅ Keep installation-specific service, provider and media settings outside
@@ -101,7 +101,7 @@ version numbers.
 - ✅ Keep expected Atmos or DTS:X source metadata separate from the receiver's
   listening-mode label when network monitoring is configured
 - ✅ Show live mismatch guidance and open the supported Windows sound
-  settings page from a protected Orion action
+  settings page from a protected StreamGaffer action
 - ✅ Offer opt-in Atmos/DTS:X switching through separately installed NirSoft
   helpers, with exact-GUID verification and crash-safe restoration
 - Keep guided mode as the portable default because Microsoft does not publish
@@ -115,7 +115,7 @@ version numbers.
 - ✅ Build read-only Denon/Marantz monitoring as the first adapter
 - ✅ Add opt-in Denon/Marantz power-on, approved-input and unmute actions
   with command verification and a recovery checkpoint
-- ✅ Add a Yamaha (YNCA) adapter without changing Orion’s cinema logic;
+- ✅ Add a Yamaha (YNCA) adapter without changing StreamGaffer’s cinema logic;
   not yet verified against real hardware
 - Add Onkyo/Pioneer and other vendors the same way
 - ✅ Allow read-only monitoring before users opt into control
@@ -140,7 +140,7 @@ version numbers.
   distinct codecs (TrueHD/Atmos and Dolby Digital Plus/Atmos), both
   correctly detected with a real display switch, plus a clean stop that
   correctly restored the desktop. This is a WebView2 launch-configuration
-  behaviour entirely on Stremio's own client side, not something Orion
+  behaviour entirely on Stremio's own client side, not something StreamGaffer
   changed or controls - it could regress on a future Stremio update just
   as unpredictably as it started working again, so this is worth an
   occasional live re-check rather than treating it as permanently fixed.
@@ -164,7 +164,7 @@ version numbers.
 - ✅ Fill the gap in Kodi's own API (it never exposes frame rate, HDR type,
   or Atmos/DTS:X presence, confirmed live) by probing the real local file
   directly with ffprobe - reusing the same analysis already built for
-  Nuvio. Unlike Jellyfin/Plex, Kodi hands Orion a genuine local file path,
+  Nuvio. Unlike Jellyfin/Plex, Kodi hands StreamGaffer a genuine local file path,
   so this reads confirmed data straight from the file, not a guess. Falls
   back to Kodi's own reported stream properties only if the file can't be
   probed (e.g. an unreachable network share)
@@ -184,7 +184,7 @@ version numbers.
 
 ### 6. Resilient cinema orchestration
 
-- ✅ Join an already-playing supported-provider session safely after Orion
+- ✅ Join an already-playing supported-provider session safely after StreamGaffer
   restarts, retaining valid display, audio and AVR recovery checkpoints
 - ✅ Continuously compare intended and observed display, audio and AVR state
 - ✅ Add opt-in bounded self-healing for transient mismatches without fighting
@@ -211,7 +211,7 @@ version numbers.
 - ✅ Add a safe per-user source installer with dependency checks and repair
 - ✅ Add a Windows notification-area controller with safe start, stop,
   restart, open and per-user startup controls
-- ✅ Add a dedicated multi-resolution Orion icon and silent, modern Start Menu,
+- ✅ Add a dedicated multi-resolution StreamGaffer icon and silent, modern Start Menu,
   taskbar, startup and tray integration
 - Package the controller and dependencies in a signed guided installer
 - User-defined services and container-update policies
@@ -241,7 +241,7 @@ version numbers.
 - Private credentials are encrypted and excluded from diagnostics and Git.
 - Hardware integrations advertise capabilities instead of assuming a brand.
 - External actions are explicit, validated and recoverable where possible.
-- New players and devices are adapters around stable Orion contracts.
+- New players and devices are adapters around stable StreamGaffer contracts.
 - Configuration should describe the user’s system; the code should not be
   tied to one installation.
 

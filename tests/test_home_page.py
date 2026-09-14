@@ -49,7 +49,7 @@ class HomeBridge:
     def readiness(self, nuvio_status=None, enabled_providers=None):
         return {
             "ready": True,
-            "message": "AIOStreams via Orion is ready to install in Nuvio.",
+            "message": "AIOStreams via StreamGaffer is ready to install in Nuvio.",
             "service_configured": True, "linked": True,
             "nuvio_installed": True, "nuvio_supported": True,
             "provider_enabled": True, "manifest_available": True,
@@ -176,8 +176,8 @@ try:
     page = response.get_data(as_text=True)
 
     assert response.status_code == 200
-    assert "<title>Orion</title>" in page
-    assert "Launch a player and let Orion coordinate the cinema." in page
+    assert "<title>StreamGaffer</title>" in page
+    assert "Launch a player and let StreamGaffer coordinate the cinema." in page
     assert "Launch Stremio" in page
     assert "Launch Nuvio" in page
     assert 'action="/services/aiostreams/stremio/launch"' in page
@@ -273,8 +273,8 @@ try:
     operations_page = operations_response.get_data(as_text=True)
 
     assert operations_response.status_code == 200
-    assert "<title>Operations · Orion</title>" in operations_page
-    assert "← Orion home" in operations_page
+    assert "<title>Operations · StreamGaffer</title>" in operations_page
+    assert "← StreamGaffer home" in operations_page
     assert "localhost:3500" in operations_page
     assert "HTTP 200 · 12.5 ms" in operations_page
     assert "NZBDAV" in operations_page

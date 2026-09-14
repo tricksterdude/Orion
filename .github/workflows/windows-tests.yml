@@ -26,7 +26,7 @@ jobs:
       PYTHONIOENCODING: "utf-8"
 
     steps:
-      - name: Check out Orion
+      - name: Check out StreamGaffer
         uses: actions/checkout@v4
 
       - name: Set up Python 3.12
@@ -76,6 +76,7 @@ jobs:
             "tests/test_television_routes.py",
             "tests/test_single_instance.py",
             "tests/test_lifecycle.py",
+            "tests/test_product_branding.py",
             "tests/test_player_capabilities.py",
             "tests/test_tray_player_routes.py",
             "tests/test_installer.py",

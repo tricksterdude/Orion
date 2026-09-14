@@ -108,7 +108,7 @@ try:
 
     assert response.status_code == 200
     assert "Health &amp; Diagnostics" in page
-    assert "Know Orion is ready before playback." in page
+    assert "Know StreamGaffer is ready before playback." in page
     assert "Overall state" in page
     assert "Warning" in page
     assert "Docker engine" in page

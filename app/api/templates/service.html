@@ -6,7 +6,7 @@
         name="viewport"
         content="width=device-width, initial-scale=1"
     >
-    <title>{{ service.name }} · Orion</title>
+    <title>{{ service.name }} · StreamGaffer</title>
 
     <style>
         :root {
@@ -522,11 +522,11 @@
     <main>
         <nav
             class="navigation"
-            aria-label="Orion navigation"
+            aria-label="StreamGaffer navigation"
         >
             <a class="back-link" href="/">
                 <span aria-hidden="true">←</span>
-                Back to Orion
+                Back to StreamGaffer
             </a>
 
             <span class="navigation-label">
@@ -816,7 +816,7 @@
                     </form>
 
                     <p class="template-link-note">
-                        This is a one-time link. Orion protects the link with
+                        This is a one-time link. StreamGaffer protects the link with
                         Windows account encryption and never stores your
                         configuration password as readable text.
                     </p>
@@ -865,7 +865,7 @@
                         <form
                             method="post"
                             action="{{ url_for('home.aiostreams_template_unlink_route') }}"
-                            onsubmit="return confirm('Remove Orion’s saved AIOStreams link?');"
+                            onsubmit="return confirm('Remove StreamGaffer’s saved AIOStreams link?');"
                         >
                             <input
                                 type="hidden"
@@ -885,7 +885,7 @@
                     <p class="template-link-note">
                         {% if template_status.requires_browser_unlock %}
                             AIOStreams 2.33 cannot accept a secure browser
-                            sign-in from Orion. Choose <strong>OK</strong> on
+                            sign-in from StreamGaffer. Choose <strong>OK</strong> on
                             Confirm Import (not “Use This Template Now”), then
                             unlock your configuration once. AIOStreams will
                             present the update with your existing services and
@@ -902,14 +902,14 @@
                     <p class="template-link-note">
                         <strong>Nuvio bridge:</strong>
                         {% if nuvio_bridge_status.linked %}
-                            AIOStreams via Orion follows this same linked
+                            AIOStreams via StreamGaffer follows this same linked
                             configuration automatically. Template changes take
                             effect through the bridge after they are saved. If
                             AIOStreams reports that its manifest changed,
-                            reinstall the same Orion bridge URL in Nuvio.
+                            reinstall the same StreamGaffer bridge URL in Nuvio.
                         {% else %}
                             Linking this existing configuration also prepares
-                            it for AIOStreams via Orion in Nuvio; Orion does not
+                            it for AIOStreams via StreamGaffer in Nuvio; StreamGaffer does not
                             replace or reset the AIOStreams instance.
                         {% endif %}
                     </p>
