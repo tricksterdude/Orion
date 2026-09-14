@@ -1413,7 +1413,7 @@ def profile_import_route():
     try:
         if upload is None or not upload.filename:
             raise SetupProfileError(
-                "Choose an StreamGaffer profile JSON file."
+                "Choose a StreamGaffer profile JSON file."
             )
 
         content = upload.stream.read(

@@ -4,24 +4,29 @@ The public product name is StreamGaffer. This slice does **not** move or
 copy existing user data. Persistent Windows identities stay on the Orion
 names so current installations keep working.
 
-## Data directory
+## AppData folder
 
 StreamGaffer still uses `%LOCALAPPDATA%\Orion` for:
 
-- installation receipts
+- installation receipts written by `install-orion.cmd` / `orion-setup.ps1`
 - optional local tools (SoundVolumeView / SoundVolumeCommandLine)
-- any other files already stored in that folder
 
-Source-tree profiles remain in `data/profile` beside the application. Those
-files are not AppData and are not relocated by this change.
+The installer always writes its receipt to that Orion folder. It does not
+read `STREAMGAFFER_DATA_DIR`.
 
-Override only when you intentionally want a different folder:
+Source-tree profiles, encrypted settings, pairing keys, history and recovery
+files remain beside the application in `data\`. Those files are not AppData
+and are not relocated by this change.
 
-- `STREAMGAFFER_DATA_DIR` (preferred)
-- `ORION_DATA_DIR` (legacy alias)
+### Optional tools-folder override
 
-If both are set, the StreamGaffer variable wins. The override is used as-is;
-this release does not copy a legacy folder into a new StreamGaffer folder.
+`STREAMGAFFER_DATA_DIR` (legacy alias `ORION_DATA_DIR`) only changes where
+StreamGaffer looks for the optional SoundVolume tools. It does **not** move
+installation receipts, shortcuts, startup registration, or `data\profile`.
+
+If both variables are set, the StreamGaffer name wins. Empty values are
+ignored. This release does not copy a legacy folder into a new StreamGaffer
+folder.
 
 ## Command overrides
 
@@ -30,6 +35,7 @@ this release does not copy a legacy folder into a new StreamGaffer folder.
 | Docker CLI path | `STREAMGAFFER_DOCKER_CLI` | `ORION_DOCKER_CLI` |
 | FFprobe path | `STREAMGAFFER_FFPROBE` | `ORION_FFPROBE` |
 | Dashboard URL | `STREAMGAFFER_URL` | `ORION_URL` |
+| Optional SoundVolume tools folder | `STREAMGAFFER_DATA_DIR` | `ORION_DATA_DIR` |
 
 Empty values are ignored. The StreamGaffer name is checked first.
 

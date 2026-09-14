@@ -3,8 +3,10 @@ from pathlib import Path
 
 
 # First renamed release keeps the existing per-user AppData folder so
-# profiles, encrypted settings, pairing keys, tools, history, and
-# recovery files are not copied or moved.
+# installation receipts and optional SoundVolume tools stay where Orion
+# already put them. STREAMGAFFER_DATA_DIR only relocates that tools
+# lookup; it does not change installer receipts, Start Menu, or
+# source-tree profiles.
 LEGACY_APPDATA_NAME = "Orion"
 APPDATA_NAME = LEGACY_APPDATA_NAME
 

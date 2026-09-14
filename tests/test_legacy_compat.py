@@ -145,7 +145,7 @@ try:
         assert local_data_directory() == override
         assert compatibility_status()["using_legacy_location"] is False
 
-        print("✓ First release keeps %LOCALAPPDATA%\\Orion unless overridden")
+        print("✓ SoundVolume tools stay under %LOCALAPPDATA%\\Orion unless STREAMGAFFER_DATA_DIR is set")
 
         assert legacy.is_dir()
         assert (legacy / "tools").is_dir()
@@ -188,6 +188,28 @@ try:
     print("✓ A StreamGaffer lock also blocks a second copy")
 
     assert environment_value("MISSING") is None
+
+    docs = (
+        Path(__file__).resolve().parents[1]
+        / "docs"
+        / "legacy-compatibility.md"
+    ).read_text(encoding="utf-8")
+    assert "STREAMGAFFER_DATA_DIR" in docs
+    assert "does not" in docs
+    assert "SoundVolume" in docs
+    assert "install-orion.cmd" in docs
+
+    routes = (
+        Path(__file__).resolve().parents[1]
+        / "app"
+        / "api"
+        / "routes.py"
+    ).read_text(encoding="utf-8")
+    assert "Choose a StreamGaffer profile JSON file." in routes
+    assert "Choose an StreamGaffer" not in routes
+
+    print("✓ Tools-folder override is documented as narrower than the installer")
+    print("✓ Profile picker grammar uses a StreamGaffer")
 
 finally:
 
