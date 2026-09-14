@@ -6,6 +6,11 @@ import time
 import webbrowser
 from pathlib import Path
 
+from app.product_identity import (
+    INSTANCE_MUTEX_NAMES,
+    STOP_EVENT_NAMES,
+    dashboard_url,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 BACKGROUND_SCRIPT = PROJECT_ROOT / "background.py"
@@ -14,8 +19,6 @@ TRAY_SCRIPT = PROJECT_ROOT / "scripts" / "orion-tray.ps1"
 RESTART_HELPER_SCRIPT = (
     PROJECT_ROOT / "scripts" / "restart_helper.py"
 )
-ORION_URL = "http://127.0.0.1:8765"
-STOP_EVENT_NAME = "Local\\OrionHomeCinemaStop"
 STARTUP_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 STARTUP_VALUE = "OrionHomeCinema"
 
@@ -89,45 +92,53 @@ class RuntimeStopSignal:
     def __init__(self, kernel32=None):
 
         self.kernel32 = kernel32 or _kernel32()
-        self.handle = None
+        self.handles = []
 
         _configure_kernel32(self.kernel32)
 
         if self.kernel32 is None:
             return
 
-        self.handle = self.kernel32.CreateEventW(
-            None,
-            True,
-            False,
-            STOP_EVENT_NAME,
-        )
+        for name in STOP_EVENT_NAMES:
 
-        if not self.handle:
-            raise ctypes.WinError()
+            handle = self.kernel32.CreateEventW(
+                None,
+                True,
+                False,
+                name,
+            )
 
-        self.kernel32.ResetEvent(self.handle)
+            if not handle:
+                self.close()
+                raise ctypes.WinError()
+
+            self.kernel32.ResetEvent(handle)
+            self.handles.append(handle)
 
     def requested(self):
 
-        if self.handle is None:
+        if not self.handles:
             return False
 
-        return (
+        return any(
             self.kernel32.WaitForSingleObject(
-                self.handle,
+                handle,
                 0,
             )
             == WAIT_OBJECT_0
+            for handle in self.handles
         )
 
     def close(self):
 
-        if self.handle is None:
+        if self.kernel32 is None:
+            self.handles = []
             return
 
-        self.kernel32.CloseHandle(self.handle)
-        self.handle = None
+        for handle in self.handles:
+            self.kernel32.CloseHandle(handle)
+
+        self.handles = []
 
 
 def signal_runtime_stop(kernel32=None):
@@ -139,19 +150,26 @@ def signal_runtime_stop(kernel32=None):
     if selected is None:
         return False
 
-    handle = selected.OpenEventW(
-        EVENT_MODIFY_STATE,
-        False,
-        STOP_EVENT_NAME,
-    )
+    signalled = False
 
-    if not handle:
-        return False
+    for name in STOP_EVENT_NAMES:
 
-    try:
-        return bool(selected.SetEvent(handle))
-    finally:
-        selected.CloseHandle(handle)
+        handle = selected.OpenEventW(
+            EVENT_MODIFY_STATE,
+            False,
+            name,
+        )
+
+        if not handle:
+            continue
+
+        try:
+            if selected.SetEvent(handle):
+                signalled = True
+        finally:
+            selected.CloseHandle(handle)
+
+    return signalled
 
 
 def runtime_is_running(kernel32=None):
@@ -163,22 +181,24 @@ def runtime_is_running(kernel32=None):
     if selected is None:
         return False
 
-    handle = selected.CreateMutexW(
-        None,
-        False,
-        "Local\\OrionHomeCinema",
-    )
+    for name in INSTANCE_MUTEX_NAMES:
 
-    if not handle:
-        return False
-
-    try:
-        return (
-            selected.GetLastError()
-            == ERROR_ALREADY_EXISTS
+        handle = selected.CreateMutexW(
+            None,
+            False,
+            name,
         )
-    finally:
-        selected.CloseHandle(handle)
+
+        if not handle:
+            return False
+
+        try:
+            if selected.GetLastError() == ERROR_ALREADY_EXISTS:
+                return True
+        finally:
+            selected.CloseHandle(handle)
+
+    return False
 
 
 def pythonw_executable():
@@ -384,7 +404,7 @@ class OrionLifecycleController:
         if not started["ok"]:
             return started
 
-        opened = bool(self.opener(ORION_URL))
+        opened = bool(self.opener(dashboard_url()))
 
         return {
             "ok": opened,

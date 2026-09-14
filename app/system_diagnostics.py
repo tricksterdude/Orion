@@ -392,7 +392,8 @@ class SystemDiagnostics:
                 "action_required",
                 "FFprobe is not available to Orion's background process.",
                 (
-                    "Install FFmpeg or set ORION_FFPROBE to the "
+                    "Install FFmpeg or set STREAMGAFFER_FFPROBE "
+                    "(ORION_FFPROBE is still accepted) to the "
                     "full path of ffprobe.exe, then restart Orion."
                 ),
             )

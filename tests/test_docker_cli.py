@@ -40,7 +40,28 @@ try:
 
         print("✓ Explicit Docker CLI path resolved")
 
+        os.environ["STREAMGAFFER_DOCKER_CLI"] = (
+            str(docker_path)
+        )
+        os.environ["ORION_DOCKER_CLI"] = str(
+            Path(directory) / "legacy-docker.exe"
+        )
+
+        docker_executable.cache_clear()
+
+        assert (
+            Path(docker_executable())
+            == docker_path.resolve()
+        )
+
+        print("✓ STREAMGAFFER_DOCKER_CLI wins over ORION_DOCKER_CLI")
+
 finally:
+
+    os.environ.pop(
+        "STREAMGAFFER_DOCKER_CLI",
+        None,
+    )
 
     if original_override is None:
 
@@ -61,8 +82,17 @@ finally:
 original_local_app_data = os.environ.get(
     "LOCALAPPDATA"
 )
+original_streamgaffer_docker = os.environ.get(
+    "STREAMGAFFER_DOCKER_CLI"
+)
+original_orion_docker = os.environ.get(
+    "ORION_DOCKER_CLI"
+)
 
 try:
+
+    os.environ.pop("STREAMGAFFER_DOCKER_CLI", None)
+    os.environ.pop("ORION_DOCKER_CLI", None)
 
     with TemporaryDirectory() as directory:
 
@@ -112,10 +142,23 @@ finally:
             original_local_app_data
         )
 
+    if original_streamgaffer_docker is None:
+        os.environ.pop("STREAMGAFFER_DOCKER_CLI", None)
+    else:
+        os.environ["STREAMGAFFER_DOCKER_CLI"] = original_streamgaffer_docker
+
+    if original_orion_docker is None:
+        os.environ.pop("ORION_DOCKER_CLI", None)
+    else:
+        os.environ["ORION_DOCKER_CLI"] = original_orion_docker
+
     docker_executable.cache_clear()
 
 
 try:
+
+    os.environ.pop("STREAMGAFFER_DOCKER_CLI", None)
+    os.environ.pop("ORION_DOCKER_CLI", None)
 
     with TemporaryDirectory() as directory:
 
@@ -168,6 +211,16 @@ finally:
         os.environ["LOCALAPPDATA"] = (
             original_local_app_data
         )
+
+    if original_streamgaffer_docker is None:
+        os.environ.pop("STREAMGAFFER_DOCKER_CLI", None)
+    else:
+        os.environ["STREAMGAFFER_DOCKER_CLI"] = original_streamgaffer_docker
+
+    if original_orion_docker is None:
+        os.environ.pop("ORION_DOCKER_CLI", None)
+    else:
+        os.environ["ORION_DOCKER_CLI"] = original_orion_docker
 
     docker_executable.cache_clear()
 

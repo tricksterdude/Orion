@@ -58,8 +58,8 @@ assert signal.requested() is False
 assert signal_runtime_stop(kernel32=kernel) is True
 assert signal.requested() is True
 signal.close()
-assert kernel.reset == [11]
-assert kernel.closed == [11, 11]
+assert kernel.reset == [11, 11]
+assert kernel.closed == [11, 11, 11, 11]
 assert runtime_is_running(kernel32=kernel) is True
 assert kernel.closed[-1] == 12
 

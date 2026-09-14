@@ -1,15 +1,21 @@
 import json
+import os
 from unittest.mock import patch
 
 from app.api.service_discovery import (
     ContainerServiceDiscovery,
 )
+from app.docker_cli import docker_executable
 
 
 print("=" * 60)
 print("EXISTING SERVICE DISCOVERY TEST")
 print("=" * 60)
 print()
+
+os.environ.pop("STREAMGAFFER_DOCKER_CLI", None)
+os.environ.pop("ORION_DOCKER_CLI", None)
+docker_executable.cache_clear()
 
 
 def inspect_document(

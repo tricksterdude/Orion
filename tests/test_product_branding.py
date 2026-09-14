@@ -43,9 +43,13 @@ assert readme.startswith("# StreamGaffer\n")
 assert "Orion" not in readme
 
 runtime_source = (root / "app" / "runtime.py").read_text(encoding="utf-8")
-docker_source = (root / "app" / "docker_cli.py").read_text(encoding="utf-8")
+identity_source = (root / "app" / "product_identity.py").read_text(
+    encoding="utf-8"
+)
 assert "class OrionRuntime" in runtime_source
-assert '"ORION_DOCKER_CLI"' in docker_source
+assert "STREAMGAFFER_DOCKER_CLI" in identity_source
+assert "ORION_DOCKER_CLI" in identity_source
+assert "retain_legacy_appdata" in identity_source
 
 print("✓ Dashboard and package metadata use StreamGaffer")
 print("✓ Connected-player identity uses StreamGaffer")

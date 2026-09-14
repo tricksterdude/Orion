@@ -234,3 +234,5 @@ device-level permissions.
 - Atomic writes and recovery data around risky state changes
 - Secrets excluded from source control, templates, URLs, logs and reports
 - External dependencies isolated behind small, testable boundaries
+- Public StreamGaffer identity with first-release Orion AppData, environment
+  aliases and dual instance locks; see [legacy compatibility](legacy-compatibility.md)

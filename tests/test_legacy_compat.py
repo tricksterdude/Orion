@@ -1,0 +1,197 @@
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from app.docker_cli import docker_executable
+from app.ffprobe_cli import ffprobe_executable
+from app.product_identity import (
+    INSTANCE_MUTEX_NAMES,
+    LEGACY_APPDATA_NAME,
+    LEGACY_INSTANCE_MUTEX,
+    STOP_EVENT_NAMES,
+    compatibility_status,
+    dashboard_url,
+    docker_cli_override,
+    environment_value,
+    ffprobe_override,
+    local_data_directory,
+)
+from app.single_instance import (
+    acquire_single_instance,
+    release_single_instance,
+)
+
+
+print("=" * 60)
+print("STREAMGAFFER LEGACY COMPATIBILITY TEST")
+print("=" * 60)
+print()
+
+
+original_environment = os.environ.copy()
+
+
+def restore_environment():
+
+    os.environ.clear()
+    os.environ.update(original_environment)
+    docker_executable.cache_clear()
+    ffprobe_executable.cache_clear()
+
+
+class FakeKernel:
+
+    ERROR_ALREADY_EXISTS = 183
+
+    def __init__(self, busy_names=()):
+
+        self.busy_names = set(busy_names)
+        self.created = []
+        self.closed = []
+        self.last_error = 0
+        self.next_handle = 1
+
+    def CreateMutexW(self, _security, _owner, name):
+
+        handle = self.next_handle
+        self.next_handle += 1
+        self.created.append(name)
+
+        if name in self.busy_names:
+            self.last_error = self.ERROR_ALREADY_EXISTS
+        else:
+            self.last_error = 0
+            self.busy_names.add(name)
+
+        return handle
+
+    def GetLastError(self):
+
+        return self.last_error
+
+    def CloseHandle(self, handle):
+
+        self.closed.append(handle)
+        return True
+
+
+try:
+
+    restore_environment()
+
+    os.environ.pop("STREAMGAFFER_DOCKER_CLI", None)
+    os.environ["ORION_DOCKER_CLI"] = r"C:\legacy\docker.exe"
+
+    assert docker_cli_override() == r"C:\legacy\docker.exe"
+
+    os.environ["STREAMGAFFER_DOCKER_CLI"] = r"C:\new\docker.exe"
+
+    assert docker_cli_override() == r"C:\new\docker.exe"
+
+    os.environ["STREAMGAFFER_DOCKER_CLI"] = "   "
+
+    assert docker_cli_override() == r"C:\legacy\docker.exe"
+
+    print("✓ Docker CLI prefers STREAMGAFFER_* then ORION_*")
+
+    os.environ.pop("STREAMGAFFER_FFPROBE", None)
+    os.environ["ORION_FFPROBE"] = r"C:\legacy\ffprobe.exe"
+
+    assert ffprobe_override() == r"C:\legacy\ffprobe.exe"
+
+    os.environ["STREAMGAFFER_FFPROBE"] = r"C:\new\ffprobe.exe"
+
+    assert ffprobe_override() == r"C:\new\ffprobe.exe"
+
+    print("✓ FFprobe prefers STREAMGAFFER_* then ORION_*")
+
+    os.environ.pop("STREAMGAFFER_URL", None)
+    os.environ.pop("ORION_URL", None)
+
+    assert dashboard_url() == "http://127.0.0.1:8765"
+
+    os.environ["ORION_URL"] = "http://127.0.0.1:9000"
+    os.environ["STREAMGAFFER_URL"] = "http://127.0.0.1:9100"
+
+    assert dashboard_url() == "http://127.0.0.1:9100"
+
+    print("✓ Dashboard URL aliases keep the default port")
+
+    with TemporaryDirectory() as directory:
+
+        local_app_data = Path(directory) / "Local"
+        local_app_data.mkdir()
+        legacy = local_app_data / LEGACY_APPDATA_NAME
+        legacy.mkdir()
+        (legacy / "tools").mkdir()
+
+        os.environ["LOCALAPPDATA"] = str(local_app_data)
+        os.environ.pop("STREAMGAFFER_DATA_DIR", None)
+        os.environ.pop("ORION_DATA_DIR", None)
+
+        assert local_data_directory() == legacy
+
+        status = compatibility_status()
+
+        assert status["policy"] == "retain_legacy_appdata"
+        assert status["using_legacy_location"] is True
+        assert status["legacy_directory_present"] is True
+        assert Path(status["data_directory"]) == legacy
+
+        override = Path(directory) / "custom-data"
+        os.environ["ORION_DATA_DIR"] = str(legacy)
+        os.environ["STREAMGAFFER_DATA_DIR"] = str(override)
+
+        assert local_data_directory() == override
+        assert compatibility_status()["using_legacy_location"] is False
+
+        print("✓ First release keeps %LOCALAPPDATA%\\Orion unless overridden")
+
+        assert legacy.is_dir()
+        assert (legacy / "tools").is_dir()
+
+        print("✓ Legacy AppData folder is detected and left in place")
+
+    assert INSTANCE_MUTEX_NAMES[0] == LEGACY_INSTANCE_MUTEX
+    assert "Local\\StreamGaffer" in INSTANCE_MUTEX_NAMES
+    assert "Local\\OrionHomeCinemaStop" in STOP_EVENT_NAMES
+    assert "Local\\StreamGafferStop" in STOP_EVENT_NAMES
+
+    print("✓ New and legacy instance locks are both registered")
+
+    kernel = FakeKernel()
+    handles = acquire_single_instance(kernel32=kernel)
+
+    assert handles == [1, 2]
+    assert kernel.created == list(INSTANCE_MUTEX_NAMES)
+
+    release_single_instance(handles, kernel32=kernel)
+
+    assert kernel.closed == [1, 2]
+
+    print("✓ Fresh start acquires both mutex names")
+
+    busy_legacy = FakeKernel(busy_names={LEGACY_INSTANCE_MUTEX})
+    rejected = acquire_single_instance(kernel32=busy_legacy)
+
+    assert rejected is None
+    assert busy_legacy.created[0] == LEGACY_INSTANCE_MUTEX
+
+    print("✓ A running Orion build still blocks StreamGaffer")
+
+    busy_new = FakeKernel(busy_names={"Local\\StreamGaffer"})
+    rejected_new = acquire_single_instance(kernel32=busy_new)
+
+    assert rejected_new is None
+    assert busy_new.closed
+
+    print("✓ A StreamGaffer lock also blocks a second copy")
+
+    assert environment_value("MISSING") is None
+
+finally:
+
+    restore_environment()
+
+print()
+print("✓ StreamGaffer legacy compatibility test passed")
