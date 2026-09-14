@@ -95,7 +95,7 @@ controller = OrionLifecycleController(
 
 assert controller.start()["ok"] is True
 assert state.launches == 1
-assert controller.start()["message"] == "Orion is already running."
+assert controller.start()["message"] == "StreamGaffer is already running."
 assert state.launches == 1
 assert controller.restart()["ok"] is True
 assert state.stops == 1

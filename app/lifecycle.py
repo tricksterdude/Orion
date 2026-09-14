@@ -336,7 +336,7 @@ class OrionLifecycleController:
             return {
                 "ok": True,
                 "status": "running",
-                "message": "Orion is already running.",
+                "message": "StreamGaffer is already running.",
             }
 
         try:
@@ -345,7 +345,7 @@ class OrionLifecycleController:
             return {
                 "ok": False,
                 "status": "stopped",
-                "message": f"Orion could not start: {error}",
+                "message": f"StreamGaffer could not start: {error}",
             }
 
         ready = self._wait_for(True)
@@ -354,9 +354,9 @@ class OrionLifecycleController:
             "ok": ready,
             "status": "running" if ready else "stopped",
             "message": (
-                "Orion started."
+                "StreamGaffer started."
                 if ready
-                else "Orion did not start within the expected time."
+                else "StreamGaffer did not start within the expected time."
             ),
         }
 
@@ -366,14 +366,14 @@ class OrionLifecycleController:
             return {
                 "ok": True,
                 "status": "stopped",
-                "message": "Orion is already stopped.",
+                "message": "StreamGaffer is already stopped.",
             }
 
         if not self.stop_request():
             return {
                 "ok": False,
                 "status": "running",
-                "message": "Orion did not accept the safe stop request.",
+                "message": "StreamGaffer did not accept the safe stop request.",
             }
 
         stopped = self._wait_for(False)
@@ -382,9 +382,9 @@ class OrionLifecycleController:
             "ok": stopped,
             "status": "stopped" if stopped else "running",
             "message": (
-                "Orion stopped safely."
+                "StreamGaffer stopped safely."
                 if stopped
-                else "Orion is still finishing its current recovery work."
+                else "StreamGaffer is still finishing its current recovery work."
             ),
         }
 
@@ -410,9 +410,9 @@ class OrionLifecycleController:
             "ok": opened,
             "status": "running",
             "message": (
-                "Orion opened."
+                "StreamGaffer opened."
                 if opened
-                else "Orion is running, but the browser could not be opened."
+                else "StreamGaffer is running, but the browser could not be opened."
             ),
         }
 

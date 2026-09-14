@@ -243,7 +243,7 @@ def _launch_stremio():
         receiver_coordinator.restore()
     elif receiver_result.get("status") == "failed":
         result["message"] += (
-            " Stremio opened, but Orion could not prepare the AVR."
+            " Stremio opened, but StreamGaffer could not prepare the AVR."
         )
 
     return result
@@ -256,7 +256,7 @@ def _launch_nuvio():
     if result.get("playback_capture_active"):
         result["message"] += (
             " Automatic cinema switching is available for streams "
-            "played through Orion's Nuvio bridge."
+            "played through StreamGaffer's Nuvio bridge."
         )
 
     return result
@@ -1093,7 +1093,7 @@ def setup_save_route():
                     setup_status="updated",
                     setup_message=(
                         "The saved display profile was deleted. "
-                        "Orion kept a backup of the previous setup."
+                        "StreamGaffer kept a backup of the previous setup."
                     ),
                 )
             )
@@ -1189,7 +1189,7 @@ def setup_save_route():
                         "",
                     ),
                     # Audio format follows the playing content.  The
-                    # profile must not imply that Orion forces a codec.
+                    # profile must not imply that StreamGaffer forces a codec.
                     "preferred_format": "Automatic",
                     "receiver_adapter": request.form.get(
                         "receiver_adapter",
@@ -1298,7 +1298,7 @@ def setup_save_route():
         service_status.reload()
         status = "updated"
         message = (
-            "The local Orion profile was saved. Restart Orion "
+            "The local StreamGaffer profile was saved. Restart StreamGaffer "
             "before the next playback session."
         )
     except (SetupProfileError, OnboardingError) as error:
@@ -1330,7 +1330,7 @@ def setup_restart_route():
         {
             "status": "restarting",
             "message": (
-                "Orion is restarting. This can take up to fifteen "
+                "StreamGaffer is restarting. This can take up to fifteen "
                 "seconds; refresh the page once it reconnects."
             ),
         }
@@ -1350,8 +1350,8 @@ def television_pair_route():
         television_manager.pair()
         status = "updated"
         message = (
-            "The LG television approved Orion's read-only monitor. "
-            "Orion cannot change its power, input or picture settings."
+            "The LG television approved StreamGaffer's read-only monitor. "
+            "StreamGaffer cannot change its power, input or picture settings."
         )
     except (TelevisionPairingError, SecureSettingsError) as error:
         status = "failed"
@@ -1413,7 +1413,7 @@ def profile_import_route():
     try:
         if upload is None or not upload.filename:
             raise SetupProfileError(
-                "Choose an Orion profile JSON file."
+                "Choose an StreamGaffer profile JSON file."
             )
 
         content = upload.stream.read(
@@ -1423,7 +1423,7 @@ def profile_import_route():
         service_status.reload()
         status = "updated"
         message = (
-            "The Orion profile was imported. Restart Orion "
+            "The StreamGaffer profile was imported. Restart StreamGaffer "
             "before the next playback session."
         )
     except SetupProfileError as error:
@@ -2291,7 +2291,7 @@ def nuvio_bridge_enable_route():
             )
             message = (
                 "Nuvio playback monitoring was enabled. "
-                "Restart Orion before launching Nuvio."
+                "Restart StreamGaffer before launching Nuvio."
             )
         else:
             message = "Nuvio playback monitoring is already enabled."
@@ -2659,7 +2659,7 @@ def history_delete_route(session_id):
     else:
 
         result_status = "failed"
-        message = "Orion could not delete that history entry."
+        message = "StreamGaffer could not delete that history entry."
 
     return redirect(
         url_for(
@@ -2682,7 +2682,7 @@ def history_delete_all_route():
     if deleted_count is None:
 
         result_status = "failed"
-        message = "Orion could not clear playback history."
+        message = "StreamGaffer could not clear playback history."
 
     elif deleted_count == 0:
 

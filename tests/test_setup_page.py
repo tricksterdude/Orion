@@ -97,7 +97,7 @@ class FakeProfileManager:
 
         if content == b"invalid":
             raise SetupProfileError(
-                "The selected file is not a valid Orion profile."
+                "The selected file is not a valid StreamGaffer profile."
             )
 
         self.imported = content
@@ -602,7 +602,7 @@ try:
     )
 
     assert invalid.status_code == 200
-    assert "not a valid Orion profile" in invalid.get_data(
+    assert "not a valid StreamGaffer profile" in invalid.get_data(
         as_text=True
     )
 

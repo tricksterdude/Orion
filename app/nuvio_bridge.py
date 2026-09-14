@@ -53,7 +53,7 @@ def stable_source_id(url):
     Debrid-sourced playback URLs embed a stable torrent hash in one
     of their base64-encoded path segments, unaffected by the outer
     token changing - confirmed against real, live AIOStreams via
-    Orion responses. Streams without this shape (direct addon URLs,
+    StreamGaffer responses. Streams without this shape (direct addon URLs,
     non-debrid sources) simply have no stable id, and fall back to
     ordinary exact-fingerprint matching only."""
 
@@ -439,9 +439,9 @@ class NuvioPlaybackTelemetry:
             pass
 
     def load_checkpoint(self):
-        """Read the last known selection saved before Orion last
+        """Read the last known selection saved before StreamGaffer last
         stopped. Nuvio only reports playback through one-time console
-        events, so a fresh Orion process cannot ask it what is
+        events, so a fresh StreamGaffer process cannot ask it what is
         currently playing the way it can poll Jellyfin or AIOStreams;
         this checkpoint is the only way to rejoin a title that was
         already playing across a restart."""
@@ -786,9 +786,9 @@ class NuvioPlaybackTelemetry:
                     self._pending_stop_handle = handle
 
     def process_stopped(self):
-        """Fires when Orion's capture of Nuvio's console output ends -
+        """Fires when StreamGaffer's capture of Nuvio's console output ends -
         which happens both when Nuvio genuinely exits AND whenever
-        Orion's own process is restarting and tears down that capture
+        StreamGaffer's own process is restarting and tears down that capture
         itself. It must not clear the saved checkpoint: that would
         erase the very thing a restart needs to rejoin an
         already-playing session. Only a real stop event parsed from
@@ -956,7 +956,7 @@ class NuvioAIOStreamsBridge:
             )
         elif not provider_enabled:
             message = (
-                "Enable Nuvio playback monitoring, then restart Orion."
+                "Enable Nuvio playback monitoring, then restart StreamGaffer."
             )
         else:
             message = (
@@ -1036,7 +1036,7 @@ class NuvioAIOStreamsBridge:
 
         if not state or not state.get("encrypted_password"):
             raise TemplateUpdateError(
-                "Relink AIOStreams in Orion before installing "
+                "Relink AIOStreams in StreamGaffer before installing "
                 "the Nuvio bridge."
             )
 
@@ -1119,7 +1119,7 @@ class NuvioAIOStreamsBridge:
                     or "AIOStreams"
                 )
                 document["name"] = (
-                    name + " via Orion"
+                    name + " via StreamGaffer"
                 )
 
             return json.dumps(document).encode("utf-8")

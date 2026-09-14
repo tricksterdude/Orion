@@ -136,7 +136,7 @@ class LGWebOSTelevision(TelevisionAdapter):
             except Exception as error:
                 last_error = error
         raise TelevisionUnavailableError(
-            "The LG television did not answer Orion's read-only connection."
+            "The LG television did not answer StreamGaffer's read-only connection."
         ) from last_error
 
     @staticmethod
@@ -163,7 +163,7 @@ class LGWebOSTelevision(TelevisionAdapter):
                 break
         error_type = TelevisionPairingError if pairing else TelevisionUnavailableError
         raise error_type(
-            "The LG television did not approve Orion's read-only monitor."
+            "The LG television did not approve StreamGaffer's read-only monitor."
         )
 
     def pair(self):
@@ -191,7 +191,7 @@ class LGWebOSTelevision(TelevisionAdapter):
     def _request(self, connection, request_id, endpoint, payload=None):
         if endpoint not in self.READ_ENDPOINTS.values():
             raise TelevisionUnavailableError(
-                "Orion refused a non-monitoring television request."
+                "StreamGaffer refused a non-monitoring television request."
             )
         connection.send(
             json.dumps(
@@ -288,7 +288,7 @@ class LGWebOSTelevision(TelevisionAdapter):
             raise
         except Exception as error:
             raise TelevisionUnavailableError(
-                "The LG television did not complete Orion's read-only status check."
+                "The LG television did not complete StreamGaffer's read-only status check."
             ) from error
         finally:
             if connection is not None:
