@@ -194,6 +194,14 @@
             line-height: 1.5;
         }
 
+        .hint a, .hint a:visited {
+            color: var(--cyan);
+        }
+
+        .hint a:hover { text-decoration: none; }
+
+        .hint + .hint { margin-top: 10px; }
+
         .panel-body { padding: 28px 30px 32px; }
 
         .grid {
@@ -1054,6 +1062,8 @@
                                 <code>%LOCALAPPDATA%\Orion\tools\SoundVolumeView\</code>
                                 and
                                 <code>%LOCALAPPDATA%\Orion\tools\SoundVolumeCommandLine\</code>.
+                            </p>
+                            <p class="hint">
                                 Without them, StreamGaffer still works in
                                 guided mode.
                                 {% if spatial_audio_setup.helpers_available %}
