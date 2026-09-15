@@ -111,10 +111,17 @@ def verify_source_only_payload():
     manifest = json.loads(
         (stage / "release-manifest.json").read_text(encoding="utf-8")
     )
+    status = subprocess.run(
+        ["git", "-C", str(root), "status", "--porcelain"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    expected_dirty = bool(status.stdout.strip())
     assert manifest["product"] == "StreamGaffer"
     assert manifest["distribution"] == "internal-only"
     assert manifest["signed"] is False
-    assert manifest["source_dirty"] is True
+    assert manifest["source_dirty"] is expected_dirty
     assert len(manifest["source_commit"]) == 40
     assert "StreamGaffer internal Windows release payload prepared" in result.stdout
 
