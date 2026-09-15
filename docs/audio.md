@@ -54,10 +54,12 @@ current endpoint and spatial-format GUID, and SoundVolumeCommandLine's
 documented `/SetSpatial` command to select the GUID required by the stream.
 The tools are not bundled with Orion and must be installed separately from
 NirSoft's [SoundVolumeView documentation](https://www.nirsoft.net/utils/sound_volume_view.html).
-Orion looks for the two executables at these per-user locations:
+Orion looks for the two executables at these per-user locations by default
+(override with `STREAMGAFFER_DATA_DIR`, see
+[legacy compatibility](legacy-compatibility.md)):
 
-- `%LOCALAPPDATA%\Orion\tools\SoundVolumeView\SoundVolumeView.exe`
-- `%LOCALAPPDATA%\Orion\tools\SoundVolumeCommandLine\svcl.exe`
+- `%LOCALAPPDATA%\StreamGaffer\tools\SoundVolumeView\SoundVolumeView.exe`
+- `%LOCALAPPDATA%\StreamGaffer\tools\SoundVolumeCommandLine\svcl.exe`
 
 Orion writes an atomic recovery checkpoint first, changes only the active
 default multimedia endpoint, verifies the selected GUID, and restores the

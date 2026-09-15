@@ -48,8 +48,10 @@ The setup process:
 
 StreamGaffer's first renamed release still uses that same `%LOCALAPPDATA%\Orion`
 folder. See [legacy compatibility](legacy-compatibility.md). Do not move that
-folder by hand. `STREAMGAFFER_DATA_DIR` does not change this receipt path;
-it only relocates the optional SoundVolume tools lookup.
+folder by hand. `STREAMGAFFER_DATA_DIR` does not change this receipt path; it
+only relocates the optional SoundVolume tools lookup, which itself now
+defaults to `%LOCALAPPDATA%\StreamGaffer\tools\` rather than the Orion
+folder, since those tools are opt-in and separately downloaded.
 
 The Start Menu, optional Desktop and Windows-startup entries use a silent
 Windows launcher, so opening Orion does not flash a console window. Repair

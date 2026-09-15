@@ -6,12 +6,15 @@ names so current installations keep working.
 
 ## AppData folder
 
-StreamGaffer still uses `%LOCALAPPDATA%\Orion` for:
+StreamGaffer still uses `%LOCALAPPDATA%\Orion` for installation receipts
+written by `install-orion.cmd` / `orion-setup.ps1`.
 
-- installation receipts written by `install-orion.cmd` / `orion-setup.ps1`
-- optional local tools (SoundVolumeView / SoundVolumeCommandLine)
+The optional local tools (SoundVolumeView / SoundVolumeCommandLine) are a
+separate concern: since they are opt-in and separately downloaded, not
+something an existing install already has in place, they default to
+`%LOCALAPPDATA%\StreamGaffer\tools\` instead.
 
-The installer always writes its receipt to that Orion folder. It does not
+The installer always writes its receipt to the Orion folder. It does not
 read `STREAMGAFFER_DATA_DIR`.
 
 Source-tree profiles, encrypted settings, pairing keys, history and recovery
@@ -20,13 +23,15 @@ and are not relocated by this change.
 
 ### Optional tools-folder override
 
-`STREAMGAFFER_DATA_DIR` (legacy alias `ORION_DATA_DIR`) only changes where
-StreamGaffer looks for the optional SoundVolume tools. It does **not** move
-installation receipts, shortcuts, startup registration, or `data\profile`.
+`STREAMGAFFER_DATA_DIR` (legacy alias `ORION_DATA_DIR`) changes where
+StreamGaffer looks for the optional SoundVolume tools, away from the
+`%LOCALAPPDATA%\StreamGaffer` default - including pointing it back at an
+existing `%LOCALAPPDATA%\Orion\tools\` folder from before this change, if
+that's where a user already has them. It does **not** move installation
+receipts, shortcuts, startup registration, or `data\profile`.
 
 If both variables are set, the StreamGaffer name wins. Empty values are
-ignored. This release does not copy a legacy folder into a new StreamGaffer
-folder.
+ignored.
 
 ## Command overrides
 
