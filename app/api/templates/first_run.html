@@ -1,0 +1,657 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Welcome · StreamGaffer</title>
+
+    <style>
+        :root {
+            color-scheme: dark;
+            --background: #050a13;
+            --surface: #0d1728;
+            --surface-light: #132039;
+            --border: #294363;
+            --text: #f4f7ff;
+            --muted: #9bb9e5;
+            --cyan: #38cfff;
+            --green: #51efbc;
+            --yellow: #ffd166;
+            --red: #ff7085;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            min-height: 100vh;
+            margin: 0;
+            background:
+                radial-gradient(
+                    circle at top right,
+                    rgba(56, 207, 255, 0.1),
+                    transparent 32rem
+                ),
+                var(--background);
+            color: var(--text);
+            font-family: Inter, Segoe UI, Arial, sans-serif;
+        }
+
+        button, input, select { font: inherit; }
+
+        .page {
+            width: min(880px, calc(100% - 40px));
+            margin: 0 auto;
+            padding: 50px 0 80px;
+        }
+
+        .eyebrow {
+            margin: 0 0 14px;
+            color: var(--cyan);
+            font-size: 14px;
+            font-weight: 850;
+            letter-spacing: 0.22em;
+            text-transform: uppercase;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: clamp(40px, 7vw, 64px);
+            letter-spacing: -0.05em;
+        }
+
+        .subtitle {
+            max-width: 640px;
+            margin: 18px 0 0;
+            color: var(--muted);
+            font-size: 18px;
+            line-height: 1.55;
+        }
+
+        .steps {
+            display: flex;
+            gap: 10px;
+            margin: 34px 0 0;
+        }
+
+        .step-dot {
+            flex: 1;
+            height: 6px;
+            border-radius: 999px;
+            background: var(--surface-light);
+            transition: background 0.3s ease;
+        }
+
+        .step-dot.is-active,
+        .step-dot.is-done {
+            background: var(--cyan);
+        }
+
+        .notice {
+            margin-top: 28px;
+            padding: 16px 18px;
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            background: var(--surface);
+            color: var(--muted);
+            line-height: 1.5;
+        }
+
+        .notice-error {
+            border-color: rgba(255, 112, 133, 0.45);
+            color: var(--red);
+        }
+
+        .panel {
+            margin-top: 28px;
+            overflow: hidden;
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            background:
+                linear-gradient(
+                    145deg,
+                    var(--surface-light),
+                    var(--surface)
+                );
+            transition: opacity 0.25s ease;
+        }
+
+        .panel-header {
+            padding: 26px 30px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        h2 {
+            margin: 0 0 8px;
+            font-size: 28px;
+            letter-spacing: -0.03em;
+        }
+
+        .panel-header p, .hint {
+            margin: 0;
+            color: var(--muted);
+            line-height: 1.5;
+        }
+
+        .panel-body { padding: 28px 30px 32px; }
+
+        .field-full { grid-column: 1 / -1; }
+
+        label {
+            display: block;
+            margin-bottom: 9px;
+            color: var(--muted);
+            font-size: 13px;
+            font-weight: 850;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+
+        input[type="text"], select {
+            width: 100%;
+            padding: 15px 16px;
+            border: 1px solid var(--border);
+            border-radius: 13px;
+            outline: none;
+            background: #081220;
+            color: var(--text);
+            margin-bottom: 18px;
+        }
+
+        input:focus, select:focus { border-color: var(--cyan); }
+
+        .tile-list {
+            display: grid;
+            gap: 12px;
+            margin-bottom: 22px;
+        }
+
+        .tile {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 16px 18px;
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            cursor: pointer;
+            transition: border-color 0.2s ease, background 0.2s ease;
+        }
+
+        .tile:has(input:checked) {
+            border-color: var(--cyan);
+            background: rgba(56, 207, 255, 0.08);
+        }
+
+        .tile-copy strong { display: block; }
+
+        .tile-copy span {
+            display: block;
+            margin-top: 4px;
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .badge {
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 850;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            white-space: nowrap;
+        }
+
+        .badge-available {
+            color: var(--green);
+            background: rgba(81, 239, 188, 0.12);
+        }
+
+        .badge-unavailable {
+            color: var(--muted);
+            background: rgba(155, 185, 229, 0.1);
+        }
+
+        .actions {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 14px;
+            margin-top: 10px;
+        }
+
+        .button {
+            min-height: 54px;
+            padding: 0 24px;
+            border: 1px solid var(--green);
+            border-radius: 14px;
+            background: rgba(81, 239, 188, 0.12);
+            color: var(--green);
+            cursor: pointer;
+            font-weight: 850;
+        }
+
+        .button-secondary {
+            border-color: var(--border);
+            background: transparent;
+            color: var(--cyan);
+        }
+
+        .button-link {
+            border: 0;
+            background: none;
+            padding: 0;
+            color: var(--muted);
+            font-weight: 750;
+            text-decoration: underline;
+            min-height: auto;
+        }
+
+        [hidden] { display: none !important; }
+
+        .result-list {
+            display: grid;
+            gap: 12px;
+            margin: 22px 0 6px;
+        }
+
+        .result-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 14px 16px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            background: rgba(5, 10, 19, 0.3);
+        }
+
+        .result-item span { color: var(--muted); font-size: 13px; }
+
+        .chip {
+            padding: 4px 12px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 850;
+            text-transform: uppercase;
+        }
+
+        .chip-ok { color: var(--green); background: rgba(81, 239, 188, 0.14); }
+        .chip-fail { color: var(--red); background: rgba(255, 112, 133, 0.14); }
+        .chip-neutral { color: var(--muted); background: rgba(155, 185, 229, 0.1); }
+
+        @media (max-width: 600px) {
+            .page { width: min(100% - 24px, 880px); }
+            .panel-header, .panel-body { padding: 22px; }
+            .tile { flex-direction: column; align-items: flex-start; }
+            .button { width: 100%; }
+        }
+    </style>
+</head>
+
+<body data-initial-step="{{ 4 if profile_error else 1 }}">
+    <main class="page">
+        <p class="eyebrow">First-run setup</p>
+        <h1>
+            {% if result %}
+                All set
+            {% else %}
+                Welcome to StreamGaffer
+            {% endif %}
+        </h1>
+        <p class="subtitle">
+            StreamGaffer watches your playback, coordinates approved
+            Windows, display and AVR changes, and restores what it changed
+            afterwards. It always says plainly when something can't be
+            independently verified rather than guessing.
+        </p>
+
+        {% if not result %}
+            <div class="steps" id="step-dots">
+                <span class="step-dot" data-dot="1"></span>
+                <span class="step-dot" data-dot="2"></span>
+                <span class="step-dot" data-dot="3"></span>
+                <span class="step-dot" data-dot="4"></span>
+            </div>
+        {% endif %}
+
+        {% if profile_error %}
+            <div class="notice notice-error" role="alert">
+                {{ profile_error }}
+            </div>
+        {% endif %}
+
+        {% if result %}
+            <section class="panel">
+                <header class="panel-header">
+                    <h2>Setup saved</h2>
+                    <p>
+                        Here's what StreamGaffer could confirm right now.
+                        Anything below can be changed later from Setup.
+                    </p>
+                </header>
+                <div class="panel-body">
+                    <div class="result-list">
+                        <div class="result-item">
+                            <div>
+                                <strong>Player &amp; display</strong>
+                                <span>Saved to your local profile.</span>
+                            </div>
+                            <span class="chip chip-ok">Saved</span>
+                        </div>
+
+                        {% if result.television %}
+                            <div class="result-item">
+                                <div>
+                                    <strong>LG television</strong>
+                                    <span>{{ result.television.message }}</span>
+                                </div>
+                                {% if result.television.status == 'paired' %}
+                                    <span class="chip chip-ok">Paired</span>
+                                {% else %}
+                                    <span class="chip chip-fail">Failed</span>
+                                {% endif %}
+                            </div>
+                        {% else %}
+                            <div class="result-item">
+                                <div>
+                                    <strong>LG television</strong>
+                                    <span>Not set up. Add it any time from Setup.</span>
+                                </div>
+                                <span class="chip chip-neutral">Skipped</span>
+                            </div>
+                        {% endif %}
+
+                        {% if result.receiver and result.receiver.status == 'connected' %}
+                            <div class="result-item">
+                                <div>
+                                    <strong>Receiver</strong>
+                                    <span>
+                                        Connected to {{ result.receiver.data.name or 'the receiver' }}
+                                        {% if result.receiver.data.power %}
+                                            &mdash; power: {{ result.receiver.data.power }}
+                                        {% endif %}
+                                        {% if result.receiver.data.selected_input %}
+                                            , input: {{ result.receiver.data.selected_input }}
+                                        {% endif %}
+                                    </span>
+                                </div>
+                                <span class="chip chip-ok">Connected</span>
+                            </div>
+                        {% elif result.receiver and result.receiver.status == 'failed' %}
+                            <div class="result-item">
+                                <div>
+                                    <strong>Receiver</strong>
+                                    <span>{{ result.receiver.message }}</span>
+                                </div>
+                                <span class="chip chip-fail">Failed</span>
+                            </div>
+                        {% else %}
+                            <div class="result-item">
+                                <div>
+                                    <strong>Receiver</strong>
+                                    <span>Not set up. Add it any time from Setup.</span>
+                                </div>
+                                <span class="chip chip-neutral">Skipped</span>
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="actions">
+                        <a class="button" href="{{ url_for('home.home_route') }}">
+                            Go to Dashboard
+                        </a>
+                        <a class="button-link" href="{{ url_for('home.setup_route') }}">
+                            Open full Setup instead
+                        </a>
+                    </div>
+                </div>
+            </section>
+        {% else %}
+            <form method="post" action="{{ url_for('home.first_run_finish_route') }}" id="wizard-form">
+                <input type="hidden" name="token" value="{{ settings_management_token }}">
+
+                <section class="panel" data-step="1">
+                    <header class="panel-header">
+                        <h2>What StreamGaffer does</h2>
+                        <p>Four short steps, all skippable, none of them erase anything later.</p>
+                    </header>
+                    <div class="panel-body">
+                        <p class="hint">
+                            StreamGaffer watches for playback on your chosen player, requests
+                            the display mode and audio path you configure, and restores your
+                            desktop afterwards. Where it can't independently confirm the final
+                            picture or sound reaching your TV or receiver, it says so instead
+                            of assuming success.
+                        </p>
+                        <div class="actions">
+                            <button type="button" class="button" data-next>Get started</button>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="panel" data-step="2" hidden>
+                    <header class="panel-header">
+                        <h2>Choose and connect players</h2>
+                        <p>
+                            Installed players below were genuinely detected. Jellyfin, Plex
+                            and Kodi are shared servers, so connect them manually.
+                        </p>
+                    </header>
+                    <div class="panel-body">
+                        <div class="tile-list">
+                            {% for player in players %}
+                                <label class="tile">
+                                    <span class="tile-copy">
+                                        <strong>{{ player.name }}</strong>
+                                        <span>
+                                            {% if player.available %}
+                                                Detected on this computer
+                                            {% else %}
+                                                Not detected right now
+                                            {% endif %}
+                                        </span>
+                                    </span>
+                                    <input
+                                        type="radio"
+                                        name="player"
+                                        value="{{ player.profile_name }}"
+                                        {% if suggested_player == player.profile_name %}checked{% endif %}
+                                    >
+                                    <span
+                                        class="badge {% if player.available %}badge-available{% else %}badge-unavailable{% endif %}"
+                                    >
+                                        {% if player.available %}Found{% else %}Not found{% endif %}
+                                    </span>
+                                </label>
+                            {% endfor %}
+                        </div>
+
+                        <label for="jellyfin-host">Jellyfin server address (optional)</label>
+                        <input
+                            id="jellyfin-host" name="jellyfin_host" type="text"
+                            placeholder="192.168.1.50:8096"
+                            value="{{ profile.media.playback.jellyfin_host if profile else '' }}"
+                        >
+                        <label for="jellyfin-device-name">Jellyfin device name (optional)</label>
+                        <input
+                            id="jellyfin-device-name" name="jellyfin_device_name" type="text"
+                            placeholder="e.g. Chrome"
+                            value="{{ profile.media.playback.jellyfin_device_name if profile else '' }}"
+                        >
+                        <label for="plex-host">Plex server address (optional)</label>
+                        <input
+                            id="plex-host" name="plex_host" type="text"
+                            placeholder="192.168.1.50:32400"
+                            value="{{ profile.media.playback.plex_host if profile else '' }}"
+                        >
+                        <label for="plex-device-name">Plex device name (optional)</label>
+                        <input
+                            id="plex-device-name" name="plex_device_name" type="text"
+                            placeholder="e.g. Chrome"
+                            value="{{ profile.media.playback.plex_device_name if profile else '' }}"
+                        >
+                        <label for="kodi-host">Kodi address (optional)</label>
+                        <input
+                            id="kodi-host" name="kodi_host" type="text"
+                            placeholder="192.168.1.60:8080"
+                            value="{{ profile.media.playback.kodi_host if profile else '' }}"
+                        >
+                        <label for="kodi-username">Kodi username (optional)</label>
+                        <input
+                            id="kodi-username" name="kodi_username" type="text"
+                            placeholder="kodi"
+                            value="{{ profile.media.playback.kodi_username if profile else '' }}"
+                        >
+                        <p class="hint">
+                            Jellyfin, Plex and Kodi are shared servers - other devices could be
+                            playing through them too. StreamGaffer always recognises this PC's
+                            own app safely on its own; only fill in a device/username field if
+                            you also want a browser on this PC to trigger cinema switching.
+                        </p>
+
+                        <div class="actions">
+                            <button type="button" class="button-secondary button" data-back>Back</button>
+                            <button type="button" class="button" data-next>Continue</button>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="panel" data-step="3" hidden>
+                    <header class="panel-header">
+                        <h2>Pick the cinema display</h2>
+                        <p>StreamGaffer switches this screen's mode during playback and restores it afterwards.</p>
+                    </header>
+                    <div class="panel-body">
+                        <div class="tile-list">
+                            <label class="tile">
+                                <span class="tile-copy">
+                                    <strong>Use the Windows default</strong>
+                                    <span>Whatever Windows currently treats as the primary display.</span>
+                                </span>
+                                <input type="radio" name="monitor_id" value="" checked>
+                            </label>
+                            {% for display in available_displays %}
+                                <label class="tile">
+                                    <span class="tile-copy">
+                                        <strong>{{ display.friendly_name }}</strong>
+                                        <span>
+                                            {{ display.width }}x{{ display.height }} @ {{ display.refresh }}Hz
+                                            {% if display.primary %} &middot; currently primary{% endif %}
+                                        </span>
+                                    </span>
+                                    <input
+                                        type="radio" name="monitor_id" value="{{ display.monitor_id }}"
+                                        {% if profile and profile.media.display.monitor_id == display.monitor_id %}checked{% endif %}
+                                    >
+                                </label>
+                            {% endfor %}
+                        </div>
+                        <div class="actions">
+                            <button type="button" class="button-secondary button" data-back>Back</button>
+                            <button type="button" class="button" data-next>Continue</button>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="panel" data-step="4" hidden>
+                    <header class="panel-header">
+                        <h2>Connect optional equipment</h2>
+                        <p>Both are optional and skippable. LG pairing is read-only monitoring - StreamGaffer cannot change the television's power, input or picture settings.</p>
+                    </header>
+                    <div class="panel-body">
+                        <label for="television-adapter">Television</label>
+                        <select id="television-adapter" name="television_adapter">
+                            <option value="none">Not configured</option>
+                            {% for adapter in television_adapters %}
+                                <option
+                                    value="{{ adapter.id }}"
+                                    {% if profile and profile.media.display.television_adapter == adapter.id %}selected{% endif %}
+                                >{{ adapter.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <label for="television-host">Television address (optional)</label>
+                        <input
+                            id="television-host" name="television_host" type="text"
+                            placeholder="For example: 192.168.1.40"
+                            value="{{ profile.media.display.television_host if profile else '' }}"
+                        >
+
+                        <label for="receiver-adapter">Receiver</label>
+                        <select id="receiver-adapter" name="receiver_adapter">
+                            <option value="none">Not configured</option>
+                            {% for adapter in receiver_adapters %}
+                                <option
+                                    value="{{ adapter.id }}"
+                                    {% if profile and profile.media.audio.receiver_adapter == adapter.id %}selected{% endif %}
+                                >{{ adapter.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <label for="receiver-host">Receiver address (optional)</label>
+                        <input
+                            id="receiver-host" name="receiver_host" type="text"
+                            placeholder="For example: 192.168.1.50"
+                            value="{{ profile.media.audio.receiver_host if profile else '' }}"
+                        >
+                        <p class="hint">
+                            StreamGaffer will try to pair the television and connect to the
+                            receiver as soon as you finish. Automatic AVR actions such as
+                            power or input control stay off by default and can be turned on
+                            later from Setup.
+                        </p>
+
+                        <div class="actions">
+                            <button type="button" class="button-secondary button" data-back>Back</button>
+                            <button type="submit" class="button">Finish setup</button>
+                        </div>
+                    </div>
+                </section>
+            </form>
+
+            <form method="post" action="{{ url_for('home.first_run_skip_route') }}" id="skip-form">
+                <input type="hidden" name="token" value="{{ settings_management_token }}">
+                <div class="actions">
+                    <button type="submit" class="button-link">
+                        Skip setup wizard - I'll configure StreamGaffer later
+                    </button>
+                </div>
+            </form>
+        {% endif %}
+    </main>
+
+    {% if not result %}
+        <script>
+            const steps = Array.from(document.querySelectorAll("[data-step]"));
+            const dots = Array.from(document.querySelectorAll("[data-dot]"));
+            let current = parseInt(document.body.dataset.initialStep, 10) || 1;
+
+            function render() {
+                steps.forEach((section) => {
+                    section.hidden = parseInt(section.dataset.step, 10) !== current;
+                });
+                dots.forEach((dot) => {
+                    const step = parseInt(dot.dataset.dot, 10);
+                    dot.classList.toggle("is-active", step === current);
+                    dot.classList.toggle("is-done", step < current);
+                });
+            }
+
+            document.querySelectorAll("[data-next]").forEach((button) => {
+                button.addEventListener("click", () => {
+                    current = Math.min(current + 1, steps.length);
+                    render();
+                });
+            });
+
+            document.querySelectorAll("[data-back]").forEach((button) => {
+                button.addEventListener("click", () => {
+                    current = Math.max(current - 1, 1);
+                    render();
+                });
+            });
+
+            render();
+        </script>
+    {% endif %}
+</body>
+</html>

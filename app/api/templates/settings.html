@@ -342,6 +342,15 @@
                         page or includes it in diagnostic reports.
                     </p>
 
+                    <p class="hint">
+                        Don't have a key? You can get one
+                        <a
+                            href="https://www.themoviedb.org/settings/api"
+                            target="_blank"
+                            rel="noopener"
+                        >here</a>.
+                    </p>
+
                     <div class="actions">
                         <button class="button" type="submit">
                             {% if tmdb_setting.configured %}
@@ -777,8 +786,28 @@
                                 Export safe profile
                             </button>
                         </form>
+
+                        <form
+                            method="post"
+                            action="{{ url_for('home.first_run_rerun_route') }}"
+                        >
+                            <input
+                                type="hidden"
+                                name="token"
+                                value="{{ settings_management_token }}"
+                            >
+                            <button class="button button-link" type="submit">
+                                Run first-time walkthrough again
+                            </button>
+                        </form>
                     {% endif %}
                 </div>
+
+                <p class="hint">
+                    The walkthrough only re-shows the guided setup steps.
+                    It does not erase your saved settings, encrypted
+                    credentials or television pairing key.
+                </p>
 
                 <form
                     method="post"
@@ -815,55 +844,6 @@
             </div>
         </section>
 
-        <section class="panel">
-            <header class="panel-header">
-                <div>
-                    <h2>Cinema Scenes</h2>
-                    <p>
-                        Create simple room, player and content choices
-                        for the way you usually watch.
-                    </p>
-                </div>
-
-                <span
-                    class="status{% if cinema_scenes.enabled %} status-configured{% endif %}"
-                >
-                    {% if not cinema_scenes.available %}
-                        Needs attention
-                    {% elif cinema_scenes.enabled %}
-                        Enabled
-                    {% else %}
-                        Optional
-                    {% endif %}
-                </span>
-            </header>
-
-            <div class="form-body">
-                {% if cinema_scenes.available %}
-                    <p>
-                        Scenes stay on this computer. They launch your
-                        chosen player while StreamGaffer keeps technical device
-                        controls and safety checks out of the way.
-                    </p>
-                    <div class="actions">
-                        <a
-                            class="button button-link"
-                            href="{{ url_for('home.cinema_scenes_route') }}"
-                        >
-                            {% if cinema_scenes.enabled %}
-                                Manage scenes
-                            {% else %}
-                                Set up Cinema Scenes
-                            {% endif %}
-                        </a>
-                    </div>
-                {% else %}
-                    <div class="result result-failed" role="alert">
-                        {{ cinema_scenes.message }}
-                    </div>
-                {% endif %}
-            </div>
-        </section>
     </main>
 </body>
 </html>

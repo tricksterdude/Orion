@@ -1,0 +1,320 @@
+import copy
+
+from app.api import routes
+from app.api.server import OrionAPIServer
+from app.televisions.base import TelevisionPairingError
+
+
+print("=" * 60)
+print("FIRST-RUN WIZARD TEST")
+print("=" * 60)
+print()
+
+
+BASE_PROFILE = {
+    "version": 1,
+    "media": {
+        "display": {
+            "name": "Primary display",
+            "resolution": "1920x1080",
+            "desktop_refresh_rate": 60,
+            "hdr": False,
+            "television_adapter": "none",
+            "television_host": "",
+            "monitor_id": "",
+        },
+        "display_profiles": [],
+        "active_display_profile_id": "",
+        "audio": {
+            "receiver": "Not configured",
+            "preferred_format": "Automatic",
+            "receiver_adapter": "none",
+            "receiver_host": "",
+            "spatial_control": "guided",
+            "receiver_control": "observe",
+            "receiver_power_control": False,
+            "receiver_input_control": False,
+            "receiver_input": "",
+            "receiver_unmute_control": False,
+        },
+        "playback": {
+            "player": "Stremio",
+            "restore_desktop_after_playback": True,
+            "state_healing_enabled": False,
+            "jellyfin_host": "",
+            "jellyfin_device_name": "",
+            "plex_host": "",
+            "plex_device_name": "",
+            "kodi_host": "",
+            "kodi_username": "",
+        },
+    },
+    "services": [],
+    "providers": [],
+    "provider_failover": {
+        "enabled": False,
+        "preferred": "",
+        "backup": "",
+    },
+}
+
+PLAYERS = [
+    {
+        "id": "stremio",
+        "name": "Stremio",
+        "profile_name": "Stremio",
+        "provider": "AIOStreams",
+        "launch_endpoint": "home.stremio_launch_route",
+        "state": "stopped",
+        "installed": True,
+        "running": False,
+        "available": True,
+        "can_open": True,
+    },
+    {
+        "id": "nuvio",
+        "name": "Nuvio",
+        "profile_name": "Nuvio Desktop",
+        "provider": "Nuvio",
+        "launch_endpoint": "home.nuvio_launch_route",
+        "state": "not_installed",
+        "installed": False,
+        "running": False,
+        "available": False,
+        "can_open": False,
+    },
+]
+
+
+class FakeDisplay:
+    def __init__(self, monitor_id, friendly_name, width, height, refresh, primary=False):
+        self.monitor_id = monitor_id
+        self.friendly_name = friendly_name
+        self.width = width
+        self.height = height
+        self.refresh = refresh
+        self.primary = primary
+
+
+DISPLAYS = [
+    FakeDisplay("MONITOR-A", "Living room OLED", 3840, 2160, 60, primary=True),
+]
+
+
+class FakeSetupProfileManager:
+
+    def __init__(self):
+        self._profile = copy.deepcopy(BASE_PROFILE)
+        self._completed = False
+        self.saved = []
+
+    def snapshot(self):
+        return copy.deepcopy(self._profile)
+
+    def save(self, profile, mark_complete=True):
+        self.saved.append(copy.deepcopy(profile))
+        self._profile = copy.deepcopy(profile)
+        if mark_complete:
+            self._completed = True
+
+    def completed(self):
+        return self._completed
+
+    def mark_incomplete(self):
+        self._completed = False
+
+
+class FakePlayerCapabilityRegistry:
+    def snapshot(self):
+        return copy.deepcopy(PLAYERS)
+
+
+class FakeDisplayRegistry:
+    def list_displays(self):
+        return list(DISPLAYS)
+
+    def find_by_monitor_id(self, monitor_id):
+        matches = [d for d in DISPLAYS if d.monitor_id == monitor_id]
+        return matches[0] if len(matches) == 1 else None
+
+
+class FakeTelevisionManager:
+    def __init__(self, outcome="success"):
+        self.outcome = outcome
+        self.pair_calls = 0
+
+    def pair(self):
+        self.pair_calls += 1
+        if self.outcome == "success":
+            return True
+        raise TelevisionPairingError("The television did not respond.")
+
+
+class FakeReceiverManager:
+    def __init__(self, outcome="connected"):
+        self.outcome = outcome
+        self.observe_calls = 0
+
+    def observe(self, request=None):
+        self.observe_calls += 1
+        if self.outcome == "connected":
+            return {
+                "adapter": "denon_marantz",
+                "name": "Denon AVR",
+                "host": "192.168.1.50",
+                "available": True,
+                "power": "on",
+                "selected_input": "AUX1",
+                "error": None,
+            }
+        if self.outcome == "failed":
+            return {"available": False, "error": "Could not reach the receiver."}
+        return None
+
+
+originals = {
+    "setup_profile_manager": routes.setup_profile_manager,
+    "player_capability_registry": routes.player_capability_registry,
+    "display_registry": routes.display_registry,
+    "television_manager": routes.television_manager,
+    "receiver_manager": routes.receiver_manager,
+}
+
+try:
+    fake_profile_manager = FakeSetupProfileManager()
+    routes.setup_profile_manager = fake_profile_manager
+    routes.player_capability_registry = FakePlayerCapabilityRegistry()
+    routes.display_registry = FakeDisplayRegistry()
+    routes.television_manager = FakeTelevisionManager()
+    routes.receiver_manager = FakeReceiverManager()
+
+    client = OrionAPIServer().app.test_client()
+
+    redirected = client.get("/")
+    assert redirected.status_code == 302
+    assert redirected.location.endswith("/first-run")
+    print("✓ An unfinished profile redirects the dashboard to the wizard")
+
+    fake_profile_manager._completed = True
+    completed_home = client.get("/")
+    assert completed_home.status_code == 200
+    fake_profile_manager._completed = False
+    print("✓ A completed profile opens the dashboard as usual")
+
+    wizard_page = client.get("/first-run")
+    page = wizard_page.get_data(as_text=True)
+    assert wizard_page.status_code == 200
+    assert 'data-step="1"' in page
+    assert 'data-step="2"' in page
+    assert 'data-step="3"' in page
+    assert 'data-step="4"' in page
+    assert 'value="Stremio"' in page
+    assert 'value="Nuvio Desktop"' in page
+    assert "Living room OLED" in page
+    assert routes.settings_management_token in page
+    print("✓ The wizard renders all four steps with detected players and displays")
+
+    denied = client.post("/first-run/finish", data={"token": "wrong"})
+    assert denied.status_code == 403
+    assert fake_profile_manager.saved == []
+    print("✓ Finishing the wizard requires the protected form token")
+
+    full_submission = client.post(
+        "/first-run/finish",
+        data={
+            "token": routes.settings_management_token,
+            "player": "Nuvio Desktop",
+            "jellyfin_host": "192.168.1.20:8096",
+            "monitor_id": "MONITOR-A",
+            "television_adapter": "lg_webos",
+            "television_host": "192.168.1.40",
+            "receiver_adapter": "denon_marantz",
+            "receiver_host": "192.168.1.50",
+        },
+    )
+    assert full_submission.status_code == 200
+    saved = fake_profile_manager.saved[-1]
+    assert saved["media"]["playback"]["player"] == "Nuvio Desktop"
+    assert saved["media"]["playback"]["jellyfin_host"] == "192.168.1.20:8096"
+    assert saved["media"]["display"]["monitor_id"] == "MONITOR-A"
+    assert saved["media"]["display"]["resolution"] == "3840x2160"
+    assert saved["media"]["display"]["desktop_refresh_rate"] == 60
+    assert saved["media"]["display"]["television_adapter"] == "lg_webos"
+    assert saved["media"]["audio"]["receiver_adapter"] == "denon_marantz"
+    assert fake_profile_manager.completed()
+    assert routes.television_manager.pair_calls == 1
+    assert routes.receiver_manager.observe_calls == 1
+
+    confirmation = full_submission.get_data(as_text=True)
+    assert "Connected to Denon AVR" in confirmation
+    assert "power: on" in confirmation
+    assert "Go to Dashboard" in confirmation
+    print("✓ A full submission saves the merged profile and shows live results")
+
+    fake_profile_manager._completed = False
+    routes.television_manager = FakeTelevisionManager(outcome="failure")
+    routes.receiver_manager = FakeReceiverManager(outcome="failed")
+
+    failing_submission = client.post(
+        "/first-run/finish",
+        data={
+            "token": routes.settings_management_token,
+            "television_adapter": "lg_webos",
+            "television_host": "192.168.1.40",
+            "receiver_adapter": "denon_marantz",
+            "receiver_host": "192.168.1.50",
+        },
+    )
+    failing_page = failing_submission.get_data(as_text=True)
+    assert "The television did not respond." in failing_page
+    assert "Could not reach the receiver." in failing_page
+    print("✓ TV pairing and receiver connection failures are shown, not hidden")
+
+    routes.television_manager = FakeTelevisionManager()
+    routes.receiver_manager = FakeReceiverManager()
+    fake_profile_manager._completed = False
+
+    skipped_equipment = client.post(
+        "/first-run/finish",
+        data={"token": routes.settings_management_token},
+    )
+    assert skipped_equipment.status_code == 200
+    assert routes.television_manager.pair_calls == 0
+    assert routes.receiver_manager.observe_calls == 0
+    print("✓ Leaving TV/receiver at 'none' skips pairing and connection checks")
+
+    routes.setup_profile_manager = FakeSetupProfileManager()
+    fake_profile_manager = routes.setup_profile_manager
+    skip_denied = client.post("/first-run/skip", data={"token": "wrong"})
+    assert skip_denied.status_code == 403
+    assert fake_profile_manager.saved == []
+
+    skip_response = client.post(
+        "/first-run/skip",
+        data={"token": routes.settings_management_token},
+    )
+    assert skip_response.status_code == 302
+    assert skip_response.location.endswith("/")
+    assert fake_profile_manager.completed()
+    assert fake_profile_manager.saved[-1] == BASE_PROFILE
+    print("✓ Skipping the wizard saves the untouched defaults and marks it complete")
+
+    fake_profile_manager._completed = True
+    rerun_response = client.post(
+        "/settings/first-run/rerun",
+        data={"token": routes.settings_management_token},
+    )
+    assert rerun_response.status_code == 302
+    assert rerun_response.location.endswith("/first-run")
+    assert not fake_profile_manager.completed()
+    print("✓ Re-running the walkthrough from Settings only resets the completion flag")
+
+finally:
+    routes.setup_profile_manager = originals["setup_profile_manager"]
+    routes.player_capability_registry = originals["player_capability_registry"]
+    routes.display_registry = originals["display_registry"]
+    routes.television_manager = originals["television_manager"]
+    routes.receiver_manager = originals["receiver_manager"]
+
+print()
+print("✓ First-run wizard test passed")

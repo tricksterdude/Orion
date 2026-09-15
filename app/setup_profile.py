@@ -787,6 +787,20 @@ class SetupProfileManager:
         except (OSError, ValueError, TypeError):
             return False
 
+    def mark_incomplete(self):
+
+        self.state_path.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+        self.configuration._write_atomic(
+            self.state_path,
+            {
+                "version": self.VERSION,
+                "completed": False,
+            },
+        )
+
     def _backup(self):
 
         self.backup_root.mkdir(

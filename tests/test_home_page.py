@@ -18,6 +18,7 @@ originals = {
     "stremio": routes.stremio_controller,
     "checkup_latest": routes.cinema_checkup.latest,
     "setup_status": routes._setup_profile_status,
+    "profile_completed": routes.setup_profile_manager.completed,
     "tmdb_status": routes._tmdb_setting_status,
     "provider_failover": routes.provider_failover_status.get(),
     "playback_analysis": routes.playback_analysis_status.get(),
@@ -153,6 +154,7 @@ try:
     routes._setup_profile_status = lambda: {
         "available": True, "completed": True,
     }
+    routes.setup_profile_manager.completed = lambda: True
     routes._tmdb_setting_status = lambda: {
         "available": True, "configured": False,
     }
@@ -337,6 +339,7 @@ finally:
     routes.stremio_controller = originals["stremio"]
     routes.cinema_checkup.latest = originals["checkup_latest"]
     routes._setup_profile_status = originals["setup_status"]
+    routes.setup_profile_manager.completed = originals["profile_completed"]
     routes._tmdb_setting_status = originals["tmdb_status"]
     routes.cinema_scene_manager = originals["cinema_scene_manager"]
     routes.provider_failover_status.set(
