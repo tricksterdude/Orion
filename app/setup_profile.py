@@ -545,6 +545,36 @@ class SetupProfileManager:
         }
 
     @classmethod
+    def _service_url(cls, value, label, port):
+
+        url = cls._text(
+            value,
+            label,
+            maximum=500,
+        )
+        parsed = urlsplit(url)
+
+        try:
+            parsed_port = parsed.port
+        except ValueError:
+            parsed_port = None
+
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.query
+            or parsed.fragment
+            or parsed_port not in {None, port}
+        ):
+            raise SetupProfileError(
+                f"{label} is invalid or does not match its port."
+            )
+
+        return url
+
+    @classmethod
     def _services(cls, services):
 
         if not isinstance(services, list):
@@ -590,29 +620,19 @@ class SetupProfileManager:
                     "A service port is invalid."
                 )
 
-            url = cls._text(
+            url = cls._service_url(
                 service.get("url"),
                 "Service URL",
-                maximum=500,
+                port,
             )
-            parsed = urlsplit(url)
 
-            try:
-                parsed_port = parsed.port
-            except ValueError:
-                parsed_port = None
+            health_url = service.get("health_url")
 
-            if (
-                parsed.scheme not in {"http", "https"}
-                or not parsed.hostname
-                or parsed.username
-                or parsed.password
-                or parsed.query
-                or parsed.fragment
-                or parsed_port not in {None, port}
-            ):
-                raise SetupProfileError(
-                    "A service URL is invalid or does not match its port."
+            if health_url is not None:
+                health_url = cls._service_url(
+                    health_url,
+                    "Service health-check URL",
+                    port,
                 )
 
             name_key = name.casefold()
@@ -625,14 +645,17 @@ class SetupProfileManager:
 
             names.add(name_key)
             endpoints.add(endpoint_key)
-            validated.append(
-                {
-                    "name": name,
-                    "container": container,
-                    "port": port,
-                    "url": url,
-                }
-            )
+            entry = {
+                "name": name,
+                "container": container,
+                "port": port,
+                "url": url,
+            }
+
+            if health_url is not None:
+                entry["health_url"] = health_url
+
+            validated.append(entry)
 
         return validated
 

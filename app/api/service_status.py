@@ -79,7 +79,8 @@ class ServiceStatus:
     def _check(self, service):
 
         result = self.health.check(
-            service.url
+            getattr(service, "health_url", None)
+            or service.url
         )
 
         return {
