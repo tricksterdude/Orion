@@ -2,13 +2,18 @@ import os
 from pathlib import Path
 
 
-# First renamed release keeps the existing per-user AppData folder so
-# installation receipts and optional SoundVolume tools stay where Orion
-# already put them. STREAMGAFFER_DATA_DIR only relocates that tools
-# lookup; it does not change installer receipts, Start Menu, or
-# source-tree profiles.
+# First renamed release keeps the existing per-user AppData folder for
+# installation receipts, so those stay where Orion already put them.
+# The optional SoundVolume tools lookup is separate and now defaults to
+# a StreamGaffer-named folder instead, since those tools are opt-in and
+# separately downloaded - not something an existing install already has
+# in place under the legacy name. STREAMGAFFER_DATA_DIR (or legacy
+# ORION_DATA_DIR) still overrides that tools lookup to any path,
+# including the old Orion location; neither touches installer receipts,
+# Start Menu, or source-tree profiles.
 LEGACY_APPDATA_NAME = "Orion"
 APPDATA_NAME = LEGACY_APPDATA_NAME
+DEFAULT_DATA_DIRECTORY_NAME = "StreamGaffer"
 
 DEFAULT_DASHBOARD_URL = "http://127.0.0.1:8765"
 
@@ -95,6 +100,11 @@ def legacy_appdata_directory():
     return _local_app_data_root() / LEGACY_APPDATA_NAME
 
 
+def default_data_directory():
+
+    return _local_app_data_root() / DEFAULT_DATA_DIRECTORY_NAME
+
+
 def local_data_directory():
 
     override = environment_value(*DATA_DIRECTORY_VARIABLES)
@@ -102,7 +112,7 @@ def local_data_directory():
     if override:
         return Path(override)
 
-    return legacy_appdata_directory()
+    return default_data_directory()
 
 
 def legacy_appdata_present():
@@ -123,7 +133,7 @@ def compatibility_status():
     data_directory = local_data_directory()
 
     return {
-        "policy": "retain_legacy_appdata",
+        "policy": "streamgaffer_tools_default",
         "data_directory": str(data_directory),
         "legacy_directory": str(legacy_appdata_directory()),
         "legacy_directory_present": legacy_appdata_present(),

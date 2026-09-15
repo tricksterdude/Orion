@@ -33,10 +33,9 @@ assert JellyfinController.DEVICE_NAME == "StreamGaffer"
 
 for template in (root / "app" / "api" / "templates").glob("*.html"):
     for line in template.read_text(encoding="utf-8").splitlines():
-        if "Orion" in line:
-            assert "%LOCALAPPDATA%\\Orion\\tools\\" in line, (
-                f"stale public branding in {template.name}: {line.strip()}"
-            )
+        assert "Orion" not in line, (
+            f"stale public branding in {template.name}: {line.strip()}"
+        )
 
 readme = (root / "README.md").read_text(encoding="utf-8")
 assert readme.startswith("# StreamGaffer\n")
@@ -49,7 +48,7 @@ identity_source = (root / "app" / "product_identity.py").read_text(
 assert "class OrionRuntime" in runtime_source
 assert "STREAMGAFFER_DOCKER_CLI" in identity_source
 assert "ORION_DOCKER_CLI" in identity_source
-assert "retain_legacy_appdata" in identity_source
+assert "streamgaffer_tools_default" in identity_source
 
 print("✓ Dashboard and package metadata use StreamGaffer")
 print("✓ Connected-player identity uses StreamGaffer")

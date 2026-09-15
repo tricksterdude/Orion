@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 from app.docker_cli import docker_executable
 from app.ffprobe_cli import ffprobe_executable
 from app.product_identity import (
+    DEFAULT_DATA_DIRECTORY_NAME,
     INSTANCE_MUTEX_NAMES,
     LEGACY_APPDATA_NAME,
     LEGACY_INSTANCE_MUTEX,
@@ -124,19 +125,27 @@ try:
         legacy = local_app_data / LEGACY_APPDATA_NAME
         legacy.mkdir()
         (legacy / "tools").mkdir()
+        default_tools_directory = (
+            local_app_data / DEFAULT_DATA_DIRECTORY_NAME
+        )
 
         os.environ["LOCALAPPDATA"] = str(local_app_data)
         os.environ.pop("STREAMGAFFER_DATA_DIR", None)
         os.environ.pop("ORION_DATA_DIR", None)
 
-        assert local_data_directory() == legacy
+        assert local_data_directory() == default_tools_directory
 
         status = compatibility_status()
 
-        assert status["policy"] == "retain_legacy_appdata"
-        assert status["using_legacy_location"] is True
+        assert status["policy"] == "streamgaffer_tools_default"
+        assert status["using_legacy_location"] is False
         assert status["legacy_directory_present"] is True
-        assert Path(status["data_directory"]) == legacy
+        assert Path(status["data_directory"]) == default_tools_directory
+
+        print(
+            "✓ SoundVolume tools default to "
+            "%LOCALAPPDATA%\\StreamGaffer unless overridden"
+        )
 
         override = Path(directory) / "custom-data"
         os.environ["ORION_DATA_DIR"] = str(legacy)
@@ -145,7 +154,15 @@ try:
         assert local_data_directory() == override
         assert compatibility_status()["using_legacy_location"] is False
 
-        print("✓ SoundVolume tools stay under %LOCALAPPDATA%\\Orion unless STREAMGAFFER_DATA_DIR is set")
+        os.environ.pop("STREAMGAFFER_DATA_DIR", None)
+
+        assert local_data_directory() == legacy
+        assert compatibility_status()["using_legacy_location"] is True
+
+        print(
+            "✓ STREAMGAFFER_DATA_DIR then ORION_DATA_DIR can still "
+            "point the tools lookup back at the legacy Orion folder"
+        )
 
         assert legacy.is_dir()
         assert (legacy / "tools").is_dir()
