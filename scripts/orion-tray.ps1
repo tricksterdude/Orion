@@ -9,6 +9,7 @@ $script:ProjectRoot = [System.IO.Path]::GetFullPath(
 )
 $script:Pythonw = Join-Path $script:ProjectRoot ".venv\Scripts\pythonw.exe"
 $script:Background = Join-Path $script:ProjectRoot "background.py"
+$script:DesktopWindow = Join-Path $script:ProjectRoot "scripts\desktop_window.py"
 $script:IconPath = Join-Path $script:ProjectRoot "assets\orion.ico"
 $script:LauncherScript = Join-Path $script:ProjectRoot "scripts\orion-launch.vbs"
 $script:OrionUrl = "http://127.0.0.1:8765"
@@ -128,7 +129,15 @@ function Restart-OrionRuntime {
 
 function Open-OrionDashboard {
     if (Start-OrionRuntime) {
-        Start-Process $script:OrionUrl
+        if (Test-Path -LiteralPath $script:Pythonw -PathType Leaf) {
+            Start-Process `
+                -FilePath $script:Pythonw `
+                -ArgumentList ('"{0}"' -f $script:DesktopWindow) `
+                -WorkingDirectory $script:ProjectRoot
+        }
+        else {
+            Start-Process $script:OrionUrl
+        }
         return $true
     }
     return $false
