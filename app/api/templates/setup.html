@@ -1018,33 +1018,48 @@
                                 </option>
                             </select>
                             <p class="hint">
-                                Windows does not let any program change its
-                                surround-sound format setting on its own -
-                                normally only a person clicking through
-                                Windows' own Sound settings can do that.
-                                Automatic mode uses two free, well-known
-                                NirSoft helpers as a safe stand-in for that
-                                click: SoundVolumeView and
-                                SoundVolumeCommandLine. They are not bundled
-                                with StreamGaffer; download both from
+                                To actually hear Dolby Atmos or DTS:X, Windows
+                                needs the matching app installed first - both
+                                free, from the Microsoft Store:
+                                <a
+                                    href="https://apps.microsoft.com/detail/9n0866fs04w8"
+                                    target="_blank"
+                                    rel="noopener"
+                                >Dolby Access</a>
+                                and
+                                <a
+                                    href="https://apps.microsoft.com/detail/9pj0nkl8mcsj"
+                                    target="_blank"
+                                    rel="noopener"
+                                >DTS Sound Unbound</a>.
+                            </p>
+                            <p class="hint">
+                                Guided mode shows you which Windows Sound
+                                setting to pick yourself. Automatic mode
+                                switches and restores it for you, verifying
+                                every change, using two free NirSoft helpers -
+                                not bundled with StreamGaffer:
                                 <a
                                     href="https://www.nirsoft.net/utils/sound_volume_view.html"
                                     target="_blank"
                                     rel="noopener"
-                                >nirsoft.net</a> and extract them to
+                                >SoundVolumeView</a>
+                                and
+                                <a
+                                    href="https://www.nirsoft.net/utils/sound_volume_command_line.html"
+                                    target="_blank"
+                                    rel="noopener"
+                                >SoundVolumeCommandLine</a>,
+                                extracted to
                                 <code>%LOCALAPPDATA%\Orion\tools\SoundVolumeView\</code>
                                 and
-                                <code>%LOCALAPPDATA%\Orion\tools\SoundVolumeCommandLine\</code>
-                                respectively. StreamGaffer changes only the default
-                                multimedia endpoint's spatial format, verifies
-                                the change, and restores the previous value
-                                after playback. Without these helpers, StreamGaffer
-                                still works in guided mode - you switch the
-                                Windows setting yourself when prompted.
+                                <code>%LOCALAPPDATA%\Orion\tools\SoundVolumeCommandLine\</code>.
+                                Without them, StreamGaffer still works in
+                                guided mode.
                                 {% if spatial_audio_setup.helpers_available %}
                                     Both helpers are detected on this computer.
                                 {% else %}
-                                    The required helpers are not currently detected.
+                                    The helpers are not currently detected.
                                 {% endif %}
                             </p>
                         </div>
