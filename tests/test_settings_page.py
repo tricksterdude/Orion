@@ -71,8 +71,6 @@ try:
     assert 'href="/setup"' in page
     assert "Export safe profile" in page
     assert "Validate and import" in page
-    assert "Cinema Scenes" in page
-    assert 'href="/scenes"' in page
 
     print("✓ Settings and profile controls render without exposing a key")
 

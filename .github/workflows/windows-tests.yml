@@ -92,6 +92,7 @@ jobs:
             "tests/test_cinema_checkup_page.py",
             "tests/test_setup_profile.py",
             "tests/test_setup_page.py",
+            "tests/test_first_run_wizard.py",
             "tests/test_provider_selection.py",
             "tests/test_provider_failover.py",
             "tests/test_diagnostics_page.py",

@@ -318,6 +318,14 @@
             margin-top: 26px;
         }
 
+        .history-actions {
+            margin-top: 26px;
+        }
+
+        .history-actions .control-status {
+            color: var(--green);
+        }
+
         .control-button {
             display: flex;
             min-height: 122px;
@@ -454,40 +462,6 @@
             </div>
         </header>
 
-        {% if cinema_scenes.enabled %}
-            <section class="cinema-scenes" aria-label="Cinema Scenes">
-                <div class="signal-header">
-                    <div>
-                        <span class="label">Your usual ways to watch</span>
-                        <h2>Cinema Scenes</h2>
-                    </div>
-                    <a class="scene-manage" href="{{ url_for('home.cinema_scenes_route') }}">Manage scenes →</a>
-                </div>
-
-                {% if cinema_scenes.scenes %}
-                    <div class="scene-grid">
-                        {% for scene in cinema_scenes.scenes %}
-                            <article class="scene-card{% if scene.active %} scene-active{% endif %}">
-                                <h3>{{ scene.name }}</h3>
-                                <p>{{ scene.room }} · {{ scene.content_label }} · {{ scene.player_name }}</p>
-                                <form method="post" action="{{ url_for('home.cinema_scene_launch_route', scene_id=scene.id) }}" data-player-launch>
-                                    <input type="hidden" name="token" value="{{ cinema_scene_token }}">
-                                    <button class="scene-button" type="submit"{% if not scene.can_launch %} disabled{% endif %}>
-                                        {% if scene.active %}Start again{% else %}Start scene{% endif %}
-                                    </button>
-                                </form>
-                            </article>
-                        {% endfor %}
-                    </div>
-                {% else %}
-                    <div class="signal-action">
-                        <p>Add your first scene to create a one-button cinema shortcut.</p>
-                        <a class="scene-manage" href="{{ url_for('home.cinema_scenes_route') }}">Add a scene →</a>
-                    </div>
-                {% endif %}
-            </section>
-        {% endif %}
-
         <section id="audio-guidance" class="audio-guidance" aria-live="polite" {% if not audio_guidance.active %}hidden{% endif %}>
             <div class="signal-header">
                 <div>
@@ -562,6 +536,21 @@
         </section>
 
         <nav class="controls" aria-label="StreamGaffer controls">
+            <a class="control-button {% if setup_profile.available and not setup_profile.completed %}state-amber{% elif not setup_profile.available %}state-red{% else %}state-green{% endif %}" href="{{ url_for('home.first_run_route') }}">
+                <span class="control-title">Setup Wizard</span>
+                <span class="control-status"><span class="dot"></span>{% if setup_profile.available and not setup_profile.completed %}Continue guided setup{% else %}Run the guided walkthrough{% endif %}</span>
+            </a>
+
+            <a class="control-button {% if setup_profile.available and setup_profile.completed %}state-green{% elif setup_profile.available %}state-amber{% else %}state-red{% endif %}" href="{{ url_for('home.setup_route') }}">
+                <span class="control-title">Setup</span>
+                <span class="control-status"><span class="dot"></span>{% if not setup_profile.available %}Profile unavailable{% elif setup_profile.completed %}Profile ready{% else %}Review setup{% endif %}</span>
+            </a>
+
+            <a class="control-button {% if not tmdb_setting.available %}state-red{% elif tmdb_setting.configured %}state-green{% else %}state-amber{% endif %}" href="{{ url_for('home.settings_route') }}">
+                <span class="control-title">Settings</span>
+                <span class="control-status"><span class="dot"></span>{% if not tmdb_setting.available %}Private settings unavailable{% elif tmdb_setting.configured %}Private settings ready{% else %}Optional TMDb key missing{% endif %}</span>
+            </a>
+
             <a class="control-button {% if cinema_checkup and cinema_checkup.get('display_status', cinema_checkup.status) == 'healthy' %}state-green{% elif cinema_checkup and cinema_checkup.status == 'action_required' %}state-red{% else %}state-amber{% endif %}" href="{{ url_for('home.cinema_checkup_route') }}">
                 <span class="control-title">Cinema Checkup</span>
                 <span class="control-status"><span class="dot"></span>{% if cinema_checkup %}{{ cinema_checkup.label }}{% else %}Run your first checkup{% endif %}</span>
@@ -577,21 +566,47 @@
                 <span class="control-status"><span class="dot"></span>{{ diagnostics.counts.healthy }}/{{ diagnostics.checks|length }} checks healthy</span>
             </a>
 
-            <a class="control-button {% if setup_profile.available and setup_profile.completed %}state-green{% elif setup_profile.available %}state-amber{% else %}state-red{% endif %}" href="{{ url_for('home.setup_route') }}">
-                <span class="control-title">Setup</span>
-                <span class="control-status"><span class="dot"></span>{% if not setup_profile.available %}Profile unavailable{% elif setup_profile.completed %}Profile ready{% else %}Review setup{% endif %}</span>
-            </a>
-
-            <a class="control-button {% if not tmdb_setting.available %}state-red{% elif tmdb_setting.configured %}state-green{% else %}state-amber{% endif %}" href="{{ url_for('home.settings_route') }}">
-                <span class="control-title">Settings</span>
-                <span class="control-status"><span class="dot"></span>{% if not tmdb_setting.available %}Private settings unavailable{% elif tmdb_setting.configured %}Private settings ready{% else %}Optional TMDb key missing{% endif %}</span>
-            </a>
-
-            <a class="control-button state-green" href="{{ url_for('history.history_view_route') }}">
-                <span class="control-title">Playback History</span>
-                <span class="control-status"><span class="dot"></span>{{ session_count }} recent session{% if session_count != 1 %}s{% endif %}</span>
-            </a>
         </nav>
+
+        <div class="player-actions history-actions state-green" aria-label="Playback History">
+            <span class="control-title">Playback History</span>
+            <span class="control-status"><span class="dot"></span>{{ session_count }} recent session{% if session_count != 1 %}s{% endif %}</span>
+            <a class="player-button" href="{{ url_for('history.history_view_route') }}">View history →</a>
+        </div>
+
+        {% if cinema_scenes.enabled %}
+            <section class="cinema-scenes" aria-label="Cinema Scenes">
+                <div class="signal-header">
+                    <div>
+                        <span class="label">Your usual ways to watch</span>
+                        <h2>Cinema Scenes</h2>
+                    </div>
+                    <a class="scene-manage" href="{{ url_for('home.cinema_scenes_route') }}">Manage scenes →</a>
+                </div>
+
+                {% if cinema_scenes.scenes %}
+                    <div class="scene-grid">
+                        {% for scene in cinema_scenes.scenes %}
+                            <article class="scene-card{% if scene.active %} scene-active{% endif %}">
+                                <h3>{{ scene.name }}</h3>
+                                <p>{{ scene.room }} · {{ scene.content_label }} · {{ scene.player_name }}</p>
+                                <form method="post" action="{{ url_for('home.cinema_scene_launch_route', scene_id=scene.id) }}" data-player-launch>
+                                    <input type="hidden" name="token" value="{{ cinema_scene_token }}">
+                                    <button class="scene-button" type="submit"{% if not scene.can_launch %} disabled{% endif %}>
+                                        {% if scene.active %}Start again{% else %}Start scene{% endif %}
+                                    </button>
+                                </form>
+                            </article>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="signal-action">
+                        <p>Add your first scene to create a one-button cinema shortcut.</p>
+                        <a class="scene-manage" href="{{ url_for('home.cinema_scenes_route') }}">Add a scene →</a>
+                    </div>
+                {% endif %}
+            </section>
+        {% endif %}
 
         <footer>Private, local and ready when you are.</footer>
     </main>

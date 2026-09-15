@@ -123,6 +123,7 @@ aiostreams_template_updates = (
 )
 secure_settings_store = SecureSettingsStore()
 television_manager = TelevisionManager()
+receiver_manager = ReceiverManager()
 system_diagnostics = SystemDiagnostics(
     service_status=service_status,
     stremio_controller=stremio_controller,
@@ -453,6 +454,65 @@ def _setup_profile_status():
         }
 
 
+def _safe_available_displays():
+
+    try:
+        return display_registry.list_displays()
+    except Exception:
+        return []
+
+
+def _first_run_receiver_adapters():
+
+    # Yamaha is code-complete but not yet verified against real
+    # hardware, so the beginner wizard offers Denon/Marantz only; the
+    # full Setup page still exposes every ReceiverManager adapter.
+    return [
+        adapter
+        for adapter in ReceiverManager.options()
+        if adapter["id"] == "denon_marantz"
+    ]
+
+
+def _suggested_player(profile, players):
+
+    current_player = (
+        profile["media"]["playback"].get("player", "")
+        if profile
+        else ""
+    )
+    known_names = {player["profile_name"] for player in players}
+
+    if current_player in known_names:
+        return current_player
+
+    return next(
+        (
+            player["profile_name"]
+            for player in players
+            if player["available"]
+        ),
+        None,
+    )
+
+
+def _first_run_context(profile, profile_error, result=None):
+
+    players = player_capability_registry.snapshot()
+
+    return {
+        "profile": profile,
+        "profile_error": profile_error,
+        "players": players,
+        "suggested_player": _suggested_player(profile, players),
+        "available_displays": _safe_available_displays(),
+        "television_adapters": TelevisionManager.options(),
+        "receiver_adapters": _first_run_receiver_adapters(),
+        "settings_management_token": settings_management_token,
+        "result": result,
+    }
+
+
 def configure_playback_handler(handler):
 
     controller.set_handler(handler)
@@ -611,6 +671,9 @@ def _dashboard_context():
 @home.get("/")
 def home_route():
 
+    if not setup_profile_manager.completed():
+        return redirect(url_for("home.first_run_route"))
+
     return render_template(
         "home.html",
         **_dashboard_context(),
@@ -725,7 +788,6 @@ def settings_route():
             plex_setting=_plex_setting_status(),
             kodi_setting=_kodi_setting_status(),
             setup_profile=_setup_profile_status(),
-            cinema_scenes=_cinema_scenes_status(),
             settings_management_token=(
                 settings_management_token
             ),
@@ -918,6 +980,193 @@ def cinema_scene_launch_route(scene_id):
         message = str(error)
 
     return _scene_redirect(status, message, destination="home")
+
+
+@home.get("/first-run")
+def first_run_route():
+
+    try:
+        current_profile = setup_profile_manager.snapshot()
+        profile_error = None
+    except SetupProfileError as error:
+        current_profile = None
+        profile_error = str(error)
+
+    return render_template(
+        "first_run.html",
+        **_first_run_context(current_profile, profile_error),
+    )
+
+
+@home.post("/first-run/finish")
+def first_run_finish_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    try:
+        current = setup_profile_manager.snapshot()
+    except SetupProfileError as error:
+        return render_template(
+            "first_run.html",
+            **_first_run_context(None, str(error)),
+        )
+
+    player = request.form.get("player", "").strip()
+
+    if player:
+        current["media"]["playback"]["player"] = player
+
+    for field in (
+        "jellyfin_host",
+        "jellyfin_device_name",
+        "plex_host",
+        "plex_device_name",
+        "kodi_host",
+        "kodi_username",
+    ):
+        value = request.form.get(field)
+
+        if value is not None:
+            current["media"]["playback"][field] = value
+
+    monitor_id = request.form.get("monitor_id", "").strip()
+
+    if monitor_id:
+        try:
+            chosen = display_registry.find_by_monitor_id(monitor_id)
+        except Exception:
+            chosen = None
+
+        if chosen is not None and chosen.width and chosen.height:
+            current["media"]["display"]["name"] = (
+                chosen.friendly_name
+            )
+            current["media"]["display"]["monitor_id"] = (
+                chosen.monitor_id
+            )
+            current["media"]["display"]["resolution"] = (
+                f"{chosen.width}x{chosen.height}"
+            )
+            current["media"]["display"]["desktop_refresh_rate"] = (
+                chosen.refresh
+            )
+            # The wizard doesn't manage saved display profiles - clear
+            # any active one so a different live selection here can't
+            # collide with _media()'s active-profile-must-match check.
+            current["media"]["active_display_profile_id"] = ""
+
+    current["media"]["display"]["television_adapter"] = (
+        request.form.get("television_adapter", "none")
+    )
+    current["media"]["display"]["television_host"] = (
+        request.form.get("television_host", "")
+    )
+    current["media"]["audio"]["receiver_adapter"] = (
+        request.form.get("receiver_adapter", "none")
+    )
+    current["media"]["audio"]["receiver_host"] = (
+        request.form.get("receiver_host", "")
+    )
+
+    try:
+        setup_profile_manager.save(current, mark_complete=True)
+        service_status.reload()
+    except SetupProfileError as error:
+        return render_template(
+            "first_run.html",
+            **_first_run_context(current, str(error)),
+        )
+
+    television_result = None
+
+    if current["media"]["display"]["television_adapter"] != "none":
+        try:
+            television_manager.pair()
+            television_result = {
+                "status": "paired",
+                "message": (
+                    "The LG television approved StreamGaffer's "
+                    "read-only monitor. StreamGaffer cannot change "
+                    "its power, input or picture settings."
+                ),
+            }
+        except (
+            TelevisionPairingError,
+            SecureSettingsError,
+        ) as error:
+            television_result = {
+                "status": "failed",
+                "message": str(error),
+            }
+
+    receiver_result = None
+
+    if current["media"]["audio"]["receiver_adapter"] != "none":
+        observed = receiver_manager.observe()
+
+        if not observed:
+            receiver_result = {"status": "skipped"}
+        elif observed.get("available"):
+            receiver_result = {
+                "status": "connected",
+                "data": observed,
+            }
+        else:
+            receiver_result = {
+                "status": "failed",
+                "message": observed.get("error"),
+            }
+
+    return render_template(
+        "first_run.html",
+        **_first_run_context(
+            current,
+            None,
+            result={
+                "television": television_result,
+                "receiver": receiver_result,
+            },
+        ),
+    )
+
+
+@home.post("/first-run/skip")
+def first_run_skip_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    try:
+        setup_profile_manager.save(
+            setup_profile_manager.snapshot(),
+            mark_complete=True,
+        )
+        service_status.reload()
+    except SetupProfileError:
+        pass
+
+    return redirect(url_for("home.home_route"))
+
+
+@home.post("/settings/first-run/rerun")
+def first_run_rerun_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    setup_profile_manager.mark_incomplete()
+
+    return redirect(url_for("home.first_run_route"))
 
 
 @home.get("/setup")
