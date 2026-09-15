@@ -1,5 +1,35 @@
 # Windows installation foundation
 
+## Internal packaged-build plumbing
+
+`scripts/build-windows-release.ps1` prepares the private-runtime payload used
+to test future installer work. It copies only an explicit allowlist of tracked
+runtime files, adds the official CPython 3.12 embeddable runtime, installs
+hash-pinned Windows wheels, verifies dependency imports and produces a
+deterministic ZIP with `SHA256SUMS.txt`.
+
+The build is deliberately marked **internal-only** and **unsigned**. It is not
+the community installer. Native-window, first-run walkthrough, privacy-safe
+diagnostics and the complete installed new-user test remain release gates.
+Normal builds require a clean Git tree; `-AllowDirty` is only for local
+development previews. Downloaded inputs stay under ignored `build/` folders.
+
+The packaged runtime lives under `runtime/`. The tray prefers that private
+runtime when present and otherwise keeps using the source checkout's `.venv`,
+so existing developer/source installs continue to work unchanged.
+
+Build an internal payload on x64 Windows with Python 3.12 available to the
+build machine:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\build-windows-release.ps1"
+```
+
+The resulting application does not require Python on the computer where it is
+run. The build-machine requirement is separate from the packaged runtime.
+
+## Existing source-install workflow
+
 Orion includes a per-user source-install workflow while a signed packaged
 installer is being developed. It does not require administrator access and it
 does not place private settings in the repository.
