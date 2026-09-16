@@ -23,6 +23,7 @@ originals = {
     "provider_failover": routes.provider_failover_status.get(),
     "playback_analysis": routes.playback_analysis_status.get(),
     "cinema_scene_manager": routes.cinema_scene_manager,
+    "recovery_status": routes.display_recovery_status.get(),
 }
 
 
@@ -328,6 +329,38 @@ try:
 
     print("✓ Maintenance results return to Operations")
 
+    routes.display_recovery_status.set({
+        "status": "restored",
+        "message": (
+            "StreamGaffer recovered from an interrupted cinema "
+            "session and restored the display to 3840x2160 at 120 Hz."
+        ),
+    })
+    restored_page = client.get("/").get_data(as_text=True)
+    assert "Display restored" in restored_page
+    assert ">OK<" in restored_page
+    assert 'action="/recovery-status/acknowledge"' in restored_page
+    assert routes.recovery_status_token in restored_page
+
+    denied = client.post(
+        "/recovery-status/acknowledge",
+        data={"token": "wrong"},
+    )
+    assert denied.status_code == 403
+    assert routes.display_recovery_status.get()["status"] == "restored"
+
+    acknowledged = client.post(
+        "/recovery-status/acknowledge",
+        data={"token": routes.recovery_status_token},
+        follow_redirects=True,
+    )
+    acknowledged_page = acknowledged.get_data(as_text=True)
+    assert acknowledged.status_code == 200
+    assert routes.display_recovery_status.get()["status"] == "none"
+    assert "Display restored" not in acknowledged_page
+
+    print("✓ Display restored can be acknowledged from the homepage")
+
 finally:
     routes.history_store.read = originals["history_read"]
     routes.service_status.get_all = originals["service_get_all"]
@@ -350,6 +383,7 @@ finally:
         routes.playback_analysis_status.failed(
             originals["playback_analysis"]["player"]
         )
+    routes.display_recovery_status.set(originals["recovery_status"])
 
 print()
 print("✓ Orion home page test passed")

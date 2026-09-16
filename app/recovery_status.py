@@ -33,5 +33,14 @@ class RecoveryStatus:
 
             return dict(self._result)
 
+    def clear(self):
+
+        with self._lock:
+
+            self._result = {
+                "status": "none",
+                "message": None,
+            }
+
 
 display_recovery_status = RecoveryStatus()

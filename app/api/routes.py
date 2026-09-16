@@ -209,6 +209,10 @@ cinema_scene_token = (
     secrets.token_urlsafe(32)
 )
 
+recovery_status_token = (
+    secrets.token_urlsafe(32)
+)
+
 
 def _require_loopback_request():
 
@@ -663,6 +667,7 @@ def _dashboard_context():
             player_capabilities
         ),
         "cinema_scene_token": cinema_scene_token,
+        "recovery_status_token": recovery_status_token,
         "nuvio_bridge_status": nuvio_bridge_status,
         "cinema_checkup": cinema_checkup.latest(),
     }
@@ -761,6 +766,26 @@ def audio_guidance_settings_route():
             update_message=result["message"],
         )
     )
+
+
+@home.post("/recovery-status/acknowledge")
+def recovery_status_acknowledge_route():
+
+    submitted_token = request.form.get(
+        "token",
+        "",
+    )
+
+    if not hmac.compare_digest(
+        submitted_token,
+        recovery_status_token,
+    ):
+
+        abort(403)
+
+    display_recovery_status.clear()
+
+    return redirect(url_for("home.home_route"))
 
 
 @home.get("/settings")
