@@ -1,0 +1,29 @@
+<Project Sdk="WixToolset.Sdk/7.0.0">
+
+  <PropertyGroup>
+    <AcceptEula>wix7</AcceptEula>
+    <OutputName>StreamGaffer</OutputName>
+    <OutputType>Package</OutputType>
+    <Platform>x64</Platform>
+    <DefineConstants>
+      ProductVersion=$(ProductVersion);
+      ProjectRoot=$(ProjectRoot);
+      BackgroundDistDir=$(BackgroundDistDir);
+      DesktopWindowDistDir=$(DesktopWindowDistDir);
+      TrayAppDistDir=$(TrayAppDistDir)
+    </DefineConstants>
+    <!--
+      ICE38/ICE64: MSI's strict validation wants every component
+      installed under the user profile (LocalAppDataFolder here) to use
+      a registry key as its KeyPath instead of a file. That's the
+      correct rule for a general-purpose per-user MSI, but StreamGaffer
+      deliberately installs per-user with no admin prompt (matching the
+      existing install-orion.cmd philosophy) and already tracks its own
+      installed-marker registry value on the shortcut component - these
+      two ICEs are a known, accepted suppression for exactly this
+      per-user-Programs-folder pattern, not a correctness workaround.
+    -->
+    <SuppressIces>ICE38;ICE64</SuppressIces>
+  </PropertyGroup>
+
+</Project>

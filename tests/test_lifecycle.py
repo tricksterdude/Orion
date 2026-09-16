@@ -1,9 +1,12 @@
+import sys
 from pathlib import Path
 
 from app.lifecycle import (
     OrionLifecycleController,
     RuntimeStopSignal,
     StartupRegistration,
+    frozen_background_executable,
+    running_frozen,
     runtime_is_running,
     signal_runtime_stop,
     wait_then_launch,
@@ -243,5 +246,47 @@ assert "if ($OpenDashboard)" in tray_script
 
 print("✓ Tray exposes supported player launch actions")
 print("✓ Tray allows the bounded player launch path to finish")
+
+assert running_frozen(argv0="scripts/tray_app.py") is False
+assert running_frozen(argv0="background.py") is False
+assert running_frozen(argv0="C:/Programs/StreamGaffer/tray_app.exe") is True
+assert running_frozen(argv0="scripts/tray_app.py", frozen=True) is True
+
+print("✓ running_frozen() tells a compiled exe apart from a dev interpreter")
+
+frozen_exe = frozen_background_executable(
+    argv0="C:/Programs/StreamGaffer/tray_app/tray_app.exe",
+    exists=lambda path: str(path).endswith("background.exe"),
+)
+assert frozen_exe == (
+    Path("C:/Programs/StreamGaffer") / "background.exe"
+)
+
+missing = frozen_background_executable(
+    argv0="C:/env/Scripts/python.exe",
+    exists=lambda _path: False,
+)
+assert missing is None
+
+print(
+    "✓ frozen_background_executable() resolves the installed layout "
+    "and returns None when it isn't there"
+)
+
+original_argv0 = sys.argv[0]
+sys.frozen = True
+try:
+    command = StartupRegistration.command()
+finally:
+    del sys.frozen
+
+assert command == f'"{Path(original_argv0).resolve()}"'
+assert "wscript.exe" not in command
+
+print(
+    "✓ StartupRegistration.command() points at the compiled exe itself "
+    "once frozen"
+)
+
 print()
 print("✓ Orion lifecycle test passed")

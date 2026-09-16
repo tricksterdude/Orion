@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+
+  <Package
+      Name="StreamGaffer"
+      Manufacturer="Richard Nelson"
+      Version="$(var.ProductVersion)"
+      UpgradeCode="484d1f5e-4ee7-49b8-9339-04d476406da5"
+      Scope="perUser">
+
+    <MajorUpgrade
+        DowngradeErrorMessage="A newer version of StreamGaffer is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="APPFOLDER" Name="StreamGaffer">
+          <Directory Id="DESKTOPWINDOWFOLDER" Name="desktop_window" />
+          <Directory Id="TRAYAPPFOLDER" Name="tray_app" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="APPSTARTMENUFOLDER" Name="StreamGaffer" />
+    </StandardDirectory>
+
+    <!--
+      Sourced straight from the repo rather than a compiled dist folder:
+      the MSI shortcut icon only needs a valid .ico at build time, and
+      decoupling it from whichever dist happens to carry a copy avoids
+      one more thing to keep in sync across the three Nuitka outputs.
+    -->
+    <Icon Id="MainIcon.ico" SourceFile="$(var.ProjectRoot)\assets\orion.ico" />
+
+    <ComponentGroup Id="BackgroundFiles" Directory="APPFOLDER">
+      <Files Include="$(var.BackgroundDistDir)\**" />
+    </ComponentGroup>
+    <ComponentGroup Id="DesktopWindowFiles" Directory="DESKTOPWINDOWFOLDER">
+      <Files Include="$(var.DesktopWindowDistDir)\**" />
+    </ComponentGroup>
+    <ComponentGroup Id="TrayAppFiles" Directory="TRAYAPPFOLDER">
+      <Files Include="$(var.TrayAppDistDir)\**" />
+    </ComponentGroup>
+    <Component Id="StartMenuShortcut" Directory="APPSTARTMENUFOLDER">
+      <Shortcut
+          Id="StreamGafferShortcut"
+          Name="StreamGaffer"
+          Description="Open the StreamGaffer dashboard"
+          Target="[TRAYAPPFOLDER]tray_app.exe"
+          Arguments="--open-dashboard"
+          WorkingDirectory="TRAYAPPFOLDER"
+          Icon="MainIcon.ico" />
+      <RemoveFolder Id="RemoveAppStartMenuFolder" On="uninstall" />
+      <RegistryValue
+          Root="HKCU"
+          Key="Software\StreamGaffer"
+          Name="installed"
+          Type="integer"
+          Value="1"
+          KeyPath="yes" />
+    </Component>
+
+    <Feature Id="MainFeature" Title="StreamGaffer" Level="1">
+      <ComponentGroupRef Id="BackgroundFiles" />
+      <ComponentGroupRef Id="DesktopWindowFiles" />
+      <ComponentGroupRef Id="TrayAppFiles" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+
+  </Package>
+</Wix>

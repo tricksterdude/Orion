@@ -107,24 +107,43 @@ function Copy-RuntimeDataFiles {
     }
 }
 
+$script:AppIcon = "--windows-icon-from-ico=assets/orion.ico"
+# The background runtime, window shell and tray icon are all launched
+# without a console attached (matching how pythonw.exe / a hidden
+# PowerShell window run them today) - 'disable' is Nuitka's free
+# no-console mode, distinct from the paid macOS bundle-only feature of
+# the same name.
+$script:NoConsole = "--windows-console-mode=disable"
+
 Install-Nuitka
 
-Write-Host "Compiling main.py (Flask server and runtime)..."
-Invoke-NuitkaStandaloneCompile -EntryPoint "main.py" -ExtraArguments @(
-    "--include-data-dir=app/api/templates=app/api/templates"
+Write-Host "Compiling background.py (Flask server and runtime)..."
+Invoke-NuitkaStandaloneCompile -EntryPoint "background.py" -ExtraArguments @(
+    "--include-data-dir=app/api/templates=app/api/templates",
+    $script:NoConsole,
+    $script:AppIcon
 )
 
-$mainDist = Join-Path $script:OutputRoot "main.dist"
-Copy-RuntimeDataFiles -DistDirectory $mainDist
+$backgroundDist = Join-Path $script:OutputRoot "background.dist"
+Copy-RuntimeDataFiles -DistDirectory $backgroundDist
 
 Write-Host "Compiling scripts/desktop_window.py (pywebview shell)..."
-Invoke-NuitkaStandaloneCompile -EntryPoint "scripts/desktop_window.py"
+Invoke-NuitkaStandaloneCompile -EntryPoint "scripts/desktop_window.py" -ExtraArguments @(
+    $script:NoConsole,
+    $script:AppIcon
+)
+
+Write-Host "Compiling scripts/tray_app.py (system tray controller)..."
+Invoke-NuitkaStandaloneCompile -EntryPoint "scripts/tray_app.py" -ExtraArguments @(
+    $script:NoConsole,
+    $script:AppIcon
+)
 
 Write-Host ""
 Write-Host "Standalone compile complete."
-Write-Host "  Runtime: $mainDist\main.exe"
+Write-Host "  Runtime: $backgroundDist\background.exe"
 Write-Host "  Window shell: $script:OutputRoot\desktop_window.dist\desktop_window.exe"
+Write-Host "  Tray: $script:OutputRoot\tray_app.dist\tray_app.exe"
 Write-Host ""
-Write-Host "Not done by this script: WiX installer packaging, icon/console" `
-    "mode decisions for the final release build, and wiring the tray" `
-    "script to launch these compiled executables instead of python.exe."
+Write-Host "Not done by this script: WiX installer packaging - see" `
+    "packaging/wix and scripts/build-wix-installer.ps1."

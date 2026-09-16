@@ -54,3 +54,7 @@ old_aiostreams.pygit
 # Local release builds and downloaded packaging inputs
 build/
 dist/
+
+# WiX MSBuild intermediates and outputs
+packaging/wix/obj/
+packaging/wix/bin/
