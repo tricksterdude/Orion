@@ -216,6 +216,34 @@ def pythonw_executable():
     return executable
 
 
+def running_frozen(argv0=None, frozen=None):
+    # Confirmed live (2026-09-16) with a compiled diagnostic build:
+    # Nuitka standalone does NOT set sys.frozen, and sys.executable
+    # points at a generic "python.exe" stub Nuitka drops in the dist
+    # folder - it is named "python.exe" in a frozen build too, so it
+    # cannot tell frozen apart from dev mode either. sys.argv[0] is
+    # the value that actually differs: a real ".py" entry point in dev
+    # mode, the compiled ".exe" itself once frozen.
+    if frozen if frozen is not None else getattr(sys, "frozen", False):
+        return True
+
+    return Path(argv0 or sys.argv[0]).suffix.casefold() == ".exe"
+
+
+def frozen_background_executable(argv0=None, exists=None):
+    # Package.wxs installs background.exe directly in APPFOLDER, with
+    # tray_app.exe one level down in its own TRAYAPPFOLDER subfolder -
+    # see packaging/wix/Package.wxs. That makes the runtime's exe the
+    # tray exe's own parent directory, not a sibling.
+    candidate = (
+        Path(argv0 or sys.argv[0]).resolve().parent.parent
+        / "background.exe"
+    )
+    is_file = exists or (lambda path: path.is_file())
+
+    return candidate if is_file(candidate) else None
+
+
 def launch_runtime():
 
     creationflags = 0
@@ -225,6 +253,17 @@ def launch_runtime():
             CREATE_NEW_PROCESS_GROUP
             | DETACHED_PROCESS
         )
+
+    if running_frozen():
+        frozen_background = frozen_background_executable()
+
+        if frozen_background is not None:
+            return subprocess.Popen(
+                [str(frozen_background)],
+                cwd=str(frozen_background.parent),
+                close_fds=True,
+                creationflags=creationflags,
+            )
 
     return subprocess.Popen(
         [
@@ -429,6 +468,9 @@ class StartupRegistration:
 
     @staticmethod
     def command():
+
+        if running_frozen():
+            return f'"{Path(sys.argv[0]).resolve()}"'
 
         return f'wscript.exe //B //Nologo "{TRAY_LAUNCHER}"'
 
