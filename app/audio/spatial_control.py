@@ -9,7 +9,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app.local_configuration import local_configuration
-from app.product_identity import local_data_directory
+from app.product_identity import (
+    local_data_directory,
+    migrate_legacy_sound_volume_tools,
+)
 
 
 class SpatialAudioControlError(RuntimeError):
@@ -36,6 +39,9 @@ class SoundVolumeTools:
         runner=None,
         sleeper=None,
     ):
+
+        if view_path is None and command_path is None:
+            migrate_legacy_sound_volume_tools()
 
         local_root = local_data_directory()
 

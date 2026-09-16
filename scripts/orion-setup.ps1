@@ -36,6 +36,8 @@ $script:StartupPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 $script:StartupName = "OrionHomeCinema"
 $script:LocalDirectory = Join-Path $env:LOCALAPPDATA "Orion"
 $script:ManifestPath = Join-Path $script:LocalDirectory "installation.json"
+$script:ToolsDirectory = Join-Path $env:LOCALAPPDATA "StreamGaffer"
+$script:LegacyToolsDirectory = $script:LocalDirectory
 
 function Get-TrayCommand {
     return ('wscript.exe //B //Nologo "{0}"' -f $script:LauncherScript)
@@ -96,12 +98,27 @@ function Test-PythonDependencies {
     return $LASTEXITCODE -eq 0
 }
 
+function Test-SoundVolumeHelper {
+    param([string]$RelativePath)
+
+    $candidates = @(
+        (Join-Path $script:ToolsDirectory $RelativePath),
+        (Join-Path $script:LegacyToolsDirectory $RelativePath)
+    )
+
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            return $true
+        }
+    }
+
+    return $false
+}
+
 function Get-InstallStatus {
-    $soundVolumeView = Join-Path `
-        $script:LocalDirectory `
+    $soundVolumeView = Test-SoundVolumeHelper `
         "tools\SoundVolumeView\SoundVolumeView.exe"
-    $soundVolumeCommand = Join-Path `
-        $script:LocalDirectory `
+    $soundVolumeCommand = Test-SoundVolumeHelper `
         "tools\SoundVolumeCommandLine\svcl.exe"
 
     return [ordered]@{
@@ -130,12 +147,8 @@ function Get-InstallStatus {
         optional = [ordered]@{
             docker = Test-CommandAvailable "docker.exe"
             ffprobe = Test-CommandAvailable "ffprobe.exe"
-            sound_volume_view = Test-Path `
-                -LiteralPath $soundVolumeView `
-                -PathType Leaf
-            sound_volume_command_line = Test-Path `
-                -LiteralPath $soundVolumeCommand `
-                -PathType Leaf
+            sound_volume_view = $soundVolumeView
+            sound_volume_command_line = $soundVolumeCommand
         }
         manifest = Test-Path `
             -LiteralPath $script:ManifestPath `

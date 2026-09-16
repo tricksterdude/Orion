@@ -1,16 +1,16 @@
 import os
+import shutil
 from pathlib import Path
 
 
 # First renamed release keeps the existing per-user AppData folder for
 # installation receipts, so those stay where Orion already put them.
-# The optional SoundVolume tools lookup is separate and now defaults to
-# a StreamGaffer-named folder instead, since those tools are opt-in and
-# separately downloaded - not something an existing install already has
-# in place under the legacy name. STREAMGAFFER_DATA_DIR (or legacy
-# ORION_DATA_DIR) still overrides that tools lookup to any path,
-# including the old Orion location; neither touches installer receipts,
-# Start Menu, or source-tree profiles.
+# The optional SoundVolume tools lookup defaults to a StreamGaffer-named
+# folder. If that folder is empty and %LOCALAPPDATA%\Orion\tools\ still
+# has the helpers, the running app copies those files across once and
+# never overwrites files that are already there. STREAMGAFFER_DATA_DIR
+# (or legacy ORION_DATA_DIR) still overrides the lookup to any path;
+# neither touches installer receipts, Start Menu, or source-tree profiles.
 LEGACY_APPDATA_NAME = "Orion"
 APPDATA_NAME = LEGACY_APPDATA_NAME
 DEFAULT_DATA_DIRECTORY_NAME = "StreamGaffer"
@@ -53,6 +53,14 @@ DASHBOARD_URL_VARIABLES = (
 DATA_DIRECTORY_VARIABLES = (
     "STREAMGAFFER_DATA_DIR",
     "ORION_DATA_DIR",
+)
+SOUND_VOLUME_TOOL_DIRECTORIES = (
+    Path("tools") / "SoundVolumeView",
+    Path("tools") / "SoundVolumeCommandLine",
+)
+SOUND_VOLUME_HELPERS = (
+    Path("tools") / "SoundVolumeView" / "SoundVolumeView.exe",
+    Path("tools") / "SoundVolumeCommandLine" / "svcl.exe",
 )
 
 
@@ -133,6 +141,62 @@ def legacy_appdata_present():
 def using_legacy_appdata_location():
 
     return local_data_directory() == legacy_appdata_directory()
+
+
+def migrate_legacy_sound_volume_tools():
+
+    # Only the default StreamGaffer tools folder is filled from an
+    # existing Orion\tools copy. An explicit STREAMGAFFER_DATA_DIR or
+    # ORION_DATA_DIR override is left alone. Files already at the
+    # destination are never overwritten. This must run in the real
+    # StreamGaffer process: packaged-app LOCALAPPDATA virtualization
+    # can hide a private shadow copy from other tools.
+
+    if environment_value(*DATA_DIRECTORY_VARIABLES):
+        return []
+
+    source_root = legacy_appdata_directory()
+    destination_root = default_data_directory()
+    copied = []
+
+    for relative_directory in SOUND_VOLUME_TOOL_DIRECTORIES:
+
+        source_directory = source_root / relative_directory
+        destination_directory = destination_root / relative_directory
+
+        try:
+            if not source_directory.is_dir():
+                continue
+        except OSError:
+            continue
+
+        try:
+            destination_directory.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            continue
+
+        try:
+            children = list(source_directory.iterdir())
+        except OSError:
+            continue
+
+        for source in children:
+
+            if not source.is_file():
+                continue
+
+            destination = destination_directory / source.name
+
+            try:
+                if destination.exists():
+                    continue
+                shutil.copy2(source, destination)
+            except OSError:
+                continue
+
+            copied.append(destination)
+
+    return copied
 
 
 def compatibility_status():

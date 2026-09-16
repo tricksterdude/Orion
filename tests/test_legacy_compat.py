@@ -9,6 +9,7 @@ from app.product_identity import (
     INSTANCE_MUTEX_NAMES,
     LEGACY_APPDATA_NAME,
     LEGACY_INSTANCE_MUTEX,
+    SOUND_VOLUME_HELPERS,
     STOP_EVENT_NAMES,
     compatibility_status,
     dashboard_url,
@@ -16,6 +17,7 @@ from app.product_identity import (
     environment_value,
     ffprobe_override,
     local_data_directory,
+    migrate_legacy_sound_volume_tools,
 )
 from app.single_instance import (
     acquire_single_instance,
@@ -169,6 +171,72 @@ try:
 
         print("✓ Legacy AppData folder is detected and left in place")
 
+        os.environ.pop("ORION_DATA_DIR", None)
+        os.environ.pop("STREAMGAFFER_DATA_DIR", None)
+
+        view_source = (
+            legacy / "tools" / "SoundVolumeView" / "SoundVolumeView.exe"
+        )
+        command_source = (
+            legacy
+            / "tools"
+            / "SoundVolumeCommandLine"
+            / "svcl.exe"
+        )
+        view_source.parent.mkdir(parents=True)
+        command_source.parent.mkdir(parents=True)
+        view_source.write_bytes(b"view-helper")
+        command_source.write_bytes(b"command-helper")
+        (view_source.parent / "readme.txt").write_text("keep me")
+
+        copied = migrate_legacy_sound_volume_tools()
+
+        view_destination = (
+            default_tools_directory
+            / "tools"
+            / "SoundVolumeView"
+            / "SoundVolumeView.exe"
+        )
+        command_destination = (
+            default_tools_directory
+            / "tools"
+            / "SoundVolumeCommandLine"
+            / "svcl.exe"
+        )
+
+        assert view_destination.read_bytes() == b"view-helper"
+        assert command_destination.read_bytes() == b"command-helper"
+        assert (
+            view_destination.parent / "readme.txt"
+        ).read_text() == "keep me"
+        assert SOUND_VOLUME_HELPERS[0].name == "SoundVolumeView.exe"
+        assert {path.name for path in copied} >= {
+            "SoundVolumeView.exe",
+            "svcl.exe",
+            "readme.txt",
+        }
+
+        view_destination.write_bytes(b"already-present")
+        second_copy = migrate_legacy_sound_volume_tools()
+
+        assert view_destination.read_bytes() == b"already-present"
+        assert second_copy == []
+
+        print(
+            "✓ Missing StreamGaffer SoundVolume helpers are copied "
+            "from Orion tools and never overwritten"
+        )
+
+        os.environ["STREAMGAFFER_DATA_DIR"] = str(
+            Path(directory) / "custom-tools"
+        )
+        skipped = migrate_legacy_sound_volume_tools()
+        os.environ.pop("STREAMGAFFER_DATA_DIR", None)
+
+        assert skipped == []
+
+        print("✓ An explicit tools-folder override skips the automatic copy")
+
     assert INSTANCE_MUTEX_NAMES[0] == LEGACY_INSTANCE_MUTEX
     assert "Local\\StreamGaffer" in INSTANCE_MUTEX_NAMES
     assert "Local\\OrionHomeCinemaStop" in STOP_EVENT_NAMES
@@ -215,6 +283,8 @@ try:
     assert "does not" in docs
     assert "SoundVolume" in docs
     assert "install-orion.cmd" in docs
+    assert "LocalCache" in docs
+    assert "copies them into its own tools" in docs
 
     routes = (
         Path(__file__).resolve().parents[1]
