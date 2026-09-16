@@ -243,6 +243,8 @@ assert "$menu.MinimumSize" in tray_script
 assert "$menu.DropShadowEnabled = $true" in tray_script
 assert "[switch]$OpenDashboard" in tray_script
 assert "if ($OpenDashboard)" in tray_script
+assert "Local\\OrionHomeCinemaStop" in tray_script
+assert "Local\\StreamGafferStop" in tray_script
 
 print("✓ Tray exposes supported player launch actions")
 print("✓ Tray allows the bounded player launch path to finish")
