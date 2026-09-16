@@ -23,7 +23,10 @@ $script:IconPath = Join-Path $script:ProjectRoot "assets\orion.ico"
 $script:LauncherScript = Join-Path $script:ProjectRoot "scripts\orion-launch.vbs"
 $script:OrionUrl = "http://127.0.0.1:8765"
 $script:RuntimeMutex = "Local\OrionHomeCinema"
-$script:StopEvent = "Local\OrionHomeCinemaStop"
+$script:StopEvents = @(
+    "Local\OrionHomeCinemaStop",
+    "Local\StreamGafferStop"
+)
 $script:StartupPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 $script:StartupName = "OrionHomeCinema"
 $script:LogDirectory = Join-Path $script:ProjectRoot "logs"
@@ -109,15 +112,23 @@ function Stop-OrionRuntime {
         return $true
     }
 
-    try {
-        $signal = [System.Threading.EventWaitHandle]::OpenExisting(
-            $script:StopEvent
-        )
-        $signal.Set() | Out-Null
-        $signal.Dispose()
+    $signalled = $false
+
+    foreach ($name in $script:StopEvents) {
+        try {
+            $signal = [System.Threading.EventWaitHandle]::OpenExisting(
+                $name
+            )
+            $signal.Set() | Out-Null
+            $signal.Dispose()
+            $signalled = $true
+        }
+        catch {
+        }
     }
-    catch {
-        Write-TrayLog "Orion did not accept the safe stop request: $($_.Exception.Message)"
+
+    if (-not $signalled) {
+        Write-TrayLog "Orion did not accept the safe stop request."
         return $false
     }
 

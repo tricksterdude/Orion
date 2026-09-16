@@ -12,10 +12,13 @@ class FakeRuntime:
 
     created = 0
     run_calls = 0
+    stop_hooks = []
 
-    def __init__(self):
+    def __init__(self, stop_requested=None):
 
+        self.stop_requested = stop_requested
         self.__class__.created += 1
+        self.__class__.stop_hooks.append(stop_requested)
 
     def run(self):
 
@@ -51,6 +54,7 @@ try:
     assert FakeRuntime.created == 1
     assert FakeRuntime.run_calls == 1
     assert released == [handle]
+    assert FakeRuntime.stop_hooks[-1] is not None
 
     print("✓ Single console runtime released cleanly")
 

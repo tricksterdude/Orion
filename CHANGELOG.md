@@ -53,6 +53,8 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   copies those helpers across once when the StreamGaffer copies are missing
 - Homepage display-recovery notices can be dismissed with OK in the native
   window, instead of depending on a browser refresh
+- Tray Stop now reaches a console `main.py` runtime, not only `background.py`,
+  so a leftover process cannot keep the tray stuck on Running
 - Setup now remains available when its page updates before the running Orion
   process has restarted into the matching profile format
 - Cinema Checkup notes can be marked as read and removed, returning its overall
