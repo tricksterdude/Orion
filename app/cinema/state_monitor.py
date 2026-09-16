@@ -247,7 +247,7 @@ class CinemaStateMonitor:
                 "active": True,
                 "status": "checking",
                 "label": "Checking",
-                "summary": "Orion is comparing the intended and observed cinema state.",
+                "summary": "StreamGaffer is comparing the intended and observed cinema state.",
                 "checked_at": None,
                 "mismatch_count": 0,
                 "healing": self._healing_summary(),
@@ -482,7 +482,7 @@ class CinemaStateMonitor:
         label = labels[name]
         messages = {
             "corrected": (
-                f"Orion verified one bounded {label} correction."
+                f"StreamGaffer verified one bounded {label} correction."
             ),
             "current": (
                 f"The verified {label} target already matches."
@@ -684,7 +684,7 @@ class CinemaStateMonitor:
             prefix = (
                 f"{mismatches} cinema component"
                 + ("s differ" if mismatches != 1 else " differs")
-                + " from Orion's active-session target. "
+                + " from StreamGaffer's active-session target. "
             )
             healing_statuses = {
                 component["healing"]["status"]
@@ -700,7 +700,7 @@ class CinemaStateMonitor:
             elif self._healing_active and "watching" in healing_statuses:
                 summary = (
                     prefix
-                    + "Orion is waiting for repeated observations before any correction."
+                    + "StreamGaffer is waiting for repeated observations before any correction."
                 )
             else:
                 summary = prefix + "No changes were made."
@@ -714,7 +714,7 @@ class CinemaStateMonitor:
         else:
             status = "healthy"
             label = "State matches"
-            summary = "Observed cinema state matches Orion's active-session intent."
+            summary = "Observed cinema state matches StreamGaffer's active-session intent."
 
         state = {
             "active": True,

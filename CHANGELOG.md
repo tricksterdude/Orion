@@ -12,6 +12,9 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Changed
 
+- Remaining on-screen Orion wording now uses StreamGaffer, including
+  recovery notices, cinema-state summaries, playback history, and the
+  PowerShell tray labels; install identities stay Orion
 - Playback from a 120 Hz desktop now continues to request each recognised
   stream's native Windows refresh-rate mode, while identifying refresh-only
   changes as unverified QMS candidates and refusing to guess unclear rates

@@ -122,7 +122,7 @@ try:
             "status": "added",
             "message": (
                 "Example Service was added "
-                "to Orion successfully."
+                "to StreamGaffer successfully."
             ),
         }
 

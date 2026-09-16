@@ -243,6 +243,9 @@ assert "$menu.MinimumSize" in tray_script
 assert "$menu.DropShadowEnabled = $true" in tray_script
 assert "[switch]$OpenDashboard" in tray_script
 assert "if ($OpenDashboard)" in tray_script
+assert "Open StreamGaffer" in tray_script
+assert "Stop StreamGaffer" in tray_script
+assert "Exit StreamGaffer" in tray_script
 assert "Local\\OrionHomeCinemaStop" in tray_script
 assert "Local\\StreamGafferStop" in tray_script
 

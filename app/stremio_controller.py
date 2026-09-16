@@ -180,10 +180,10 @@ class StremioController:
                 "ready": False,
                 "can_launch": False,
                 "message": (
-                    "Stremio is running without Orion "
+                    "Stremio is running without StreamGaffer "
                     "playback detection. Close Stremio, "
                     "then return here and launch it "
-                    "with Orion."
+                    "with StreamGaffer."
                 ),
             }
 
@@ -202,7 +202,7 @@ class StremioController:
                 "ready": False,
                 "can_launch": False,
                 "message": (
-                    "Orion could not find the Stremio "
+                    "StreamGaffer could not find the Stremio "
                     "application."
                 ),
             }
@@ -212,7 +212,7 @@ class StremioController:
             "ready": False,
             "can_launch": True,
             "message": (
-                "Launch Stremio with Orion to enable "
+                "Launch Stremio with StreamGaffer to enable "
                 "AIOStreams playback detection."
             ),
         }
@@ -292,7 +292,7 @@ class StremioController:
             return {
                 "ok": False,
                 "message": (
-                    "Orion could not launch Stremio."
+                    "StreamGaffer could not launch Stremio."
                 ),
             }
 

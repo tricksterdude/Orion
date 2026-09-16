@@ -434,7 +434,7 @@ class ContainerUpdater:
                 "status": "unknown",
                 "message": (
                     "That container cannot "
-                    "be updated by Orion."
+                    "be updated by StreamGaffer."
                 ),
             }
 

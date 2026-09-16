@@ -614,7 +614,7 @@ class NuvioController:
             message = "Nuvio Desktop is installed and ready to launch."
         else:
             state = "unavailable"
-            message = "Orion could not find Nuvio Desktop."
+            message = "StreamGaffer could not find Nuvio Desktop."
 
         return {
             "state": state,
@@ -654,7 +654,7 @@ class NuvioController:
             else:
                 message = (
                     "Nuvio Desktop was already running. Close it fully "
-                    "and launch it again from Orion to enable automatic "
+                    "and launch it again from StreamGaffer to enable automatic "
                     "cinema switching."
                 )
 
@@ -692,7 +692,7 @@ class NuvioController:
         except (OSError, subprocess.SubprocessError):
             return {
                 "ok": False,
-                "message": "Orion could not launch Nuvio Desktop.",
+                "message": "StreamGaffer could not launch Nuvio Desktop.",
             }
 
         self._capture_output(process)

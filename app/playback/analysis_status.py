@@ -17,7 +17,7 @@ class PlaybackAnalysisStatus:
             "player": None,
             "label": "Playback analysis ready",
             "summary": (
-                "Orion is waiting for playback from a supported player."
+                "StreamGaffer is waiting for playback from a supported player."
             ),
         }
 
@@ -28,7 +28,7 @@ class PlaybackAnalysisStatus:
             player,
             f"Checking {player} playback",
             (
-                f"Orion detected {player} playback and is reading the "
+                f"StreamGaffer detected {player} playback and is reading the "
                 "stream details needed for safe cinema changes."
             ),
         )
@@ -40,7 +40,7 @@ class PlaybackAnalysisStatus:
             player,
             f"{player} playback identified",
             (
-                "Orion read the stream details and can coordinate the "
+                "StreamGaffer read the stream details and can coordinate the "
                 "cinema safely."
             ),
         )
@@ -52,7 +52,7 @@ class PlaybackAnalysisStatus:
             player,
             f"{player} playback needs attention",
             (
-                f"Orion saw {player} playback but could not read the "
+                f"StreamGaffer saw {player} playback but could not read the "
                 "stream details. The display and audio were left "
                 "unchanged. Try another stream or restart playback."
             ),

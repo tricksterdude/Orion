@@ -37,7 +37,7 @@ class Nuvio:
             "message": (
                 "Nuvio Desktop launched."
                 if self.ok
-                else "Orion could not launch Nuvio Desktop."
+                else "StreamGaffer could not launch Nuvio Desktop."
             ),
         }
 

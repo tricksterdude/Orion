@@ -95,7 +95,7 @@ class TestStremioController:
             "ready": False,
             "can_launch": True,
             "message": (
-                "Launch Stremio with Orion to enable "
+                "Launch Stremio with StreamGaffer to enable "
                 "AIOStreams playback detection."
             ),
         }

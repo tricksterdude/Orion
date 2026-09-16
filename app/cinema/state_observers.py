@@ -113,7 +113,7 @@ class DisplayStateObserver(ComponentObserver):
                 "unavailable",
                 expected_text,
                 None,
-                "Orion could not safely read the current Windows display mode.",
+                "StreamGaffer could not safely read the current Windows display mode.",
             )
 
         observed_text = format_display_mode(observed)
@@ -131,7 +131,7 @@ class DisplayStateObserver(ComponentObserver):
                 "mismatch",
                 expected_text,
                 observed_text,
-                "The Windows display mode differs from Orion's active-session target.",
+                "The Windows display mode differs from StreamGaffer's active-session target.",
             )
 
         return component_state(
@@ -167,7 +167,7 @@ class AudioStateObserver(ComponentObserver):
                 "unavailable",
                 expected_text,
                 None,
-                "Orion could not safely read the default Windows audio output.",
+                "StreamGaffer could not safely read the default Windows audio output.",
             )
 
         observed_parts = [observed_name]
@@ -214,7 +214,7 @@ class AudioStateObserver(ComponentObserver):
                 "mismatch",
                 expected_text,
                 observed_text,
-                "The default Windows audio path differs from Orion's active-session target.",
+                "The default Windows audio path differs from StreamGaffer's active-session target.",
             )
 
         return component_state(
@@ -252,7 +252,7 @@ class ReceiverStateObserver(ComponentObserver):
                 "unavailable",
                 expected_text,
                 None,
-                "Orion could not safely read the configured receiver.",
+                "StreamGaffer could not safely read the configured receiver.",
             )
 
         safe_observed = {
@@ -282,7 +282,7 @@ class ReceiverStateObserver(ComponentObserver):
                 "mismatch",
                 expected_text,
                 observed_text,
-                "The receiver differs from Orion's active-session target; Orion left it unchanged.",
+                "The receiver differs from StreamGaffer's active-session target; StreamGaffer left it unchanged.",
             )
 
         if expected_text:
@@ -323,7 +323,7 @@ class TelevisionStateObserver(ComponentObserver):
                 "unavailable",
                 None,
                 None,
-                "Orion could not safely read the configured television.",
+                "StreamGaffer could not safely read the configured television.",
             )
 
         parts = [

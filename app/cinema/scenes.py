@@ -96,7 +96,7 @@ class CinemaSceneManager:
 
         if len(scenes_value) > cls.MAX_SCENES:
             raise CinemaSceneError(
-                f"Orion supports up to {cls.MAX_SCENES} cinema scenes."
+                f"StreamGaffer supports up to {cls.MAX_SCENES} cinema scenes."
             )
 
         scenes = [cls._scene(scene) for scene in scenes_value]
@@ -183,7 +183,7 @@ class CinemaSceneManager:
 
             if len(document["scenes"]) >= self.MAX_SCENES:
                 raise CinemaSceneError(
-                    f"Orion supports up to {self.MAX_SCENES} cinema scenes."
+                    f"StreamGaffer supports up to {self.MAX_SCENES} cinema scenes."
                 )
 
             scene = self._scene(

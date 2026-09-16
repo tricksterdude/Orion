@@ -138,7 +138,7 @@ class ServiceRegistry:
         if not isinstance(document, dict):
 
             raise ValueError(
-                "The Orion services configuration is invalid."
+                "The StreamGaffer services configuration is invalid."
             )
 
         services = document.get("services")
@@ -146,7 +146,7 @@ class ServiceRegistry:
         if not isinstance(services, list):
 
             raise ValueError(
-                "The Orion services configuration is invalid."
+                "The StreamGaffer services configuration is invalid."
             )
 
         return document
@@ -298,7 +298,7 @@ class ServiceRegistry:
                 return self._result(
                     "failed",
                     (
-                        "Orion could not read its service "
+                        "StreamGaffer could not read its service "
                         f"configuration: {error}"
                     ),
                 )
@@ -345,7 +345,7 @@ class ServiceRegistry:
                         "exists",
                         (
                             f"{name} is already monitored "
-                            "by Orion."
+                            "by StreamGaffer."
                         ),
                         service=existing,
                     )
@@ -355,7 +355,7 @@ class ServiceRegistry:
                     return self._result(
                         "exists",
                         (
-                            "Another Orion service already "
+                            "Another StreamGaffer service already "
                             f"uses the name {name}."
                         ),
                         service=existing,
@@ -378,7 +378,7 @@ class ServiceRegistry:
                     return self._result(
                         "failed",
                         (
-                            "Orion could not read its service "
+                            "StreamGaffer could not read its service "
                             f"configuration: {error}"
                         ),
                     )
@@ -395,7 +395,7 @@ class ServiceRegistry:
                 return self._result(
                     "failed",
                     (
-                        "Orion could not back up its service "
+                        "StreamGaffer could not back up its service "
                         f"configuration: {error}"
                     ),
                 )
@@ -445,7 +445,7 @@ class ServiceRegistry:
                 return self._result(
                     "failed",
                     (
-                        "Orion could not save the service. "
+                        "StreamGaffer could not save the service. "
                         f"The previous configuration was restored: {error}"
                     ),
                     backup=backup_path,
@@ -454,7 +454,7 @@ class ServiceRegistry:
             return self._result(
                 "added",
                 (
-                    f"{name} was added to Orion successfully."
+                    f"{name} was added to StreamGaffer successfully."
                 ),
                 service=service,
                 backup=backup_path,

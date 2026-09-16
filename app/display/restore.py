@@ -288,7 +288,7 @@ class DisplayRestore:
                 return {
                     "status": "failed",
                     "message": (
-                        "Orion found an invalid display "
+                        "StreamGaffer found an invalid display "
                         "recovery checkpoint."
                     ),
                 }
@@ -423,7 +423,7 @@ class DisplayRestore:
                     "status": "corrected",
                     "attempted": True,
                     "message": (
-                        "Orion restored the verified active-session display target."
+                        "StreamGaffer restored the verified active-session display target."
                     ),
                 }
 
@@ -500,7 +500,7 @@ class DisplayRestore:
                 return {
                     "status": "failed",
                     "message": (
-                        "Orion found an invalid display "
+                        "StreamGaffer found an invalid display "
                         "recovery checkpoint. Automatic "
                         "display switching is disabled."
                     ),
@@ -513,7 +513,7 @@ class DisplayRestore:
                 return {
                     "status": "failed",
                     "message": (
-                        "Orion detected an interrupted "
+                        "StreamGaffer detected an interrupted "
                         "cinema session but could not "
                         "restore the saved display mode "
                         f"({self._mode_label(target)}). "
@@ -527,7 +527,7 @@ class DisplayRestore:
             return {
                 "status": "restored",
                 "message": (
-                    "Orion recovered from an interrupted "
+                    "StreamGaffer recovered from an interrupted "
                     "cinema session and restored the "
                     "display to "
                     f"{self._mode_label(target)}."
