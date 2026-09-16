@@ -6,6 +6,7 @@ from pathlib import Path
 
 from app.runtime import OrionRuntime
 from app.lifecycle import RuntimeStopSignal
+from app.product_identity import migrate_legacy_sound_volume_tools
 from app.single_instance import (
     acquire_single_instance,
     release_single_instance,
@@ -128,6 +129,14 @@ def main():
     os.chdir(PROJECT_ROOT)
 
     logger = configure_logging()
+    copied_helpers = migrate_legacy_sound_volume_tools()
+
+    if copied_helpers:
+        logger.info(
+            "Copied SoundVolume helpers from the existing "
+            "Orion tools folder."
+        )
+
     mutex = acquire_single_instance()
 
     if mutex is None:

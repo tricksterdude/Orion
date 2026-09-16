@@ -48,6 +48,9 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Fixed
 
+- SoundVolume helper detection now looks in `%LOCALAPPDATA%\StreamGaffer\tools\`
+  first and falls back to the legacy Orion tools folder, and the running app
+  copies those helpers across once when the StreamGaffer copies are missing
 - Setup now remains available when its page updates before the running Orion
   process has restarted into the matching profile format
 - Cinema Checkup notes can be marked as read and removed, returning its overall

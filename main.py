@@ -1,3 +1,4 @@
+from app.product_identity import migrate_legacy_sound_volume_tools
 from app.runtime import OrionRuntime
 from app.single_instance import (
     acquire_single_instance,
@@ -7,6 +8,7 @@ from app.single_instance import (
 
 def main():
 
+    migrate_legacy_sound_volume_tools()
     mutex = acquire_single_instance()
 
     if mutex is None:

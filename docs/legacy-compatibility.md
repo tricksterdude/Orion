@@ -1,18 +1,23 @@
 # StreamGaffer first-release compatibility
 
-The public product name is StreamGaffer. This slice does **not** move or
-copy existing user data. Persistent Windows identities stay on the Orion
-names so current installations keep working.
+The public product name is StreamGaffer. Persistent Windows identities stay
+on the Orion names so current installations keep working. Installation
+receipts, shortcuts and `data\` profiles are not moved. The optional
+SoundVolume helpers are the one exception: if they already exist under the
+legacy Orion tools folder, StreamGaffer copies them into its own tools
+folder once so automatic spatial audio keeps working.
 
 ## AppData folder
 
 StreamGaffer still uses `%LOCALAPPDATA%\Orion` for installation receipts
 written by `install-orion.cmd` / `orion-setup.ps1`.
 
-The optional local tools (SoundVolumeView / SoundVolumeCommandLine) are a
-separate concern: since they are opt-in and separately downloaded, not
-something an existing install already has in place, they default to
-`%LOCALAPPDATA%\StreamGaffer\tools\` instead.
+The optional local tools (SoundVolumeView / SoundVolumeCommandLine) default
+to `%LOCALAPPDATA%\StreamGaffer\tools\`. On startup, and again when the
+audio helpers are first used, StreamGaffer copies those two tool folders
+from `%LOCALAPPDATA%\Orion\tools\` when the StreamGaffer copies are missing.
+Existing files at the destination are never overwritten. The installer
+status check looks at the StreamGaffer folder first, then the Orion folder.
 
 The installer always writes its receipt to the Orion folder. It does not
 read `STREAMGAFFER_DATA_DIR`.
@@ -31,7 +36,16 @@ that's where a user already has them. It does **not** move installation
 receipts, shortcuts, startup registration, or `data\profile`.
 
 If both variables are set, the StreamGaffer name wins. Empty values are
-ignored.
+ignored. An override also skips the automatic Orion-to-StreamGaffer copy.
+
+### Packaged-app AppData shadow copies
+
+Some packaged Windows apps virtualize `%LOCALAPPDATA%`. Writes from those
+processes can land under `Packages\<app>\LocalCache\Local\` instead of the
+real user folder, while their own directory listings still look successful.
+StreamGaffer's running copy is not packaged that way, so it only sees
+`%LOCALAPPDATA%\StreamGaffer\tools\` on disk. Confirm the helpers exist at
+that real path, not only inside a `LocalCache` shadow copy.
 
 ## Command overrides
 

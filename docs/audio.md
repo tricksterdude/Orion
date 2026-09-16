@@ -61,6 +61,10 @@ Orion looks for the two executables at these per-user locations by default
 - `%LOCALAPPDATA%\StreamGaffer\tools\SoundVolumeView\SoundVolumeView.exe`
 - `%LOCALAPPDATA%\StreamGaffer\tools\SoundVolumeCommandLine\svcl.exe`
 
+If those copies are missing, StreamGaffer copies the matching folders from
+`%LOCALAPPDATA%\Orion\tools\` once, and never overwrites files that are
+already in the StreamGaffer folder.
+
 Orion writes an atomic recovery checkpoint first, changes only the active
 default multimedia endpoint, verifies the selected GUID, and restores the
 previous GUID after normal, manual, or interrupted playback termination.

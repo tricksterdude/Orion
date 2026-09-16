@@ -95,6 +95,9 @@ assert 'WScript.Arguments(0)' in launcher_source
 assert '" -OpenDashboard"' in launcher_source
 assert '"{0}" open' in source
 assert "OrionHomeCinema" in source
+assert 'Join-Path $env:LOCALAPPDATA "StreamGaffer"' in source
+assert "Test-SoundVolumeHelper" in source
+assert "LegacyToolsDirectory" in source
 assert "data\\profile" not in source
 assert "secure-settings" not in source.casefold()
 assert "Remove-Item -LiteralPath $script:VenvDirectory" not in source
