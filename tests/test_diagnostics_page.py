@@ -80,14 +80,35 @@ class FakeDiagnostics:
         assert snapshot is SNAPSHOT
 
         return (
-            "ORION SAFE DIAGNOSTIC REPORT\n"
+            "STREAMGAFFER SAFE DIAGNOSTIC REPORT\n"
             "Overall status: Warning\n"
+            "No private values included.\n"
+        )
+
+
+class FakeCinemaCheckup:
+
+    def __init__(self):
+
+        self.snapshot = None
+
+    def latest(self):
+
+        return self.snapshot
+
+    def report(self, snapshot):
+
+        assert snapshot is self.snapshot
+
+        return (
+            "Overall status: Ready\n"
             "No private values included.\n"
         )
 
 
 original_diagnostics = routes.system_diagnostics
 original_service_get_all = routes.service_status.get_all
+original_cinema_checkup = routes.cinema_checkup
 
 try:
 
@@ -99,6 +120,8 @@ try:
             "healthy": True,
         }
     ]
+    fake_cinema_checkup = FakeCinemaCheckup()
+    routes.cinema_checkup = fake_cinema_checkup
 
     server = OrionAPIServer()
     client = server.app.test_client()
@@ -119,7 +142,7 @@ try:
     assert "What to do:" in page
     assert "Copy safe report" in page
     assert "Download safe report" in page
-    assert "ORION SAFE DIAGNOSTIC REPORT" in page
+    assert "STREAMGAFFER SAFE DIAGNOSTIC REPORT" in page
     assert 'href="/diagnostics?refresh=1"' in page
     assert 'href="/diagnostics/report"' in page
     assert "navigator.clipboard.writeText" in page
@@ -147,7 +170,7 @@ try:
     assert report_response.mimetype == "text/plain"
     assert (
         report_response.headers["Content-Disposition"]
-        == "attachment; filename=orion-diagnostics.txt"
+        == "attachment; filename=streamgaffer-diagnostics.txt"
     )
     assert (
         report_response.headers["Cache-Control"]
@@ -157,14 +180,34 @@ try:
         report_response.headers["X-Content-Type-Options"]
         == "nosniff"
     )
-    assert "ORION SAFE DIAGNOSTIC REPORT" in report
+    assert "STREAMGAFFER SAFE DIAGNOSTIC REPORT" in report
+    assert "CINEMA CHECKUP" in report
+    assert "has not been run yet" in report
 
     print("✓ Safe report downloads without browser caching")
+    print("✓ Report notes when Cinema Checkup has not been run yet")
+
+    fake_cinema_checkup.snapshot = {
+        "generated_at": "2026-09-02T12:05:00+00:00",
+        "label": "Ready",
+        "checks": [],
+    }
+
+    report_with_checkup = client.get(
+        "/diagnostics/report"
+    ).get_data(as_text=True)
+
+    assert "CINEMA CHECKUP" in report_with_checkup
+    assert "has not been run yet" not in report_with_checkup
+    assert "Overall status: Ready" in report_with_checkup
+
+    print("✓ Report includes Cinema Checkup results once available")
 
 finally:
 
     routes.system_diagnostics = original_diagnostics
     routes.service_status.get_all = original_service_get_all
+    routes.cinema_checkup = original_cinema_checkup
 
 print()
 print("✓ Orion diagnostics page test passed")

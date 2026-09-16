@@ -477,6 +477,30 @@ with TemporaryDirectory() as directory:
 
     print("✓ Listening-mode differences are not treated as signal proof")
 
+    audio_signal_check = find_check(result, "audio_signal")
+
+    assert "DENON-AVR HDMI" in audio_signal_check["detail"]
+    assert "DTS:X MSTR" in audio_signal_check["detail"]
+    assert (
+        "DENON-AVR HDMI"
+        not in audio_signal_check["report_detail"]
+    )
+    assert "DTS:X MSTR" in audio_signal_check["report_detail"]
+    assert "Dolby TrueHD" in audio_signal_check["report_detail"]
+
+    print(
+        "✓ The exported report_detail excludes the Windows audio "
+        "endpoint device name while the on-screen detail keeps it"
+    )
+
+    report_text = checkup.report(result)
+
+    assert "DENON-AVR HDMI" not in report_text
+    assert "DTS:X MSTR" in report_text
+    assert "Overall status:" in report_text
+
+    print("✓ CinemaCheckup.report() produces a redacted text summary")
+
     path.write_text("not-json", encoding="utf-8")
     assert checkup.latest() is None
 

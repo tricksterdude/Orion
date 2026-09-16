@@ -24,6 +24,53 @@ from app.televisions.manager import TelevisionManager
 from config.version import VERSION
 
 
+def redact_report_text(text):
+
+    text = str(text)
+    text = re.sub(
+        r"https?://[^\s]+",
+        "[redacted-url]",
+        text,
+        flags=re.IGNORECASE,
+    )
+    text = re.sub(
+        r"[A-Za-z]:\\Users\\[^\\\s]+",
+        r"C:\\Users\\[redacted]",
+        text,
+        flags=re.IGNORECASE,
+    )
+    text = re.sub(
+        (
+            r"(?i)(api[_ -]?key|token|password|secret)"
+            r"\s*[:=]\s*[^\s,;]+"
+        ),
+        r"\1=[redacted]",
+        text,
+    )
+    # Bare IPv4 address, with or without a :port suffix - the existing
+    # URL pattern only catches addresses behind an http(s) scheme. The
+    # trailing (?!:\d) stops an ISO-8601 timestamp's HH:MM:SS chain
+    # from being mistaken for address:port.
+    text = re.sub(
+        r"\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b(?!:\d)",
+        "[redacted-address]",
+        text,
+    )
+    # A dotted or hyphenated hostname followed by :port (e.g.
+    # "receiver.local:8080", "denon-avr:23"). Requires a dot or hyphen
+    # in the host part so plain numbers or product names never match;
+    # the trailing (?!:\d) keeps an ISO-8601 timestamp's date-hyphens
+    # immediately followed by an HH:MM:SS time (e.g.
+    # "2026-09-16T04:41:11") from being mistaken for a hostname:port.
+    text = re.sub(
+        r"\b[A-Za-z0-9](?:[A-Za-z0-9-]*[.-][A-Za-z0-9.-]*)"
+        r":\d{1,5}\b(?!:\d)",
+        "[redacted-address]",
+        text,
+    )
+    return text
+
+
 class SystemDiagnostics:
 
     CACHE_SECONDS = 20
@@ -1185,33 +1232,12 @@ class SystemDiagnostics:
     @staticmethod
     def _redact(text):
 
-        text = str(text)
-        text = re.sub(
-            r"https?://[^\s]+",
-            "[redacted-url]",
-            text,
-            flags=re.IGNORECASE,
-        )
-        text = re.sub(
-            r"[A-Za-z]:\\Users\\[^\\\s]+",
-            r"C:\\Users\\[redacted]",
-            text,
-            flags=re.IGNORECASE,
-        )
-        text = re.sub(
-            (
-                r"(?i)(api[_ -]?key|token|password|secret)"
-                r"\s*[:=]\s*[^\s,;]+"
-            ),
-            r"\1=[redacted]",
-            text,
-        )
-        return text
+        return redact_report_text(text)
 
     def report(self, snapshot):
 
         lines = [
-            "ORION SAFE DIAGNOSTIC REPORT",
+            "STREAMGAFFER SAFE DIAGNOSTIC REPORT",
             f"Version: {VERSION}",
             f"Generated: {snapshot['generated_at']}",
             f"Overall status: {snapshot['label']}",
