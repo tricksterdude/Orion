@@ -521,7 +521,9 @@ try:
     report_snapshot["checks"][0]["summary"] = (
         "api_key=very-secret-token "
         "https://private.example/stream "
-        r"C:\Users\alice\Orion"
+        r"C:\Users\alice\Orion "
+        "192.168.1.20:8080 "
+        "receiver.local:23"
     )
 
     report = diagnostics.report(report_snapshot)
@@ -529,7 +531,11 @@ try:
     assert "very-secret-token" not in report
     assert "private.example" not in report
     assert "alice" not in report
+    assert "192.168.1.20" not in report
+    assert "receiver.local" not in report
     assert "[redacted]" in report
+    assert "[redacted-address]" in report
+    assert report_snapshot["generated_at"] in report
     assert "playback history are excluded" in report
     assert "Living room AVR HDMI" not in report
     assert "active default endpoint" in report
@@ -537,6 +543,7 @@ try:
     assert "DTS Sound Unbound" in report
 
     print("✓ Safe report redacts secrets, URLs and account paths")
+    print("✓ Safe report redacts bare IP addresses and hostname:port pairs")
 
 finally:
 

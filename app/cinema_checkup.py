@@ -6,7 +6,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app.output_signal import OutputSignalReadModel
+from app.system_diagnostics import redact_report_text
 from app.technical.video_signal import VideoSignalVerifier
+from config.version import VERSION as APP_VERSION
 
 
 class CinemaCheckupError(RuntimeError):
@@ -77,6 +79,7 @@ class CinemaCheckup:
         guidance,
         detail=None,
         acknowledgeable=True,
+        report_detail=None,
     ):
 
         return {
@@ -89,6 +92,7 @@ class CinemaCheckup:
             "guidance": guidance,
             "detail": detail,
             "acknowledgeable": bool(acknowledgeable),
+            "report_detail": report_detail,
         }
 
     def _profile_check(self, profile):
@@ -592,15 +596,20 @@ class CinemaCheckup:
             "listening_mode_matches_source"
         )
         details = []
+        report_details = []
 
         if audio:
             details.append(str(audio))
+            report_details.append(str(audio))
 
         if output.get("name"):
             details.append(str(output["name"]))
 
         if receiver_mode:
             details.append("Receiver: " + str(receiver_mode))
+            report_details.append(
+                "Receiver: " + str(receiver_mode)
+            )
 
         if not audio:
             status = "warning"
@@ -665,6 +674,7 @@ class CinemaCheckup:
             summary,
             guidance,
             " · ".join(details) or None,
+            report_detail=" · ".join(report_details) or None,
         )
 
     def _output_signal_check(self):
@@ -978,6 +988,45 @@ class CinemaCheckup:
             self._has_acknowledgeable_notes(result)
         )
         return result
+
+    def report(self, snapshot):
+
+        lines = [
+            f"Version: {APP_VERSION}",
+            f"Generated: {snapshot['generated_at']}",
+            f"Overall status: {snapshot['label']}",
+            "",
+            "CHECKS",
+        ]
+
+        for check in snapshot["checks"]:
+
+            lines.append(
+                f"[{check['label'].upper()}] "
+                f"{check['name']}: {check['summary']}"
+            )
+
+            report_detail = check.get("report_detail")
+
+            if report_detail is None:
+
+                report_detail = check.get("detail")
+
+            if report_detail:
+
+                lines.append(
+                    f"  Detail: {report_detail}"
+                )
+
+            if check["status"] != "healthy":
+
+                lines.append(
+                    f"  Suggested action: {check['guidance']}"
+                )
+
+        return redact_report_text(
+            "\n".join(lines) + "\n"
+        )
 
     def acknowledge_notes(self):
 

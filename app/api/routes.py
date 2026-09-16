@@ -1904,13 +1904,26 @@ def diagnostics_report_route():
         services=service_status.get_all()
     )
 
+    report_text = system_diagnostics.report(snapshot)
+    checkup_snapshot = cinema_checkup.latest()
+
+    report_text += "\nCINEMA CHECKUP\n"
+
+    if checkup_snapshot is None:
+        report_text += (
+            "Cinema Checkup has not been run yet - run it from the "
+            "Cinema Checkup page to include its results here.\n"
+        )
+    else:
+        report_text += cinema_checkup.report(checkup_snapshot)
+
     response = Response(
-        system_diagnostics.report(snapshot),
+        report_text,
         mimetype="text/plain",
     )
 
     response.headers["Content-Disposition"] = (
-        "attachment; filename=orion-diagnostics.txt"
+        "attachment; filename=streamgaffer-diagnostics.txt"
     )
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
