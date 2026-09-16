@@ -60,7 +60,7 @@ try:
                     "status": "info",
                     "title": "Playback activity detected",
                     "detail": (
-                        "Orion began monitoring a supported local player."
+                        "StreamGaffer began monitoring a supported local player."
                     ),
                 }
             ],

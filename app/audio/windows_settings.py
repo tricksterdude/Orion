@@ -55,6 +55,6 @@ class WindowsSoundSettings:
             "ok": True,
             "message": (
                 "Windows sound settings opened. Select the Denon output "
-                "and choose Orion's recommended spatial format."
+                "and choose StreamGaffer's recommended spatial format."
             ),
         }

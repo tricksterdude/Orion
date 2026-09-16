@@ -18,7 +18,7 @@ class RecoveryStatus:
             result = {
                 "status": "failed",
                 "message": (
-                    "Orion could not determine display "
+                    "StreamGaffer could not determine display "
                     "recovery status."
                 ),
             }

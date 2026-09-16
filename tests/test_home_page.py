@@ -165,7 +165,7 @@ try:
         "state": "backup",
         "label": "Backup playback connection active",
         "summary": (
-            "AIOStreams remained unavailable, so Orion is "
+            "AIOStreams remained unavailable, so StreamGaffer is "
             "monitoring UsenetStreamer."
         ),
         "preferred": "AIOStreams",

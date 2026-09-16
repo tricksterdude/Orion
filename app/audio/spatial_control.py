@@ -406,7 +406,7 @@ class SpatialAudioController:
             temporary.unlink(missing_ok=True)
 
             raise SpatialAudioControlError(
-                "Orion could not save the spatial-audio recovery checkpoint."
+                "StreamGaffer could not save the spatial-audio recovery checkpoint."
             ) from error
 
     def _read_checkpoint(self):
@@ -695,7 +695,7 @@ class SpatialAudioController:
                     "status": "corrected",
                     "attempted": True,
                     "message": (
-                        "Orion restored the verified active-session spatial format."
+                        "StreamGaffer restored the verified active-session spatial format."
                     ),
                 }
 
@@ -822,7 +822,7 @@ class SpatialAudioController:
             return {
                 "status": "restored",
                 "message": (
-                    "Orion restored the spatial-audio format from an "
+                    "StreamGaffer restored the spatial-audio format from an "
                     "interrupted playback session."
                 ),
             }
@@ -830,7 +830,7 @@ class SpatialAudioController:
         return {
             "status": "failed",
             "message": (
-                "Orion could not restore the saved spatial-audio format. "
+                "StreamGaffer could not restore the saved spatial-audio format. "
                 "Automatic audio switching is disabled until this is resolved."
             ),
         }

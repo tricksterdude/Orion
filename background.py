@@ -134,7 +134,7 @@ def main():
     if copied_helpers:
         logger.info(
             "Copied SoundVolume helpers from the existing "
-            "Orion tools folder."
+            "legacy Orion tools folder."
         )
 
     mutex = acquire_single_instance()

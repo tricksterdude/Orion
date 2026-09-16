@@ -132,7 +132,7 @@ class PlaybackHistory:
                 "success",
                 "Display recovery point saved",
                 (
-                    "Orion saved the desktop display mode before "
+                    "StreamGaffer saved the desktop display mode before "
                     "making any cinema change."
                 ),
             )
@@ -144,7 +144,7 @@ class PlaybackHistory:
                 "failed",
                 "Display recovery point unavailable",
                 (
-                    "Orion could not safely save the desktop mode, "
+                    "StreamGaffer could not safely save the desktop mode, "
                     "so automatic display changes are blocked."
                 ),
             )
@@ -154,11 +154,11 @@ class PlaybackHistory:
         details = {
             "missing_fps": (
                 "The stream did not report a usable frame rate, so "
-                "Orion left the display unchanged."
+                "StreamGaffer left the display unchanged."
             ),
             "no_checkpoint": (
                 "No safe display recovery point was available, so "
-                "Orion left the display unchanged."
+                "StreamGaffer left the display unchanged."
             ),
         }
 
@@ -168,7 +168,7 @@ class PlaybackHistory:
             "Display change skipped",
             details.get(
                 reason,
-                "Orion left the display unchanged for this playback.",
+                "StreamGaffer left the display unchanged for this playback.",
             ),
         )
 
@@ -181,7 +181,7 @@ class PlaybackHistory:
                 "success",
                 "Active playback re-detected after restart",
                 (
-                    "Orion retained the recovery points still relevant "
+                    "StreamGaffer retained the recovery points still relevant "
                     "to playback instead of restoring mid-stream."
                 ),
             )
@@ -193,7 +193,7 @@ class PlaybackHistory:
                 "failed",
                 "Startup recovery point could not be retained",
                 (
-                    "Orion continued monitoring playback without a "
+                    "StreamGaffer continued monitoring playback without a "
                     "safe automatic display change."
                 ),
             )
@@ -205,7 +205,7 @@ class PlaybackHistory:
             "success",
             "Recovery points retained for the next title",
             (
-                "Orion kept the display, audio and AVR session active "
+                "StreamGaffer kept the display, audio and AVR session active "
                 "while playback moved directly to the next title."
             ),
         )
@@ -214,16 +214,16 @@ class PlaybackHistory:
 
         if reason == "shutdown":
 
-            title = "Orion stopped monitoring"
+            title = "StreamGaffer stopped monitoring"
             detail = (
-                "Orion shut down safely and began restoration; this does "
+                "StreamGaffer shut down safely and began restoration; this does "
                 "not claim that the player itself stopped."
             )
 
         else:
 
             title = "Playback ended"
-            detail = "Orion detected that the active player had stopped."
+            detail = "StreamGaffer detected that the active player had stopped."
 
         self._add_timeline_event(
             "playback",
@@ -258,7 +258,7 @@ class PlaybackHistory:
 
             title = "Playback details received"
             detail = (
-                "Orion received media details from the active playback "
+                "StreamGaffer received media details from the active playback "
                 "connection."
             )
 
@@ -287,14 +287,14 @@ class PlaybackHistory:
 
                 detail = (
                     "The stream frame rate was not close enough to a "
-                    "supported native playback rate, so Orion left the "
+                    "supported native playback rate, so StreamGaffer left the "
                     "display unchanged rather than guessing."
                 )
 
             elif result.get("reason") == "display_unavailable":
 
                 detail = (
-                    "Orion could not read the active Windows display mode, "
+                    "StreamGaffer could not read the active Windows display mode, "
                     "so it left the display unchanged."
                 )
 
@@ -323,7 +323,7 @@ class PlaybackHistory:
                 "Display change blocked",
                 (
                     "Windows did not approve the requested display mode, "
-                    "so Orion left the display unchanged."
+                    "so StreamGaffer left the display unchanged."
                 ),
             )
 
@@ -341,7 +341,7 @@ class PlaybackHistory:
 
         elif result.get("switched"):
 
-            detail = "Orion changed the display for this stream."
+            detail = "StreamGaffer changed the display for this stream."
 
             if (
                 current_refresh is not None
@@ -349,7 +349,7 @@ class PlaybackHistory:
             ):
 
                 detail = (
-                    f"Orion changed the display from {current_refresh} Hz "
+                    f"StreamGaffer changed the display from {current_refresh} Hz "
                     f"to the stream's native {target_refresh} Hz rate."
                 )
 
@@ -357,7 +357,7 @@ class PlaybackHistory:
                     detail += (
                         " Only the refresh rate was requested to change, "
                         "which is compatible with QMS when the full HDMI "
-                        "chain supports it; Orion cannot verify that QMS "
+                        "chain supports it; StreamGaffer cannot verify that QMS "
                         "engaged."
                     )
 
@@ -375,7 +375,7 @@ class PlaybackHistory:
                 "failed",
                 "Display change was not confirmed",
                 (
-                    "Orion could not confirm the requested display mode "
+                    "StreamGaffer could not confirm the requested display mode "
                     "and kept the recovery point available."
                 ),
             )
@@ -387,7 +387,7 @@ class PlaybackHistory:
                 "success",
                 "HDMI audio link refreshed",
                 (
-                    "Orion refreshed the display audio link during the "
+                    "StreamGaffer refreshed the display audio link during the "
                     "Nuvio handover."
                 ),
             )
@@ -399,7 +399,7 @@ class PlaybackHistory:
                 "failed",
                 "HDMI audio refresh was not confirmed",
                 (
-                    "Orion could not confirm the display audio refresh "
+                    "StreamGaffer could not confirm the display audio refresh "
                     "during the Nuvio handover."
                 ),
             )
@@ -440,7 +440,7 @@ class PlaybackHistory:
             "playback",
             "info",
             "Playback activity detected",
-            "Orion began monitoring a supported local player.",
+            "StreamGaffer began monitoring a supported local player.",
         )
 
     def attach_metadata(
@@ -602,7 +602,7 @@ class PlaybackHistory:
                 "success",
                 "Windows spatial audio changed",
                 (
-                    "Orion selected the spatial-audio format required "
+                    "StreamGaffer selected the spatial-audio format required "
                     "by this stream."
                 ),
             )
@@ -623,7 +623,7 @@ class PlaybackHistory:
                 "success",
                 "Audio path retained",
                 (
-                    "Orion kept the active Windows audio path through "
+                    "StreamGaffer kept the active Windows audio path through "
                     "the playback handover."
                 ),
             )
@@ -647,7 +647,7 @@ class PlaybackHistory:
                 "skipped",
                 "Audio managed by Jellyfin's desktop player",
                 (
-                    "Orion left Windows spatial audio unchanged so the "
+                    "StreamGaffer left Windows spatial audio unchanged so the "
                     "player could keep its direct HDMI connection."
                 ),
             )
@@ -659,7 +659,7 @@ class PlaybackHistory:
                 "skipped",
                 "Automatic audio change skipped",
                 (
-                    "Automatic spatial-audio switching is off; Orion "
+                    "Automatic spatial-audio switching is off; StreamGaffer "
                     "kept audio control read-only."
                 ),
             )
@@ -667,7 +667,7 @@ class PlaybackHistory:
         elif status == "failed":
 
             detail = (
-                "Orion could not confirm the requested Windows "
+                "StreamGaffer could not confirm the requested Windows "
                 "spatial-audio format."
             )
 
@@ -705,7 +705,7 @@ class PlaybackHistory:
                     "failed",
                     "Audio restoration needs attention",
                     (
-                        "Orion kept the audio recovery point and will "
+                        "StreamGaffer kept the audio recovery point and will "
                         "retry it after restart."
                     ),
                 )
@@ -717,7 +717,7 @@ class PlaybackHistory:
                     "success",
                     "Previous audio format restored",
                     (
-                        "Orion restored the Windows spatial-audio format "
+                        "StreamGaffer restored the Windows spatial-audio format "
                         "that was active before playback."
                     ),
                 )
@@ -728,7 +728,7 @@ class PlaybackHistory:
                     "restoration",
                     "skipped",
                     "Audio restoration not needed",
-                    "Orion had not changed the Windows spatial-audio format.",
+                    "StreamGaffer had not changed the Windows spatial-audio format.",
                 )
 
     def attach_receiver_control(self, result):
@@ -764,12 +764,12 @@ class PlaybackHistory:
                     for action in result.get("actions") or []
                     if action in action_names
                 ]
-                detail = "Orion prepared the AVR for playback."
+                detail = "StreamGaffer prepared the AVR for playback."
 
                 if actions:
 
                     detail = (
-                        "Orion prepared the AVR by "
+                        "StreamGaffer prepared the AVR by "
                         + ", ".join(actions)
                         + "."
                     )
@@ -797,7 +797,7 @@ class PlaybackHistory:
                     "success",
                     "AVR state retained",
                     (
-                        "Orion kept the prepared AVR state through the "
+                        "StreamGaffer kept the prepared AVR state through the "
                         "playback handover."
                     ),
                 )
@@ -809,7 +809,7 @@ class PlaybackHistory:
                     "skipped",
                     "Automatic AVR actions skipped",
                     (
-                        "Automatic AVR coordination is off; Orion only "
+                        "Automatic AVR coordination is off; StreamGaffer only "
                         "observed the receiver."
                     ),
                 )
@@ -821,7 +821,7 @@ class PlaybackHistory:
                     "failed",
                     "AVR preparation failed",
                     (
-                        "Orion could not confirm the requested AVR "
+                        "StreamGaffer could not confirm the requested AVR "
                         "actions; raw device errors were not saved."
                     ),
                 )
@@ -845,7 +845,7 @@ class PlaybackHistory:
                     "failed",
                     "AVR restoration needs attention",
                     (
-                        "Orion kept the AVR recovery point and will retry "
+                        "StreamGaffer kept the AVR recovery point and will retry "
                         "it after restart."
                     ),
                 )
@@ -857,8 +857,8 @@ class PlaybackHistory:
                     "success",
                     "Reversible AVR changes restored",
                     (
-                        "Orion safely completed input or mute restoration; "
-                        "an AVR powered on by Orion stays on."
+                        "StreamGaffer safely completed input or mute restoration; "
+                        "an AVR powered on by StreamGaffer stays on."
                     ),
                 )
 
@@ -868,7 +868,7 @@ class PlaybackHistory:
                     "restoration",
                     "skipped",
                     "AVR restoration not needed",
-                    "Orion had not made a reversible AVR change.",
+                    "StreamGaffer had not made a reversible AVR change.",
                 )
 
     def attach_display_restoration(self, restored, required):
@@ -886,7 +886,7 @@ class PlaybackHistory:
                 "failed",
                 "Display restoration needs attention",
                 (
-                    "Orion kept the display recovery point and will retry "
+                    "StreamGaffer kept the display recovery point and will retry "
                     "it after restart."
                 ),
             )
@@ -898,7 +898,7 @@ class PlaybackHistory:
                 "success",
                 "Desktop display restored",
                 (
-                    "Orion restored the desktop display mode that was "
+                    "StreamGaffer restored the desktop display mode that was "
                     "active before playback."
                 ),
             )
@@ -909,7 +909,7 @@ class PlaybackHistory:
                 "restoration",
                 "skipped",
                 "Display restoration not needed",
-                "Orion had not changed the desktop display mode.",
+                "StreamGaffer had not changed the desktop display mode.",
             )
 
     def refresh_receiver(self):

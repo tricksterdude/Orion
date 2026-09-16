@@ -70,7 +70,7 @@ class ServiceController:
 
             raise RuntimeError(
                 "Docker CLI could not be found. "
-                "Restart Orion after Docker Desktop "
+                "Restart StreamGaffer after Docker Desktop "
                 "is installed or set STREAMGAFFER_DOCKER_CLI "
                 "(ORION_DOCKER_CLI is still accepted)."
             ) from error
@@ -146,7 +146,7 @@ class ServiceController:
                 "ok": False,
                 "status": "failed",
                 "message": (
-                    f"Orion could not {action} "
+                    f"StreamGaffer could not {action} "
                     f"{container}: {error}"
                 ),
             }

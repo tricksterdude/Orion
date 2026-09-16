@@ -138,7 +138,7 @@ class SecureSettingsStore:
             }
         except Exception as error:
             raise SecureSettingsError(
-                "Orion could not unlock its private settings."
+                "StreamGaffer could not unlock its private settings."
             ) from error
 
     def _write(self, settings):
@@ -173,7 +173,7 @@ class SecureSettingsStore:
             raise
         except Exception as error:
             raise SecureSettingsError(
-                "Orion could not save its private settings."
+                "StreamGaffer could not save its private settings."
             ) from error
 
     def get(self, key, default=None):

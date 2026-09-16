@@ -285,11 +285,11 @@ class ProviderManager:
         self.refresh(force=True)
 
     def _start_startup_retry(self, pending_names):
-        """A provider unavailable at the exact moment Orion starts -
+        """A provider unavailable at the exact moment StreamGaffer starts -
         such as Jellyfin's Docker container still coming up after a
         reboot - was previously skipped forever, with no way to join
         later short of a manual restart. Keep checking the ones that
-        didn't start until they do, or until Orion stops."""
+        didn't start until they do, or until StreamGaffer stops."""
 
         if (
             self._startup_retry_thread is not None
@@ -419,14 +419,14 @@ class ProviderManager:
             if preferred_health["healthy"]:
                 if self._select_only(preferred):
                     state = "preferred"
-                    summary = f"Orion is monitoring {preferred}."
+                    summary = f"StreamGaffer is monitoring {preferred}."
                 elif (
                     backup_health["healthy"]
                     and self._select_only(backup)
                 ):
                     state = "backup"
                     summary = (
-                        f"{preferred} could not start, so Orion is "
+                        f"{preferred} could not start, so StreamGaffer is "
                         f"monitoring {backup}."
                     )
                 else:
@@ -441,14 +441,14 @@ class ProviderManager:
             ):
                 state = "backup"
                 summary = (
-                    f"{preferred} is unavailable, so Orion is "
+                    f"{preferred} is unavailable, so StreamGaffer is "
                     f"monitoring {backup}."
                 )
             elif preferred_health["available"]:
                 if self._select_only(preferred):
                     state = "degraded"
                     summary = (
-                        f"Orion is monitoring {preferred}, but no "
+                        f"StreamGaffer is monitoring {preferred}, but no "
                         "healthy backup is currently available."
                     )
                 else:
@@ -471,18 +471,18 @@ class ProviderManager:
             if preferred_health["healthy"]:
                 self._publish(
                     "preferred",
-                    f"Orion is monitoring {preferred}.",
+                    f"StreamGaffer is monitoring {preferred}.",
                 )
             elif preferred_failures < self.FAILURE_THRESHOLD:
                 self._publish(
                     "degraded",
-                    f"Orion is confirming whether {preferred} "
+                    f"StreamGaffer is confirming whether {preferred} "
                     "needs its backup.",
                 )
             elif session_active:
                 self._publish(
                     "held",
-                    f"{preferred} needs attention, but Orion will "
+                    f"{preferred} needs attention, but StreamGaffer will "
                     "not switch monitoring connections during active "
                     "playback.",
                 )
@@ -490,13 +490,13 @@ class ProviderManager:
                 if self._select_only(backup):
                     self._publish(
                         "backup",
-                        f"{preferred} remained unavailable, so Orion "
+                        f"{preferred} remained unavailable, so StreamGaffer "
                         f"is monitoring {backup}.",
                     )
                 else:
                     self._publish(
                         "held",
-                        f"{backup} could not start, so Orion kept "
+                        f"{backup} could not start, so StreamGaffer kept "
                         f"monitoring {preferred}.",
                     )
             else:
@@ -523,7 +523,7 @@ class ProviderManager:
                 if session_active:
                     self._publish(
                         "held",
-                        f"{preferred} recovered, but Orion will "
+                        f"{preferred} recovered, but StreamGaffer will "
                         f"keep {backup} until playback stops.",
                     )
                 else:
@@ -537,7 +537,7 @@ class ProviderManager:
                         self._publish(
                             "backup",
                             f"{preferred} recovered but could not "
-                            f"start, so Orion kept {backup}.",
+                            f"start, so StreamGaffer kept {backup}.",
                         )
             elif (
                 backup_failures >= self.FAILURE_THRESHOLD
@@ -552,7 +552,7 @@ class ProviderManager:
             else:
                 self._publish(
                     "backup",
-                    f"Orion is monitoring {backup} while it checks "
+                    f"StreamGaffer is monitoring {backup} while it checks "
                     f"whether {preferred} has recovered.",
                 )
 

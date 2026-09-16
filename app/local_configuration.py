@@ -71,7 +71,7 @@ class LocalConfiguration:
         "docker": {
             "legacy": Path("config") / "docker.json",
             "local": Path("data") / "profile" / "docker.json",
-            # This is where Orion's own optional Docker services were
+            # This is where StreamGaffer's own optional Docker services were
             # first installed on this machine - kept as the default so
             # existing installs keep working unchanged, but now
             # overridable per-machine instead of hardcoded in code.
@@ -101,7 +101,7 @@ class LocalConfiguration:
 
         if kind not in self.KINDS:
             raise LocalConfigurationError(
-                "That Orion configuration is not supported."
+                "That StreamGaffer configuration is not supported."
             )
 
         return self.KINDS[kind]
@@ -169,7 +169,7 @@ class LocalConfiguration:
                 self._write_atomic(destination, document)
             except (OSError, ValueError, TypeError) as error:
                 raise LocalConfigurationError(
-                    f"Orion could not prepare its local {kind} configuration."
+                    f"StreamGaffer could not prepare its local {kind} configuration."
                 ) from error
 
         return destination
@@ -184,12 +184,12 @@ class LocalConfiguration:
             )
         except (OSError, ValueError, TypeError) as error:
             raise LocalConfigurationError(
-                f"Orion could not read its local {kind} configuration."
+                f"StreamGaffer could not read its local {kind} configuration."
             ) from error
 
         if not isinstance(document, dict):
             raise LocalConfigurationError(
-                f"Orion's local {kind} configuration is invalid."
+                f"StreamGaffer's local {kind} configuration is invalid."
             )
 
         return document
@@ -198,7 +198,7 @@ class LocalConfiguration:
 
         if not isinstance(document, dict):
             raise LocalConfigurationError(
-                f"Orion's local {kind} configuration is invalid."
+                f"StreamGaffer's local {kind} configuration is invalid."
             )
 
         with self._lock:
@@ -209,7 +209,7 @@ class LocalConfiguration:
                 )
             except OSError as error:
                 raise LocalConfigurationError(
-                    f"Orion could not save its local {kind} configuration."
+                    f"StreamGaffer could not save its local {kind} configuration."
                 ) from error
 
     def migrate_all(self):
@@ -251,7 +251,7 @@ class LocalConfiguration:
                     os.replace(temporary, path)
 
             raise LocalConfigurationError(
-                "Orion could not prepare its public defaults."
+                "StreamGaffer could not prepare its public defaults."
             ) from error
 
 

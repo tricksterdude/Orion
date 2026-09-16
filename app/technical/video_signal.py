@@ -80,7 +80,7 @@ class VideoSignalVerifier:
                 "confirmed by stream metadata."
             )
             guidance = (
-                "Treat this as a source hint. Orion does not claim that "
+                "Treat this as a source hint. StreamGaffer does not claim that "
                 "Windows or the display rendered this format."
             )
         elif hdr_source and hdr_capable is False:
@@ -111,7 +111,7 @@ class VideoSignalVerifier:
             status = "warning"
             compatibility = "unknown"
             summary = (
-                f"The source is {dynamic_range}, but Orion could not read "
+                f"The source is {dynamic_range}, but StreamGaffer could not read "
                 "the configured display capability."
             )
             guidance = "Open Setup and confirm the display profile."

@@ -101,8 +101,8 @@ function Start-OrionRuntime {
 
     $started = Wait-OrionRuntime -Expected $true
     Write-TrayLog $(
-        if ($started) { "Orion started." }
-        else { "Orion did not start within 15 seconds." }
+        if ($started) { "StreamGaffer started." }
+        else { "StreamGaffer did not start within 15 seconds." }
     )
     return $started
 }
@@ -128,14 +128,14 @@ function Stop-OrionRuntime {
     }
 
     if (-not $signalled) {
-        Write-TrayLog "Orion did not accept the safe stop request."
+        Write-TrayLog "StreamGaffer did not accept the safe stop request."
         return $false
     }
 
     $stopped = Wait-OrionRuntime -Expected $false
     Write-TrayLog $(
-        if ($stopped) { "Orion stopped safely." }
-        else { "Orion is still completing recovery after 15 seconds." }
+        if ($stopped) { "StreamGaffer stopped safely." }
+        else { "StreamGaffer is still completing recovery after 15 seconds." }
     )
     return $stopped
 }
@@ -218,7 +218,7 @@ function Update-OrionPlayerMenu {
             $message = Invoke-OrionPlayer ([string]$sender.Tag)
             $notify.ShowBalloonTip(
                 4000,
-                "Orion Home Cinema",
+                "StreamGaffer",
                 $message,
                 [System.Windows.Forms.ToolTipIcon]::Info
             )
@@ -235,7 +235,7 @@ function Invoke-OrionPlayer {
     $catalog = Get-OrionPlayerCatalog
 
     if ($null -eq $catalog) {
-        return "Orion could not load the available media players."
+        return "StreamGaffer could not load the available media players."
     }
 
     $player = @($catalog.players) |
@@ -258,7 +258,7 @@ function Invoke-OrionPlayer {
     }
     catch {
         Write-TrayLog "Player launch failed: $($_.Exception.Message)"
-        return "Orion could not launch the media player."
+        return "StreamGaffer could not launch the media player."
     }
 }
 
@@ -412,7 +412,7 @@ try {
     else {
         $notify.Icon = [System.Drawing.SystemIcons]::Application
     }
-    $notify.Text = "Orion Home Cinema"
+    $notify.Text = "StreamGaffer"
     $notify.Visible = $true
 
     $menu = [System.Windows.Forms.ContextMenuStrip]::new()
@@ -442,18 +442,18 @@ try {
     $menu.Renderer = [System.Windows.Forms.ToolStripProfessionalRenderer]::new(
         [OrionMenuColors]::new()
     )
-    $openItem = $menu.Items.Add("Open Orion")
+    $openItem = $menu.Items.Add("Open StreamGaffer")
     $menu.Items.Add("-") | Out-Null
     $statusItem = $menu.Items.Add("Status")
     $statusItem.Enabled = $false
     $menu.Items.Add("-") | Out-Null
-    $restartItem = $menu.Items.Add("Restart Orion")
-    $stopItem = $menu.Items.Add("Stop Orion")
+    $restartItem = $menu.Items.Add("Restart StreamGaffer")
+    $stopItem = $menu.Items.Add("Stop StreamGaffer")
     $menu.Items.Add("-") | Out-Null
     $startupItem = $menu.Items.Add("Start with Windows")
     $startupItem.CheckOnClick = $false
     $menu.Items.Add("-") | Out-Null
-    $exitItem = $menu.Items.Add("Exit Orion")
+    $exitItem = $menu.Items.Add("Exit StreamGaffer")
 
     foreach ($item in $menu.Items) {
         if ($item -is [System.Windows.Forms.ToolStripMenuItem]) {
@@ -493,8 +493,8 @@ try {
             else { "Status: Stopped" }
         )
         $restartItem.Text = $(
-            if ($running) { "Restart Orion" }
-            else { "Start Orion" }
+            if ($running) { "Restart StreamGaffer" }
+            else { "Start StreamGaffer" }
         )
         $stopItem.Enabled = $running
         Update-OrionPlayerMenu -Menu $menu
@@ -507,8 +507,8 @@ try {
             else { "    Start with Windows" }
         )
         $notify.Text = $(
-            if ($running) { "Orion Home Cinema - Running" }
-            else { "Orion Home Cinema - Stopped" }
+            if ($running) { "StreamGaffer - Running" }
+            else { "StreamGaffer - Stopped" }
         )
     })
 

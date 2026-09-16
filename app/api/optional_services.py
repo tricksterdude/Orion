@@ -185,7 +185,7 @@ class OptionalServiceManager:
         if not self.services_config.is_file():
 
             raise RuntimeError(
-                "Orion's services configuration "
+                "StreamGaffer's services configuration "
                 "file does not exist."
             )
 
@@ -363,7 +363,7 @@ class OptionalServiceManager:
         except json.JSONDecodeError as error:
 
             raise RuntimeError(
-                "Orion's services configuration "
+                "StreamGaffer's services configuration "
                 "is not valid JSON."
             ) from error
 
@@ -372,7 +372,7 @@ class OptionalServiceManager:
         if not isinstance(services, list):
 
             raise RuntimeError(
-                "Orion's services configuration "
+                "StreamGaffer's services configuration "
                 "does not contain a services list."
             )
 
@@ -392,7 +392,7 @@ class OptionalServiceManager:
 
             raise RuntimeError(
                 "The optional service was not "
-                "found in Orion's configuration."
+                "found in StreamGaffer's configuration."
             )
 
         data["services"] = remaining_services
@@ -503,7 +503,7 @@ class OptionalServiceManager:
                 "status": "unknown",
                 "message": (
                     "That service cannot be "
-                    "removed by Orion."
+                    "removed by StreamGaffer."
                 ),
             }
 

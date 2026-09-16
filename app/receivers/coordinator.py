@@ -137,7 +137,7 @@ class ReceiverCoordinator:
             temporary.unlink(missing_ok=True)
 
             raise ReceiverControlError(
-                "Orion could not save the AVR recovery checkpoint."
+                "StreamGaffer could not save the AVR recovery checkpoint."
             ) from error
 
     def _read_checkpoint(self):
@@ -352,7 +352,7 @@ class ReceiverCoordinator:
                     if current.power != "standby":
 
                         return self._configuration_error(
-                            "Orion could not confirm the receiver's current power state."
+                            "StreamGaffer could not confirm the receiver's current power state."
                         )
 
                     targets["power"] = "on"
@@ -367,7 +367,7 @@ class ReceiverCoordinator:
                     if current.selected_input is None:
 
                         return self._configuration_error(
-                            "Orion could not save the receiver's current input safely."
+                            "StreamGaffer could not save the receiver's current input safely."
                         )
 
                     if current.selected_input.upper() != target_input:
@@ -446,7 +446,7 @@ class ReceiverCoordinator:
                     "status": "prepared",
                     "changed": True,
                     "actions": actions,
-                    "message": "Orion prepared the receiver for this playback session.",
+                    "message": "StreamGaffer prepared the receiver for this playback session.",
                 }
 
             except (
@@ -733,7 +733,7 @@ class ReceiverCoordinator:
                     "status": "corrected",
                     "attempted": attempted,
                     "message": (
-                        "Orion restored the verified active-session AVR target."
+                        "StreamGaffer restored the verified active-session AVR target."
                     ),
                 }
 
@@ -776,14 +776,14 @@ class ReceiverCoordinator:
             return {
                 "status": "restored",
                 "message": (
-                    "Orion resolved the receiver checkpoint from an interrupted session."
+                    "StreamGaffer resolved the receiver checkpoint from an interrupted session."
                 ),
             }
 
         return {
             "status": "failed",
             "message": (
-                "Orion could not restore the saved receiver state. Automatic AVR "
+                "StreamGaffer could not restore the saved receiver state. Automatic AVR "
                 "coordination is disabled until this is resolved."
             ),
         }

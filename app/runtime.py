@@ -48,7 +48,7 @@ class OrionRuntime:
 
         if display_target_unavailable:
             message = (
-                "Orion could not find the display you selected in "
+                "StreamGaffer could not find the display you selected in "
                 "Setup (it may be disconnected or no longer unique). "
                 "Display switching is paused until it's reconnected or "
                 "a different one is chosen in Setup."
@@ -350,7 +350,7 @@ class OrionRuntime:
                 {
                     "status": "failed",
                     "message": (
-                        "Orion could not save a display "
+                        "StreamGaffer could not save a display "
                         "recovery checkpoint. Automatic "
                         "display switching is disabled "
                         "for this playback session."
@@ -549,13 +549,13 @@ class OrionRuntime:
         if retained_status == "failed":
 
             print(
-                "✗ Orion is monitoring active playback "
+                "✗ StreamGaffer is monitoring active playback "
                 "with display recovery requiring attention"
             )
 
         else:
 
-            print("✓ Orion rejoined the active cinema session")
+            print("✓ StreamGaffer rejoined the active cinema session")
         print()
 
         return cinema_result is not None
@@ -900,7 +900,7 @@ class OrionRuntime:
                 "✗ The previous Windows spatial-audio format could not be restored"
             )
             print(
-                "The recovery checkpoint was retained for the next Orion startup."
+                "The recovery checkpoint was retained for the next StreamGaffer startup."
             )
 
         receiver_restored = True
@@ -920,7 +920,7 @@ class OrionRuntime:
                 "✗ The previous receiver state could not be restored"
             )
             print(
-                "The AVR recovery checkpoint was retained for the next Orion startup."
+                "The AVR recovery checkpoint was retained for the next StreamGaffer startup."
             )
 
         if restored and checkpoint_was_pending:
@@ -946,11 +946,11 @@ class OrionRuntime:
                 {
                     "status": "failed",
                     "message": (
-                        "Orion could not restore the "
+                        "StreamGaffer could not restore the "
                         "saved display mode after "
                         "playback. The recovery "
                         "checkpoint was retained and "
-                        "Orion will retry at startup."
+                        "StreamGaffer will retry at startup."
                     ),
                 }
             )
@@ -1058,7 +1058,7 @@ class OrionRuntime:
         ).start()
 
         print(
-            "✓ Orion API listening on "
+            "✓ StreamGaffer API listening on "
             "http://127.0.0.1:8765"
         )
         print()
@@ -1171,12 +1171,12 @@ class OrionRuntime:
         except KeyboardInterrupt:
 
             print()
-            print("Stopping Orion...")
+            print("Stopping StreamGaffer...")
 
         else:
 
             print()
-            print("Stopping Orion safely...")
+            print("Stopping StreamGaffer safely...")
 
         finally:
 
@@ -1190,4 +1190,4 @@ class OrionRuntime:
             self.providers.reset()
             self.providers.stop()
 
-            print("✓ Orion stopped")
+            print("✓ StreamGaffer stopped")

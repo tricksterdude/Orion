@@ -141,7 +141,7 @@ try:
                     "status": "success",
                     "title": "Playback details received",
                     "detail": (
-                        "Orion received media details from the active "
+                        "StreamGaffer received media details from the active "
                         "playback connection."
                     ),
                 },

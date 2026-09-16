@@ -294,7 +294,7 @@ class YamahaReceiver(ReceiverAdapter):
         except (OSError, ValueError, TypeError) as error:
 
             raise ReceiverUnavailableError(
-                "The receiver did not answer Orion's read-only status request."
+                "The receiver did not answer StreamGaffer's read-only status request."
             ) from error
 
         return self._responses(
@@ -315,7 +315,7 @@ class YamahaReceiver(ReceiverAdapter):
         ):
 
             raise ReceiverControlError(
-                "Orion refused an invalid receiver command."
+                "StreamGaffer refused an invalid receiver command."
             )
 
         try:
@@ -338,7 +338,7 @@ class YamahaReceiver(ReceiverAdapter):
         except (OSError, ValueError, TypeError, UnicodeError) as error:
 
             raise ReceiverControlError(
-                "The receiver did not accept Orion's control request."
+                "The receiver did not accept StreamGaffer's control request."
             ) from error
 
         return True
@@ -348,7 +348,7 @@ class YamahaReceiver(ReceiverAdapter):
         if not isinstance(enabled, bool):
 
             raise ReceiverControlError(
-                "Orion refused an invalid receiver power request."
+                "StreamGaffer refused an invalid receiver power request."
             )
 
         return self._send(
@@ -366,7 +366,7 @@ class YamahaReceiver(ReceiverAdapter):
         if not isinstance(muted, bool):
 
             raise ReceiverControlError(
-                "Orion refused an invalid receiver mute request."
+                "StreamGaffer refused an invalid receiver mute request."
             )
 
         return self._send(
