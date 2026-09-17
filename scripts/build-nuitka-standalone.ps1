@@ -24,23 +24,34 @@ $script:OutputRoot = if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
     [System.IO.Path]::GetFullPath($OutputDirectory)
 }
 
-# Mirrors build-windows-release.ps1's $RuntimeFiles list (the private
-# ZIP payload's file inventory) - keep the two in sync by hand for now.
+# JSON/assets/licence only - never first-party .py. Nuitka compiles
+# Python; the community MSI must not ship readable StreamGaffer source.
 # main.exe resolves config/ and data/ relative to its own install
 # directory (confirmed by running the compiled exe directly), not the
 # current working directory, so this is exactly what a real installed
 # copy needs sitting next to it.
 $script:RuntimeDataFiles = @(
-    "config/__init__.py",
     "config/cinema_scenes.json",
     "config/providers.json",
     "config/services.json",
     "config/settings.json",
-    "config/settings.py",
-    "config/version.py",
     "data/media_profile.json",
     "assets/orion.ico",
-    "assets/orion-icon.png"
+    "assets/orion-icon.png",
+    "LICENSE"
+)
+
+$script:FirstPartyPythonPrefixes = @(
+    "app\",
+    "app/",
+    "config\",
+    "config/",
+    "scripts\",
+    "scripts/",
+    "tests\",
+    "tests/",
+    "ui\",
+    "ui/"
 )
 
 function Invoke-BuildPython {
@@ -62,7 +73,46 @@ function Install-Nuitka {
     & $venvPython -m pip show nuitka *>$null
     if ($LASTEXITCODE -ne 0) {
         Write-Host "Installing Nuitka into the project virtual environment..."
-        Invoke-BuildPython @("-m", "pip", "install", "--disable-pip-version-check", "nuitka") | Out-Null
+        Invoke-BuildPython @(
+            "-m",
+            "pip",
+            "install",
+            "--disable-pip-version-check",
+            "nuitka"
+        ) | Out-Null
+    }
+}
+
+function Initialize-MsvcEnvironment {
+    if (Get-Command cl.exe -ErrorAction SilentlyContinue) {
+        Write-Host "MSVC cl.exe already on PATH."
+        return
+    }
+
+    $vswhere = "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe"
+    if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
+        throw "Visual Studio Build Tools with the C++ workload are required. Nuitka MinGW is known-bad for this project."
+    }
+
+    $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if ([string]::IsNullOrWhiteSpace("$vsPath")) {
+        throw "Visual Studio Build Tools with the C++ workload are required. Nuitka MinGW is known-bad for this project."
+    }
+
+    $vcvars = Join-Path $vsPath.Trim() "VC\Auxiliary\Build\vcvars64.bat"
+    if (-not (Test-Path -LiteralPath $vcvars -PathType Leaf)) {
+        throw "Could not find MSVC vcvars64.bat at $vcvars."
+    }
+
+    Write-Host "Loading MSVC environment from $vcvars"
+    cmd.exe /c "`"$vcvars`" >nul && set" | ForEach-Object {
+        if ($_ -match "^(.*?)=(.*)$") {
+            [System.Environment]::SetEnvironmentVariable($matches[1], $matches[2])
+        }
+    }
+
+    if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
+        throw "MSVC cl.exe is still not on PATH after loading vcvars64.bat."
     }
 }
 
@@ -77,6 +127,7 @@ function Invoke-NuitkaStandaloneCompile {
         "-m", "nuitka",
         "--standalone",
         "--msvc=latest",
+        "--file-reference-choice=runtime",
         "--assume-yes-for-downloads",
         "--output-dir=$script:OutputRoot"
     ) + $ExtraArguments + @($EntryPoint)
@@ -93,17 +144,61 @@ function Invoke-NuitkaStandaloneCompile {
 }
 
 function Copy-RuntimeDataFiles {
-    param([string]$DistDirectory)
+    param(
+        [string]$DistDirectory,
+        [string[]]$RelativePaths = $script:RuntimeDataFiles
+    )
 
-    foreach ($relative in $script:RuntimeDataFiles) {
+    foreach ($relative in $RelativePaths) {
         $source = Join-Path $script:ProjectRoot $relative
         if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
             throw "A required runtime file is missing: $relative"
         }
-        $destination = Join-Path $DistDirectory $relative
+        $destinationName = if ($relative -eq "LICENSE") { "LICENSE.txt" } else { $relative }
+        $destination = Join-Path $DistDirectory $destinationName
         New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force |
             Out-Null
         Copy-Item -LiteralPath $source -Destination $destination -Force
+    }
+}
+
+function Get-FirstPartyPythonFiles {
+    param([string]$Root)
+
+    if (-not (Test-Path -LiteralPath $Root -PathType Container)) {
+        throw "Expected a compiled output folder at $Root."
+    }
+
+    $rootFull = [System.IO.Path]::GetFullPath($Root)
+    Get-ChildItem -LiteralPath $rootFull -Recurse -File |
+        Where-Object { $_.Extension -in @(".py", ".pyw") } |
+        Where-Object {
+            $relative = $_.FullName.Substring($rootFull.Length).TrimStart("\", "/")
+            if ($relative -ieq "background.py") {
+                return $true
+            }
+            foreach ($prefix in $script:FirstPartyPythonPrefixes) {
+                if ($relative.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    return $true
+                }
+            }
+            return $false
+        }
+}
+
+function Remove-FirstPartyPythonSource {
+    param([string]$DistDirectory)
+
+    $files = @(Get-FirstPartyPythonFiles -Root $DistDirectory)
+    foreach ($file in $files) {
+        Write-Host "Stripping first-party source from payload: $($file.FullName)"
+        Remove-Item -LiteralPath $file.FullName -Force
+    }
+
+    $remaining = @(Get-FirstPartyPythonFiles -Root $DistDirectory)
+    if ($remaining.Count -gt 0) {
+        $list = ($remaining | ForEach-Object { $_.FullName }) -join "; "
+        throw "First-party Python source remains in $DistDirectory : $list"
     }
 }
 
@@ -116,16 +211,21 @@ $script:AppIcon = "--windows-icon-from-ico=assets/orion.ico"
 $script:NoConsole = "--windows-console-mode=disable"
 
 Install-Nuitka
+Initialize-MsvcEnvironment
 
 Write-Host "Compiling background.py (Flask server and runtime)..."
 Invoke-NuitkaStandaloneCompile -EntryPoint "background.py" -ExtraArguments @(
+    "--include-package=app",
+    "--include-package=config",
     "--include-data-dir=app/api/templates=app/api/templates",
+    "--include-data-dir=assets=assets",
     $script:NoConsole,
     $script:AppIcon
 )
 
 $backgroundDist = Join-Path $script:OutputRoot "background.dist"
 Copy-RuntimeDataFiles -DistDirectory $backgroundDist
+Remove-FirstPartyPythonSource -DistDirectory $backgroundDist
 
 Write-Host "Compiling scripts/desktop_window.py (pywebview shell)..."
 Invoke-NuitkaStandaloneCompile -EntryPoint "scripts/desktop_window.py" -ExtraArguments @(
@@ -133,17 +233,31 @@ Invoke-NuitkaStandaloneCompile -EntryPoint "scripts/desktop_window.py" -ExtraArg
     $script:AppIcon
 )
 
+$desktopDist = Join-Path $script:OutputRoot "desktop_window.dist"
+Copy-RuntimeDataFiles -DistDirectory $desktopDist -RelativePaths @(
+    "assets/orion.ico",
+    "assets/orion-icon.png"
+)
+Remove-FirstPartyPythonSource -DistDirectory $desktopDist
+
 Write-Host "Compiling scripts/tray_app.py (system tray controller)..."
 Invoke-NuitkaStandaloneCompile -EntryPoint "scripts/tray_app.py" -ExtraArguments @(
     $script:NoConsole,
     $script:AppIcon
 )
 
+$trayDist = Join-Path $script:OutputRoot "tray_app.dist"
+Copy-RuntimeDataFiles -DistDirectory $trayDist -RelativePaths @(
+    "assets/orion.ico",
+    "assets/orion-icon.png"
+)
+Remove-FirstPartyPythonSource -DistDirectory $trayDist
+
 Write-Host ""
-Write-Host "Standalone compile complete."
+Write-Host "Standalone compile complete (unsigned payload; no first-party .py)."
 Write-Host "  Runtime: $backgroundDist\background.exe"
-Write-Host "  Window shell: $script:OutputRoot\desktop_window.dist\desktop_window.exe"
-Write-Host "  Tray: $script:OutputRoot\tray_app.dist\tray_app.exe"
+Write-Host "  Window shell: $desktopDist\desktop_window.exe"
+Write-Host "  Tray: $trayDist\tray_app.exe"
 Write-Host ""
 Write-Host "Not done by this script: WiX installer packaging - see" `
     "packaging/wix and scripts/build-wix-installer.ps1."

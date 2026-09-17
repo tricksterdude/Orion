@@ -8,9 +8,19 @@
       UpgradeCode="484d1f5e-4ee7-49b8-9339-04d476406da5"
       Scope="perUser">
 
+    <!--
+      Community installer is deliberately unsigned. SmartScreen
+      warnings on download or first launch are expected. Do not
+      start Authenticode signing from this package.
+      Start with Windows stays a tray toggle (same HKCU Run value
+      as the source install) so this MSI does not overwrite a
+      working cinema source-install startup command.
+    -->
     <MajorUpgrade
-        DowngradeErrorMessage="A newer version of StreamGaffer is already installed." />
+        DowngradeErrorMessage="A newer version of StreamGaffer is already installed."
+        AllowSameVersionUpgrades="yes" />
     <MediaTemplate EmbedCab="yes" />
+    <Property Id="ARPPRODUCTICON" Value="MainIcon.ico" />
 
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsFolder" Name="Programs">

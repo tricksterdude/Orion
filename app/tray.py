@@ -69,7 +69,7 @@ def release_tray_lock(handle, kernel32=None):
         selected.CloseHandle(item)
 
 
-def frozen_desktop_window_executable():
+def frozen_install_root(argv0=None):
     # tray_app.exe lives in its own TRAYAPPFOLDER subfolder of APPFOLDER,
     # with desktop_window.exe in a DESKTOPWINDOWFOLDER sibling of that -
     # see packaging/wix/Package.wxs for the installed layout this mirrors.
@@ -77,13 +77,27 @@ def frozen_desktop_window_executable():
     # standalone points sys.executable at an internal stub, never the
     # compiled exe that was actually launched (see app/lifecycle.py's
     # running_frozen()).
+    return Path(argv0 or sys.argv[0]).resolve().parent.parent
+
+
+def frozen_desktop_window_executable(argv0=None, exists=None):
     candidate = (
-        Path(sys.argv[0]).resolve().parent.parent
+        frozen_install_root(argv0)
         / "desktop_window"
         / "desktop_window.exe"
     )
+    is_file = exists or (lambda path: path.is_file())
+    return candidate if is_file(candidate) else None
 
-    return candidate if candidate.is_file() else None
+
+def frozen_tray_icon_path(argv0=None, exists=None):
+    candidate = (
+        frozen_install_root(argv0)
+        / "assets"
+        / "orion-icon.png"
+    )
+    is_file = exists or (lambda path: path.is_file())
+    return candidate if is_file(candidate) else None
 
 
 def open_dashboard_window():
@@ -264,6 +278,11 @@ class TrayApplication:
     def _load_image(self):
 
         from PIL import Image
+
+        if running_frozen():
+            frozen = frozen_tray_icon_path()
+            if frozen is not None:
+                return Image.open(frozen)
 
         icon_path = PROJECT_ROOT / "assets" / "orion-icon.png"
 

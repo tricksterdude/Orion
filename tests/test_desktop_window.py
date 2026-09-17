@@ -152,5 +152,31 @@ assert running_user32.focused == [99]
 
 print("✓ A second run focuses the existing window instead of opening one")
 
+
+class BrokenWebview:
+
+    def create_window(self, title, url):
+
+        raise RuntimeError("WebView2 is not available")
+
+    def start(self):
+
+        raise AssertionError("start should not run after create_window fails")
+
+
+opened = []
+broken_kernel = FakeKernel()
+run(
+    webview_module=BrokenWebview(),
+    kernel32=broken_kernel,
+    user32=absent,
+    browser_opener=opened.append,
+)
+
+assert opened == [url]
+assert broken_kernel.closed == [1]
+
+print("✓ A WebView2 failure opens the browser fallback and still releases the lock")
+
 print()
 print("✓ Desktop window test passed")

@@ -10,6 +10,12 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ## [Unreleased]
 
+### Added
+
+- Unsigned per-user `StreamGaffer.msi` community installer path (MSVC
+  Nuitka standalone + WiX). The payload is inspected so first-party
+  `.py` source is not shipped; SmartScreen warnings are expected.
+
 ### Changed
 
 - Verified Nuvio Desktop 1.1.24's packaged playback-event contract and added

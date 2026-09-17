@@ -916,6 +916,7 @@ class SystemDiagnostics:
 
             if filename in {
                 "background.py",
+                "background.exe",
                 "main.py",
             }:
 
