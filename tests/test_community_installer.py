@@ -43,6 +43,13 @@ assert "--open-dashboard" in package
 assert "AllowSameVersionUpgrades" in package
 assert "deliberately unsigned" in package
 assert "ARPPRODUCTICON" in package
+assert "ORION_STARTUP" in package
+assert "StartWithWindows" in package
+assert "NOT ORION_STARTUP" in package
+assert "ORION_STARTUP" in package and "tray_app.exe" in package
+assert "&gt;&lt;" in package or "><" in package
+assert 'Name="OrionHomeCinema"' in package
+assert "&quot;[TRAYAPPFOLDER]tray_app.exe&quot;" in package
 assert "LocalAppDataFolder" in package
 assert "Privileged" not in package
 assert 'InstallScope="perMachine"' not in package
@@ -55,6 +62,7 @@ assert "Return=\"ignore\"" in package or 'Return="ignore"' in package
 
 print("✓ WiX package is per-user, unsigned, and uses the StreamGaffer icon")
 print("✓ Installer detects WebView2 and only offers Microsoft setup when it is missing")
+print("✓ Start with Windows is on for new testers and skipped when cinema startup already exists")
 
 assert "signed = $false" in wix
 assert "community-unsigned" in wix

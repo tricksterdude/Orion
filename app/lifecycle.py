@@ -483,10 +483,10 @@ class StartupRegistration:
             f'"{TRAY_SCRIPT}"'
         )
 
-    def enabled(self):
+    def current_value(self):
 
         if self.registry is None:
-            return False
+            return ""
 
         try:
             with self.registry.OpenKey(
@@ -498,16 +498,35 @@ class StartupRegistration:
                     STARTUP_VALUE,
                 )
         except (FileNotFoundError, OSError):
-            return False
+            return ""
 
-        return str(value).strip() in {
-            self.command(),
-            self.legacy_command(),
-        }
+        return str(value).strip()
+
+    def owned_commands(self):
+
+        commands = {self.command()}
+        if not running_frozen():
+            commands.add(self.legacy_command())
+        return commands
+
+    def owns_current_value(self):
+
+        value = self.current_value()
+        return bool(value) and value in self.owned_commands()
+
+    def enabled(self):
+
+        return self.owns_current_value()
 
     def set_enabled(self, enabled):
 
         if self.registry is None:
+            return False
+
+        current = self.current_value()
+        if current and not self.owns_current_value():
+            # Keep the source-install cinema launcher (same Run value
+            # name) instead of pointing it at a packaged tray exe.
             return False
 
         with self.registry.CreateKey(

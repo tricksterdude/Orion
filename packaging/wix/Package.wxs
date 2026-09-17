@@ -14,13 +14,25 @@
       start Authenticode signing from this package.
       Start with Windows stays a tray toggle (same HKCU Run value
       as the source install) so this MSI does not overwrite a
-      working cinema source-install startup command.
+      working cinema source-install startup command. New testers with
+      no existing OrionHomeCinema Run value, or an upgrade whose
+      existing value already points at tray_app.exe, get Start with
+      Windows on by default (tray only, no dashboard window).
+      Uninstall removes that entry only if this MSI created it.
     -->
     <MajorUpgrade
         DowngradeErrorMessage="A newer version of StreamGaffer is already installed."
         AllowSameVersionUpgrades="yes" />
     <MediaTemplate EmbedCab="yes" />
     <Property Id="ARPPRODUCTICON" Value="MainIcon.ico" />
+    <Property Id="ORION_STARTUP">
+      <RegistrySearch
+          Id="ExistingOrionStartup"
+          Root="HKCU"
+          Key="Software\Microsoft\Windows\CurrentVersion\Run"
+          Name="OrionHomeCinema"
+          Type="raw" />
+    </Property>
 
     <!--
       Official WebView2 client GUID. A value here means Evergreen or
@@ -117,12 +129,30 @@
           Value="1"
           KeyPath="yes" />
     </Component>
+    <Component
+        Id="StartWithWindows"
+        Directory="TRAYAPPFOLDER"
+        Condition="NOT ORION_STARTUP OR (ORION_STARTUP &gt;&lt; &quot;tray_app.exe&quot;)">
+      <!--
+        Same Run value as install-orion.cmd. Empty on a new tester PC,
+        so this component writes tray_app.exe without opening the dashboard.
+        If the cinema source launcher is already registered, skip.
+      -->
+      <RegistryValue
+          Root="HKCU"
+          Key="Software\Microsoft\Windows\CurrentVersion\Run"
+          Name="OrionHomeCinema"
+          Type="string"
+          Value="&quot;[TRAYAPPFOLDER]tray_app.exe&quot;"
+          KeyPath="yes" />
+    </Component>
 
     <Feature Id="MainFeature" Title="StreamGaffer" Level="1">
       <ComponentGroupRef Id="BackgroundFiles" />
       <ComponentGroupRef Id="DesktopWindowFiles" />
       <ComponentGroupRef Id="TrayAppFiles" />
       <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="StartWithWindows" />
     </Feature>
 
   </Package>

@@ -217,6 +217,47 @@ assert "powershell.exe" not in registry.values["OrionHomeCinema"]
 
 print("✓ Start-with-Windows registration is explicit and reversible")
 
+# Nuitka standalone does not set sys.frozen; argv[0] is the .exe.
+original_argv0 = sys.argv[0]
+packed_argv0 = (
+    r"C:\Users\tester\AppData\Local\Programs\StreamGaffer"
+    r"\tray_app\tray_app.exe"
+)
+foreign = Registry()
+foreign.values["OrionHomeCinema"] = (
+    'wscript.exe //B //Nologo "C:\\Projects\\Orion\\scripts\\orion-launch.vbs"'
+)
+try:
+    sys.argv[0] = packed_argv0
+    packed = StartupRegistration(registry=foreign)
+    original = foreign.values["OrionHomeCinema"]
+    assert packed.enabled() is False
+    assert packed.set_enabled(True) is False
+    assert foreign.values["OrionHomeCinema"] == original
+    assert packed.set_enabled(False) is False
+    assert foreign.values["OrionHomeCinema"] == original
+finally:
+    sys.argv[0] = original_argv0
+
+print("✓ A packaged tray does not overwrite an existing cinema startup command")
+
+empty = Registry()
+try:
+    sys.argv[0] = packed_argv0
+    packed_empty = StartupRegistration(registry=empty)
+    assert packed_empty.enabled() is False
+    assert packed_empty.set_enabled(True) is True
+    assert packed_empty.enabled() is True
+    assert empty.values["OrionHomeCinema"] == packed_empty.command()
+    assert "tray_app.exe" in empty.values["OrionHomeCinema"]
+    assert packed_empty.set_enabled(False) is True
+    assert packed_empty.enabled() is False
+    assert "OrionHomeCinema" not in empty.values
+finally:
+    sys.argv[0] = original_argv0
+
+print("✓ A packaged tray can create and remove its own Start with Windows entry")
+
 tray_script = (
     Path(__file__).resolve().parents[1]
     / "scripts"
