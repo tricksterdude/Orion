@@ -12,6 +12,9 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Changed
 
+- Verified Nuvio Desktop 1.1.24's packaged playback-event contract and added
+  it to the guarded Windows telemetry allowlist; unknown future versions still
+  fail closed
 - Remaining on-screen Orion wording now uses StreamGaffer, including
   recovery notices, cinema-state summaries, playback history, and the
   PowerShell tray labels; install identities stay Orion

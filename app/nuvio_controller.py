@@ -348,6 +348,7 @@ class NuvioController:
     SUPPORTED_TELEMETRY_VERSIONS = {
         "1.1.22",
         "1.1.23",
+        "1.1.24",
     }
     VERSION_PATTERN = re.compile(
         r"-Djpackage\.app-version=([^\r\n]+)"
