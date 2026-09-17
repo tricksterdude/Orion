@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 from pathlib import Path
 
@@ -129,5 +130,65 @@ with tempfile.TemporaryDirectory() as folder:
     assert not provider._ready_for_initial_analysis()
 
 print("✓ FFprobe waits for active Stremio playback")
+
+original_local_app_data = os.environ.get(
+    "LOCALAPPDATA"
+)
+
+try:
+
+    os.environ.pop("LOCALAPPDATA", None)
+
+    missing_path = (
+        AIOStreamsPlaybackProvider.stremio_path()
+    )
+
+    assert missing_path.name == ""
+
+    with tempfile.TemporaryDirectory() as folder:
+
+        provider = AIOStreamsPlaybackProvider(
+            session=object(),
+            services_path=(
+                Path(folder) / "services.json"
+            ),
+        )
+
+        assert provider.is_available() is False
+
+    os.environ["LOCALAPPDATA"] = os.path.join(
+        "C:\\",
+        "Users",
+        "streamgaffer",
+        "AppData",
+        "Local",
+    )
+
+    present_path = (
+        AIOStreamsPlaybackProvider.stremio_path()
+    )
+
+    assert present_path.name == (
+        "stremio-shell-ng.exe"
+    )
+    assert present_path.parts[-3:] == (
+        "Programs",
+        "Stremio",
+        "stremio-shell-ng.exe",
+    )
+
+finally:
+
+    if original_local_app_data is None:
+
+        os.environ.pop("LOCALAPPDATA", None)
+
+    else:
+
+        os.environ["LOCALAPPDATA"] = (
+            original_local_app_data
+        )
+
+print("✓ Missing LOCALAPPDATA does not crash Stremio detection")
 print()
 print("✓ AIOStreams local playback test passed")

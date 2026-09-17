@@ -41,7 +41,13 @@ class AIOStreamsPlaybackProvider(PlaybackProvider):
 
     def is_available(self):
 
-        return self.stremio_path().exists()
+        path = self.stremio_path()
+
+        if not path.name:
+
+            return False
+
+        return path.exists()
 
     def start(self):
 
@@ -438,8 +444,16 @@ class AIOStreamsPlaybackProvider(PlaybackProvider):
     @staticmethod
     def stremio_path():
 
+        local_app_data = os.environ.get(
+            "LOCALAPPDATA"
+        )
+
+        if not local_app_data:
+
+            return Path()
+
         return (
-            Path(os.environ["LOCALAPPDATA"])
+            Path(local_app_data)
             / "Programs"
             / "Stremio"
             / "stremio-shell-ng.exe"

@@ -128,6 +128,78 @@ test_provider._monitor_connection()
 assert stop_events == ["stopped"]
 
 print("✓ Playback stop callback sent")
+
+
+class FakeLogProcess:
+
+    def __init__(self, stdout):
+
+        self.stdout = stdout
+        self.terminated = False
+
+    def terminate(self):
+
+        self.terminated = True
+
+
+class BoomLogs:
+
+    def __iter__(self):
+
+        raise RuntimeError("log stream failed")
+
+
+watch_provider = UsenetStreamerPlaybackProvider(
+    session=object()
+)
+watch_process = FakeLogProcess(BoomLogs())
+
+with (
+    patch(
+        "app.providers.playback.usenetstreamer.NZBDAVProbe"
+    ),
+    patch(
+        "app.providers.playback.usenetstreamer.docker_executable",
+        return_value="docker",
+    ),
+    patch(
+        "app.providers.playback.usenetstreamer.subprocess.Popen",
+        return_value=watch_process,
+    ),
+):
+
+    watch_provider._watch()
+
+assert watch_process.terminated is True
+assert watch_provider._process is None
+
+print("✓ Failed docker logs follow is terminated")
+
+empty_provider = UsenetStreamerPlaybackProvider(
+    session=object()
+)
+empty_process = FakeLogProcess([])
+
+with (
+    patch(
+        "app.providers.playback.usenetstreamer.NZBDAVProbe"
+    ),
+    patch(
+        "app.providers.playback.usenetstreamer.docker_executable",
+        return_value="docker",
+    ),
+    patch(
+        "app.providers.playback.usenetstreamer.subprocess.Popen",
+        return_value=empty_process,
+    ),
+):
+
+    empty_provider._watch()
+
+assert empty_process.terminated is True
+assert empty_provider._process is None
+
+print("✓ Ended docker logs follow is terminated")
 print()
 print(
     "✓ UsenetStreamer stop detection "
