@@ -97,14 +97,26 @@ class UsenetStreamerPlaybackProvider(
     def stop(self):
 
         self._stop_event.set()
-
-        if self._process is not None:
-
-            self._process.terminate()
-            self._process = None
-
+        self._close_log_process()
         self._thread = None
         self._connection_thread = None
+
+    def _close_log_process(self):
+
+        process = self._process
+        self._process = None
+
+        if process is None:
+
+            return
+
+        try:
+
+            process.terminate()
+
+        except OSError:
+
+            pass
 
     def reset(self):
 
@@ -431,12 +443,14 @@ class UsenetStreamerPlaybackProvider(
 
         except Exception as error:
 
-            if self._stop_event.is_set():
+            if not self._stop_event.is_set():
 
-                return
+                print()
+                print(
+                    "✗ UsenetStreamer provider failed:"
+                )
+                print(error)
 
-            print()
-            print(
-                "✗ UsenetStreamer provider failed:"
-            )
-            print(error)
+        finally:
+
+            self._close_log_process()

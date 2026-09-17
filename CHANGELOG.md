@@ -54,6 +54,11 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Fixed
 
+- AIOStreams Stremio detection no longer crashes when `%LOCALAPPDATA%` is
+  missing; the provider now treats that as unavailable, matching the Stremio
+  controller
+- UsenetStreamer now terminates its `docker logs` watcher if the watch thread
+  exits early, so a failed follow cannot leave a leftover Docker process
 - SoundVolume helper detection now looks in `%LOCALAPPDATA%\StreamGaffer\tools\`
   first and falls back to the legacy Orion tools folder, and the running app
   copies those helpers across once when the StreamGaffer copies are missing
