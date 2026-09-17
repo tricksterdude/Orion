@@ -22,6 +22,53 @@
     <MediaTemplate EmbedCab="yes" />
     <Property Id="ARPPRODUCTICON" Value="MainIcon.ico" />
 
+    <!--
+      Official WebView2 client GUID. A value here means Evergreen or
+      per-user WebView2 is already present, so the unsigned MSI must
+      not launch Microsoft's setup (which can UAC). Missing WebView2
+      is not an install failure: StreamGaffer still installs, and the
+      native window falls back to the ordinary browser.
+    -->
+    <Property Id="WEBVIEW2_HKLM_WOW">
+      <RegistrySearch
+          Id="WebView2HklmWow"
+          Root="HKLM"
+          Key="SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+          Name="pv"
+          Type="raw" />
+    </Property>
+    <Property Id="WEBVIEW2_HKLM">
+      <RegistrySearch
+          Id="WebView2Hklm"
+          Root="HKLM"
+          Key="SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+          Name="pv"
+          Type="raw" />
+    </Property>
+    <Property Id="WEBVIEW2_HKCU">
+      <RegistrySearch
+          Id="WebView2Hkcu"
+          Root="HKCU"
+          Key="SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+          Name="pv"
+          Type="raw" />
+    </Property>
+
+    <Binary Id="WebView2Setup" SourceFile="$(var.WebView2Bootstrapper)" />
+    <CustomAction
+        Id="InstallWebView2"
+        BinaryRef="WebView2Setup"
+        ExeCommand="/silent /install"
+        Execute="deferred"
+        Impersonate="yes"
+        Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom
+          Action="InstallWebView2"
+          After="InstallFiles"
+          Condition="NOT WEBVIEW2_HKLM_WOW AND NOT WEBVIEW2_HKLM AND NOT WEBVIEW2_HKCU" />
+    </InstallExecuteSequence>
+
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsFolder" Name="Programs">
         <Directory Id="APPFOLDER" Name="StreamGaffer">

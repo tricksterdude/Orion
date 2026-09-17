@@ -46,16 +46,27 @@ assert "ARPPRODUCTICON" in package
 assert "LocalAppDataFolder" in package
 assert "Privileged" not in package
 assert 'InstallScope="perMachine"' not in package
+assert "WEBVIEW2_HKLM_WOW" in package
+assert 'Type="raw"' in package
+assert "InstallWebView2" in package
+assert "/silent /install" in package
+assert "F3017226-FE2A-4295-8BDF-00C3A9A7E4C5" in package
+assert "Return=\"ignore\"" in package or 'Return="ignore"' in package
 
 print("✓ WiX package is per-user, unsigned, and uses the StreamGaffer icon")
+print("✓ Installer detects WebView2 and only offers Microsoft setup when it is missing")
 
 assert "signed = $false" in wix
 assert "community-unsigned" in wix
 assert "SmartScreen warnings expected" in wix
 assert "Get-MsiLongFileNames" in wix
 assert "Assert-NoFirstPartyPythonInDist" in wix
+assert "Get-WebView2Bootstrapper" in wix
+assert "LinkId=2124703" in wix
+assert "WebView2Bootstrapper" in wix
 assert "WixToolset.Sdk/7.0.0" in project
 assert "ICE38;ICE64" in project
+assert "WebView2Bootstrapper" in project
 
 print("✓ WiX build records unsigned status and inspects the MSI payload")
 print()

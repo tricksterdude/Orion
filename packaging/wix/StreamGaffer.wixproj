@@ -10,7 +10,8 @@
       ProjectRoot=$(ProjectRoot);
       BackgroundDistDir=$(BackgroundDistDir);
       DesktopWindowDistDir=$(DesktopWindowDistDir);
-      TrayAppDistDir=$(TrayAppDistDir)
+      TrayAppDistDir=$(TrayAppDistDir);
+      WebView2Bootstrapper=$(WebView2Bootstrapper)
     </DefineConstants>
     <!--
       ICE38/ICE64: MSI's strict validation wants every component

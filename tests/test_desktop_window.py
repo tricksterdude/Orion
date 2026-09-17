@@ -178,5 +178,25 @@ assert broken_kernel.closed == [1]
 
 print("✓ A WebView2 failure opens the browser fallback and still releases the lock")
 
+missing_opened = []
+missing_notes = []
+missing_webview = FakeWebview()
+missing_kernel = FakeKernel()
+run(
+    webview_module=missing_webview,
+    kernel32=missing_kernel,
+    user32=absent,
+    browser_opener=missing_opened.append,
+    runtime_available=lambda: False,
+    missing_notifier=lambda: missing_notes.append("missing"),
+)
+
+assert missing_notes == ["missing"]
+assert missing_opened == [url]
+assert missing_webview.started is False
+assert missing_kernel.closed == [1]
+
+print("✓ A missing WebView2 runtime warns and opens the browser without starting the native window")
+
 print()
 print("✓ Desktop window test passed")

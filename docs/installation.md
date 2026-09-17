@@ -107,3 +107,15 @@ third-party licences on the user's behalf.
 This workflow is the safe installation foundation. A later signed package can
 call the same contracts while adding release downloads, application icons,
 upgrade rollback and a conventional Windows uninstaller.
+
+## Community MSI (unsigned)
+
+`scripts/build-wix-installer.ps1` builds the per-user `StreamGaffer.msi`.
+It is deliberately unsigned. Windows SmartScreen warnings are expected.
+
+The installer looks for the Microsoft WebView2 Runtime (the same engine
+used by the native window). If WebView2 is already present, nothing extra
+is installed. If it is missing, the MSI tries Microsoft's Evergreen
+WebView2 setup as the current user. Windows may ask for Administrator for
+that one step. Declining it does not roll back StreamGaffer: the dashboard
+still opens in an ordinary browser until WebView2 is installed.
