@@ -373,6 +373,28 @@ try:
 
     print("✓ Python launcher child is not counted twice")
 
+    frozen_diagnostics = build_diagnostics(
+        root,
+        processes=[
+            FakeProcess(
+                300,
+                50,
+                [
+                    r"C:\Users\young\AppData\Local\Programs\StreamGaffer\background.exe",
+                ],
+            ),
+        ],
+    )
+    frozen_snapshot = frozen_diagnostics.run(services=services)
+    frozen_instance = next(
+        check
+        for check in frozen_snapshot["checks"]
+        if check["id"] == "single_instance"
+    )
+    assert frozen_instance["status"] == "healthy"
+
+    print("✓ Compiled background.exe counts as the StreamGaffer runtime")
+
     duplicate_diagnostics = build_diagnostics(
         root,
         processes=[

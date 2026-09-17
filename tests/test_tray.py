@@ -1,5 +1,13 @@
+from pathlib import Path
+
 from app.product_identity import TRAY_MUTEX_NAMES
-from app.tray import TrayApplication, acquire_tray_lock, release_tray_lock
+from app.tray import (
+    TrayApplication,
+    acquire_tray_lock,
+    frozen_desktop_window_executable,
+    frozen_tray_icon_path,
+    release_tray_lock,
+)
 
 
 print("=" * 60)
@@ -257,6 +265,30 @@ image = TrayApplication(controller=controller, startup=startup)._load_image()
 assert image.size[0] > 0 and image.size[1] > 0
 
 print("✓ The tray icon image loads from the packaged asset")
+
+frozen_window = frozen_desktop_window_executable(
+    argv0="C:/Programs/StreamGaffer/tray_app/tray_app.exe",
+    exists=lambda path: str(path).replace("\\", "/").endswith(
+        "desktop_window/desktop_window.exe"
+    ),
+)
+assert frozen_window == (
+    Path("C:/Programs/StreamGaffer")
+    / "desktop_window"
+    / "desktop_window.exe"
+)
+
+frozen_icon = frozen_tray_icon_path(
+    argv0="C:/Programs/StreamGaffer/tray_app/tray_app.exe",
+    exists=lambda path: str(path).replace("\\", "/").endswith(
+        "assets/orion-icon.png"
+    ),
+)
+assert frozen_icon == (
+    Path("C:/Programs/StreamGaffer") / "assets" / "orion-icon.png"
+)
+
+print("✓ Frozen tray paths resolve the installed MSI layout")
 
 print()
 print("✓ Tray test passed")

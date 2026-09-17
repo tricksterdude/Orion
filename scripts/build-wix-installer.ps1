@@ -19,10 +19,97 @@ $script:WixOutputRoot = if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
     [System.IO.Path]::GetFullPath($OutputDirectory)
 }
 $script:WixProject = Join-Path $script:ProjectRoot "packaging\wix\StreamGaffer.wixproj"
+$script:FirstPartyPythonPrefixes = @(
+    "app\",
+    "app/",
+    "config\",
+    "config/",
+    "scripts\",
+    "scripts/",
+    "tests\",
+    "tests/",
+    "ui\",
+    "ui/"
+)
+
+function Test-FirstPartyPythonRelativePath {
+    param([string]$Name)
+
+    $normalised = $Name.Replace("/", "\").TrimStart("\")
+    if ($normalised -ieq "background.py") {
+        return $true
+    }
+    foreach ($prefix in $script:FirstPartyPythonPrefixes) {
+        $prefixNormalised = $prefix.Replace("/", "\")
+        if ($normalised.StartsWith(
+            $prefixNormalised,
+            [System.StringComparison]::OrdinalIgnoreCase
+        )) {
+            return $true
+        }
+    }
+    return $false
+}
+
+function Test-FirstPartyPythonMsiFileName {
+    param([string]$Name)
+
+    # The MSI File table stores the leaf name, not the harvested
+    # relative path. Only fail on uniquely first-party entry points
+    # so third-party packages that still ship a few .py files are
+    # not treated as StreamGaffer source.
+    $leaf = [System.IO.Path]::GetFileName($Name)
+    return $leaf -in @(
+        "background.py",
+        "tray_app.py",
+        "desktop_window.py",
+        "local_configuration.py",
+        "setup_profile.py"
+    )
+}
+
+function Assert-NoFirstPartyPythonInDist {
+    param([string]$DistDirectory)
+
+    $rootFull = [System.IO.Path]::GetFullPath($DistDirectory)
+    $leaked = Get-ChildItem -LiteralPath $rootFull -Recurse -File |
+        Where-Object { $_.Extension -in @(".py", ".pyw") } |
+        Where-Object {
+            $relative = $_.FullName.Substring($rootFull.Length).TrimStart("\", "/")
+            Test-FirstPartyPythonRelativePath -Name $relative
+        }
+    if (@($leaked).Count -gt 0) {
+        $list = ($leaked | ForEach-Object { $_.FullName }) -join "; "
+        throw "First-party Python source is still in $DistDirectory : $list"
+    }
+}
+
+function Get-MsiLongFileNames {
+    param([string]$MsiPath)
+
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $database = $installer.OpenDatabase($MsiPath, 0)
+    $view = $database.OpenView("SELECT FileName FROM File")
+    $view.Execute() | Out-Null
+    $names = New-Object System.Collections.Generic.List[string]
+    while ($record = $view.Fetch()) {
+        $raw = [string]$record.StringData(1)
+        if ($raw.Contains("|")) {
+            $names.Add($raw.Split("|")[-1])
+        } else {
+            $names.Add($raw)
+        }
+    }
+    $view.Close()
+    return $names
+}
 
 if (-not $SkipNuitka) {
     Write-Host "Compiling background.exe, desktop_window.exe and tray_app.exe with Nuitka..."
     & (Join-Path $PSScriptRoot "build-nuitka-standalone.ps1") -OutputDirectory $script:NuitkaOutputRoot
+    if ($LASTEXITCODE -ne 0) {
+        throw "Nuitka compilation failed."
+    }
 }
 
 foreach ($distName in @("background.dist", "desktop_window.dist", "tray_app.dist")) {
@@ -30,6 +117,7 @@ foreach ($distName in @("background.dist", "desktop_window.dist", "tray_app.dist
     if (-not (Test-Path -LiteralPath $distPath -PathType Container)) {
         throw "Expected a Nuitka output at $distPath. Run without -SkipNuitka first."
     }
+    Assert-NoFirstPartyPythonInDist -DistDirectory $distPath
 }
 
 $versionModule = Join-Path $script:ProjectRoot "config\version.py"
@@ -38,7 +126,7 @@ if (-not $versionLine) {
     throw "Could not read VERSION from $versionModule."
 }
 $script:ProductVersion = $versionLine.Matches[0].Groups[1].Value
-Write-Host "Packaging StreamGaffer $script:ProductVersion..."
+Write-Host "Packaging unsigned StreamGaffer $script:ProductVersion (SmartScreen warnings expected)..."
 
 dotnet build $script:WixProject `
     --configuration Release `
@@ -53,5 +141,47 @@ if ($LASTEXITCODE -ne 0) {
     throw "WiX packaging failed."
 }
 
+$msiPath = Join-Path $script:WixOutputRoot "StreamGaffer.msi"
+if (-not (Test-Path -LiteralPath $msiPath -PathType Leaf)) {
+    throw "WiX did not produce $msiPath."
+}
+
+$msiFiles = Get-MsiLongFileNames -MsiPath $msiPath
+$leakedMsi = @($msiFiles | Where-Object { Test-FirstPartyPythonMsiFileName -Name $_ })
+if ($leakedMsi.Count -gt 0) {
+    throw "First-party Python source is present in the MSI File table: $($leakedMsi -join '; ')"
+}
+
+$venvPython = Join-Path $script:ProjectRoot ".venv\Scripts\python.exe"
+$nuitkaVersion = "unknown"
+if (Test-Path -LiteralPath $venvPython -PathType Leaf) {
+    $nuitkaVersion = (& $venvPython -m nuitka --version 2>$null | Select-Object -First 1)
+    if ([string]::IsNullOrWhiteSpace("$nuitkaVersion")) {
+        $nuitkaVersion = "unknown"
+    }
+}
+
+$sourceCommit = & git -C $script:ProjectRoot rev-parse HEAD
+if ($LASTEXITCODE -ne 0) {
+    $sourceCommit = "unknown"
+}
+
+$sha256 = (Get-FileHash -LiteralPath $msiPath -Algorithm SHA256).Hash.ToLowerInvariant()
+$manifestPath = Join-Path $script:WixOutputRoot "release-manifest.json"
+$manifest = [ordered]@{
+    product = "StreamGaffer"
+    version = $script:ProductVersion
+    distribution = "community-unsigned"
+    signed = $false
+    source_commit = "$sourceCommit"
+    nuitka_version = "$nuitkaVersion"
+    artifact = "StreamGaffer.msi"
+    sha256 = $sha256
+}
+$manifest | ConvertTo-Json | Set-Content -LiteralPath $manifestPath -Encoding utf8
+
 Write-Host ""
-Write-Host "MSI: $script:WixOutputRoot\StreamGaffer.msi"
+Write-Host "UNSIGNED community MSI (SmartScreen warnings expected)"
+Write-Host "MSI: $msiPath"
+Write-Host "SHA256: $sha256"
+Write-Host "Manifest: $manifestPath"

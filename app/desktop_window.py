@@ -1,5 +1,6 @@
 import ctypes
 import os
+import webbrowser
 
 from app.product_identity import dashboard_url
 
@@ -68,13 +69,19 @@ def focus_existing_window(user32=None):
     return True
 
 
-def run(webview_module=None, kernel32=None, user32=None):
+def run(
+    webview_module=None,
+    kernel32=None,
+    user32=None,
+    browser_opener=None,
+):
     """Open the StreamGaffer dashboard in a native window.
 
     A window that is already open is focused instead of duplicated.
     Closing the window only ends this viewer process, the same as
     closing a browser tab - the tray-managed background runtime is
-    untouched either way.
+    untouched either way. If WebView2 cannot start, open the ordinary
+    browser fallback instead of leaving the user with no dashboard.
     """
 
     lock = acquire_window_lock(kernel32)
@@ -96,6 +103,11 @@ def run(webview_module=None, kernel32=None, user32=None):
 
         webview.create_window(WINDOW_TITLE, dashboard_url())
         webview.start()
+
+    except Exception:
+
+        opener = browser_opener or webbrowser.open
+        opener(dashboard_url())
 
     finally:
 
