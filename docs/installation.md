@@ -119,3 +119,10 @@ is installed. If it is missing, the MSI tries Microsoft's Evergreen
 WebView2 setup as the current user. Windows may ask for Administrator for
 that one step. Declining it does not roll back StreamGaffer: the dashboard
 still opens in an ordinary browser until WebView2 is installed.
+
+The MSI turns **Start with Windows** on for a new tester (tray only, no
+dashboard). If `OrionHomeCinema` is already in the current-user Run key —
+as on this cinema PC's source install — the MSI leaves that command
+alone. Uninstall removes the Run value only when this MSI created it.
+The packaged tray will not overwrite or delete a cinema `wscript`
+startup command if someone later uses the tray toggle.

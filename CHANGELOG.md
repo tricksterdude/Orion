@@ -20,6 +20,9 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   current user (Windows may still ask for Administrator). StreamGaffer
   still installs if that setup is declined, and the native window
   falls back to the ordinary browser.
+- New testers get Start with Windows from the unsigned MSI. If the
+  existing cinema `OrionHomeCinema` startup command is already present,
+  the MSI leaves it alone.
 
 ### Changed
 
