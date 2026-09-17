@@ -3,6 +3,10 @@ import os
 import webbrowser
 
 from app.product_identity import dashboard_url
+from app.webview2 import (
+    notify_missing_webview2,
+    webview2_runtime_available,
+)
 
 
 WINDOW_TITLE = "StreamGaffer"
@@ -74,14 +78,17 @@ def run(
     kernel32=None,
     user32=None,
     browser_opener=None,
+    runtime_available=None,
+    missing_notifier=None,
 ):
     """Open the StreamGaffer dashboard in a native window.
 
     A window that is already open is focused instead of duplicated.
     Closing the window only ends this viewer process, the same as
     closing a browser tab - the tray-managed background runtime is
-    untouched either way. If WebView2 cannot start, open the ordinary
-    browser fallback instead of leaving the user with no dashboard.
+    untouched either way. If WebView2 is missing or cannot start, open
+    the ordinary browser fallback instead of leaving the user with no
+    dashboard.
     """
 
     lock = acquire_window_lock(kernel32)
@@ -91,7 +98,20 @@ def run(
         focus_existing_window(user32)
         return
 
+    opener = browser_opener or webbrowser.open
+    available = (
+        webview2_runtime_available
+        if runtime_available is None
+        else runtime_available
+    )
+
     try:
+
+        if not available():
+            notifier = missing_notifier or notify_missing_webview2
+            notifier()
+            opener(dashboard_url())
+            return
 
         webview = webview_module
 
@@ -106,7 +126,6 @@ def run(
 
     except Exception:
 
-        opener = browser_opener or webbrowser.open
         opener(dashboard_url())
 
     finally:
