@@ -65,6 +65,9 @@ assert "CloseApplication" in package
 assert 'Target="tray_app.exe"' in package
 assert 'Target="desktop_window.exe"' in package
 assert "StopPackagedRuntime" in package
+assert "Before=\"InstallValidate\"" in package or 'Before="InstallValidate"' in package
+assert 'Condition="Installed"' in package
+assert "PromptToContinue" in package
 assert "stop-packaged-runtime.ps1" in package
 assert r"\Programs\StreamGaffer" in (
     root / "packaging" / "wix" / "stop-packaged-runtime.ps1"
@@ -76,7 +79,7 @@ assert "orion-tray.ps1" not in (
 print("✓ WiX package is per-user, unsigned, and uses the StreamGaffer icon")
 print("✓ Installer does not nest Microsoft WebView2 setup inside the MSI")
 print("✓ Installer shows a UI, offers Repair or Remove on an existing copy, and launches StreamGaffer when it finishes")
-print("✓ Uninstall stops only the packaged StreamGaffer processes so the tray icon can go")
+print("✓ Repair and uninstall stop packaged StreamGaffer processes before files are changed")
 print("✓ Start with Windows is on for new testers and skipped when cinema startup already exists")
 
 assert "signed = $false" in wix

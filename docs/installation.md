@@ -117,10 +117,11 @@ StreamGaffer when it finishes. Running the same MSI while StreamGaffer
 is already installed offers **Repair** or **Remove**, then launches
 the app after a repair.
 
-Uninstall (Apps & features or the MSI Remove option) stops the
-packaged tray, native window and runtime under
-`%LOCALAPPDATA%\Programs\StreamGaffer`. It does not stop a source-install
-cinema tray. The notification icon should disappear with the program.
+Repair and uninstall stop the packaged tray, native window and runtime
+under `%LOCALAPPDATA%\Programs\StreamGaffer` before files are changed,
+so Windows should not show a Files in Use prompt. It does not stop a
+source-install cinema tray. The notification icon should disappear
+with uninstall, then come back after a repair when StreamGaffer launches.
 
 First-run answers and the local profile stay under
 `%LOCALAPPDATA%\Orion`. Uninstalling the MSI does **not** delete that
