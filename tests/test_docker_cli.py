@@ -228,5 +228,19 @@ finally:
 assert docker_executable()
 
 print("✓ Docker CLI fallback remains available")
+
+tester_script = (
+    Path(__file__).resolve().parents[1]
+    / "scripts"
+    / "tester-wait-for-docker.cmd"
+)
+tester_text = tester_script.read_text(encoding="utf-8")
+assert tester_script.is_file()
+assert "dockerDesktopLinuxEngine" in tester_text
+assert "switch to Linux containers" in tester_text
+assert "tray_app.exe" in tester_text
+assert "docker ps -a" in tester_text
+
+print("✓ Tester Docker wait script targets the Linux engine StreamGaffer uses")
 print()
 print("✓ Docker CLI resolution test passed")

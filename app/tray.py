@@ -1,4 +1,5 @@
 import ctypes
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -78,6 +79,54 @@ def frozen_install_root(argv0=None):
     # compiled exe that was actually launched (see app/lifecycle.py's
     # running_frozen()).
     return Path(argv0 or sys.argv[0]).resolve().parent.parent
+
+
+def packaged_cinema_tray_script(argv0=None, exists=None):
+
+    candidate = frozen_install_root(argv0) / "orion-tray.ps1"
+    is_file = exists or (lambda path: path.is_file())
+    return candidate if is_file(candidate) else None
+
+
+def run_packaged_cinema_tray(
+    open_dashboard=False,
+    runner=None,
+    argv0=None,
+    exists=None,
+):
+
+    script = packaged_cinema_tray_script(argv0=argv0, exists=exists)
+
+    if script is None:
+        return False
+
+    command = [
+        "powershell.exe",
+        "-STA",
+        "-NoProfile",
+        "-WindowStyle",
+        "Hidden",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        str(script),
+    ]
+
+    if open_dashboard:
+        command.append("-OpenDashboard")
+
+    launch = runner or subprocess.run
+    kwargs = {"cwd": str(script.parent)}
+
+    if os.name == "nt" and runner is None:
+        kwargs["creationflags"] = getattr(
+            subprocess,
+            "CREATE_NO_WINDOW",
+            0,
+        )
+
+    launch(command, **kwargs)
+    return True
 
 
 def frozen_desktop_window_executable(argv0=None, exists=None):
@@ -200,10 +249,20 @@ class TrayApplication:
 
     def _on_exit(self, icon=None, _item=None):
 
-        self.controller.stop()
+        # Hide and stop the icon before waiting on the runtime. The
+        # pystray menu callback runs on the Windows notify-icon thread;
+        # blocking that thread in controller.stop() leaves a ghost icon
+        # after Exit, which is what testers saw on the packaged MSI.
+        target = icon if icon is not None else self.icon
 
-        if icon is not None:
-            icon.stop()
+        if target is not None:
+            try:
+                target.visible = False
+            except Exception:
+                pass
+            target.stop()
+
+        self.controller.stop()
 
     def _make_launch_handler(self, player_id, token):
 
@@ -219,14 +278,14 @@ class TrayApplication:
 
         return handler
 
-    def _player_menu_items(self):
+    def _launch_menu_items(self):
 
         import pystray
 
         catalog = self._catalog_fetcher()
 
         if not catalog:
-            return [pystray.MenuItem("No players detected", None, enabled=False)]
+            return []
 
         players = [
             player
@@ -235,7 +294,7 @@ class TrayApplication:
         ]
 
         if not players:
-            return [pystray.MenuItem("No players detected", None, enabled=False)]
+            return []
 
         token = catalog.get("token", "")
         items = []
@@ -252,28 +311,52 @@ class TrayApplication:
 
         return items
 
+    def _player_menu_items(self):
+
+        import pystray
+
+        items = self._launch_menu_items()
+
+        if items:
+            return items
+
+        return [pystray.MenuItem("No players detected", None, enabled=False)]
+
     def build_menu(self):
 
         import pystray
 
-        return pystray.Menu(
+        entries = [
             pystray.MenuItem("Open StreamGaffer", self._on_open, default=True),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem(self._status_text, None, enabled=False),
-            pystray.Menu.SEPARATOR,
-            pystray.MenuItem(self._restart_text, self._on_restart),
-            pystray.MenuItem("Stop StreamGaffer", self._on_stop, enabled=self._running),
-            pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Players", pystray.Menu(lambda: self._player_menu_items())),
-            pystray.Menu.SEPARATOR,
-            pystray.MenuItem(
-                "Start with Windows",
-                self._on_toggle_startup,
-                checked=self._startup_checked,
-            ),
-            pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Exit StreamGaffer", self._on_exit),
+        ]
+        launches = self._launch_menu_items()
+
+        if launches:
+            entries.extend(launches)
+            entries.append(pystray.Menu.SEPARATOR)
+
+        entries.extend(
+            [
+                pystray.MenuItem(self._status_text, None, enabled=False),
+                pystray.Menu.SEPARATOR,
+                pystray.MenuItem(self._restart_text, self._on_restart),
+                pystray.MenuItem(
+                    "Stop StreamGaffer",
+                    self._on_stop,
+                    enabled=self._running,
+                ),
+                pystray.Menu.SEPARATOR,
+                pystray.MenuItem(
+                    "Start with Windows",
+                    self._on_toggle_startup,
+                    checked=self._startup_checked,
+                ),
+                pystray.Menu.SEPARATOR,
+                pystray.MenuItem("Exit StreamGaffer", self._on_exit),
+            ]
         )
+        return pystray.Menu(*entries)
 
     def _load_image(self):
 
@@ -318,6 +401,10 @@ class TrayApplication:
 
 
 def run(open_dashboard=False, application=None):
+
+    if application is None and running_frozen():
+        if run_packaged_cinema_tray(open_dashboard=open_dashboard):
+            return
 
     lock = acquire_tray_lock()
 

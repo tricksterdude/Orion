@@ -234,13 +234,15 @@ def frozen_background_executable(argv0=None, exists=None):
     # Package.wxs installs background.exe directly in APPFOLDER, with
     # tray_app.exe one level down in its own TRAYAPPFOLDER subfolder -
     # see packaging/wix/Package.wxs. That makes the runtime's exe the
-    # tray exe's own parent directory, not a sibling.
-    candidate = (
-        Path(argv0 or sys.argv[0]).resolve().parent.parent
-        / "background.exe"
-    )
+    # tray exe's own parent directory, not a sibling. When the running
+    # process is already background.exe (restart helper), use that path.
+    launched = Path(argv0 or sys.argv[0]).resolve()
     is_file = exists or (lambda path: path.is_file())
 
+    if launched.name.casefold() == "background.exe":
+        return launched if is_file(launched) else None
+
+    candidate = launched.parent.parent / "background.exe"
     return candidate if is_file(candidate) else None
 
 
@@ -304,7 +306,12 @@ def wait_then_launch(
     return True
 
 
-def spawn_restart_helper():
+def spawn_restart_helper(
+    popen=None,
+    frozen=None,
+    argv0=None,
+    exists=None,
+):
 
     # Runs the wait-then-relaunch sequence (wait_then_launch, above)
     # in an independent process rather than inline. A request handler
@@ -312,7 +319,10 @@ def spawn_restart_helper():
     # lives on a daemon thread that is killed the instant the process
     # it's waiting to exit actually exits, before it would ever reach
     # the "launch the replacement" step.
+    # Packaged MSI builds have no first-party .py files, so the helper
+    # is background.exe --restart-wait rather than pythonw + script.
     creationflags = 0
+    launcher = popen or subprocess.Popen
 
     if os.name == "nt":
         creationflags = (
@@ -320,7 +330,25 @@ def spawn_restart_helper():
             | DETACHED_PROCESS
         )
 
-    return subprocess.Popen(
+    if running_frozen(argv0=argv0, frozen=frozen):
+        frozen_background = frozen_background_executable(
+            argv0=argv0,
+            exists=exists,
+        )
+
+        if frozen_background is None:
+            raise FileNotFoundError(
+                "StreamGaffer could not find background.exe to restart."
+            )
+
+        return launcher(
+            [str(frozen_background), "--restart-wait"],
+            cwd=str(frozen_background.parent),
+            close_fds=True,
+            creationflags=creationflags,
+        )
+
+    return launcher(
         [
             str(pythonw_executable()),
             str(RESTART_HELPER_SCRIPT),

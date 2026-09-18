@@ -1,5 +1,6 @@
 import hmac
 import secrets
+import threading
 import time
 from urllib.parse import urlsplit
 
@@ -84,6 +85,21 @@ from app.stremio_controller import StremioController
 from app.system_diagnostics import SystemDiagnostics
 from app.televisions.base import TelevisionPairingError
 from app.televisions.manager import TelevisionManager
+
+
+RESTART_STOP_DELAY_SECONDS = 0.4
+
+
+def schedule_runtime_stop():
+
+    # Spawn the restart helper first, then delay the stop so the
+    # dashboard can still return "restarting" before Flask dies.
+    timer = threading.Timer(
+        RESTART_STOP_DELAY_SECONDS,
+        signal_runtime_stop,
+    )
+    timer.daemon = True
+    timer.start()
 
 
 home = Blueprint("home", __name__)
@@ -1597,8 +1613,8 @@ def setup_restart_route():
     ):
         abort(403)
 
-    signal_runtime_stop()
     spawn_restart_helper()
+    schedule_runtime_stop()
 
     return jsonify(
         {

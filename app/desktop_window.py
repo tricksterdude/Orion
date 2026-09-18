@@ -1,5 +1,8 @@
 import ctypes
 import os
+import time
+import urllib.error
+import urllib.request
 import webbrowser
 
 from app.product_identity import dashboard_url
@@ -13,6 +16,32 @@ WINDOW_TITLE = "StreamGaffer"
 WINDOW_MUTEX_NAME = "Local\\StreamGafferWindow"
 ERROR_ALREADY_EXISTS = 183
 SW_RESTORE = 9
+WINDOW_WIDTH = 1280
+WINDOW_HEIGHT = 800
+WINDOW_X = 80
+WINDOW_Y = 80
+DASHBOARD_WAIT_SECONDS = 20.0
+
+
+def wait_for_dashboard(
+    url,
+    timeout=DASHBOARD_WAIT_SECONDS,
+    sleeper=time.sleep,
+    opener=None,
+    clock=time.monotonic,
+):
+
+    fetch = opener or urllib.request.urlopen
+    deadline = clock() + float(timeout)
+
+    while clock() < deadline:
+        try:
+            fetch(url, timeout=2)
+            return True
+        except (urllib.error.URLError, TimeoutError, OSError):
+            sleeper(0.25)
+
+    return False
 
 
 def _kernel32():
@@ -80,6 +109,7 @@ def run(
     browser_opener=None,
     runtime_available=None,
     missing_notifier=None,
+    wait=None,
 ):
     """Open the StreamGaffer dashboard in a native window.
 
@@ -113,6 +143,12 @@ def run(
             opener(dashboard_url())
             return
 
+        ready = wait if wait is not None else wait_for_dashboard
+
+        if not ready(dashboard_url()):
+            opener(dashboard_url())
+            return
+
         webview = webview_module
 
         if webview is None:
@@ -121,7 +157,16 @@ def run(
 
             webview = webview_lib
 
-        webview.create_window(WINDOW_TITLE, dashboard_url())
+        webview.create_window(
+            WINDOW_TITLE,
+            dashboard_url(),
+            width=WINDOW_WIDTH,
+            height=WINDOW_HEIGHT,
+            x=WINDOW_X,
+            y=WINDOW_Y,
+            minimized=False,
+            hidden=False,
+        )
         webview.start()
 
     except Exception:

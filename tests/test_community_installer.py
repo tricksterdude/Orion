@@ -76,7 +76,9 @@ assert "InstallUISequence" not in package
 assert r"\Programs\StreamGaffer" in (
     root / "packaging" / "wix" / "stop-packaged-runtime.vbs"
 ).read_text(encoding="utf-8")
-assert "orion-tray.ps1" not in (
+assert "CinemaTrayScript" in package
+assert "orion-tray.ps1" in package
+assert "orion-tray.ps1" in (
     root / "packaging" / "wix" / "stop-packaged-runtime.vbs"
 ).read_text(encoding="utf-8")
 

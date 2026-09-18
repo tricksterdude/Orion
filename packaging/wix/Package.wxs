@@ -124,6 +124,11 @@
           Source="$(var.ProjectRoot)\packaging\wix\stop-packaged-runtime.vbs"
           KeyPath="yes" />
     </Component>
+    <Component Id="CinemaTrayScript" Directory="APPFOLDER">
+      <File
+          Source="$(var.ProjectRoot)\scripts\orion-tray.ps1"
+          KeyPath="yes" />
+    </Component>
     <ComponentGroup Id="DesktopWindowFiles" Directory="DESKTOPWINDOWFOLDER">
       <Files Include="$(var.DesktopWindowDistDir)\**" />
     </ComponentGroup>
@@ -169,6 +174,7 @@
     <Feature Id="MainFeature" Title="StreamGaffer" Level="1">
       <ComponentGroupRef Id="BackgroundFiles" />
       <ComponentRef Id="StopPackagedRuntimeScript" />
+      <ComponentRef Id="CinemaTrayScript" />
       <ComponentGroupRef Id="DesktopWindowFiles" />
       <ComponentGroupRef Id="TrayAppFiles" />
       <ComponentRef Id="StartMenuShortcut" />

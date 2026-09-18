@@ -5,6 +5,7 @@ from app.desktop_window import (
     focus_existing_window,
     release_window_lock,
     run,
+    wait_for_dashboard,
 )
 
 
@@ -80,7 +81,7 @@ class FakeWebview:
         self.created = []
         self.started = False
 
-    def create_window(self, title, url):
+    def create_window(self, title, url, **_kwargs):
 
         self.created.append((title, url))
 
@@ -125,7 +126,12 @@ print("✓ An existing window is focused instead of duplicated")
 fresh_kernel = FakeKernel()
 fresh_webview = FakeWebview()
 
-run(webview_module=fresh_webview, kernel32=fresh_kernel, user32=absent)
+run(
+    webview_module=fresh_webview,
+    kernel32=fresh_kernel,
+    user32=absent,
+    wait=lambda _url: True,
+)
 
 assert len(fresh_webview.created) == 1
 title, url = fresh_webview.created[0]
@@ -144,6 +150,7 @@ run(
     webview_module=running_webview,
     kernel32=running_kernel,
     user32=running_user32,
+    wait=lambda _url: True,
 )
 
 assert running_webview.created == []
@@ -171,6 +178,7 @@ run(
     kernel32=broken_kernel,
     user32=absent,
     browser_opener=opened.append,
+    wait=lambda _url: True,
 )
 
 assert opened == [url]
@@ -189,6 +197,7 @@ run(
     browser_opener=missing_opened.append,
     runtime_available=lambda: False,
     missing_notifier=lambda: missing_notes.append("missing"),
+    wait=lambda _url: True,
 )
 
 assert missing_notes == ["missing"]
@@ -197,6 +206,29 @@ assert missing_webview.started is False
 assert missing_kernel.closed == [1]
 
 print("✓ A missing WebView2 runtime warns and opens the browser without starting the native window")
+
+calls = {"n": 0}
+
+
+def flaky_fetch(_url, timeout=2):
+
+    calls["n"] += 1
+    if calls["n"] == 1:
+        raise TimeoutError("not ready")
+    return True
+
+
+times = iter([0.0, 0.1, 0.2])
+assert wait_for_dashboard(
+    "http://127.0.0.1:8765",
+    timeout=5,
+    sleeper=lambda _delay: None,
+    opener=flaky_fetch,
+    clock=lambda: next(times, 10.0),
+) is True
+assert calls["n"] == 2
+
+print("✓ Native window waits until the dashboard answers")
 
 print()
 print("✓ Desktop window test passed")

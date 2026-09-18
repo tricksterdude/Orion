@@ -9,6 +9,7 @@ from app.lifecycle import (
     running_frozen,
     runtime_is_running,
     signal_runtime_stop,
+    spawn_restart_helper,
     wait_then_launch,
 )
 
@@ -289,6 +290,14 @@ assert "Stop StreamGaffer" in tray_script
 assert "Exit StreamGaffer" in tray_script
 assert "Local\\OrionHomeCinemaStop" in tray_script
 assert "Local\\StreamGafferStop" in tray_script
+assert "background.exe" in tray_script
+assert "desktop_window\\desktop_window.exe" in tray_script
+assert "Get-PackagedTrayCommand" in tray_script
+assert "tray_app\\tray_app.exe" in tray_script
+assert "Resolve-TrayIcon" in tray_script
+assert "ExtractAssociatedIcon" in tray_script
+assert "Wait-OrionDashboard" in tray_script
+assert "/tray/players" in tray_script
 
 print("✓ Tray exposes supported player launch actions")
 print("✓ Tray allows the bounded player launch path to finish")
@@ -318,6 +327,48 @@ print(
     "✓ frozen_background_executable() resolves the installed layout "
     "and returns None when it isn't there"
 )
+
+from_runtime = frozen_background_executable(
+    argv0="C:/Programs/StreamGaffer/background.exe",
+    exists=lambda path: str(path).replace("\\", "/").endswith(
+        "StreamGaffer/background.exe"
+    ),
+)
+assert from_runtime == Path("C:/Programs/StreamGaffer/background.exe").resolve()
+
+print("✓ frozen_background_executable() keeps background.exe as itself")
+
+captured = {}
+
+
+def fake_popen(command, **kwargs):
+
+    captured["command"] = command
+    captured["kwargs"] = kwargs
+    return True
+
+
+spawn_restart_helper(
+    popen=fake_popen,
+    frozen=True,
+    argv0="C:/Programs/StreamGaffer/background.exe",
+    exists=lambda path: str(path).replace("\\", "/").endswith(
+        "background.exe"
+    ),
+)
+assert captured["command"][1] == "--restart-wait"
+assert captured["command"][0].replace("\\", "/").endswith(
+    "StreamGaffer/background.exe"
+)
+
+print("✓ Packaged restart helper relaunches background.exe --restart-wait")
+
+background_source = (
+    Path(__file__).resolve().parents[1] / "background.py"
+).read_text(encoding="utf-8")
+assert "--restart-wait" in background_source
+
+print("✓ background.py accepts the packaged restart-wait flag")
 
 original_argv0 = sys.argv[0]
 sys.frozen = True

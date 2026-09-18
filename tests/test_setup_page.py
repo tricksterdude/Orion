@@ -234,6 +234,7 @@ original_reload = routes.service_status.reload
 original_onboarding = routes.onboarding_assistant
 original_signal_stop = routes.signal_runtime_stop
 original_spawn_helper = routes.spawn_restart_helper
+original_schedule_stop = routes.schedule_runtime_stop
 
 manager = FakeProfileManager()
 routes.setup_profile_manager = manager
@@ -252,6 +253,12 @@ routes.spawn_restart_helper = (
     lambda: restart_calls.__setitem__(
         "spawned",
         restart_calls["spawned"] + 1,
+    )
+)
+routes.schedule_runtime_stop = (
+    lambda: restart_calls.__setitem__(
+        "signalled",
+        restart_calls["signalled"] + 1,
     )
 )
 
@@ -636,6 +643,7 @@ finally:
     routes.onboarding_assistant = original_onboarding
     routes.signal_runtime_stop = original_signal_stop
     routes.spawn_restart_helper = original_spawn_helper
+    routes.schedule_runtime_stop = original_schedule_stop
 
 print()
 print("✓ Orion setup page test passed")

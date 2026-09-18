@@ -21,6 +21,7 @@ $script:Background = Join-Path $script:ProjectRoot "background.py"
 $script:DesktopWindow = Join-Path $script:ProjectRoot "scripts\desktop_window.py"
 $script:IconPath = Join-Path $script:ProjectRoot "assets\orion.ico"
 $script:LauncherScript = Join-Path $script:ProjectRoot "scripts\orion-launch.vbs"
+$script:LauncherScript = Join-Path $script:ProjectRoot "scripts\orion-launch.vbs"
 $script:OrionUrl = "http://127.0.0.1:8765"
 $script:RuntimeMutex = "Local\OrionHomeCinema"
 $script:StopEvents = @(
@@ -85,7 +86,26 @@ function Wait-OrionRuntime {
 
 function Start-OrionRuntime {
     if (Test-OrionRuntime) {
-        return $true
+        return Wait-OrionDashboard
+    }
+
+    $packagedRuntime = Join-Path $script:ProjectRoot "background.exe"
+
+    if (Test-Path -LiteralPath $packagedRuntime -PathType Leaf) {
+        Start-Process `
+            -FilePath $packagedRuntime `
+            -WorkingDirectory $script:ProjectRoot `
+            -WindowStyle Hidden
+
+        $started = Wait-OrionRuntime -Expected $true
+        if ($started) {
+            $started = Wait-OrionDashboard
+        }
+        Write-TrayLog $(
+            if ($started) { "StreamGaffer started." }
+            else { "StreamGaffer did not start within 15 seconds." }
+        )
+        return $started
     }
 
     if (-not (Test-Path -LiteralPath $script:Pythonw -PathType Leaf)) {
@@ -100,6 +120,9 @@ function Start-OrionRuntime {
         -WindowStyle Hidden
 
     $started = Wait-OrionRuntime -Expected $true
+    if ($started) {
+        $started = Wait-OrionDashboard
+    }
     Write-TrayLog $(
         if ($started) { "StreamGaffer started." }
         else { "StreamGaffer did not start within 15 seconds." }
@@ -147,8 +170,69 @@ function Restart-OrionRuntime {
     return Start-OrionRuntime
 }
 
+function Resolve-TrayIcon {
+    $candidates = @(
+        $script:IconPath,
+        (Join-Path $script:ProjectRoot "tray_app\assets\orion.ico"),
+        (Join-Path $script:ProjectRoot "desktop_window\assets\orion.ico")
+    )
+
+    foreach ($path in $candidates) {
+        if (Test-Path -LiteralPath $path -PathType Leaf) {
+            return [System.Drawing.Icon]::new($path)
+        }
+    }
+
+    foreach ($exe in @(
+        (Join-Path $script:ProjectRoot "tray_app\tray_app.exe"),
+        (Join-Path $script:ProjectRoot "background.exe")
+    )) {
+        if (Test-Path -LiteralPath $exe -PathType Leaf) {
+            return [System.Drawing.Icon]::ExtractAssociatedIcon($exe)
+        }
+    }
+
+    return [System.Drawing.SystemIcons]::Application
+}
+
+function Wait-OrionDashboard {
+    param([int]$TimeoutSeconds = 20)
+
+    $timer = [System.Diagnostics.Stopwatch]::StartNew()
+
+    while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+        try {
+            Invoke-WebRequest `
+                -Uri "$($script:OrionUrl)/tray/players" `
+                -UseBasicParsing `
+                -TimeoutSec 2 |
+                Out-Null
+            return $true
+        }
+        catch {
+            Start-Sleep -Milliseconds 250
+        }
+    }
+
+    Write-TrayLog "Dashboard did not answer within $TimeoutSeconds seconds."
+    return $false
+}
+
 function Open-OrionDashboard {
     if (Start-OrionRuntime) {
+        $packagedWindow = Join-Path $script:ProjectRoot (
+            "desktop_window\desktop_window.exe"
+        )
+
+        if (Test-Path -LiteralPath $packagedWindow -PathType Leaf) {
+            Start-Process `
+                -FilePath $packagedWindow `
+                -WorkingDirectory (
+                    [System.IO.Path]::GetDirectoryName($packagedWindow)
+                )
+            return $true
+        }
+
         if (Test-Path -LiteralPath $script:Pythonw -PathType Leaf) {
             Start-Process `
                 -FilePath $script:Pythonw `
@@ -192,17 +276,21 @@ function Update-OrionPlayerMenu {
     $script:PlayerMenuItems = @()
 
     $catalog = Get-OrionPlayerCatalog
+    $insertAt = 2
+    $players = @()
 
-    if ($null -eq $catalog) {
-        return
+    if ($null -ne $catalog) {
+        $players = @($catalog.players)
     }
 
-    $insertAt = 2
+    if ($players.Count -eq 0) {
+        $players = @(
+            @{ id = "stremio"; name = "Stremio"; can_open = $false },
+            @{ id = "nuvio"; name = "Nuvio"; can_open = $false }
+        )
+    }
 
-    foreach ($player in @($catalog.players)) {
-        if (-not $player.available) {
-            continue
-        }
+    foreach ($player in $players) {
 
         $playerItem = [System.Windows.Forms.ToolStripMenuItem]::new(
             "Launch $($player.name)"
@@ -262,7 +350,23 @@ function Invoke-OrionPlayer {
     }
 }
 
+function Get-PackagedTrayCommand {
+    $exe = Join-Path $script:ProjectRoot "tray_app\tray_app.exe"
+
+    if (Test-Path -LiteralPath $exe -PathType Leaf) {
+        return ('"{0}"' -f $exe)
+    }
+
+    return $null
+}
+
 function Get-StartupCommand {
+    $packaged = Get-PackagedTrayCommand
+
+    if ($null -ne $packaged) {
+        return $packaged
+    }
+
     return ('wscript.exe //B //Nologo "{0}"' -f $script:LauncherScript)
 }
 
@@ -404,14 +508,8 @@ try {
     }
 
     $notify = [System.Windows.Forms.NotifyIcon]::new()
-
-    if (Test-Path -LiteralPath $script:IconPath -PathType Leaf) {
-        $trayIcon = [System.Drawing.Icon]::new($script:IconPath)
-        $notify.Icon = $trayIcon
-    }
-    else {
-        $notify.Icon = [System.Drawing.SystemIcons]::Application
-    }
+    $trayIcon = Resolve-TrayIcon
+    $notify.Icon = $trayIcon
     $notify.Text = "StreamGaffer"
     $notify.Visible = $true
 

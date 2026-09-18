@@ -28,6 +28,11 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 - New testers get Start with Windows from the unsigned MSI. If the
   existing cinema `OrionHomeCinema` startup command is already present,
   the MSI leaves it alone.
+- `scripts/tester-wait-for-docker.cmd` waits for Docker Desktop's
+  Linux engine, lists containers, then starts the packaged
+  StreamGaffer tray so testers can discover a copied self-hosted
+  stack. It refuses Windows-container mode, which cannot serve the
+  pipe StreamGaffer uses.
 
 ### Changed
 
@@ -73,6 +78,20 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Fixed
 
+- Packaged Setup Restart now relaunches `background.exe --restart-wait`
+  instead of a missing `.py` helper, and returns the restart reply before
+  the runtime stops, so testers are not told to use the tray after Save
+- Packaged tray Exit hides the notify icon before waiting on the runtime,
+  so the icon does not stay behind after Exit StreamGaffer
+- The unsigned MSI now ships this cinema PC's `orion-tray.ps1` menu and
+  starts it from `tray_app.exe`, so testers get Segoe UI, Launch Stremio
+  / Nuvio as top-level rows, and packaged `background.exe` instead of
+  the old pystray Players submenu
+- Packaged tray icon falls back to the StreamGaffer icon embedded in
+  `tray_app.exe` when `assets\\orion.ico` is not beside the script
+- Packaged tray and native window wait until the dashboard HTTP API
+  answers, so Launch Stremio/Nuvio appear and the window is not a blank
+  off-screen WebView2 surface
 - AIOStreams Stremio detection no longer crashes when `%LOCALAPPDATA%` is
   missing; the provider now treats that as unavailable, matching the Stremio
   controller

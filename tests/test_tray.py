@@ -6,7 +6,9 @@ from app.tray import (
     acquire_tray_lock,
     frozen_desktop_window_executable,
     frozen_tray_icon_path,
+    packaged_cinema_tray_script,
     release_tray_lock,
+    run_packaged_cinema_tray,
 )
 
 
@@ -169,22 +171,43 @@ print("✓ The startup toggle flips StartupRegistration")
 
 class FakeIcon:
 
-    def __init__(self):
+    def __init__(self, events=None):
 
         self.stopped = False
+        self.visible = True
+        self.events = events if events is not None else []
 
     def stop(self):
 
+        self.visible = False
         self.stopped = True
+        self.events.append("icon")
 
 
-icon = FakeIcon()
-app._on_exit(icon=icon)
+exit_order = []
+icon = FakeIcon(events=exit_order)
 
-assert controller.calls[-1] == "stop"
+
+class OrderedController(FakeController):
+
+    def stop(self):
+
+        exit_order.append("runtime")
+        super().stop()
+
+
+ordered = TrayApplication(
+    controller=OrderedController(running=True),
+    startup=startup,
+)
+ordered._on_exit(icon=icon)
+
+assert icon.visible is False
 assert icon.stopped is True
+assert exit_order == ["icon", "runtime"]
+assert ordered.controller.calls[-1] == "stop"
 
-print("✓ Exit stops the runtime and the icon's own event loop")
+print("✓ Exit hides the icon before waiting on the runtime")
 
 
 def empty_catalog():
@@ -289,6 +312,61 @@ assert frozen_icon == (
 )
 
 print("✓ Frozen tray paths resolve the installed MSI layout")
+
+cinema_script = packaged_cinema_tray_script(
+    argv0="C:/Programs/StreamGaffer/tray_app/tray_app.exe",
+    exists=lambda path: str(path).replace("\\", "/").endswith(
+        "orion-tray.ps1"
+    ),
+)
+assert cinema_script == (
+    Path("C:/Programs/StreamGaffer") / "orion-tray.ps1"
+)
+assert packaged_cinema_tray_script(
+    argv0="C:/Programs/StreamGaffer/tray_app/tray_app.exe",
+    exists=lambda _path: False,
+) is None
+
+captured = {}
+
+
+def fake_tray_run(command, **kwargs):
+
+    captured["command"] = command
+    captured["cwd"] = kwargs.get("cwd")
+
+
+assert run_packaged_cinema_tray(
+    open_dashboard=True,
+    runner=fake_tray_run,
+    argv0="C:/Programs/StreamGaffer/tray_app/tray_app.exe",
+    exists=lambda path: str(path).replace("\\", "/").endswith(
+        "orion-tray.ps1"
+    ),
+) is True
+assert captured["command"][0] == "powershell.exe"
+assert captured["command"][1] == "-STA"
+assert captured["command"][-1] == "-OpenDashboard"
+assert str(captured["command"][-2]).replace("\\", "/").endswith(
+    "orion-tray.ps1"
+)
+
+print("✓ Packaged tray_app launches the cinema PowerShell tray")
+
+menu_labels = [
+    getattr(item, "text", None) or str(item)
+    for item in TrayApplication(
+        controller=controller,
+        startup=startup,
+        catalog_fetcher=real_catalog,
+        player_launcher=lambda player_id, token: "done",
+    ).build_menu()
+]
+assert "Players" not in menu_labels
+assert "Launch A" in menu_labels
+assert "Launch B" in menu_labels
+
+print("✓ Fallback pystray menu lists Launch rows instead of a Players submenu")
 
 print()
 print("✓ Tray test passed")
