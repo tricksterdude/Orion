@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
 
   <Package
       Name="StreamGaffer"
@@ -19,6 +20,14 @@
       existing value already points at tray_app.exe, get Start with
       Windows on by default (tray only, no dashboard window).
       Uninstall removes that entry only if this MSI created it.
+      Running the MSI again on an already-installed copy shows
+      Repair or Remove instead of a silent progress bar.
+      First-run answers live under %LOCALAPPDATA%\Orion and are
+      not deleted on uninstall.
+      Do not run Microsoft's WebView2 setup from this MSI: that
+      bootstrapper is itself an MSI, and Windows Installer cannot
+      nest one install inside another. Missing WebView2 is handled
+      when the native window starts (ordinary browser fallback).
     -->
     <MajorUpgrade
         DowngradeErrorMessage="A newer version of StreamGaffer is already installed."
@@ -34,55 +43,26 @@
           Type="raw" />
     </Property>
 
-    <!--
-      Official WebView2 client GUID. A value here means Evergreen or
-      per-user WebView2 is already present, so the unsigned MSI must
-      not launch Microsoft's setup (which can UAC). Missing WebView2
-      is not an install failure: StreamGaffer still installs, and the
-      native window falls back to the ordinary browser.
-    -->
-    <Property Id="WEBVIEW2_HKLM_WOW">
-      <RegistrySearch
-          Id="WebView2HklmWow"
-          Root="HKLM"
-          Key="SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
-          Name="pv"
-          Type="raw" />
-    </Property>
-    <Property Id="WEBVIEW2_HKLM">
-      <RegistrySearch
-          Id="WebView2Hklm"
-          Root="HKLM"
-          Key="SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
-          Name="pv"
-          Type="raw" />
-    </Property>
-    <Property Id="WEBVIEW2_HKCU">
-      <RegistrySearch
-          Id="WebView2Hkcu"
-          Root="HKCU"
-          Key="SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
-          Name="pv"
-          Type="raw" />
-    </Property>
+    <ui:WixUI Id="WixUI_FeatureTree" />
+    <WixVariable
+        Id="WixUILicenseRtf"
+        Value="$(var.ProjectRoot)\packaging\wix\License.rtf" />
 
-    <Binary Id="WebView2Setup" SourceFile="$(var.WebView2Bootstrapper)" />
     <CustomAction
-        Id="InstallWebView2"
-        BinaryRef="WebView2Setup"
-        ExeCommand="/silent /install"
-        Execute="deferred"
+        Id="LaunchStreamGaffer"
+        Directory="TRAYAPPFOLDER"
+        ExeCommand="&quot;[TRAYAPPFOLDER]tray_app.exe&quot; --open-dashboard"
         Impersonate="yes"
-        Return="ignore" />
+        Return="asyncNoWait" />
     <InstallExecuteSequence>
       <Custom
-          Action="InstallWebView2"
-          After="InstallFiles"
-          Condition="NOT WEBVIEW2_HKLM_WOW AND NOT WEBVIEW2_HKLM AND NOT WEBVIEW2_HKCU" />
+          Action="LaunchStreamGaffer"
+          After="InstallFinalize"
+          Condition="NOT Installed OR REINSTALL" />
     </InstallExecuteSequence>
 
     <StandardDirectory Id="LocalAppDataFolder">
-      <Directory Id="ProgramsFolder" Name="Programs">
+      <Directory Id="PerUserProgramsFolder" Name="Programs">
         <Directory Id="APPFOLDER" Name="StreamGaffer">
           <Directory Id="DESKTOPWINDOWFOLDER" Name="desktop_window" />
           <Directory Id="TRAYAPPFOLDER" Name="tray_app" />

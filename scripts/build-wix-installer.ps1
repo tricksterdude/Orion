@@ -104,23 +104,6 @@ function Get-MsiLongFileNames {
     return $names
 }
 
-function Get-WebView2Bootstrapper {
-    param([string]$Destination)
-
-    $url = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
-    New-Item -ItemType Directory -Path (Split-Path -Parent $Destination) -Force |
-        Out-Null
-    Write-Host "Downloading Microsoft WebView2 Evergreen bootstrapper..."
-    Invoke-WebRequest -Uri $url -OutFile $Destination -UseBasicParsing
-    if (-not (Test-Path -LiteralPath $Destination -PathType Leaf)) {
-        throw "WebView2 bootstrapper download produced no file at $Destination."
-    }
-    if ((Get-Item -LiteralPath $Destination).Length -lt 1024) {
-        throw "WebView2 bootstrapper download looks empty: $Destination"
-    }
-    return $Destination
-}
-
 if (-not $SkipNuitka) {
     Write-Host "Compiling background.exe, desktop_window.exe and tray_app.exe with Nuitka..."
     & (Join-Path $PSScriptRoot "build-nuitka-standalone.ps1") -OutputDirectory $script:NuitkaOutputRoot
@@ -145,10 +128,6 @@ if (-not $versionLine) {
 $script:ProductVersion = $versionLine.Matches[0].Groups[1].Value
 Write-Host "Packaging unsigned StreamGaffer $script:ProductVersion (SmartScreen warnings expected)..."
 
-$webview2Setup = Join-Path $script:WixOutputRoot "MicrosoftEdgeWebView2Setup.exe"
-Get-WebView2Bootstrapper -Destination $webview2Setup | Out-Null
-$webview2Sha = (Get-FileHash -LiteralPath $webview2Setup -Algorithm SHA256).Hash.ToLowerInvariant()
-
 dotnet build $script:WixProject `
     --configuration Release `
     --output $script:WixOutputRoot `
@@ -156,8 +135,7 @@ dotnet build $script:WixProject `
     "/p:ProjectRoot=$script:ProjectRoot" `
     "/p:BackgroundDistDir=$(Join-Path $script:NuitkaOutputRoot 'background.dist')" `
     "/p:DesktopWindowDistDir=$(Join-Path $script:NuitkaOutputRoot 'desktop_window.dist')" `
-    "/p:TrayAppDistDir=$(Join-Path $script:NuitkaOutputRoot 'tray_app.dist')" `
-    "/p:WebView2Bootstrapper=$webview2Setup"
+    "/p:TrayAppDistDir=$(Join-Path $script:NuitkaOutputRoot 'tray_app.dist')"
 
 if ($LASTEXITCODE -ne 0) {
     throw "WiX packaging failed."
@@ -199,9 +177,6 @@ $manifest = [ordered]@{
     nuitka_version = "$nuitkaVersion"
     artifact = "StreamGaffer.msi"
     sha256 = $sha256
-    webview2_bootstrapper = "MicrosoftEdgeWebView2Setup.exe"
-    webview2_bootstrapper_sha256 = $webview2Sha
-    webview2_bootstrapper_install = "skipped when WebView2 is already present; otherwise /silent /install as the current user, Administrator only if Windows asks"
 }
 $manifest | ConvertTo-Json | Set-Content -LiteralPath $manifestPath -Encoding utf8
 
