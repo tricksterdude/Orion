@@ -61,10 +61,22 @@ assert "NOT Installed OR REINSTALL" in package
 assert "License.rtf" in package
 assert "PerUserProgramsFolder" in package
 assert "asyncNoWait" in package
+assert "CloseApplication" in package
+assert 'Target="tray_app.exe"' in package
+assert 'Target="desktop_window.exe"' in package
+assert "StopPackagedRuntime" in package
+assert "stop-packaged-runtime.ps1" in package
+assert r"\Programs\StreamGaffer" in (
+    root / "packaging" / "wix" / "stop-packaged-runtime.ps1"
+).read_text(encoding="utf-8")
+assert "orion-tray.ps1" not in (
+    root / "packaging" / "wix" / "stop-packaged-runtime.ps1"
+).read_text(encoding="utf-8")
 
 print("✓ WiX package is per-user, unsigned, and uses the StreamGaffer icon")
 print("✓ Installer does not nest Microsoft WebView2 setup inside the MSI")
 print("✓ Installer shows a UI, offers Repair or Remove on an existing copy, and launches StreamGaffer when it finishes")
+print("✓ Uninstall stops only the packaged StreamGaffer processes so the tray icon can go")
 print("✓ Start with Windows is on for new testers and skipped when cinema startup already exists")
 
 assert "signed = $false" in wix
@@ -77,7 +89,9 @@ assert "WebView2Bootstrapper" not in wix
 assert "WixToolset.Sdk/7.0.0" in project
 assert "ICE38;ICE64" in project
 assert "WixToolset.UI.wixext" in project
+assert "WixToolset.Util.wixext" in project
 assert (root / "packaging" / "wix" / "License.rtf").is_file()
+assert (root / "packaging" / "wix" / "stop-packaged-runtime.ps1").is_file()
 
 print("✓ WiX build records unsigned status and inspects the MSI payload")
 print()
