@@ -112,13 +112,22 @@ upgrade rollback and a conventional Windows uninstaller.
 
 `scripts/build-wix-installer.ps1` builds the per-user `StreamGaffer.msi`.
 It is deliberately unsigned. Windows SmartScreen warnings are expected.
+The installer shows a short license page, then progress, and launches
+StreamGaffer when it finishes. Running the same MSI while StreamGaffer
+is already installed offers **Repair** or **Remove**, then launches
+the app after a repair.
 
-The installer looks for the Microsoft WebView2 Runtime (the same engine
-used by the native window). If WebView2 is already present, nothing extra
-is installed. If it is missing, the MSI tries Microsoft's Evergreen
-WebView2 setup as the current user. Windows may ask for Administrator for
-that one step. Declining it does not roll back StreamGaffer: the dashboard
-still opens in an ordinary browser until WebView2 is installed.
+First-run answers and the local profile stay under
+`%LOCALAPPDATA%\Orion`. Uninstalling the MSI does **not** delete that
+folder, so a reinstall keeps the previous setup. Delete that folder
+only if you want a clean first-run on that PC.
+
+The native window looks for the Microsoft WebView2 Runtime when it
+starts. The MSI does **not** run Microsoft's WebView2 setup during
+install: that bootstrapper is itself an installer, and Windows cannot
+run one MSI inside another. If WebView2 is missing, StreamGaffer still
+installs and the dashboard opens in an ordinary browser until WebView2
+is installed from Microsoft.
 
 The MSI turns **Start with Windows** on for a new tester (tray only, no
 dashboard). If `OrionHomeCinema` is already in the current-user Run key —

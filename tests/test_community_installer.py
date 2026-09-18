@@ -53,15 +53,18 @@ assert "&quot;[TRAYAPPFOLDER]tray_app.exe&quot;" in package
 assert "LocalAppDataFolder" in package
 assert "Privileged" not in package
 assert 'InstallScope="perMachine"' not in package
-assert "WEBVIEW2_HKLM_WOW" in package
-assert 'Type="raw"' in package
-assert "InstallWebView2" in package
-assert "/silent /install" in package
-assert "F3017226-FE2A-4295-8BDF-00C3A9A7E4C5" in package
-assert "Return=\"ignore\"" in package or 'Return="ignore"' in package
+assert "InstallWebView2" not in package
+assert "MicrosoftEdgeWebView2Setup" not in package
+assert "WixUI_FeatureTree" in package
+assert "LaunchStreamGaffer" in package
+assert "NOT Installed OR REINSTALL" in package
+assert "License.rtf" in package
+assert "PerUserProgramsFolder" in package
+assert "asyncNoWait" in package
 
 print("✓ WiX package is per-user, unsigned, and uses the StreamGaffer icon")
-print("✓ Installer detects WebView2 and only offers Microsoft setup when it is missing")
+print("✓ Installer does not nest Microsoft WebView2 setup inside the MSI")
+print("✓ Installer shows a UI, offers Repair or Remove on an existing copy, and launches StreamGaffer when it finishes")
 print("✓ Start with Windows is on for new testers and skipped when cinema startup already exists")
 
 assert "signed = $false" in wix
@@ -69,12 +72,12 @@ assert "community-unsigned" in wix
 assert "SmartScreen warnings expected" in wix
 assert "Get-MsiLongFileNames" in wix
 assert "Assert-NoFirstPartyPythonInDist" in wix
-assert "Get-WebView2Bootstrapper" in wix
-assert "LinkId=2124703" in wix
-assert "WebView2Bootstrapper" in wix
+assert "Get-WebView2Bootstrapper" not in wix
+assert "WebView2Bootstrapper" not in wix
 assert "WixToolset.Sdk/7.0.0" in project
 assert "ICE38;ICE64" in project
-assert "WebView2Bootstrapper" in project
+assert "WixToolset.UI.wixext" in project
+assert (root / "packaging" / "wix" / "License.rtf").is_file()
 
 print("✓ WiX build records unsigned status and inspects the MSI payload")
 print()

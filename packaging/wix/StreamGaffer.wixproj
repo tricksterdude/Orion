@@ -10,8 +10,7 @@
       ProjectRoot=$(ProjectRoot);
       BackgroundDistDir=$(BackgroundDistDir);
       DesktopWindowDistDir=$(DesktopWindowDistDir);
-      TrayAppDistDir=$(TrayAppDistDir);
-      WebView2Bootstrapper=$(WebView2Bootstrapper)
+      TrayAppDistDir=$(TrayAppDistDir)
     </DefineConstants>
     <!--
       ICE38/ICE64: MSI's strict validation wants every component
@@ -26,5 +25,9 @@
     -->
     <SuppressIces>ICE38;ICE64</SuppressIces>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="7.0.0" />
+  </ItemGroup>
 
 </Project>

@@ -15,11 +15,13 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 - Unsigned per-user `StreamGaffer.msi` community installer path (MSVC
   Nuitka standalone + WiX). The payload is inspected so first-party
   `.py` source is not shipped; SmartScreen warnings are expected.
-- The community MSI detects Microsoft WebView2 at install time. If it
-  is missing, the installer tries Microsoft's Evergreen setup as the
-  current user (Windows may still ask for Administrator). StreamGaffer
-  still installs if that setup is declined, and the native window
-  falls back to the ordinary browser.
+- The community MSI does not run Microsoft's WebView2 setup during
+  install (that nested installer can abort with no error). Missing
+  WebView2 is still handled when the native window starts, and the
+  dashboard falls back to the ordinary browser.
+- The unsigned MSI uses a standard installer UI. Running that MSI
+  again offers Repair or Remove, and StreamGaffer launches when
+  install or repair finishes.
 - New testers get Start with Windows from the unsigned MSI. If the
   existing cinema `OrionHomeCinema` startup command is already present,
   the MSI leaves it alone.
