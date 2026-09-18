@@ -23,7 +23,8 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   again offers Repair or Remove, and StreamGaffer launches when
   install or repair finishes. Repair and uninstall stop the packaged
   tray and runtime first so Windows does not show Files in Use, and
-  the notification icon does not stay behind.
+  the notification icon does not stay behind. That stop uses a
+  windowless script so opening the MSI does not flash a console.
 - New testers get Start with Windows from the unsigned MSI. If the
   existing cinema `OrionHomeCinema` startup command is already present,
   the MSI leaves it alone.
