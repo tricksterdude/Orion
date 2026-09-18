@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
-     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
 
   <Package
       Name="StreamGaffer"
@@ -19,7 +20,9 @@
       no existing OrionHomeCinema Run value, or an upgrade whose
       existing value already points at tray_app.exe, get Start with
       Windows on by default (tray only, no dashboard window).
-      Uninstall removes that entry only if this MSI created it.
+      Uninstall stops only the packaged tray, window, and runtime
+      under Programs\StreamGaffer so the notification icon does not
+      stay behind. It does not stop a source-install cinema tray.
       Running the MSI again on an already-installed copy shows
       Repair or Remove instead of a silent progress bar.
       First-run answers live under %LOCALAPPDATA%\Orion and are
@@ -48,6 +51,29 @@
         Id="WixUILicenseRtf"
         Value="$(var.ProjectRoot)\packaging\wix\License.rtf" />
 
+    <util:CloseApplication
+        Id="CloseTrayApp"
+        Target="tray_app.exe"
+        CloseMessage="yes"
+        EndSessionMessage="yes"
+        Timeout="5000"
+        TerminateProcess="1"
+        RebootPrompt="no" />
+    <util:CloseApplication
+        Id="CloseDesktopWindow"
+        Target="desktop_window.exe"
+        CloseMessage="yes"
+        EndSessionMessage="yes"
+        Timeout="5000"
+        TerminateProcess="1"
+        RebootPrompt="no" />
+
+    <CustomAction
+        Id="StopPackagedRuntime"
+        Directory="System64Folder"
+        ExeCommand="WindowsPowerShell\v1.0\powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[APPFOLDER]stop-packaged-runtime.ps1&quot;"
+        Impersonate="yes"
+        Return="ignore" />
     <CustomAction
         Id="LaunchStreamGaffer"
         Directory="TRAYAPPFOLDER"
@@ -55,6 +81,10 @@
         Impersonate="yes"
         Return="asyncNoWait" />
     <InstallExecuteSequence>
+      <Custom
+          Action="StopPackagedRuntime"
+          Before="RemoveFiles"
+          Condition="Installed AND (REMOVE=&quot;ALL&quot; OR UPGRADINGPRODUCTCODE)" />
       <Custom
           Action="LaunchStreamGaffer"
           After="InstallFinalize"
@@ -85,6 +115,11 @@
     <ComponentGroup Id="BackgroundFiles" Directory="APPFOLDER">
       <Files Include="$(var.BackgroundDistDir)\**" />
     </ComponentGroup>
+    <Component Id="StopPackagedRuntimeScript" Directory="APPFOLDER">
+      <File
+          Source="$(var.ProjectRoot)\packaging\wix\stop-packaged-runtime.ps1"
+          KeyPath="yes" />
+    </Component>
     <ComponentGroup Id="DesktopWindowFiles" Directory="DESKTOPWINDOWFOLDER">
       <Files Include="$(var.DesktopWindowDistDir)\**" />
     </ComponentGroup>
@@ -129,6 +164,7 @@
 
     <Feature Id="MainFeature" Title="StreamGaffer" Level="1">
       <ComponentGroupRef Id="BackgroundFiles" />
+      <ComponentRef Id="StopPackagedRuntimeScript" />
       <ComponentGroupRef Id="DesktopWindowFiles" />
       <ComponentGroupRef Id="TrayAppFiles" />
       <ComponentRef Id="StartMenuShortcut" />
