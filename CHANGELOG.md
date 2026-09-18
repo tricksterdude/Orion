@@ -21,7 +21,8 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   dashboard falls back to the ordinary browser.
 - The unsigned MSI uses a standard installer UI. Running that MSI
   again offers Repair or Remove, and StreamGaffer launches when
-  install or repair finishes. Uninstall stops the packaged tray so
+  install or repair finishes. Repair and uninstall stop the packaged
+  tray and runtime first so Windows does not show Files in Use, and
   the notification icon does not stay behind.
 - New testers get Start with Windows from the unsigned MSI. If the
   existing cinema `OrionHomeCinema` startup command is already present,

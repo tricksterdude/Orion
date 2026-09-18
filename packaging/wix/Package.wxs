@@ -20,9 +20,11 @@
       no existing OrionHomeCinema Run value, or an upgrade whose
       existing value already points at tray_app.exe, get Start with
       Windows on by default (tray only, no dashboard window).
-      Uninstall stops only the packaged tray, window, and runtime
-      under Programs\StreamGaffer so the notification icon does not
-      stay behind. It does not stop a source-install cinema tray.
+      Uninstall and Repair stop only the packaged tray, window, and
+      runtime under Programs\StreamGaffer before files are changed,
+      so Windows does not show Files in Use and the notification
+      icon does not stay behind. It does not stop a source-install
+      cinema tray.
       Running the MSI again on an already-installed copy shows
       Repair or Remove instead of a silent progress bar.
       First-run answers live under %LOCALAPPDATA%\Orion and are
@@ -58,6 +60,7 @@
         EndSessionMessage="yes"
         Timeout="5000"
         TerminateProcess="1"
+        PromptToContinue="no"
         RebootPrompt="no" />
     <util:CloseApplication
         Id="CloseDesktopWindow"
@@ -66,6 +69,7 @@
         EndSessionMessage="yes"
         Timeout="5000"
         TerminateProcess="1"
+        PromptToContinue="no"
         RebootPrompt="no" />
 
     <CustomAction
@@ -83,13 +87,19 @@
     <InstallExecuteSequence>
       <Custom
           Action="StopPackagedRuntime"
-          Before="RemoveFiles"
-          Condition="Installed AND (REMOVE=&quot;ALL&quot; OR UPGRADINGPRODUCTCODE)" />
+          Before="InstallValidate"
+          Condition="Installed" />
       <Custom
           Action="LaunchStreamGaffer"
           After="InstallFinalize"
           Condition="NOT Installed OR REINSTALL" />
     </InstallExecuteSequence>
+    <InstallUISequence>
+      <Custom
+          Action="StopPackagedRuntime"
+          Before="ExecuteAction"
+          Condition="Installed" />
+    </InstallUISequence>
 
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="PerUserProgramsFolder" Name="Programs">
