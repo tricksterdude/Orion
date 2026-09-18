@@ -68,12 +68,16 @@ assert "StopPackagedRuntime" in package
 assert "Before=\"InstallValidate\"" in package or 'Before="InstallValidate"' in package
 assert 'Condition="Installed"' in package
 assert "PromptToContinue" in package
-assert "stop-packaged-runtime.ps1" in package
+assert "stop-packaged-runtime.vbs" in package
+assert "wscript.exe" in package
+assert "//B" in package
+assert "powershell.exe" not in package
+assert "InstallUISequence" not in package
 assert r"\Programs\StreamGaffer" in (
-    root / "packaging" / "wix" / "stop-packaged-runtime.ps1"
+    root / "packaging" / "wix" / "stop-packaged-runtime.vbs"
 ).read_text(encoding="utf-8")
 assert "orion-tray.ps1" not in (
-    root / "packaging" / "wix" / "stop-packaged-runtime.ps1"
+    root / "packaging" / "wix" / "stop-packaged-runtime.vbs"
 ).read_text(encoding="utf-8")
 
 print("✓ WiX package is per-user, unsigned, and uses the StreamGaffer icon")
@@ -94,7 +98,7 @@ assert "ICE38;ICE64" in project
 assert "WixToolset.UI.wixext" in project
 assert "WixToolset.Util.wixext" in project
 assert (root / "packaging" / "wix" / "License.rtf").is_file()
-assert (root / "packaging" / "wix" / "stop-packaged-runtime.ps1").is_file()
+assert (root / "packaging" / "wix" / "stop-packaged-runtime.vbs").is_file()
 
 print("✓ WiX build records unsigned status and inspects the MSI payload")
 print()

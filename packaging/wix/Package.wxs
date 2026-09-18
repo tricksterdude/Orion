@@ -75,7 +75,7 @@
     <CustomAction
         Id="StopPackagedRuntime"
         Directory="System64Folder"
-        ExeCommand="WindowsPowerShell\v1.0\powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[APPFOLDER]stop-packaged-runtime.ps1&quot;"
+        ExeCommand="wscript.exe //B //Nologo &quot;[APPFOLDER]stop-packaged-runtime.vbs&quot;"
         Impersonate="yes"
         Return="ignore" />
     <CustomAction
@@ -94,12 +94,6 @@
           After="InstallFinalize"
           Condition="NOT Installed OR REINSTALL" />
     </InstallExecuteSequence>
-    <InstallUISequence>
-      <Custom
-          Action="StopPackagedRuntime"
-          Before="ExecuteAction"
-          Condition="Installed" />
-    </InstallUISequence>
 
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="PerUserProgramsFolder" Name="Programs">
@@ -127,7 +121,7 @@
     </ComponentGroup>
     <Component Id="StopPackagedRuntimeScript" Directory="APPFOLDER">
       <File
-          Source="$(var.ProjectRoot)\packaging\wix\stop-packaged-runtime.ps1"
+          Source="$(var.ProjectRoot)\packaging\wix\stop-packaged-runtime.vbs"
           KeyPath="yes" />
     </Component>
     <ComponentGroup Id="DesktopWindowFiles" Directory="DESKTOPWINDOWFOLDER">
