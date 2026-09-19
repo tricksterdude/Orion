@@ -150,6 +150,7 @@
         <Directory Id="APPFOLDER" Name="StreamGaffer">
           <Directory Id="DESKTOPWINDOWFOLDER" Name="desktop_window" />
           <Directory Id="TRAYAPPFOLDER" Name="tray_app" />
+          <Directory Id="FFPROBEFOLDER" Name="ffprobe" />
         </Directory>
       </Directory>
       <Directory Id="ORIONAPPDATAFOLDER" Name="Orion" />
@@ -208,6 +209,19 @@
     <ComponentGroup Id="TrayAppFiles" Directory="TRAYAPPFOLDER">
       <Files Include="$(var.TrayAppDistDir)\**" />
     </ComponentGroup>
+    <ComponentGroup Id="FfprobeFiles" Directory="FFPROBEFOLDER">
+      <Files Include="$(var.FfprobeBundleDir)\**" />
+    </ComponentGroup>
+    <Component Id="FfprobeFolderCleanup" Directory="FFPROBEFOLDER">
+      <RemoveFolder Id="RemoveFfprobeFolder" On="uninstall" />
+      <RegistryValue
+          Root="HKCU"
+          Key="Software\StreamGaffer"
+          Name="FfprobeBundleInstalled"
+          Type="integer"
+          Value="1"
+          KeyPath="yes" />
+    </Component>
     <Component Id="StartMenuShortcut" Directory="APPSTARTMENUFOLDER">
       <Shortcut
           Id="StreamGafferShortcut"
@@ -252,6 +266,8 @@
       <ComponentRef Id="UserDataLocation" />
       <ComponentGroupRef Id="DesktopWindowFiles" />
       <ComponentGroupRef Id="TrayAppFiles" />
+      <ComponentGroupRef Id="FfprobeFiles" />
+      <ComponentRef Id="FfprobeFolderCleanup" />
       <ComponentRef Id="StartMenuShortcut" />
       <ComponentRef Id="StartWithWindows" />
     </Feature>

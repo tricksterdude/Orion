@@ -1,6 +1,7 @@
 param(
     [switch]$SkipNuitka,
     [string]$NuitkaOutputDirectory = "",
+    [string]$FfprobeBundleDirectory = "",
     [string]$OutputDirectory = ""
 )
 
@@ -19,6 +20,12 @@ $script:WixOutputRoot = if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
     [System.IO.Path]::GetFullPath($OutputDirectory)
 }
 $script:WixProject = Join-Path $script:ProjectRoot "packaging\wix\StreamGaffer.wixproj"
+$script:FfprobeDefinitionPath = Join-Path $script:ProjectRoot "packaging\ffprobe\bundle.json"
+$script:FfprobeBundleRoot = if ([string]::IsNullOrWhiteSpace($FfprobeBundleDirectory)) {
+    Join-Path $script:ProjectRoot "build\ffprobe-bundle"
+} else {
+    [System.IO.Path]::GetFullPath($FfprobeBundleDirectory)
+}
 $script:FirstPartyPythonPrefixes = @(
     "app\",
     "app/",
@@ -120,6 +127,19 @@ foreach ($distName in @("background.dist", "desktop_window.dist", "tray_app.dist
     Assert-NoFirstPartyPythonInDist -DistDirectory $distPath
 }
 
+Write-Host "Preparing the pinned LGPL FFprobe bundle..."
+& (Join-Path $PSScriptRoot "fetch-ffprobe.ps1") `
+    -OutputDirectory $script:FfprobeBundleRoot
+if ($LASTEXITCODE -ne 0) {
+    throw "FFprobe bundle preparation failed."
+}
+$ffprobeDefinition = Get-Content -LiteralPath $script:FfprobeDefinitionPath -Raw |
+    ConvertFrom-Json
+$ffprobeBundleSize = (
+    Get-ChildItem -LiteralPath $script:FfprobeBundleRoot -File |
+    Measure-Object -Property Length -Sum
+).Sum
+
 $versionModule = Join-Path $script:ProjectRoot "config\version.py"
 $versionLine = Select-String -LiteralPath $versionModule -Pattern '^VERSION\s*=\s*"([^"]+)"'
 if (-not $versionLine) {
@@ -135,7 +155,8 @@ dotnet build $script:WixProject `
     "/p:ProjectRoot=$script:ProjectRoot" `
     "/p:BackgroundDistDir=$(Join-Path $script:NuitkaOutputRoot 'background.dist')" `
     "/p:DesktopWindowDistDir=$(Join-Path $script:NuitkaOutputRoot 'desktop_window.dist')" `
-    "/p:TrayAppDistDir=$(Join-Path $script:NuitkaOutputRoot 'tray_app.dist')"
+    "/p:TrayAppDistDir=$(Join-Path $script:NuitkaOutputRoot 'tray_app.dist')" `
+    "/p:FfprobeBundleDir=$script:FfprobeBundleRoot"
 
 if ($LASTEXITCODE -ne 0) {
     throw "WiX packaging failed."
@@ -147,6 +168,21 @@ if (-not (Test-Path -LiteralPath $msiPath -PathType Leaf)) {
 }
 
 $msiFiles = Get-MsiLongFileNames -MsiPath $msiPath
+$requiredFfprobeFiles = @(
+    @($ffprobeDefinition.files | ForEach-Object { [string]$_.name }) +
+    "THIRD-PARTY-NOTICES.txt" +
+    "FFPROBE-BUNDLE.json"
+)
+foreach ($requiredFile in $requiredFfprobeFiles) {
+    if ($msiFiles -notcontains $requiredFile) {
+        throw "The MSI is missing required FFprobe file $requiredFile."
+    }
+}
+foreach ($forbiddenFile in $ffprobeDefinition.excluded_executables) {
+    if ($msiFiles -contains [string]$forbiddenFile) {
+        throw "The MSI contains forbidden executable $forbiddenFile."
+    }
+}
 $leakedMsi = @($msiFiles | Where-Object { Test-FirstPartyPythonMsiFileName -Name $_ })
 if ($leakedMsi.Count -gt 0) {
     throw "First-party Python source is present in the MSI File table: $($leakedMsi -join '; ')"
@@ -176,9 +212,23 @@ $manifest = [ordered]@{
     source_commit = "$sourceCommit"
     nuitka_version = "$nuitkaVersion"
     artifact = "StreamGaffer.msi"
+    artifact_bytes = (Get-Item -LiteralPath $msiPath).Length
     sha256 = $sha256
+    ffprobe = [ordered]@{
+        version = $ffprobeDefinition.version
+        architecture = $ffprobeDefinition.architecture
+        license = $ffprobeDefinition.license
+        installed_bytes = $ffprobeBundleSize
+        provider = $ffprobeDefinition.provider
+        archive = $ffprobeDefinition.archive
+        source = $ffprobeDefinition.source
+        build_recipe = $ffprobeDefinition.build_recipe
+        files = $ffprobeDefinition.files
+        excluded_executables = $ffprobeDefinition.excluded_executables
+    }
 }
-$manifest | ConvertTo-Json | Set-Content -LiteralPath $manifestPath -Encoding utf8
+$manifest | ConvertTo-Json -Depth 8 |
+    Set-Content -LiteralPath $manifestPath -Encoding utf8
 
 Write-Host ""
 Write-Host "UNSIGNED community MSI (SmartScreen warnings expected)"

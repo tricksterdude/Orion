@@ -153,6 +153,32 @@ class CommandRunner:
         )
 
 
+class TimeoutRunner:
+
+    def __init__(self, succeeds_after=None):
+
+        self.succeeds_after = succeeds_after
+        self.calls = []
+
+    def __call__(self, command, timeout):
+
+        self.calls.append((command, timeout))
+
+        if (
+            self.succeeds_after is None
+            or len(self.calls) <= self.succeeds_after
+        ):
+
+            raise subprocess.TimeoutExpired(command, timeout)
+
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            stdout="available",
+            stderr="",
+        )
+
+
 def write_config(root, filename, data):
 
     config_directory = root / "config"
@@ -212,12 +238,16 @@ def build_diagnostics(
     audio_output=None,
     receiver_manager=None,
     clock=None,
+    ffprobe_bundle_missing=None,
 ):
 
     return SystemDiagnostics(
         project_root=root,
         docker_resolver=lambda: "docker.exe",
         ffprobe_resolver=lambda: "ffprobe.exe",
+        ffprobe_bundle_missing=(
+            ffprobe_bundle_missing or (lambda: False)
+        ),
         display_factory=FakeDisplay,
         audio_output_factory=(
             lambda: audio_output or FakeAudioOutput()
@@ -441,6 +471,47 @@ try:
     ] == 2
 
     print("✓ Missing Docker and FFprobe require action")
+
+    damaged_installation = build_diagnostics(
+        root,
+        ffprobe_bundle_missing=lambda: True,
+    )._ffprobe_check()
+
+    assert damaged_installation["status"] == "action_required"
+    assert "bundled FFprobe is missing" in damaged_installation["summary"]
+    assert "Repair" in damaged_installation["guidance"]
+
+    source_missing = build_diagnostics(
+        root,
+        command_runner=CommandRunner(failures={"ffprobe"}),
+        ffprobe_bundle_missing=lambda: False,
+    )._ffprobe_check()
+
+    assert "bundled" not in source_missing["summary"]
+    assert "Install FFmpeg" in source_missing["guidance"]
+
+    print("✓ Only a packaged missing bundle is described as damaged")
+
+    retry_runner = TimeoutRunner(succeeds_after=1)
+    retry_check = build_diagnostics(
+        root,
+        command_runner=retry_runner,
+    )._ffprobe_check()
+
+    assert retry_check["status"] == "healthy"
+    assert [timeout for _, timeout in retry_runner.calls] == [5, 20]
+
+    waiting_runner = TimeoutRunner()
+    waiting_check = build_diagnostics(
+        root,
+        command_runner=waiting_runner,
+    )._ffprobe_check()
+
+    assert waiting_check["status"] == "warning"
+    assert "still starting" in waiting_check["summary"]
+    assert [timeout for _, timeout in waiting_runner.calls] == [5, 20]
+
+    print("✓ Diagnostics alone tolerates first-run antivirus delay")
 
     offline_snapshot = diagnostics.run(
         services=[
