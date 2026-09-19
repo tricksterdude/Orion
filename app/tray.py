@@ -6,6 +6,7 @@ from pathlib import Path
 
 import requests
 
+from app.desktop_window import close_existing_window
 from app.lifecycle import (
     OrionLifecycleController,
     StartupRegistration,
@@ -201,6 +202,7 @@ class TrayApplication:
         icon_factory=None,
         catalog_fetcher=None,
         player_launcher=None,
+        window_closer=None,
     ):
 
         self.controller = controller or OrionLifecycleController(
@@ -210,6 +212,7 @@ class TrayApplication:
         self._icon_factory = icon_factory
         self._catalog_fetcher = catalog_fetcher or fetch_player_catalog
         self._player_launcher = player_launcher or launch_player
+        self._window_closer = window_closer or close_existing_window
         self.icon = None
 
     def _status_text(self, _item=None):
@@ -261,6 +264,11 @@ class TrayApplication:
             except Exception:
                 pass
             target.stop()
+
+        try:
+            self._window_closer()
+        except Exception:
+            pass
 
         self.controller.stop()
 

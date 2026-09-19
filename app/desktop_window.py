@@ -1,9 +1,11 @@
 import ctypes
 import os
+import sys
 import time
 import urllib.error
 import urllib.request
 import webbrowser
+from pathlib import Path
 
 from app.product_identity import dashboard_url
 from app.webview2 import (
@@ -16,6 +18,7 @@ WINDOW_TITLE = "StreamGaffer"
 WINDOW_MUTEX_NAME = "Local\\StreamGafferWindow"
 ERROR_ALREADY_EXISTS = 183
 SW_RESTORE = 9
+WM_CLOSE = 0x0010
 WINDOW_WIDTH = 1280
 WINDOW_HEIGHT = 800
 WINDOW_X = 80
@@ -102,6 +105,48 @@ def focus_existing_window(user32=None):
     return True
 
 
+def close_existing_window(user32=None):
+
+    if os.name != "nt":
+
+        return False
+
+    selected = user32 or _user32()
+    hwnd = selected.FindWindowW(None, WINDOW_TITLE)
+
+    if not hwnd:
+
+        return False
+
+    selected.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+    return True
+
+
+def window_icon_path(argv0=None, exists=None):
+
+    is_file = exists or (lambda path: Path(path).is_file())
+    launched = Path(argv0 or sys.argv[0]).resolve()
+    roots = [Path(__file__).resolve().parents[1]]
+
+    if launched.suffix.casefold() == ".exe":
+        roots.extend((launched.parent, launched.parent.parent))
+
+    seen = set()
+
+    for root in roots:
+        candidate = (root / "assets" / "orion.ico").resolve()
+
+        if candidate in seen:
+            continue
+
+        seen.add(candidate)
+
+        if is_file(candidate):
+            return candidate
+
+    return None
+
+
 def run(
     webview_module=None,
     kernel32=None,
@@ -110,6 +155,7 @@ def run(
     runtime_available=None,
     missing_notifier=None,
     wait=None,
+    icon_path=None,
 ):
     """Open the StreamGaffer dashboard in a native window.
 
@@ -167,7 +213,13 @@ def run(
             minimized=False,
             hidden=False,
         )
-        webview.start()
+        selected_icon = (
+            icon_path if icon_path is not None else window_icon_path()
+        )
+        if selected_icon:
+            webview.start(icon=str(selected_icon))
+        else:
+            webview.start()
 
     except Exception:
 

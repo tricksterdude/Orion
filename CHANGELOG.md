@@ -91,6 +91,11 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   to **Run Cinema Checkup** while ordinary notes remain.
 - After Setup Restart, the native window reloads automatically instead
   of asking testers to refresh a page that has no refresh control.
+- Tray Exit closes the native StreamGaffer window so the taskbar button
+  does not stay behind after the tray icon is gone.
+- The cinema source-tree native window uses `assets\\orion.ico` instead
+  of the generic pythonw taskbar icon. Packaged `desktop_window.exe`
+  already carried that icon from the Nuitka build.
 - Cinema screen setup now lists every active Windows display target,
   including a cloned HDMI TV that the old monitor-0 enumerator hid
   behind the DisplayPort PC monitor's name.

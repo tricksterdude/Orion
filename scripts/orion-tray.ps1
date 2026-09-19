@@ -439,6 +439,69 @@ function Set-StartupEnabled {
     }
 }
 
+function Close-OrionDesktopWindow {
+    try {
+        $hwnd = [OrionTrayDpi]::FindWindowW($null, "StreamGaffer")
+        if ($hwnd -ne [IntPtr]::Zero) {
+            [void][OrionTrayDpi]::PostMessageW(
+                $hwnd,
+                0x0010,
+                [IntPtr]::Zero,
+                [IntPtr]::Zero
+            )
+            Start-Sleep -Milliseconds 400
+        }
+    }
+    catch {
+    }
+
+    $root = $script:ProjectRoot.TrimEnd("\") + "\"
+
+    try {
+        Get-CimInstance Win32_Process -ErrorAction Stop |
+            ForEach-Object {
+                $path = [string]$_.ExecutablePath
+                $command = [string]$_.CommandLine
+                $isWindow = $false
+
+                if (
+                    $path -and
+                    $path.StartsWith(
+                        $root,
+                        [System.StringComparison]::OrdinalIgnoreCase
+                    ) -and
+                    $path.EndsWith(
+                        "desktop_window.exe",
+                        [System.StringComparison]::OrdinalIgnoreCase
+                    )
+                ) {
+                    $isWindow = $true
+                }
+
+                if (
+                    -not $isWindow -and
+                    $command -and
+                    $command.IndexOf(
+                        "desktop_window.py",
+                        [System.StringComparison]::OrdinalIgnoreCase
+                    ) -ge 0 -and
+                    $command.IndexOf(
+                        $script:ProjectRoot,
+                        [System.StringComparison]::OrdinalIgnoreCase
+                    ) -ge 0
+                ) {
+                    $isWindow = $true
+                }
+
+                if ($isWindow) {
+                    Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+                }
+            }
+    }
+    catch {
+    }
+}
+
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 Add-Type -TypeDefinition @"
@@ -464,6 +527,17 @@ public static class OrionTrayDpi
 
     [DllImport("gdi32.dll")]
     public static extern bool DeleteObject(IntPtr value);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindWindowW(string className, string windowName);
+
+    [DllImport("user32.dll")]
+    public static extern bool PostMessageW(
+        IntPtr window,
+        uint message,
+        IntPtr wParam,
+        IntPtr lParam
+    );
 }
 
 public sealed class OrionMenuColors : ProfessionalColorTable
@@ -665,6 +739,7 @@ try {
     })
 
     $exitItem.add_Click({
+        Close-OrionDesktopWindow
         Stop-OrionRuntime | Out-Null
         [System.Windows.Forms.Application]::ExitThread()
     })

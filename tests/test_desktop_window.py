@@ -1,11 +1,16 @@
+from pathlib import Path
+
 from app.desktop_window import (
     WINDOW_MUTEX_NAME,
     WINDOW_TITLE,
+    WM_CLOSE,
     acquire_window_lock,
+    close_existing_window,
     focus_existing_window,
     release_window_lock,
     run,
     wait_for_dashboard,
+    window_icon_path,
 )
 
 
@@ -58,6 +63,7 @@ class FakeUser32:
         self.known_titles = set(known_titles)
         self.focused = []
         self.restored = []
+        self.closed = []
 
     def FindWindowW(self, _class_name, title):
 
@@ -73,6 +79,11 @@ class FakeUser32:
         self.focused.append(hwnd)
         return True
 
+    def PostMessageW(self, hwnd, message, _wparam, _lparam):
+
+        self.closed.append((hwnd, message))
+        return True
+
 
 class FakeWebview:
 
@@ -80,14 +91,16 @@ class FakeWebview:
 
         self.created = []
         self.started = False
+        self.start_kwargs = None
 
     def create_window(self, title, url, **_kwargs):
 
         self.created.append((title, url))
 
-    def start(self):
+    def start(self, **kwargs):
 
         self.started = True
+        self.start_kwargs = kwargs
 
 
 kernel = FakeKernel()
@@ -123,6 +136,12 @@ assert absent.focused == []
 
 print("✓ An existing window is focused instead of duplicated")
 
+assert close_existing_window(user32=present) is True
+assert present.closed == [(99, WM_CLOSE)]
+assert close_existing_window(user32=absent) is False
+
+print("✓ Tray Exit can close the native window")
+
 fresh_kernel = FakeKernel()
 fresh_webview = FakeWebview()
 
@@ -131,6 +150,7 @@ run(
     kernel32=fresh_kernel,
     user32=absent,
     wait=lambda _url: True,
+    icon_path=Path("C:/Projects/Orion/assets/orion.ico"),
 )
 
 assert len(fresh_webview.created) == 1
@@ -138,9 +158,13 @@ title, url = fresh_webview.created[0]
 assert title == WINDOW_TITLE
 assert url.startswith("http://")
 assert fresh_webview.started is True
+assert fresh_webview.start_kwargs == {
+    "icon": "C:\\Projects\\Orion\\assets\\orion.ico",
+}
 assert fresh_kernel.closed == [1]
 
 print("✓ A fresh run opens exactly one window and releases the lock")
+print("✓ The native window is given the StreamGaffer icon instead of pythonw")
 
 running_kernel = FakeKernel(busy_names={WINDOW_MUTEX_NAME})
 running_webview = FakeWebview()
@@ -229,6 +253,24 @@ assert wait_for_dashboard(
 assert calls["n"] == 2
 
 print("✓ Native window waits until the dashboard answers")
+
+icon = window_icon_path(
+    argv0=r"C:\Projects\Orion\scripts\desktop_window.py",
+    exists=lambda path: Path(path) == (
+        Path("C:/Projects/Orion") / "assets" / "orion.ico"
+    ),
+)
+assert icon == Path("C:/Projects/Orion") / "assets" / "orion.ico"
+
+packaged = window_icon_path(
+    argv0=r"C:\Programs\StreamGaffer\desktop_window\desktop_window.exe",
+    exists=lambda path: Path(path) == (
+        Path("C:/Programs/StreamGaffer") / "assets" / "orion.ico"
+    ),
+)
+assert packaged == Path("C:/Programs/StreamGaffer") / "assets" / "orion.ico"
+
+print("✓ Window icon lookup finds assets\\orion.ico in source and packaged layouts")
 
 print()
 print("✓ Desktop window test passed")

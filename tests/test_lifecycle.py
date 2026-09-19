@@ -291,6 +291,10 @@ assert "if ($OpenDashboard)" in tray_script
 assert "Open StreamGaffer" in tray_script
 assert "Stop StreamGaffer" in tray_script
 assert "Exit StreamGaffer" in tray_script
+assert "Close-OrionDesktopWindow" in tray_script
+assert "FindWindowW" in tray_script
+assert "PostMessageW" in tray_script
+assert "desktop_window.exe" in tray_script
 assert "Local\\OrionHomeCinemaStop" in tray_script
 assert "Local\\StreamGafferStop" in tray_script
 assert "background.exe" in tray_script

@@ -199,15 +199,16 @@ class OrderedController(FakeController):
 ordered = TrayApplication(
     controller=OrderedController(running=True),
     startup=startup,
+    window_closer=lambda: exit_order.append("window"),
 )
 ordered._on_exit(icon=icon)
 
 assert icon.visible is False
 assert icon.stopped is True
-assert exit_order == ["icon", "runtime"]
+assert exit_order == ["icon", "window", "runtime"]
 assert ordered.controller.calls[-1] == "stop"
 
-print("✓ Exit hides the icon before waiting on the runtime")
+print("✓ Exit hides the icon, closes the native window, then stops the runtime")
 
 
 def empty_catalog():
