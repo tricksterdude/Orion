@@ -15,6 +15,9 @@ def resolve_device_name(monitor_id, registry=None):
     if display is None:
         return None
 
+    if getattr(display, "ambiguous", False):
+        return None
+
     return display.device_name
 
 

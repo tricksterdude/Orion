@@ -539,6 +539,7 @@
                                             {{ display.width }}x{{ display.height }} @ {{ display.refresh }}Hz
                                             {% if display.connection %} &middot; {{ display.connection }}{% endif %}
                                             {% if display.primary %} &middot; currently primary{% endif %}
+                                            {% if display.ambiguous %} &middot; duplicated in Windows; choose Extend before selecting{% endif %}
                                         </span>
                                     </span>
                                     <input

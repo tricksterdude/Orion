@@ -1,6 +1,6 @@
 import ctypes
 from ctypes import wintypes
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app.display.adapter import DisplayAdapter
 from app.display.ccd import query_active_targets
@@ -38,6 +38,8 @@ class DisplayInfo:
     height: int = 0
     refresh: int = 0
     connection: str = ""
+    active_target: bool = False
+    ambiguous: bool = False
 
 
 class DisplayRegistry:
@@ -227,6 +229,7 @@ class DisplayRegistry:
                     height=height,
                     refresh=refresh,
                     connection=target["connection"],
+                    active_target=True,
                 )
             )
 
@@ -235,12 +238,22 @@ class DisplayRegistry:
     def list_displays(self):
 
         by_id = {}
+        ccd_displays = self._list_ccd_displays()
+        active_sources = {}
+
+        for display in ccd_displays:
+
+            if not display.device_name:
+                continue
+
+            key = display.device_name.casefold()
+            active_sources[key] = active_sources.get(key, 0) + 1
 
         for display in self._list_enum_displays():
             key = display.monitor_id or display.device_name
             by_id[key] = display
 
-        for display in self._list_ccd_displays():
+        for display in ccd_displays:
             key = display.monitor_id or display.device_name
             previous = by_id.get(key)
 
@@ -260,9 +273,26 @@ class DisplayRegistry:
                 height=display.height or previous.height,
                 refresh=display.refresh or previous.refresh,
                 connection=connection,
+                active_target=(
+                    display.active_target
+                    or previous.active_target
+                ),
             )
 
-        return list(by_id.values())
+        return [
+            replace(
+                display,
+                ambiguous=(
+                    bool(display.device_name)
+                    and active_sources.get(
+                        display.device_name.casefold(),
+                        0,
+                    )
+                    > 1
+                ),
+            )
+            for display in by_id.values()
+        ]
 
     def find_by_monitor_id(self, monitor_id):
 
@@ -278,4 +308,9 @@ class DisplayRegistry:
         if len(matches) != 1:
             return None
 
-        return matches[0]
+        selected = matches[0]
+
+        if selected.ambiguous:
+            return None
+
+        return selected

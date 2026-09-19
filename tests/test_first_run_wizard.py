@@ -87,13 +87,25 @@ PLAYERS = [
 
 
 class FakeDisplay:
-    def __init__(self, monitor_id, friendly_name, width, height, refresh, primary=False):
+    def __init__(
+        self,
+        monitor_id,
+        friendly_name,
+        width,
+        height,
+        refresh,
+        primary=False,
+        connection="",
+        ambiguous=False,
+    ):
         self.monitor_id = monitor_id
         self.friendly_name = friendly_name
         self.width = width
         self.height = height
         self.refresh = refresh
         self.primary = primary
+        self.connection = connection
+        self.ambiguous = ambiguous
 
 
 DISPLAYS = [
@@ -135,7 +147,9 @@ class FakeDisplayRegistry:
 
     def find_by_monitor_id(self, monitor_id):
         matches = [d for d in DISPLAYS if d.monitor_id == monitor_id]
-        return matches[0] if len(matches) == 1 else None
+        if len(matches) != 1 or matches[0].ambiguous:
+            return None
+        return matches[0]
 
 
 class FakeTelevisionManager:
@@ -218,6 +232,35 @@ try:
     assert denied.status_code == 403
     assert fake_profile_manager.saved == []
     print("✓ Finishing the wizard requires the protected form token")
+
+    cloned_display = FakeDisplay(
+        "MONITOR-CLONED",
+        "DENON-AVR",
+        3840,
+        2160,
+        120,
+        connection="HDMI",
+        ambiguous=True,
+    )
+    DISPLAYS.append(cloned_display)
+    cloned_page = client.get("/first-run").get_data(as_text=True)
+    assert "duplicated in Windows; choose Extend" in cloned_page
+
+    cloned_submission = client.post(
+        "/first-run/finish",
+        data={
+            "token": routes.settings_management_token,
+            "monitor_id": "MONITOR-CLONED",
+        },
+    )
+    DISPLAYS.remove(cloned_display)
+
+    assert cloned_submission.status_code == 200
+    assert "cannot safely target that screen" in (
+        cloned_submission.get_data(as_text=True)
+    )
+    assert fake_profile_manager.saved == []
+    print("✓ The wizard refuses a duplicated Windows display target")
 
     full_submission = client.post(
         "/first-run/finish",

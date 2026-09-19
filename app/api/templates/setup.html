@@ -592,7 +592,7 @@
                                         value="{{ display.monitor_id }}"
                                         {% if display.width %}data-resolution="{{ display.width }}x{{ display.height }}" data-refresh="{{ display.refresh }}"{% endif %}
                                         {% if profile.media.display.monitor_id == display.monitor_id %}selected{% endif %}
-                                    >{{ display.friendly_name }}{% if display.connection and display.connection not in display.friendly_name %} · {{ display.connection }}{% endif %}{% if display.resolution %} &mdash; {{ display.resolution }}{% endif %}{% if display.primary %} (currently primary){% endif %}</option>
+                                    >{{ display.friendly_name }}{% if display.connection and display.connection not in display.friendly_name %} · {{ display.connection }}{% endif %}{% if display.resolution %} &mdash; {{ display.resolution }}{% endif %}{% if display.primary %} (currently primary){% endif %}{% if display.ambiguous %} (duplicated in Windows — switching paused until you choose Extend){% endif %}</option>
                                 {% endfor %}
                                 {% for saved_display in unavailable_saved_displays %}
                                     <option
@@ -1573,9 +1573,11 @@
                         "setup-result-message"
                     ).textContent = message;
 
-                    const setupUrl = (
-                        "{{ url_for('home.setup_route') }}"
+                    const previousInstance = data.previous_instance;
+                    const instanceUrl = (
+                        "{{ url_for('home.runtime_instance_route') }}"
                     );
+                    const setupUrl = "{{ url_for('home.setup_route') }}";
                     const deadline = Date.now() + 20000;
 
                     while (Date.now() < deadline) {
@@ -1585,13 +1587,21 @@
 
                         try {
                             const ready = await fetch(
-                                setupUrl,
+                                instanceUrl,
                                 { cache: "no-store" }
                             );
 
                             if (ready.ok) {
-                                window.location.replace(setupUrl);
-                                return;
+                                const state = await ready.json();
+
+                                if (
+                                    previousInstance
+                                    && state.instance
+                                    && state.instance !== previousInstance
+                                ) {
+                                    window.location.replace(setupUrl);
+                                    return;
+                                }
                             }
                         } catch (error) {
                         }

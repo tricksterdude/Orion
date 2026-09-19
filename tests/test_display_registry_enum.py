@@ -137,8 +137,56 @@ names = {item.friendly_name: item for item in merged}
 assert "Dell S3422DWG(DisplayPort HDR)" in names
 assert names["LG C3"].connection == "HDMI"
 assert names["LG C3"].monitor_id.endswith("#2")
+assert names["LG C3"].ambiguous is False
+assert enum_only.find_by_monitor_id(names["LG C3"].monitor_id) is not None
 
 print("✓ Active HDMI targets from display config are merged into the list")
+
+cloned = DisplayRegistry(
+    user32=FakeUser32([adapter], {adapter["name"]: [dell, lg]})
+)
+cloned._list_ccd_displays = lambda: [
+    DisplayInfo(
+        device_name=r"\\.\DISPLAY1",
+        friendly_name="Dell S3422DWG",
+        monitor_id=dell["id"],
+        primary=True,
+        active_target=True,
+    ),
+    DisplayInfo(
+        device_name=r"\\.\DISPLAY1",
+        friendly_name="DENON-AVR",
+        monitor_id=lg["id"],
+        primary=True,
+        connection="HDMI",
+        active_target=True,
+    ),
+]
+cloned_displays = cloned.list_displays()
+assert len(cloned_displays) == 2
+assert all(item.ambiguous for item in cloned_displays)
+assert cloned.find_by_monitor_id(lg["id"]) is None
+
+cloned._list_ccd_displays = lambda: [
+    DisplayInfo(
+        device_name=r"\\.\DISPLAY1",
+        friendly_name="Unknown target",
+        monitor_id="",
+        primary=True,
+        active_target=True,
+    ),
+    DisplayInfo(
+        device_name=r"\\.\DISPLAY1",
+        friendly_name="Unknown target",
+        monitor_id="",
+        primary=True,
+        active_target=True,
+    ),
+]
+collapsed_targets = cloned.list_displays()
+assert any(item.ambiguous for item in collapsed_targets)
+
+print("✓ Cloned active targets sharing one Windows source fail closed")
 
 print()
 print("✓ Display registry enumeration test passed")

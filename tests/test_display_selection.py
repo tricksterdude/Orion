@@ -52,6 +52,14 @@ duplicate_b = DisplayInfo(
     monitor_id="MONITOR-DUPLICATE",
     primary=False,
 )
+cloned_target = DisplayInfo(
+    device_name="\\\\.\\DISPLAY1",
+    friendly_name="DENON-AVR",
+    monitor_id="MONITOR-CLONED",
+    primary=True,
+    active_target=True,
+    ambiguous=True,
+)
 
 assert resolve_device_name("") is None
 assert resolve_device_name(None) is None
@@ -73,6 +81,11 @@ assert resolve_device_name(
 assert resolve_device_name(
     "MONITOR-NOT-CONNECTED",
     registry=FakeRegistry([living_room]),
+) is None
+
+assert resolve_device_name(
+    "MONITOR-CLONED",
+    registry=FakeRegistry([cloned_target]),
 ) is None
 
 print("✓ A missing or ambiguous saved monitor never guesses")

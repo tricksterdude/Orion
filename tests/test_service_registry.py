@@ -6,6 +6,7 @@ from pathlib import Path
 from app.api.service_registry import (
     ServiceRegistry,
 )
+from app.local_configuration import LocalConfiguration
 
 
 print("=" * 60)
@@ -20,7 +21,6 @@ def write_services(path, services):
         parents=True,
         exist_ok=True,
     )
-
     path.write_text(
         json.dumps(
             {
@@ -31,6 +31,27 @@ def write_services(path, services):
         + "\n",
         encoding="utf-8",
     )
+
+
+with tempfile.TemporaryDirectory() as directory:
+
+    root = Path(directory)
+    user_root = root / "AppData" / "Orion"
+    configuration = LocalConfiguration(
+        project_root=root / "installed-app",
+        user_data_root=user_root,
+    )
+    registry = ServiceRegistry(configuration=configuration)
+
+    assert registry.services_config == (
+        user_root / "data" / "profile" / "services.json"
+    )
+    assert registry.backup_root == (
+        user_root / "data" / "service_registry_backups"
+    )
+    assert "installed-app" not in str(registry.backup_root)
+
+    print("✓ Default service backups stay under the user-data root")
 
 
 with tempfile.TemporaryDirectory() as directory:
