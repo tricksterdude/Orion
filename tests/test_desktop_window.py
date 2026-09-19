@@ -97,6 +97,8 @@ class FakeWebview:
         self.created = []
         self.started = False
         self.start_kwargs = None
+        # Same default as the real pywebview: downloads are cancelled.
+        self.settings = {"ALLOW_DOWNLOADS": False}
 
     def create_window(self, title, url, **_kwargs):
 
@@ -170,6 +172,72 @@ assert fresh_kernel.closed == [1]
 
 print("✓ A fresh run opens exactly one window and releases the lock")
 print("✓ The native window is given the StreamGaffer icon instead of pythonw")
+
+# pywebview cancels downloads silently unless this is on, which made
+# "Download safe report" do nothing in the native window.
+assert fresh_webview.settings["ALLOW_DOWNLOADS"] is True
+
+print("✓ Downloads are allowed in the native window (Save dialog, not silent cancel)")
+
+try:
+    import webview as real_webview
+except Exception as error:
+    real_webview = None
+    print(f"- pywebview could not be imported here ({type(error).__name__}); "
+          "setting-name check skipped")
+
+if real_webview is not None:
+    # The real settings object only lets existing keys be changed, so this
+    # proves the mechanism desktop_window.run relies on (and fails if a
+    # pywebview upgrade renames or removes the setting).
+    assert "ALLOW_DOWNLOADS" in real_webview.settings, (
+        "pywebview renamed or removed ALLOW_DOWNLOADS; "
+        "update desktop_window.run"
+    )
+    original_download_setting = real_webview.settings["ALLOW_DOWNLOADS"]
+    try:
+        real_webview.settings["ALLOW_DOWNLOADS"] = True
+        assert real_webview.settings["ALLOW_DOWNLOADS"] is True
+    finally:
+        real_webview.settings["ALLOW_DOWNLOADS"] = original_download_setting
+
+    print("✓ The installed pywebview accepts the ALLOW_DOWNLOADS setting")
+
+
+class SettingsRefusingWebview(FakeWebview):
+
+    def __init__(self):
+
+        super().__init__()
+
+        class Refusing:
+
+            def __setitem__(self, key, value):
+
+                raise KeyError(f"Cannot add new key '{key}'.")
+
+        self.settings = Refusing()
+
+
+refusing_webview = SettingsRefusingWebview()
+refusing_logs = []
+refusing_opened = []
+run(
+    webview_module=refusing_webview,
+    kernel32=FakeKernel(),
+    user32=absent,
+    browser_opener=refusing_opened.append,
+    wait=lambda _url: True,
+    log=refusing_logs.append,
+)
+
+assert len(refusing_webview.created) == 1
+assert refusing_webview.started is True
+assert refusing_opened == []
+assert len(refusing_logs) == 1
+assert "Downloads could not be enabled" in refusing_logs[0]
+
+print("✓ If downloads cannot be enabled, the window still opens and says so")
 
 running_kernel = FakeKernel(busy_names={WINDOW_MUTEX_NAME})
 running_webview = FakeWebview()
@@ -259,6 +327,7 @@ run(
 )
 
 assert missing_notes == ["missing"]
+assert missing_webview.settings["ALLOW_DOWNLOADS"] is False
 assert missing_opened == [url]
 assert len(missing_logs) == 1
 assert "WebView2 runtime not found" in missing_logs[0]
