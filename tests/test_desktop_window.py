@@ -11,6 +11,7 @@ from app.desktop_window import (
     run,
     wait_for_dashboard,
     window_icon_path,
+    write_window_log,
 )
 
 
@@ -186,16 +187,17 @@ print("✓ A second run focuses the existing window instead of opening one")
 
 class BrokenWebview:
 
-    def create_window(self, title, url):
+    def create_window(self, title, url, **_options):
 
         raise RuntimeError("WebView2 is not available")
 
-    def start(self):
+    def start(self, **_options):
 
         raise AssertionError("start should not run after create_window fails")
 
 
 opened = []
+broken_logs = []
 broken_kernel = FakeKernel()
 run(
     webview_module=BrokenWebview(),
@@ -203,15 +205,42 @@ run(
     user32=absent,
     browser_opener=opened.append,
     wait=lambda _url: True,
+    log=broken_logs.append,
 )
 
 assert opened == [url]
 assert broken_kernel.closed == [1]
+assert len(broken_logs) == 1
+assert "RuntimeError" in broken_logs[0]
+assert "WebView2 is not available" in broken_logs[0]
 
 print("✓ A WebView2 failure opens the browser fallback and still releases the lock")
+print("✓ A WebView2 failure records why the browser was used")
+
+not_ready_opened = []
+not_ready_logs = []
+not_ready_webview = FakeWebview()
+not_ready_kernel = FakeKernel()
+run(
+    webview_module=not_ready_webview,
+    kernel32=not_ready_kernel,
+    user32=absent,
+    browser_opener=not_ready_opened.append,
+    wait=lambda _url: False,
+    log=not_ready_logs.append,
+)
+
+assert not_ready_opened == [url]
+assert not_ready_webview.started is False
+assert not_ready_kernel.closed == [1]
+assert len(not_ready_logs) == 1
+assert "did not answer" in not_ready_logs[0]
+
+print("✓ A dashboard that never answers records why the browser was used")
 
 missing_opened = []
 missing_notes = []
+missing_logs = []
 missing_webview = FakeWebview()
 missing_kernel = FakeKernel()
 run(
@@ -222,10 +251,13 @@ run(
     runtime_available=lambda: False,
     missing_notifier=lambda: missing_notes.append("missing"),
     wait=lambda _url: True,
+    log=missing_logs.append,
 )
 
 assert missing_notes == ["missing"]
 assert missing_opened == [url]
+assert len(missing_logs) == 1
+assert "WebView2 runtime not found" in missing_logs[0]
 assert missing_webview.started is False
 assert missing_kernel.closed == [1]
 
@@ -276,6 +308,25 @@ packaged = window_icon_path(
 assert packaged == Path("C:/Programs/StreamGaffer") / "assets" / "orion.ico"
 
 print("✓ Window icon lookup finds assets\\orion.ico in source and packaged layouts")
+
+import tempfile
+
+with tempfile.TemporaryDirectory() as temp:
+    write_window_log("first reason", root=temp)
+    write_window_log("second reason", root=temp)
+    written = (Path(temp) / "logs" / "desktop-window.log").read_text(
+        encoding="utf-8"
+    )
+
+    assert "first reason" in written
+    assert "second reason" in written
+    assert len(written.splitlines()) == 2
+
+    blocker = Path(temp) / "not-a-folder"
+    blocker.write_text("x", encoding="utf-8")
+    write_window_log("cannot be written", root=blocker)
+
+print("✓ The window log appends reasons and never raises when it cannot write")
 
 print()
 print("✓ Desktop window test passed")
