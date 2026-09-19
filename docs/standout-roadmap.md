@@ -1,7 +1,38 @@
 # StreamGaffer — Ideas to Make It Stand Out
-*Roadmap updated 14 September 2026. Current code baseline reviewed: `fd1844c` on `main`. Jellyfin, Kodi, Nuvio, and Plex are working. Stremio is on hold pending its WebView2 shell change.*
+*Roadmap status updated 19 September 2026. Current code baseline reviewed: `1946bfa` on `main`. Jellyfin, Kodi, Nuvio, and Plex are working. Stremio is on hold pending its WebView2 shell change.*
 
-**Naming decision:** StreamGaffer is the final public product name, replacing Orion. The rename must be completed as its own feature branch before installer identities, install folders, shortcuts, registry entries, and user-facing packaging are frozen. Preserve existing users' settings and provide a deliberate migration path from legacy Orion locations; do not mix the rename into an unrelated feature branch.
+**Status:** This is the canonical StreamGaffer product and delivery roadmap.
+
+**Naming decision:** StreamGaffer is the final public product name, replacing Orion. The rename was completed in PR `#78` as its own feature branch before installer identities, install folders, shortcuts, registry entries, and user-facing packaging were frozen. Existing Orion settings remain supported through the deliberate compatibility path; future work must not remove or move legacy locations without a migration plan.
+
+## Current delivery status
+
+The naming prerequisite and first five near-term foundations have been implemented and merged:
+
+- Public StreamGaffer naming with Orion data compatibility (`#78`)
+- Reproducible internal Windows packaging (`#79`)
+- Native desktop window and tray lifecycle (`#80`, then hardened through `#103`)
+- Four-step first-run walkthrough (`#82`, then hardened in `#103`)
+- Privacy-safe diagnostics export including Cinema Checkup (`#87`)
+- Nuitka standalone compilation and WiX MSI packaging with no first-party Python source (`#88`, `#89`, and `#96`)
+
+PR `#96` completed the last full installed proof on 17 September: install, native window and tray, fresh first-run with optional equipment skipped, dashboard, diagnostics download, and uninstall while preserving the cinema source installation. Installer lifecycle and display-safety fixes were merged afterwards through PR `#103`. PR `#103` passed the automated Windows safe suite and a read-only display-enumeration check, but its MSI was deliberately not rebuilt or installed and the cinema runtime was not restarted.
+
+**Current gate:** build an unsigned release candidate from current `main` and complete the installed new-user journey on a separate Windows test machine, not the cinema PC. Do not begin code signing or community distribution until this current-build validation passes.
+
+The current-build validation must confirm:
+
+- the default install folder and a tester-selected **Browse** folder both work;
+- the compiled payload and MSI contain no first-party `.py` files, and the release manifest records the source commit, Nuitka version, dependency lock, checksum, and unsigned status;
+- clean install, Start Menu launch, Windows startup, native window, browser fallback, tray open/restore, and tray Exit all behave correctly, including tray Exit closing the native window;
+- a fresh profile completes the four-step walkthrough with optional TV and AVR equipment skipped, and an existing profile is preserved;
+- live settings remain under `%LOCALAPPDATA%\Orion` across repair, upgrade, uninstall, reinstall, and a non-default install location;
+- Setup Restart waits for a genuinely new runtime rather than accepting the instance that is shutting down;
+- diagnostics download remains privacy-safe and usable for a tester report;
+- repair, upgrade, rollback/failure handling, and uninstall affect only the packaged installation and do not disturb the cinema source runtime; and
+- Docker-backed service checks are judged only after Docker Desktop's Linux engine is running; testers can use `scripts/tester-wait-for-docker.cmd` when needed.
+
+**Next after that gate passes:** begin the narrow LG + Denon/Marantz community-testing round. Yamaha real-hardware verification and a genuinely verified output-signal step remain later roadmap items.
 
 ## 1. More players/platforms to support
 
@@ -92,13 +123,13 @@ Commercial decisions can follow broader hardware and player validation:
 - Oracle Cloud / remote-hosted server support — make Docker and diagnostics backend-agnostic, with player detection based on each player's supported session API
 - Revisit Stremio once its WebView2 shell settles and environment-variable inheritance is properly diagnosed
 
-## 7. Native desktop window instead of a browser tab
+## 7. Native desktop window instead of a browser tab — implemented design record
 
-### Proposal
+### Implemented approach
 
-Use `pywebview` as a thin Windows shell around the existing Flask dashboard at `http://127.0.0.1:8765`. Do not rewrite the dashboard or replace Flask. Keep ordinary browser access as a fallback and troubleshooting route.
+StreamGaffer uses `pywebview` as a thin Windows shell around the existing Flask dashboard at `http://127.0.0.1:8765`. The dashboard remains in Flask, and ordinary browser access remains available as a fallback and troubleshooting route.
 
-### Why it is a reasonable fit
+### Why it remains a good fit
 
 - StreamGaffer already runs Flask on a background thread and the dashboard already polls for live updates.
 - `pywebview` can display a URL in a resizable native window without browser tabs, an address bar, or navigation chrome.
@@ -106,46 +137,46 @@ Use `pywebview` as a thin Windows shell around the existing Flask dashboard at `
 
 ### Integration boundary
 
-The native window should be a **separate UI shell process**, not folded into StreamGaffer's long-running playback loop. Flask and the tray must remain alive when the window is closed. The tray's **Open StreamGaffer** command should show or restore the shell, while **Exit StreamGaffer** remains the deliberate way to stop StreamGaffer itself.
+The native window is a **separate UI shell process**, not part of StreamGaffer's long-running playback loop. Flask and the tray remain alive when the window is closed. The tray's **Open StreamGaffer** command focuses an existing shell or opens one when needed, while **Exit StreamGaffer** closes the native window and stops StreamGaffer deliberately.
 
-For the first release, closing the window should ask whether to **keep StreamGaffer running in the tray** or **exit StreamGaffer**, with “keep running” as the normal choice. If the user chooses the tray, hide or close only the window and show a short confirmation that StreamGaffer is still running. Reopening must not create duplicate windows.
+Closing the window ends only the viewer process, like closing a browser tab, and keeps StreamGaffer running in the tray. Reopening focuses or creates one window without allowing duplicates. Exiting from the tray closes any native window before stopping the background runtime.
 
 ### Release gates
 
-- Add and pin `pywebview` through the project's normal dependency process.
-- Verify the required WebView2 runtime during installation; allow the installer to add it or use an explicitly packaged fixed runtime if needed.
-- Confirm single-instance behaviour across Start Menu, tray, and Windows-startup launches.
-- Confirm dashboard polling/live updates, navigation, forms, downloads/exports, external links, keyboard focus, DPI scaling, multi-monitor placement, resizing, minimise/restore, close-to-tray, and clean exit on Windows.
+- Keep `pywebview` pinned through the project's normal dependency process.
+- Recheck WebView2 runtime detection and ordinary-browser fallback in installed builds.
+- Reconfirm single-instance behaviour across Start Menu, tray, and Windows-startup launches after lifecycle changes.
+- Reconfirm dashboard polling/live updates, navigation, forms, downloads/exports, external links, keyboard focus, DPI scaling, multi-monitor placement, resizing, minimise/restore, close-to-tray, and clean exit on Windows.
 - Keep browser fallback available if WebView2 initialisation fails.
 
-**Recommendation:** proceed with `pywebview` as a small proof-of-fit branch. It matches StreamGaffer's architecture, but acceptance depends on packaged Windows tests. If packaging or WebView2 reliability fails, the next-best option is a dedicated WebView2 host; that is more Windows-native but adds another language and build toolchain.
+**Implemented decision:** keep `pywebview`. It matches StreamGaffer's architecture and has passed source and installed-build proof. Packaged Windows testing remains a release gate after relevant lifecycle or packaging changes. If future WebView2 reliability becomes unacceptable, the fallback design is a dedicated WebView2 host; that is more Windows-native but adds another language and build toolchain.
 
-## 8. First-run walkthrough after install
+## 8. First-run walkthrough after install — implemented design record
 
-### Existing foundation to reuse
+### Foundation reused
 
-- `SetupProfileManager` already stores setup completion in `data/profile/setup.json` as `completed`; extend this rather than creating a competing flag.
+- `SetupProfileManager` stores setup completion in `data/profile/setup.json` as `completed`; the walkthrough extends this state rather than creating a competing flag.
 - `OnboardingAssistant` gathers safe first-run suggestions for display mode, Windows audio, local Docker services, Stremio/Nuvio status, and Denon/Marantz discovery.
 - `DisplayRegistry` and saved `monitor_id` logic enumerate connected screens and fail closed when a saved screen disappears or becomes ambiguous.
 - The setup page already has LG read-only pairing, Denon/Marantz and Yamaha configuration, receiver discovery, backups, validation, and recovery-conscious controls.
 - `CinemaCheckup` and `OutputSignalReadModel` distinguish requested state from independently observed output proof.
 
-### Important corrections to the original proposal
+### Corrections preserved in the implementation
 
-1. The existing completion state is real, but the home route does not send incomplete setup to a walkthrough. Add that routing behavior and a Settings action to re-run the walkthrough without erasing settings.
+1. The home route sends incomplete setup to the walkthrough, and Settings can re-run it without erasing saved settings or credentials.
 2. `OnboardingAssistant` does **not** currently auto-detect and connect Jellyfin, Kodi, and Plex. Its direct installed-player catalogue covers Stremio and Nuvio; it also discovers selected Docker services and Denon/Marantz receivers. Jellyfin/Kodi/Plex need guided manual connection until each has a trustworthy discovery mechanism.
-3. LG pairing is read-only monitoring, not TV control. Describe it that way.
+3. LG pairing remains explicitly described as read-only monitoring, not TV control.
 4. Yamaha is code-complete but lacks real-hardware verification. Keep it in advanced Settings, but leave it out of the beginner walkthrough until a controlled Yamaha test passes.
 5. No current supported adapter can prove final HDMI picture format or received audio format. A first-run test must not claim independently verified output today.
 
-### Recommended launch walkthrough: four solid steps
+### Implemented launch walkthrough: four solid steps
 
-1. **Welcome** — explain that StreamGaffer watches playback, coordinates approved Windows/display/AVR changes, restores previous state, and reports what it could or could not verify.
-2. **Choose and connect players** — reuse `OnboardingAssistant` and the shared player/profile logic. Auto-suggest Stremio/Nuvio only when genuinely detected; offer guided existing connection fields for Jellyfin, Kodi, and Plex. Never label a manually entered or merely configured player as “found running.”
-3. **Pick the cinema display** — reuse `DisplayRegistry` and saved stable monitor identity. If one display exists, explain the suggestion; if several exist, require an explicit choice or an explicit “use Windows default.” Never guess when a saved display is missing or ambiguous.
-4. **Connect optional equipment** — reuse LG read-only pairing and proven Denon/Marantz discovery/configuration. Both must be skippable. Keep automatic AVR actions off by default and separate from the safe read-only connection test. Do not show Yamaha in this beginner step until live verification is complete.
+1. **Welcome** — explains that StreamGaffer watches playback, coordinates approved Windows/display/AVR changes, restores previous state, and reports what it could or could not verify.
+2. **Choose and connect players** — reuses `OnboardingAssistant` and the shared player/profile logic. It auto-suggests Stremio/Nuvio only when genuinely detected, offers guided connection fields for Jellyfin, Kodi, and Plex, and never labels a manually entered or merely configured player as “found running.”
+3. **Pick the cinema display** — reuses `DisplayRegistry` and the saved stable monitor identity. With one display it explains the suggestion; with several it requires an explicit choice or “use Windows default.” It fails closed rather than guessing when a saved display is missing or ambiguous.
+4. **Connect optional equipment** — reuses LG read-only pairing and proven Denon/Marantz discovery/configuration. Both are skippable. Automatic AVR actions remain off by default and separate from the safe read-only connection test. Yamaha remains outside this beginner step until live verification is complete.
 
-Finishing step 4 stores the existing completion state and opens the normal dashboard. Settings should include **Run first-time walkthrough again**; this changes walkthrough state only and preserves saved settings, credentials, pairing keys, and profiles.
+Finishing step 4 stores the existing completion state and opens the normal dashboard. Settings includes **Run first-time walkthrough again**; it changes walkthrough state only and preserves saved settings, credentials, pairing keys, and profiles.
 
 ### Deferred fifth step: verified test run
 
@@ -163,16 +194,16 @@ Keep the fifth step behind this gate: at least one supported hardware adapter mu
 - The walkthrough remains usable with no TV, no AVR, one display, several displays, and a disconnected saved display.
 - Automated regression suite passes, followed by a controlled Windows walkthrough test with a real supported player, multiple displays where available, LG pairing, and a Denon/Marantz receiver.
 
-## 9. Correct near-term order
+## 9. Correct near-term order and status
 
-1. Build the clean installer **plumbing for internal use only**: private runtime, dependencies, install/repair/upgrade/uninstall behavior, rollback, clean public defaults, and reproducible artifacts. Do not distribute it to community testers yet.
-2. Prove the `pywebview` shell and close-to-tray lifecycle in its own branch, including a test inside the installed build rather than only from a source checkout.
-3. Build the four-step walkthrough in its own branch, using the existing completion state and configuration paths. Confirm that a genuinely fresh installed profile opens into the walkthrough rather than the normal dashboard.
-4. Add diagnostics export and verify that it excludes credentials, addresses, history, logs, recovery data, and other private material not intended for a tester report.
-5. Compile the verified application with Nuitka in standalone mode, then produce a WiX release-candidate installer containing the native window, walkthrough, and diagnostics export. Confirm that no first-party `.py` files are present, inspect all included templates/assets/native libraries, run the full regression suite, and complete the installed “new user” click-through on Windows.
-6. **Only after step 5 passes**, give the installer to the narrow LG + Denon/Marantz community-testing group. An installer without the walkthrough must never be treated as a tester release.
-7. Live-test Yamaha hardware, then decide whether to add Yamaha to the walkthrough.
-8. Add a genuinely verified test-run step only after a supported adapter can independently observe the final output signal.
+1. **Complete** — Build the clean installer plumbing for internal use: private runtime, dependencies, install/repair/upgrade/uninstall behavior, rollback, clean public defaults, and reproducible artifacts.
+2. **Complete** — Prove the `pywebview` shell and close-to-tray lifecycle in its own branch and inside an installed build.
+3. **Complete** — Build the four-step walkthrough using the existing completion state and configuration paths, including the fresh-profile redirect.
+4. **Complete** — Add diagnostics export and verify that it excludes credentials, addresses, history, logs, recovery data, and other private material not intended for a tester report.
+5. **Current validation gate** — Nuitka standalone compilation and the WiX MSI are implemented and were previously installed successfully. Rebuild from current `main` and repeat the complete installed new-user test on a separate Windows test machine because later hardening changes have not yet passed that packaged test.
+6. **Not started** — Only after step 5 passes for the current build, prepare and begin the narrow LG + Denon/Marantz community-testing round using the mechanics in section 2b: a tester spreadsheet, a plain-language expectations note, and clear instructions for sending the privacy-safe diagnostics export. An installer without the walkthrough must never be treated as a tester release.
+7. **Pending hardware** — Live-test Yamaha hardware, then decide whether to add Yamaha to the walkthrough.
+8. **Blocked by capability** — Add a genuinely verified test-run step only after a supported adapter can independently observe the final output signal.
 
 ### Why this order
 
