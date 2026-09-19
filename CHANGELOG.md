@@ -21,7 +21,8 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   reloading after Restart, so the old server cannot satisfy the readiness
   check during shutdown.
 - The Windows safe suite now includes the CCD/EnumDisplayDevices merge and
-  cloned-display regression test.
+  cloned-display regression test, and its desktop-window icon check no longer
+  assumes a particular checkout drive or folder.
 
 ### Added
 

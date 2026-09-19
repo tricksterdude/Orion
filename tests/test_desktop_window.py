@@ -254,13 +254,18 @@ assert calls["n"] == 2
 
 print("✓ Native window waits until the dashboard answers")
 
-icon = window_icon_path(
-    argv0=r"C:\Projects\Orion\scripts\desktop_window.py",
-    exists=lambda path: Path(path) == (
-        Path("C:/Projects/Orion") / "assets" / "orion.ico"
-    ),
+source_icon = (
+    Path(__file__).resolve().parents[1]
+    / "assets"
+    / "orion.ico"
 )
-assert icon == Path("C:/Projects/Orion") / "assets" / "orion.ico"
+icon = window_icon_path(
+    argv0=Path(__file__).resolve().parents[1]
+    / "scripts"
+    / "desktop_window.py",
+    exists=lambda path: Path(path) == source_icon,
+)
+assert icon == source_icon
 
 packaged = window_icon_path(
     argv0=r"C:\Programs\StreamGaffer\desktop_window\desktop_window.exe",
