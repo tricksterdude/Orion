@@ -70,6 +70,15 @@ assert 'Target="desktop_window.exe"' in package
 assert "StopPackagedRuntime" in package
 assert "Before=\"InstallValidate\"" in package or 'Before="InstallValidate"' in package
 assert 'Condition="Installed"' in package
+# An upgrade installs a different product, where "Installed" is false, so
+# the running copy must be stopped by its own recorded install folder.
+assert 'Id="StopPreviousRuntime"' in package
+assert 'Action="StopPreviousRuntime"' in package
+assert "[PREVIOUSINSTALLFOLDER]stop-packaged-runtime.vbs" in package
+assert 'Id="PreviousInstallFolder"' in package
+assert "WIX_UPGRADE_DETECTED AND PREVIOUSINSTALLFOLDER AND NOT Installed" in package
+stop_previous = package.index('Action="StopPreviousRuntime"')
+assert 'Before="InstallValidate"' in package[stop_previous:stop_previous + 260]
 assert "PromptToContinue" in package
 assert "stop-packaged-runtime.vbs" in package
 assert "wscript.exe" in package

@@ -52,6 +52,19 @@
           Name="OrionHomeCinema"
           Type="raw" />
     </Property>
+    <!--
+      Where an earlier StreamGaffer was installed. An upgrade installs a
+      different product, so [APPFOLDER] is not that copy's folder (and
+      not its Browse choice), but the stop script only exists there.
+    -->
+    <Property Id="PREVIOUSINSTALLFOLDER">
+      <RegistrySearch
+          Id="PreviousInstallFolder"
+          Root="HKCU"
+          Key="Software\StreamGaffer"
+          Name="InstallFolder"
+          Type="raw" />
+    </Property>
 
     <ui:WixUI Id="WixUI_InstallDir" />
     <Property Id="WIXUI_INSTALLDIR" Value="APPFOLDER" />
@@ -84,6 +97,17 @@
         ExeCommand="wscript.exe //B //Nologo &quot;[APPFOLDER]stop-packaged-runtime.vbs&quot;"
         Impersonate="yes"
         Return="ignore" />
+    <!--
+      An upgrade is a different product, so "Installed" is false and the
+      action above never runs. Without this, Windows finds the running
+      tray, window, and runtime in use and cannot close them itself.
+    -->
+    <CustomAction
+        Id="StopPreviousRuntime"
+        Directory="System64Folder"
+        ExeCommand="wscript.exe //B //Nologo &quot;[PREVIOUSINSTALLFOLDER]stop-packaged-runtime.vbs&quot;"
+        Impersonate="yes"
+        Return="ignore" />
     <CustomAction
         Id="LaunchStreamGaffer"
         Directory="TRAYAPPFOLDER"
@@ -95,6 +119,10 @@
           Action="StopPackagedRuntime"
           Before="InstallValidate"
           Condition="Installed" />
+      <Custom
+          Action="StopPreviousRuntime"
+          Before="InstallValidate"
+          Condition="WIX_UPGRADE_DETECTED AND PREVIOUSINSTALLFOLDER AND NOT Installed" />
       <Custom
           Action="LaunchStreamGaffer"
           After="InstallFinalize"
