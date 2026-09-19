@@ -114,10 +114,19 @@ upgrade rollback and a conventional Windows uninstaller.
 It is deliberately unsigned. Windows SmartScreen warnings are expected.
 The installer shows a short license page, lets the user keep the
 default folder (`%LOCALAPPDATA%\Programs\StreamGaffer`) or **Browse**
-to another drive they can write, then shows progress and launches
+to another folder on the Windows drive, then shows progress and launches
 StreamGaffer when it finishes. Running the same MSI while StreamGaffer
 is already installed offers **Repair** or **Remove**, then launches
 the app after a repair.
+
+A folder on a **different drive** is refused with a short message before
+anything is changed. The installer is per-user with no administrator
+prompt, and on another drive Windows Installer keeps its rollback files in
+a `Config.Msi` folder it cannot secure without administrator rights.
+Tester PC evidence: uninstalling from `D:` finished but showed about 159
+"Could not set file security" error boxes, one per file. The check is
+skipped for repair and uninstall of an existing copy, so an earlier
+install on another drive is never blocked from being removed.
 
 Repair and uninstall stop the packaged tray, native window and runtime
 in **that install folder** before files are changed, so Windows should
@@ -127,7 +136,7 @@ with uninstall, then come back after a repair when StreamGaffer launches.
 
 First-run answers, the local profile, encrypted settings, history,
 recovery files and tray logs stay under `%LOCALAPPDATA%\Orion`, even
-when the program is installed on another drive. Uninstall removes the
+when the program is installed in a different folder. Uninstall removes the
 program folder, Start Menu shortcut, `HKCU\Software\StreamGaffer`
 values this MSI wrote, and **Start with Windows** only when this MSI
 created it. It does **not** delete that Orion AppData folder, so a
