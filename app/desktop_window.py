@@ -24,6 +24,11 @@ WINDOW_HEIGHT = 800
 WINDOW_X = 80
 WINDOW_Y = 80
 DASHBOARD_WAIT_SECONDS = 20.0
+# The dashboard page renders slowly right after sign-in (about 5 s while
+# Docker Desktop is still starting), so it is not a fair "is it up" probe.
+# The tray uses this cheap status endpoint for the same question.
+READINESS_PATH = "/tray/players"
+PROBE_TIMEOUT_SECONDS = 5.0
 LOG_NAME = "desktop-window.log"
 
 
@@ -42,6 +47,11 @@ def write_window_log(message, root=None):
         pass
 
 
+def readiness_url(url):
+
+    return str(url).rstrip("/") + READINESS_PATH
+
+
 def wait_for_dashboard(
     url,
     timeout=DASHBOARD_WAIT_SECONDS,
@@ -55,12 +65,20 @@ def wait_for_dashboard(
 
     while clock() < deadline:
         try:
-            fetch(url, timeout=2)
+            fetch(url, timeout=PROBE_TIMEOUT_SECONDS)
+            return True
+        except urllib.error.HTTPError:
+            # Any HTTP status, even an error, proves the server answered.
             return True
         except (urllib.error.URLError, TimeoutError, OSError):
             sleeper(0.25)
 
     return False
+
+
+def wait_for_runtime(url):
+
+    return wait_for_dashboard(readiness_url(url))
 
 
 def _kernel32():
@@ -208,7 +226,7 @@ def run(
             opener(dashboard_url())
             return
 
-        ready = wait if wait is not None else wait_for_dashboard
+        ready = wait if wait is not None else wait_for_runtime
 
         if not ready(dashboard_url()):
             record(
