@@ -71,12 +71,12 @@ class SetupProfileManager:
         )
         self.backup_root = Path(
             backup_root
-            or self.configuration.project_root
+            or self.configuration.user_data_root
             / "data"
             / "profile_backups"
         )
         self.state_path = (
-            self.configuration.project_root
+            self.configuration.user_data_root
             / "data"
             / "profile"
             / "setup.json"

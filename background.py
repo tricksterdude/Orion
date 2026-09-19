@@ -6,7 +6,11 @@ from pathlib import Path
 
 from app.runtime import OrionRuntime
 from app.lifecycle import RuntimeStopSignal
-from app.product_identity import migrate_legacy_sound_volume_tools
+from app.product_identity import (
+    migrate_install_folder_user_data,
+    migrate_legacy_sound_volume_tools,
+    prepare_user_data_root,
+)
 from app.single_instance import (
     acquire_single_instance,
     release_single_instance,
@@ -14,7 +18,8 @@ from app.single_instance import (
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
-LOG_DIRECTORY = PROJECT_ROOT / "logs"
+USER_DATA_ROOT = prepare_user_data_root(PROJECT_ROOT)
+LOG_DIRECTORY = USER_DATA_ROOT / "logs"
 LOG_FILE = LOG_DIRECTORY / "orion.log"
 
 class LogStream:
@@ -126,7 +131,8 @@ def configure_logging():
 
 def main():
 
-    os.chdir(PROJECT_ROOT)
+    os.chdir(USER_DATA_ROOT)
+    migrate_install_folder_user_data(PROJECT_ROOT, USER_DATA_ROOT)
 
     if "--restart-wait" in sys.argv[1:]:
         from app.lifecycle import (

@@ -17,6 +17,7 @@ from app.docker_cli import docker_executable
 from app.ffprobe_cli import ffprobe_executable
 from app.local_configuration import LocalConfiguration
 from app.output_signal import OutputSignalReadModel
+from app.product_identity import user_data_root as resolve_user_data_root
 from app.receivers.manager import ReceiverManager
 from app.stremio_controller import StremioController
 from app.secure_settings import SecureSettingsStore
@@ -115,6 +116,7 @@ class SystemDiagnostics:
             if project_root is not None
             else Path(__file__).resolve().parents[1]
         )
+        self.user_data_root = resolve_user_data_root(self.project_root)
         self.docker_resolver = (
             docker_resolver or docker_executable
         )
@@ -142,10 +144,12 @@ class SystemDiagnostics:
         self.television_manager = (
             television_manager
             or TelevisionManager(
-                configuration=LocalConfiguration(self.project_root),
+                configuration=LocalConfiguration(
+                    self.project_root
+                ),
                 secure_settings=SecureSettingsStore(
                     path=(
-                        self.project_root
+                        self.user_data_root
                         / "data"
                         / "television_secure_settings.json"
                     )
@@ -322,7 +326,7 @@ class SystemDiagnostics:
                 "providers.json",
             }:
                 local_path = (
-                    self.project_root
+                    self.user_data_root
                     / "data"
                     / "profile"
                     / filename
@@ -485,11 +489,11 @@ class SystemDiagnostics:
     def _configured_receiver(self):
 
         candidates = (
-            self.project_root
+            self.user_data_root
             / "data"
             / "profile"
             / "media.json",
-            self.project_root
+            self.user_data_root
             / "data"
             / "media_profile.json",
         )

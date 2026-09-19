@@ -34,14 +34,20 @@ is excluded from Git and contains no credentials or playback URLs.
 
 ## Result meanings
 
-- **Ready** means every check passed.
+- **Ready** means every operational check passed. Independent output
+  verification can still appear in the list as a saved note; it does not
+  keep the overall result on **Ready with notes** after ordinary notes are
+  marked as read.
 - **Ready with notes** means playback can usually proceed, but StreamGaffer has advice
-  such as confirming setup or completing a first playback proof.
+  such as confirming setup or completing a first playback proof. Those notes
+  can be marked as read. The **Mark notes as read** control sits next to
+  **Run Cinema Checkup**.
 - **Needs attention** means a required component or recovery guarantee could
   not be verified. Follow the guidance shown for that check before playback.
 
 The independent-output note is deliberately persistent: marking ordinary notes
 as read cannot hide missing signal proof. With today's supported LG and
-Denon/Marantz adapters, Cinema Checkup remains **Ready with notes** even when all
-operational checks pass. This does not block playback or ask StreamGaffer to change any
-device; it prevents an unsupported **Ready** claim.
+Denon/Marantz adapters that proof stays visible in the list even when the
+overall result returns to **Ready**. This does not block playback or ask
+StreamGaffer to change any device; it prevents an unsupported **verified**
+claim on that check.

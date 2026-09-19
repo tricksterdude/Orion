@@ -33,6 +33,14 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   StreamGaffer tray so testers can discover a copied self-hosted
   stack. It refuses Windows-container mode, which cannot serve the
   pipe StreamGaffer uses.
+- The unsigned MSI shows a Browse folder page so testers can install
+  on a drive other than C:, still per-user and without Administrator.
+  Repair and uninstall stop only processes from that chosen folder.
+  Packaged settings, first-run answers, history and logs stay under
+  `%LOCALAPPDATA%\Orion`. Uninstall removes the program, Start Menu
+  shortcut and this MSI's registry values, and removes Start with
+  Windows only when this MSI created it; it does not delete the Orion
+  AppData profile.
 
 ### Changed
 
@@ -78,6 +86,24 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Fixed
 
+- Cinema Checkup's overall result ignores persistent proof notes, so
+  **Mark notes as read** returns the headline to Ready and stays next
+  to **Run Cinema Checkup** while ordinary notes remain.
+- After Setup Restart, the native window reloads automatically instead
+  of asking testers to refresh a page that has no refresh control.
+- Cinema screen setup now lists every active Windows display target,
+  including a cloned HDMI TV that the old monitor-0 enumerator hid
+  behind the DisplayPort PC monitor's name.
+
+- The packaged cinema tray treats the MSI install folder as its root
+  when `orion-tray.ps1` sits next to `background.exe`. Testers were
+  seeing a generic or missing notification icon and Open StreamGaffer
+  doing nothing, because the script still assumed the source-tree
+  `scripts\\` layout.
+- Packaged StreamGaffer now writes live settings next to the user
+  AppData receipt folder rather than inside the program folder, and
+  copies an older install-folder `data` copy there once if AppData
+  does not already have it.
 - Packaged Setup Restart now relaunches `background.exe --restart-wait`
   instead of a missing `.py` helper, and returns the restart reply before
   the runtime stops, so testers are not told to use the tray after Save

@@ -630,6 +630,22 @@ try:
         "restarting"
         in restart_response.get_json()["status"]
     )
+    assert "will reload automatically" in restart_response.get_json()[
+        "message"
+    ]
+    assert "refresh the page" not in restart_response.get_json()[
+        "message"
+    ]
+
+    setup_source = (
+        Path(__file__).resolve().parents[1]
+        / "app"
+        / "api"
+        / "templates"
+        / "setup.html"
+    ).read_text(encoding="utf-8")
+    assert "window.location.replace(setupUrl)" in setup_source
+    assert "will reload automatically" in setup_source
 
     print(
         "✓ Restarting Orion from Setup requires the settings token "

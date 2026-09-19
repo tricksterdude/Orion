@@ -194,5 +194,21 @@ print(
     "not hardcoded"
 )
 
+with TemporaryDirectory() as directory:
+
+    install = Path(directory) / "install"
+    data_home = Path(directory) / "appdata"
+    (install / "config").mkdir(parents=True)
+    configuration = LocalConfiguration(
+        project_root=install,
+        user_data_root=data_home,
+    )
+    path = configuration.ensure("services")
+    assert path == data_home / "data" / "profile" / "services.json"
+    assert path.is_file()
+    assert not (install / "data" / "profile" / "services.json").exists()
+
+print("✓ Packaged profile files can live outside the program folder")
+
 print()
 print("✓ Local configuration test passed")

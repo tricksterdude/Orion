@@ -1620,8 +1620,9 @@ def setup_restart_route():
         {
             "status": "restarting",
             "message": (
-                "StreamGaffer is restarting. This can take up to fifteen "
-                "seconds; refresh the page once it reconnects."
+                "StreamGaffer is restarting. This window will reload "
+                "automatically when it is ready, which can take up to "
+                "fifteen seconds."
             ),
         }
     )

@@ -112,21 +112,28 @@ upgrade rollback and a conventional Windows uninstaller.
 
 `scripts/build-wix-installer.ps1` builds the per-user `StreamGaffer.msi`.
 It is deliberately unsigned. Windows SmartScreen warnings are expected.
-The installer shows a short license page, then progress, and launches
+The installer shows a short license page, lets the user keep the
+default folder (`%LOCALAPPDATA%\Programs\StreamGaffer`) or **Browse**
+to another drive they can write, then shows progress and launches
 StreamGaffer when it finishes. Running the same MSI while StreamGaffer
 is already installed offers **Repair** or **Remove**, then launches
 the app after a repair.
 
 Repair and uninstall stop the packaged tray, native window and runtime
-under `%LOCALAPPDATA%\Programs\StreamGaffer` before files are changed,
-so Windows should not show a Files in Use prompt. It does not stop a
-source-install cinema tray. The notification icon should disappear
+in **that install folder** before files are changed, so Windows should
+not show a Files in Use prompt. It does not stop a source-install
+cinema tray. The notification icon should disappear
 with uninstall, then come back after a repair when StreamGaffer launches.
 
-First-run answers and the local profile stay under
-`%LOCALAPPDATA%\Orion`. Uninstalling the MSI does **not** delete that
-folder, so a reinstall keeps the previous setup. Delete that folder
-only if you want a clean first-run on that PC.
+First-run answers, the local profile, encrypted settings, history,
+recovery files and tray logs stay under `%LOCALAPPDATA%\Orion`, even
+when the program is installed on another drive. Uninstall removes the
+program folder, Start Menu shortcut, `HKCU\Software\StreamGaffer`
+values this MSI wrote, and **Start with Windows** only when this MSI
+created it. It does **not** delete that Orion AppData folder, so a
+reinstall keeps the previous setup. Delete that folder only if you
+want a clean first-run on that PC. It also does not delete
+`%LOCALAPPDATA%\StreamGaffer\tools\` or a cinema source checkout.
 
 The native window looks for the Microsoft WebView2 Runtime when it
 starts. The MSI does **not** run Microsoft's WebView2 setup during

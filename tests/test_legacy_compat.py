@@ -18,6 +18,8 @@ from app.product_identity import (
     ffprobe_override,
     local_data_directory,
     migrate_legacy_sound_volume_tools,
+    user_data_root,
+    migrate_install_folder_user_data,
 )
 from app.single_instance import (
     acquire_single_instance,
@@ -274,6 +276,50 @@ try:
 
     assert environment_value("MISSING") is None
 
+    with TemporaryDirectory() as directory:
+
+        local_app_data = Path(directory) / "Local"
+        os.environ["LOCALAPPDATA"] = str(local_app_data)
+        source = Path(directory) / "repo"
+        assert user_data_root(
+            project_root=source,
+            packaged=False,
+        ) == source
+        assert user_data_root(
+            project_root=source,
+            packaged=True,
+        ) == local_app_data / LEGACY_APPDATA_NAME
+
+        install = Path(directory) / "Programs" / "StreamGaffer"
+        profile = install / "data" / "profile"
+        profile.mkdir(parents=True)
+        (profile / "setup.json").write_text("{}", encoding="utf-8")
+        (install / "logs").mkdir()
+        (install / "logs" / "orion.log").write_text(
+            "old",
+            encoding="utf-8",
+        )
+        user = local_app_data / LEGACY_APPDATA_NAME
+        copied = migrate_install_folder_user_data(install, user)
+        assert (user / "data" / "profile" / "setup.json").read_text(
+            encoding="utf-8"
+        ) == "{}"
+        assert (user / "logs" / "orion.log").read_text(
+            encoding="utf-8"
+        ) == "old"
+        assert copied
+        (user / "data" / "profile" / "setup.json").write_text(
+            "kept",
+            encoding="utf-8",
+        )
+        (profile / "setup.json").write_text("newer", encoding="utf-8")
+        migrate_install_folder_user_data(install, user)
+        assert (user / "data" / "profile" / "setup.json").read_text(
+            encoding="utf-8"
+        ) == "kept"
+
+    print("✓ Packaged user data lives in AppData and migrates once")
+
     docs = (
         Path(__file__).resolve().parents[1]
         / "docs"
@@ -285,6 +331,8 @@ try:
     assert "install-orion.cmd" in docs
     assert "LocalCache" in docs
     assert "copies them into its own tools" in docs
+    assert "%LOCALAPPDATA%\\Orion" in docs or "`%LOCALAPPDATA%\\Orion`" in docs
+    assert "unsigned community MSI" in docs
 
     routes = (
         Path(__file__).resolve().parents[1]

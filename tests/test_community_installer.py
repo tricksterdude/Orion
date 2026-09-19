@@ -55,7 +55,10 @@ assert "Privileged" not in package
 assert 'InstallScope="perMachine"' not in package
 assert "InstallWebView2" not in package
 assert "MicrosoftEdgeWebView2Setup" not in package
-assert "WixUI_FeatureTree" in package
+assert "WixUI_InstallDir" in package
+assert "WIXUI_INSTALLDIR" in package
+assert 'Value="APPFOLDER"' in package
+assert "WixUI_FeatureTree" not in package
 assert "LaunchStreamGaffer" in package
 assert "NOT Installed OR REINSTALL" in package
 assert "License.rtf" in package
@@ -73,11 +76,19 @@ assert "wscript.exe" in package
 assert "//B" in package
 assert "powershell.exe" not in package
 assert "InstallUISequence" not in package
-assert r"\Programs\StreamGaffer" in (
+assert "ScriptFullName" in (
+    root / "packaging" / "wix" / "stop-packaged-runtime.vbs"
+).read_text(encoding="utf-8")
+assert r"\Programs\StreamGaffer" not in (
     root / "packaging" / "wix" / "stop-packaged-runtime.vbs"
 ).read_text(encoding="utf-8")
 assert "CinemaTrayScript" in package
 assert "orion-tray.ps1" in package
+assert "ORIONAPPDATAFOLDER" in package
+assert 'Name="InstallFolder"' in package
+assert 'Name="UserDataFolder"' in package
+assert "RemoveAppFolder" in package
+assert "RemoveOrionAppDataFolder" in package
 assert "orion-tray.ps1" in (
     root / "packaging" / "wix" / "stop-packaged-runtime.vbs"
 ).read_text(encoding="utf-8")

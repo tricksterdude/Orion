@@ -592,7 +592,7 @@
                                         value="{{ display.monitor_id }}"
                                         {% if display.width %}data-resolution="{{ display.width }}x{{ display.height }}" data-refresh="{{ display.refresh }}"{% endif %}
                                         {% if profile.media.display.monitor_id == display.monitor_id %}selected{% endif %}
-                                    >{{ display.friendly_name }}{% if display.resolution %} &mdash; {{ display.resolution }}{% endif %}{% if display.primary %} (currently primary){% endif %}</option>
+                                    >{{ display.friendly_name }}{% if display.connection and display.connection not in display.friendly_name %} · {{ display.connection }}{% endif %}{% if display.resolution %} &mdash; {{ display.resolution }}{% endif %}{% if display.primary %} (currently primary){% endif %}</option>
                                 {% endfor %}
                                 {% for saved_display in unavailable_saved_displays %}
                                     <option
@@ -603,9 +603,11 @@
                             </select>
                             <p class="hint">
                                 Choose which physical screen StreamGaffer should
-                                switch during cinema playback. Leave this on
-                                Automatic to keep using whatever Windows
-                                currently treats as the primary display.
+                                switch during cinema playback. Windows must
+                                list the cinema TV here as its own display
+                                (extended, not duplicated onto the PC monitor).
+                                Leave this on Automatic to keep using whatever
+                                Windows currently treats as the primary display.
                             </p>
                         </div>
                         <div>
@@ -1559,11 +1561,47 @@
                     );
 
                     const data = await response.json();
+                    const message = (
+                        data.message
+                        || (
+                            "StreamGaffer is restarting. This window "
+                            + "will reload automatically when it is ready."
+                        )
+                    );
+
+                    document.getElementById(
+                        "setup-result-message"
+                    ).textContent = message;
+
+                    const setupUrl = (
+                        "{{ url_for('home.setup_route') }}"
+                    );
+                    const deadline = Date.now() + 20000;
+
+                    while (Date.now() < deadline) {
+                        await new Promise((resolve) => {
+                            window.setTimeout(resolve, 400);
+                        });
+
+                        try {
+                            const ready = await fetch(
+                                setupUrl,
+                                { cache: "no-store" }
+                            );
+
+                            if (ready.ok) {
+                                window.location.replace(setupUrl);
+                                return;
+                            }
+                        } catch (error) {
+                        }
+                    }
 
                     document.getElementById(
                         "setup-result-message"
                     ).textContent = (
-                        data.message || "StreamGaffer is restarting."
+                        "StreamGaffer has restarted. Open it from the "
+                        + "tray if this window does not reload."
                     );
                 } catch (error) {
                     document.getElementById(
@@ -1572,9 +1610,14 @@
                         "Could not reach StreamGaffer to restart it. "
                         + "Use the tray icon instead."
                     );
-                } finally {
-                    restartButton.remove();
+                    restartButton.disabled = false;
+                    restartButton.textContent = (
+                        "Restart StreamGaffer now"
+                    );
+                    return;
                 }
+
+                restartButton.remove();
             });
         }
     </script>

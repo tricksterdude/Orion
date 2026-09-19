@@ -8,6 +8,7 @@ from pathlib import Path
 from app.docker_cli import docker_executable
 from app.local_configuration import (
     docker_stack_root,
+    local_configuration,
     services_config_path,
 )
 
@@ -61,14 +62,10 @@ class OptionalServiceManager:
             or self._run_command
         )
 
-        project_root = (
-            Path(__file__).resolve().parents[2]
-        )
-
         self.backup_root = Path(
             backup_root
             or (
-                project_root
+                local_configuration.user_data_root
                 / "data"
                 / "service_backups"
             )

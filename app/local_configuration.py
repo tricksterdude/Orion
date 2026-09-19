@@ -3,6 +3,8 @@ import os
 import threading
 from pathlib import Path
 
+from app.product_identity import user_data_root as resolve_user_data_root
+
 
 class LocalConfigurationError(RuntimeError):
     pass
@@ -89,11 +91,16 @@ class LocalConfiguration:
         },
     }
 
-    def __init__(self, project_root=None):
+    def __init__(self, project_root=None, user_data_root=None):
 
         self.project_root = Path(
             project_root
             or Path(__file__).resolve().parents[1]
+        )
+        self.user_data_root = Path(
+            user_data_root
+            if user_data_root is not None
+            else resolve_user_data_root(self.project_root)
         )
         self._lock = threading.RLock()
 
@@ -114,7 +121,7 @@ class LocalConfiguration:
 
     def local_path(self, kind):
 
-        return self.project_root / self._definition(kind)[
+        return self.user_data_root / self._definition(kind)[
             "local"
         ]
 

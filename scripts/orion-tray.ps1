@@ -4,9 +4,18 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$script:ProjectRoot = [System.IO.Path]::GetFullPath(
-    (Join-Path $PSScriptRoot "..")
-)
+# Source installs keep this script under scripts\. The MSI copies it
+# next to background.exe, so ".." would be the parent of the install
+# folder and Open StreamGaffer / the tray icon would miss every file.
+$script:ProjectRoot = if (
+    (Test-Path -LiteralPath (Join-Path $PSScriptRoot "background.exe") -PathType Leaf) -or
+    (Test-Path -LiteralPath (Join-Path $PSScriptRoot "background.py") -PathType Leaf)
+) {
+    $PSScriptRoot
+}
+else {
+    [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
+}
 $script:PackagedPythonw = Join-Path $script:ProjectRoot "runtime\pythonw.exe"
 $script:DevelopmentPythonw = Join-Path $script:ProjectRoot ".venv\Scripts\pythonw.exe"
 $script:Pythonw = if (
@@ -21,7 +30,6 @@ $script:Background = Join-Path $script:ProjectRoot "background.py"
 $script:DesktopWindow = Join-Path $script:ProjectRoot "scripts\desktop_window.py"
 $script:IconPath = Join-Path $script:ProjectRoot "assets\orion.ico"
 $script:LauncherScript = Join-Path $script:ProjectRoot "scripts\orion-launch.vbs"
-$script:LauncherScript = Join-Path $script:ProjectRoot "scripts\orion-launch.vbs"
 $script:OrionUrl = "http://127.0.0.1:8765"
 $script:RuntimeMutex = "Local\OrionHomeCinema"
 $script:StopEvents = @(
@@ -30,7 +38,16 @@ $script:StopEvents = @(
 )
 $script:StartupPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 $script:StartupName = "OrionHomeCinema"
-$script:LogDirectory = Join-Path $script:ProjectRoot "logs"
+$script:LogDirectory = if (
+    Test-Path -LiteralPath (
+        Join-Path $script:ProjectRoot "background.exe"
+    ) -PathType Leaf
+) {
+    Join-Path $env:LOCALAPPDATA "Orion\logs"
+}
+else {
+    Join-Path $script:ProjectRoot "logs"
+}
 $script:LogFile = Join-Path $script:LogDirectory "orion-tray.log"
 # AVR preparation and rollback can precede Stremio's window wait.
 $script:PlayerLaunchTimeoutSeconds = 180
@@ -173,6 +190,8 @@ function Restart-OrionRuntime {
 function Resolve-TrayIcon {
     $candidates = @(
         $script:IconPath,
+        (Join-Path $PSScriptRoot "assets\orion.ico"),
+        (Join-Path $PSScriptRoot "orion.ico"),
         (Join-Path $script:ProjectRoot "tray_app\assets\orion.ico"),
         (Join-Path $script:ProjectRoot "desktop_window\assets\orion.ico")
     )
@@ -184,7 +203,9 @@ function Resolve-TrayIcon {
     }
 
     foreach ($exe in @(
+        (Join-Path $PSScriptRoot "tray_app\tray_app.exe"),
         (Join-Path $script:ProjectRoot "tray_app\tray_app.exe"),
+        (Join-Path $PSScriptRoot "background.exe"),
         (Join-Path $script:ProjectRoot "background.exe")
     )) {
         if (Test-Path -LiteralPath $exe -PathType Leaf) {
@@ -232,6 +253,10 @@ function Open-OrionDashboard {
                 )
             return $true
         }
+
+        Write-TrayLog (
+            "Native window was not found at $packagedWindow."
+        )
 
         if (Test-Path -LiteralPath $script:Pythonw -PathType Leaf) {
             Start-Process `
@@ -500,6 +525,8 @@ $trayIcon = $null
 $menuFont = $null
 
 try {
+    Write-TrayLog ("Tray root is {0}." -f $script:ProjectRoot)
+
     if (-not $SmokeTest) {
         Start-OrionRuntime | Out-Null
         if ($OpenDashboard) {

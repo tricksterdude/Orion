@@ -537,6 +537,7 @@
                                         <strong>{{ display.friendly_name }}</strong>
                                         <span>
                                             {{ display.width }}x{{ display.height }} @ {{ display.refresh }}Hz
+                                            {% if display.connection %} &middot; {{ display.connection }}{% endif %}
                                             {% if display.primary %} &middot; currently primary{% endif %}
                                         </span>
                                     </span>

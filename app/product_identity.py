@@ -1,16 +1,21 @@
 import os
 import shutil
+import sys
 from pathlib import Path
 
 
 # First renamed release keeps the existing per-user AppData folder for
 # installation receipts, so those stay where Orion already put them.
-# The optional SoundVolume tools lookup defaults to a StreamGaffer-named
-# folder. If that folder is empty and %LOCALAPPDATA%\Orion\tools\ still
-# has the helpers, the running app copies those files across once and
-# never overwrites files that are already there. STREAMGAFFER_DATA_DIR
-# (or legacy ORION_DATA_DIR) still overrides the lookup to any path;
-# neither touches installer receipts, Start Menu, or source-tree profiles.
+# Packaged MSI installs also keep live profile, encrypted settings,
+# history, recovery files and logs there so the program folder only
+# holds the application. Source-tree installs still use data\ beside
+# the repo. The optional SoundVolume tools lookup defaults to a
+# StreamGaffer-named folder. If that folder is empty and
+# %LOCALAPPDATA%\Orion\tools\ still has the helpers, the running app
+# copies those files across once and never overwrites files that are
+# already there. STREAMGAFFER_DATA_DIR (or legacy ORION_DATA_DIR) still
+# overrides the tools lookup to any path; it does not move receipts,
+# Start Menu, or profiles.
 LEGACY_APPDATA_NAME = "Orion"
 APPDATA_NAME = LEGACY_APPDATA_NAME
 DEFAULT_DATA_DIRECTORY_NAME = "StreamGaffer"
@@ -141,6 +146,106 @@ def legacy_appdata_present():
 def using_legacy_appdata_location():
 
     return local_data_directory() == legacy_appdata_directory()
+
+
+def running_packaged_install(argv0=None, packaged=None):
+
+    if packaged is not None:
+        return bool(packaged)
+
+    if getattr(sys, "frozen", False):
+        return True
+
+    return Path(argv0 or sys.argv[0]).suffix.casefold() == ".exe"
+
+
+def user_data_root(project_root=None, packaged=None, argv0=None):
+
+    source_root = Path(
+        project_root
+        if project_root is not None
+        else Path(__file__).resolve().parents[1]
+    )
+
+    if running_packaged_install(argv0=argv0, packaged=packaged):
+        return legacy_appdata_directory()
+
+    return source_root
+
+
+def prepare_user_data_root(project_root=None, packaged=None, argv0=None):
+
+    root = user_data_root(
+        project_root=project_root,
+        packaged=packaged,
+        argv0=argv0,
+    )
+
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
+
+    return root
+
+
+def migrate_install_folder_user_data(install_root, user_root):
+
+    source_root = Path(install_root)
+    destination_root = Path(user_root)
+    copied = []
+
+    try:
+        if source_root.resolve() == destination_root.resolve():
+            return copied
+    except OSError:
+        return copied
+
+    for name in ("data", "logs"):
+        source = source_root / name
+
+        try:
+            if not source.is_dir():
+                continue
+        except OSError:
+            continue
+
+        copied.extend(
+            _copy_missing_files(source, destination_root / name)
+        )
+
+    return copied
+
+
+def _copy_missing_files(source, destination):
+
+    copied = []
+
+    try:
+        destination.mkdir(parents=True, exist_ok=True)
+        children = list(source.iterdir())
+    except OSError:
+        return copied
+
+    for item in children:
+
+        target = destination / item.name
+
+        try:
+            if item.is_dir():
+                copied.extend(_copy_missing_files(item, target))
+                continue
+
+            if not item.is_file() or target.exists():
+                continue
+
+            shutil.copy2(item, target)
+        except OSError:
+            continue
+
+        copied.append(target)
+
+    return copied
 
 
 def migrate_legacy_sound_volume_tools():

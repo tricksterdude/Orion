@@ -800,9 +800,12 @@ class CinemaCheckup:
             for status in cls.STATUS_LABELS
         }
 
-        if counts["action_required"]:
+        if any(
+            check.get("status") == "action_required"
+            for check in checks
+        ):
             status = "action_required"
-        elif counts["warning"]:
+        elif cls._has_acknowledgeable_notes({"checks": checks}):
             status = "warning"
         else:
             status = "healthy"
@@ -980,13 +983,18 @@ class CinemaCheckup:
             result["status"] == "warning"
             and result.get("notes_acknowledged")
         ):
-            return self._without_notes(result)
+            result = self._without_notes(result)
+        else:
+            result["notes_acknowledged"] = False
 
-        result["notes_acknowledged"] = False
-        result["display_status"] = result["status"]
         result["has_acknowledgeable_notes"] = (
             self._has_acknowledgeable_notes(result)
         )
+        status, counts = self._summary(result["checks"])
+        result["status"] = status
+        result["display_status"] = status
+        result["label"] = self.STATUS_LABELS[status]
+        result["counts"] = counts
         return result
 
     def report(self, snapshot):

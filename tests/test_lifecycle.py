@@ -272,6 +272,9 @@ assert "$script:PlayerLaunchTimeoutSeconds = 180" in tray_script
 assert "-TimeoutSec $script:PlayerLaunchTimeoutSeconds" in tray_script
 assert "-TimeoutSec 20" not in tray_script
 assert 'assets\\orion.ico' in tray_script
+assert 'Join-Path $PSScriptRoot "background.exe"' in tray_script
+assert 'Join-Path $PSScriptRoot "assets\\orion.ico"' in tray_script
+assert "Native window was not found" in tray_script
 assert 'orion-launch.vbs' in tray_script
 assert '"Segoe UI Variable Text"' in tray_script
 assert '"Segoe UI"' in tray_script
@@ -298,6 +301,7 @@ assert "Resolve-TrayIcon" in tray_script
 assert "ExtractAssociatedIcon" in tray_script
 assert "Wait-OrionDashboard" in tray_script
 assert "/tray/players" in tray_script
+assert 'Join-Path $env:LOCALAPPDATA "Orion\\logs"' in tray_script
 
 print("✓ Tray exposes supported player launch actions")
 print("✓ Tray allows the bounded player launch path to finish")
@@ -367,6 +371,9 @@ background_source = (
     Path(__file__).resolve().parents[1] / "background.py"
 ).read_text(encoding="utf-8")
 assert "--restart-wait" in background_source
+assert "prepare_user_data_root" in background_source
+assert "migrate_install_folder_user_data" in background_source
+assert "os.chdir(USER_DATA_ROOT)" in background_source
 
 print("✓ background.py accepts the packaged restart-wait flag")
 

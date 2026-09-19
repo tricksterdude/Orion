@@ -136,6 +136,7 @@ try:
     assert "Ready with notes" in page
     assert "Mark notes as read" in page
     assert 'action="/checkup/acknowledge-notes"' in page
+    assert "action-buttons" in page
     assert "Desktop restoration baseline" in page
     assert "Recent playback recovery" in page
     assert "Play and stop one title." in page

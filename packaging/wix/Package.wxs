@@ -21,14 +21,19 @@
       existing value already points at tray_app.exe, get Start with
       Windows on by default (tray only, no dashboard window).
       Uninstall and Repair stop only the packaged tray, window, and
-      runtime under Programs\StreamGaffer before files are changed,
+      runtime under this install folder before files are changed,
       so Windows does not show Files in Use and the notification
       icon does not stay behind. It does not stop a source-install
       cinema tray.
       Running the MSI again on an already-installed copy shows
       Repair or Remove instead of a silent progress bar.
-      First-run answers live under %LOCALAPPDATA%\Orion and are
-      not deleted on uninstall.
+      Testers can keep the default per-user Programs folder or Browse
+      to another drive they can write without Administrator.
+      Live settings, first-run answers, history and logs live under
+      %LOCALAPPDATA%\Orion. Uninstall removes the program, Start Menu
+      shortcut, this package's registry values, and Start with Windows
+      only when this MSI created it. It does not delete the Orion
+      AppData profile, SoundVolume tools, or a cinema source tree.
       Do not run Microsoft's WebView2 setup from this MSI: that
       bootstrapper is itself an MSI, and Windows Installer cannot
       nest one install inside another. Missing WebView2 is handled
@@ -48,7 +53,8 @@
           Type="raw" />
     </Property>
 
-    <ui:WixUI Id="WixUI_FeatureTree" />
+    <ui:WixUI Id="WixUI_InstallDir" />
+    <Property Id="WIXUI_INSTALLDIR" Value="APPFOLDER" />
     <WixVariable
         Id="WixUILicenseRtf"
         Value="$(var.ProjectRoot)\packaging\wix\License.rtf" />
@@ -102,6 +108,7 @@
           <Directory Id="TRAYAPPFOLDER" Name="tray_app" />
         </Directory>
       </Directory>
+      <Directory Id="ORIONAPPDATAFOLDER" Name="Orion" />
     </StandardDirectory>
 
     <StandardDirectory Id="ProgramMenuFolder">
@@ -127,6 +134,28 @@
     <Component Id="CinemaTrayScript" Directory="APPFOLDER">
       <File
           Source="$(var.ProjectRoot)\scripts\orion-tray.ps1"
+          KeyPath="yes" />
+    </Component>
+    <Component Id="InstallLocation" Directory="APPFOLDER">
+      <CreateFolder />
+      <RemoveFolder Id="RemoveAppFolder" On="uninstall" />
+      <RegistryValue
+          Root="HKCU"
+          Key="Software\StreamGaffer"
+          Name="InstallFolder"
+          Type="string"
+          Value="[APPFOLDER]"
+          KeyPath="yes" />
+    </Component>
+    <Component Id="UserDataLocation" Directory="ORIONAPPDATAFOLDER">
+      <CreateFolder />
+      <RemoveFolder Id="RemoveOrionAppDataFolder" On="uninstall" />
+      <RegistryValue
+          Root="HKCU"
+          Key="Software\StreamGaffer"
+          Name="UserDataFolder"
+          Type="string"
+          Value="[ORIONAPPDATAFOLDER]"
           KeyPath="yes" />
     </Component>
     <ComponentGroup Id="DesktopWindowFiles" Directory="DESKTOPWINDOWFOLDER">
@@ -175,6 +204,8 @@
       <ComponentGroupRef Id="BackgroundFiles" />
       <ComponentRef Id="StopPackagedRuntimeScript" />
       <ComponentRef Id="CinemaTrayScript" />
+      <ComponentRef Id="InstallLocation" />
+      <ComponentRef Id="UserDataLocation" />
       <ComponentGroupRef Id="DesktopWindowFiles" />
       <ComponentGroupRef Id="TrayAppFiles" />
       <ComponentRef Id="StartMenuShortcut" />

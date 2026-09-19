@@ -298,9 +298,9 @@ with TemporaryDirectory() as directory:
 
     assert checkup.acknowledge_notes() is True
     acknowledged = checkup.latest()
-    assert acknowledged["status"] == "warning"
-    assert acknowledged["display_status"] == "warning"
-    assert acknowledged["label"] == "Ready with notes"
+    assert acknowledged["status"] == "healthy"
+    assert acknowledged["display_status"] == "healthy"
+    assert acknowledged["label"] == "Ready"
     assert acknowledged["counts"]["warning"] == 1
     assert acknowledged["has_acknowledgeable_notes"] is False
     assert find_check(
@@ -309,7 +309,7 @@ with TemporaryDirectory() as directory:
     )["acknowledgeable"] is False
     assert checkup.acknowledge_notes() is False
 
-    print("✓ Read notes clear without hiding unavailable signal proof")
+    print("✓ Read notes return Ready without hiding unavailable signal proof")
 
     nuvio.running = True
     result = checkup.run(services=services)

@@ -129,10 +129,18 @@
             cursor: not-allowed;
         }
 
+        .action-buttons {
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 10px;
+            min-width: 220px;
+        }
+
         .acknowledge-button {
             min-width: 0;
             min-height: 44px;
-            margin-top: 14px;
+            margin-top: 0;
             padding: 0 18px;
             border: 1px solid var(--yellow);
             border-radius: 12px;
@@ -364,20 +372,33 @@
                     </p>
                 {% endif %}
             </div>
-            <form method="post" action="{{ url_for('home.cinema_checkup_run_route') }}">
-                <input
-                    type="hidden"
-                    name="token"
-                    value="{{ cinema_checkup_token }}"
-                >
-                <button
-                    class="run-button"
-                    type="submit"
-                    {% if playback_active %}disabled{% endif %}
-                >
-                    Run Cinema Checkup
-                </button>
-            </form>
+            <div class="action-buttons">
+                <form method="post" action="{{ url_for('home.cinema_checkup_run_route') }}">
+                    <input
+                        type="hidden"
+                        name="token"
+                        value="{{ cinema_checkup_token }}"
+                    >
+                    <button
+                        class="run-button"
+                        type="submit"
+                        {% if playback_active %}disabled{% endif %}
+                    >
+                        Run Cinema Checkup
+                    </button>
+                </form>
+                {% if checkup and
+                      checkup.status == 'warning' and
+                      checkup.get('has_acknowledgeable_notes', true) and
+                      not checkup.notes_acknowledged %}
+                    <form method="post" action="{{ url_for('home.cinema_checkup_acknowledge_route') }}">
+                        <input type="hidden" name="token" value="{{ cinema_checkup_token }}">
+                        <button class="acknowledge-button" type="submit">
+                            Mark notes as read
+                        </button>
+                    </form>
+                {% endif %}
+            </div>
         </section>
 
         {% if checkup %}
@@ -408,17 +429,6 @@
                     </div>
                 </div>
             </section>
-
-            {% if checkup.status == 'warning' and
-                  checkup.get('has_acknowledgeable_notes', true) and
-                  not checkup.notes_acknowledged %}
-                <form method="post" action="{{ url_for('home.cinema_checkup_acknowledge_route') }}">
-                    <input type="hidden" name="token" value="{{ cinema_checkup_token }}">
-                    <button class="acknowledge-button" type="submit">
-                        Mark notes as read
-                    </button>
-                </form>
-            {% endif %}
 
             <section class="checks" aria-label="Cinema checkup results">
                 {% for check in checkup.checks %}

@@ -4,6 +4,7 @@ import os
 import re
 from pathlib import Path
 
+from app.product_identity import user_data_root
 from app.security.windows_dpapi import (
     WindowsDataProtector,
 )
@@ -50,7 +51,7 @@ class SecureSettingsStore:
 
         self.path = Path(
             path
-            or Path("data") / "secure_settings.json"
+            or user_data_root() / "data" / "secure_settings.json"
         )
         self.protector = (
             protector
