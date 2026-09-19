@@ -244,6 +244,21 @@ def run(
 
             webview = webview_lib
 
+        # pywebview silently cancels every download unless this is on, so
+        # "Download safe report" did nothing in the native window. On, it
+        # shows the normal Save dialog.
+        # (pywebview's settings object is a UserDict, not a dict.)
+        settings = getattr(webview, "settings", None)
+
+        if settings is not None:
+            try:
+                settings["ALLOW_DOWNLOADS"] = True
+            except Exception as error:
+                record(
+                    "Downloads could not be enabled in the native window: "
+                    f"{type(error).__name__}: {error}"
+                )
+
         webview.create_window(
             WINDOW_TITLE,
             dashboard_url(),
