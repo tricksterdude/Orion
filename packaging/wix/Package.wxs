@@ -28,7 +28,8 @@
       Running the MSI again on an already-installed copy shows
       Repair or Remove instead of a silent progress bar.
       Testers can keep the default per-user Programs folder or Browse
-      to another drive they can write without Administrator.
+      to another folder on the Windows drive. Other drives are refused
+      (see RefuseOtherDriveFolder).
       Live settings, first-run answers, history and logs live under
       %LOCALAPPDATA%\Orion. Uninstall removes the program, Start Menu
       shortcut, this package's registry values, and Start with Windows
@@ -108,6 +109,17 @@
         ExeCommand="wscript.exe //B //Nologo &quot;[PREVIOUSINSTALLFOLDER]stop-packaged-runtime.vbs&quot;"
         Impersonate="yes"
         Return="ignore" />
+    <!--
+      This is a per-user install with no administrator prompt. On another
+      drive, Windows Installer keeps its rollback files in a Config.Msi
+      folder it cannot secure without administrator rights, so uninstall
+      (and likely repair and upgrade) showed one error box per file.
+      Refuse a folder on a different drive than Windows or the user's
+      profile, before anything is stopped or changed.
+    -->
+    <CustomAction
+        Id="RefuseOtherDriveFolder"
+        Error="StreamGaffer can only be installed on the same drive as Windows. Keep the default folder, or Browse to a folder on [WindowsVolume]. On another drive, uninstall shows a long series of permission errors." />
     <CustomAction
         Id="LaunchStreamGaffer"
         Directory="TRAYAPPFOLDER"
@@ -115,6 +127,10 @@
         Impersonate="yes"
         Return="asyncNoWait" />
     <InstallExecuteSequence>
+      <Custom
+          Action="RefuseOtherDriveFolder"
+          After="CostFinalize"
+          Condition="NOT Installed AND NOT (APPFOLDER ~&lt;&lt; WindowsVolume) AND NOT (APPFOLDER ~&lt;&lt; LocalAppDataFolder)" />
       <Custom
           Action="StopPackagedRuntime"
           Before="InstallValidate"

@@ -79,6 +79,23 @@ assert 'Id="PreviousInstallFolder"' in package
 assert "WIX_UPGRADE_DETECTED AND PREVIOUSINSTALLFOLDER AND NOT Installed" in package
 stop_previous = package.index('Action="StopPreviousRuntime"')
 assert 'Before="InstallValidate"' in package[stop_previous:stop_previous + 260]
+# Another drive makes Windows Installer fail to secure D:\Config.Msi for a
+# non-elevated user (error 1926 once per file). Refuse it up front, but
+# never for repair/uninstall of an existing copy.
+assert 'Id="RefuseOtherDriveFolder"' in package
+assert 'Action="RefuseOtherDriveFolder"' in package
+assert "After=\"CostFinalize\"" in package
+assert (
+    "NOT Installed AND NOT (APPFOLDER ~&lt;&lt; WindowsVolume) "
+    "AND NOT (APPFOLDER ~&lt;&lt; LocalAppDataFolder)"
+) in package
+refuse_error = package[
+    package.index('Id="RefuseOtherDriveFolder"'):
+].split("/>", 1)[0]
+error_text = refuse_error.split('Error="', 1)[1].rsplit('"', 1)[0]
+# Windows Installer limits the CustomAction Target column to 255 chars.
+assert len(error_text) <= 255
+assert "same drive as Windows" in error_text
 assert "PromptToContinue" in package
 assert "stop-packaged-runtime.vbs" in package
 assert "wscript.exe" in package
