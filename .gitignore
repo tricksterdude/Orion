@@ -35,6 +35,7 @@ data/profile_backups/
 # Private service backups
 data/container_update_backups/
 data/service_backups/
+data/service_registry_backups/
 
 # Logs
 logs/
