@@ -1,12 +1,16 @@
+import urllib.error
 from pathlib import Path
 
+import app.desktop_window as window_module
 from app.desktop_window import (
+    PROBE_TIMEOUT_SECONDS,
     WINDOW_MUTEX_NAME,
     WINDOW_TITLE,
     WM_CLOSE,
     acquire_window_lock,
     close_existing_window,
     focus_existing_window,
+    readiness_url,
     release_window_lock,
     run,
     wait_for_dashboard,
@@ -285,6 +289,99 @@ assert wait_for_dashboard(
 assert calls["n"] == 2
 
 print("✓ Native window waits until the dashboard answers")
+
+# Right after sign-in the dashboard page takes about 5 s to render (Docker
+# Desktop still starting), longer than the old 2 s probe, so the window
+# gave up after 20 s and opened the browser. Probe the cheap status
+# endpoint with a longer timeout instead.
+assert PROBE_TIMEOUT_SECONDS >= 5
+assert readiness_url("http://127.0.0.1:8765") == (
+    "http://127.0.0.1:8765/tray/players"
+)
+assert readiness_url("http://127.0.0.1:8765/") == (
+    "http://127.0.0.1:8765/tray/players"
+)
+
+seen_timeouts = []
+
+
+def recording_fetch(_url, timeout=None):
+
+    seen_timeouts.append(timeout)
+    return True
+
+
+assert wait_for_dashboard(
+    "http://127.0.0.1:8765/tray/players",
+    timeout=5,
+    sleeper=lambda _delay: None,
+    opener=recording_fetch,
+) is True
+assert seen_timeouts == [PROBE_TIMEOUT_SECONDS]
+
+print("✓ The readiness probe allows a slow first answer instead of 2 seconds")
+
+http_error_calls = {"n": 0}
+
+
+def refusing_fetch(_url, timeout=None):
+
+    http_error_calls["n"] += 1
+    raise urllib.error.HTTPError(_url, 403, "Forbidden", {}, None)
+
+
+assert wait_for_dashboard(
+    "http://127.0.0.1:8765/tray/players",
+    timeout=5,
+    sleeper=lambda _delay: None,
+    opener=refusing_fetch,
+) is True
+assert http_error_calls["n"] == 1
+
+print("✓ An HTTP error status still proves the server is answering")
+
+down_times = iter([0.0, 0.1, 0.2, 0.3])
+
+
+def down_fetch(_url, timeout=None):
+
+    raise urllib.error.URLError("connection refused")
+
+
+assert wait_for_dashboard(
+    "http://127.0.0.1:8765/tray/players",
+    timeout=0.25,
+    sleeper=lambda _delay: None,
+    opener=down_fetch,
+    clock=lambda: next(down_times, 10.0),
+) is False
+
+print("✓ A server that never answers still reports not ready")
+
+probed = []
+original_wait = window_module.wait_for_dashboard
+window_module.wait_for_dashboard = lambda url, **_kw: probed.append(url) or True
+try:
+    default_webview = FakeWebview()
+    default_kernel = FakeKernel()
+    default_logs = []
+    default_opened = []
+    run(
+        webview_module=default_webview,
+        kernel32=default_kernel,
+        user32=absent,
+        browser_opener=default_opened.append,
+        log=default_logs.append,
+    )
+finally:
+    window_module.wait_for_dashboard = original_wait
+
+assert probed == [readiness_url(url)]
+assert len(default_webview.created) == 1
+assert default_opened == []
+assert default_logs == []
+
+print("✓ The window checks the cheap status endpoint and opens natively")
 
 source_icon = (
     Path(__file__).resolve().parents[1]
