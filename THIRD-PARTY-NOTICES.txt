@@ -1,0 +1,16 @@
+STREAMGAFFER THIRD-PARTY NOTICE
+
+StreamGaffer depends on third-party software. Those components are owned by
+their respective copyright holders and remain subject to their own licences
+and notices. The StreamGaffer Private Test License applies only to
+StreamGaffer's first-party materials and does not replace, restrict, or extend
+the terms granted by a third-party licence.
+
+Packaged builds include the applicable third-party licence material in a
+separate THIRD-PARTY-LICENSES directory and add an inventory to this notice.
+The package build must fail if it cannot collect that material.
+
+FFmpeg and FFprobe are third-party projects. If a future StreamGaffer package
+includes either project, its binaries, source information, licence, and
+notices must be supplied separately under the applicable third-party terms.
+Neither project is licensed under the StreamGaffer Private Test License.

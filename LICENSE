@@ -1,21 +1,58 @@
-MIT License
+StreamGaffer Private Test License
 
-Copyright (c) [2026] [Richard Nelson]
+Copyright (c) 2026 Richard Nelson. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. Ownership
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+StreamGaffer, including its source code, compiled code, documentation, and
+other first-party materials (the "Software"), is proprietary to Richard
+Nelson. Possession of or access to the Software does not transfer ownership
+or grant any rights except the limited permission stated below.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. Limited private-testing permission
+
+If Richard Nelson has directly authorised you to participate in private
+testing, you may install and run the Software solely to evaluate it, test it,
+and provide feedback. This permission is personal, non-exclusive,
+non-transferable, and revocable. It ends when Richard Nelson withdraws the
+authorisation or the applicable private-testing programme ends, whichever
+happens first.
+
+3. Restrictions
+
+Except where applicable law does not allow a restriction, you may not:
+
+- redistribute, publish, disclose, sublicense, sell, rent, lease, lend, or
+  otherwise provide the Software to another person;
+- use the Software for production, public, or commercial purposes;
+- copy the Software except as reasonably necessary to install it and retain
+  one private backup for the authorised testing;
+- modify, adapt, translate, or create derivative works from the Software;
+- reverse engineer, decompile, or disassemble the Software; or
+- remove or alter copyright, ownership, or licence notices.
+
+4. No commercial entitlement or support
+
+This licence does not grant any right to a commercial release, paid service,
+future version, update, maintenance, support, or continued access.
+
+5. Third-party components
+
+Third-party components are not owned by Richard Nelson and are not licensed
+under this licence. They remain subject to their own licences and notices,
+which are provided separately where applicable. This licence does not apply
+StreamGaffer's proprietary terms to FFmpeg, FFprobe, or any other third-party
+component.
+
+6. No warranty
+
+To the maximum extent permitted by applicable law, the Software is provided
+"as is" for private testing, without warranties or conditions of any kind,
+whether express, implied, or statutory.
+
+7. End of permission
+
+When your testing permission ends, you must stop using the Software and,
+if Richard Nelson asks, delete the copies in your possession or control.
+
+No rights are granted except those stated expressly in this licence.

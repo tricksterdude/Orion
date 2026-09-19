@@ -1,8 +1,9 @@
+import subprocess
 from pathlib import Path
 
 
 print("=" * 60)
-print("COMMUNITY INSTALLER PACKAGING TEST")
+print("PRIVATE-TEST INSTALLER PACKAGING TEST")
 print("=" * 60)
 print()
 
@@ -20,6 +21,21 @@ project = (root / "packaging" / "wix" / "StreamGaffer.wixproj").read_text(
     encoding="utf-8"
 )
 
+syntax_check = subprocess.run(
+    [
+        "powershell.exe",
+        "-NoProfile",
+        "-Command",
+        "$errors=$null; [void][System.Management.Automation.Language.Parser]::ParseFile("
+        f"'{root / 'scripts' / 'build-wix-installer.ps1'}', [ref]$null, [ref]$errors); "
+        "if($errors.Count){ $errors | ForEach-Object { Write-Error $_ }; exit 1 }",
+    ],
+    check=False,
+    capture_output=True,
+    text=True,
+)
+assert syntax_check.returncode == 0, syntax_check.stdout + syntax_check.stderr
+
 assert "--msvc=latest" in nuitka
 assert "--mingw64" not in nuitka
 assert "--file-reference-choice=runtime" in nuitka
@@ -32,6 +48,8 @@ assert "config/settings.py" not in nuitka
 assert "config/version.py" not in nuitka
 assert "config/__init__.py" not in nuitka
 assert "LICENSE" in nuitka
+assert "THIRD-PARTY-NOTICES.txt" in nuitka
+assert "collect_third_party_licenses.py" in nuitka
 
 print("✓ Nuitka standalone compile uses MSVC and strips first-party .py")
 
@@ -126,7 +144,13 @@ print("✓ Repair and uninstall stop packaged StreamGaffer processes before file
 print("✓ Start with Windows is on for new testers and skipped when cinema startup already exists")
 
 assert "signed = $false" in wix
-assert "community-unsigned" in wix
+assert "private-test-unsigned" in wix
+assert 'license = "proprietary-private-test"' in wix
+assert 'license_file = "LICENSE.txt"' in wix
+assert 'third_party_notice = "THIRD-PARTY-NOTICES.txt"' in wix
+assert "source_dirty = $sourceDirty" in wix
+assert "git -C $script:ProjectRoot status --porcelain" in wix
+assert "Assert-LicensePolicyInDist" in wix
 assert "SmartScreen warnings expected" in wix
 assert "Get-MsiLongFileNames" in wix
 assert "Assert-NoFirstPartyPythonInDist" in wix
@@ -141,4 +165,4 @@ assert (root / "packaging" / "wix" / "stop-packaged-runtime.vbs").is_file()
 
 print("✓ WiX build records unsigned status and inspects the MSI payload")
 print()
-print("✓ Community installer packaging test passed")
+print("✓ Private-test installer packaging test passed")

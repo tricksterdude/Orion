@@ -9,7 +9,7 @@ hash-pinned Windows wheels, verifies dependency imports and produces a
 deterministic ZIP with `SHA256SUMS.txt`.
 
 The build is deliberately marked **internal-only** and **unsigned**. It is not
-the community installer. Native-window, first-run walkthrough, privacy-safe
+the private-test installer. Native-window, first-run walkthrough, privacy-safe
 diagnostics and the complete installed new-user test remain release gates.
 Normal builds require a clean Git tree; `-AllowDirty` is only for local
 development previews. Downloaded inputs stay under ignored `build/` folders.
@@ -108,11 +108,11 @@ This workflow is the safe installation foundation. A later signed package can
 call the same contracts while adding release downloads, application icons,
 upgrade rollback and a conventional Windows uninstaller.
 
-## Community MSI (unsigned)
+## Private-test MSI (unsigned)
 
 `scripts/build-wix-installer.ps1` builds the per-user `StreamGaffer.msi`.
 It is deliberately unsigned. Windows SmartScreen warnings are expected.
-The installer shows a short license page, lets the user keep the
+The installer shows the private-test licence, lets the user keep the
 default folder (`%LOCALAPPDATA%\Programs\StreamGaffer`) or **Browse**
 to another folder on the Windows drive, then shows progress and launches
 StreamGaffer when it finishes. Running the same MSI while StreamGaffer

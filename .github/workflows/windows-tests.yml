@@ -85,6 +85,7 @@ jobs:
             "tests/test_player_capabilities.py",
             "tests/test_tray_player_routes.py",
             "tests/test_installer.py",
+            "tests/test_licensing.py",
             "tests/test_community_installer.py",
             "tests/test_windows_release.py",
             "tests/test_system_diagnostics.py",

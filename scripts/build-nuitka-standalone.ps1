@@ -25,7 +25,7 @@ $script:OutputRoot = if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
 }
 
 # JSON/assets/licence only - never first-party .py. Nuitka compiles
-# Python; the community MSI must not ship readable StreamGaffer source.
+# Python; the private-test MSI must not ship readable StreamGaffer source.
 # main.exe resolves config/ and data/ relative to its own install
 # directory (confirmed by running the compiled exe directly), not the
 # current working directory, so this is exactly what a real installed
@@ -38,7 +38,8 @@ $script:RuntimeDataFiles = @(
     "data/media_profile.json",
     "assets/orion.ico",
     "assets/orion-icon.png",
-    "LICENSE"
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.txt"
 )
 
 $script:FirstPartyPythonPrefixes = @(
@@ -162,6 +163,49 @@ function Copy-RuntimeDataFiles {
     }
 }
 
+function Assert-FirstPartyLicensePolicy {
+    param([string]$Path)
+
+    $text = Get-Content -LiteralPath $Path -Raw
+    if ($text -notmatch "All rights reserved" -or
+        $text -match "MIT License" -or
+        $text -match "Permission is hereby granted, free of charge") {
+        throw "StreamGaffer's first-party licence is not the proprietary private-test licence: $Path"
+    }
+}
+
+function Add-ThirdPartyLicenseMaterial {
+    param([string]$DistDirectory)
+
+    $venvPython = Join-Path $script:ProjectRoot ".venv\Scripts\python.exe"
+    $sitePackages = Join-Path $script:ProjectRoot ".venv\Lib\site-packages"
+    $pythonBase = (& $venvPython -c "import sys; print(sys.base_prefix)").Trim()
+    $pythonVersion = (& $venvPython -c "import platform; print(platform.python_version())").Trim()
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($pythonBase)) {
+        throw "Could not identify the CPython runtime used by Nuitka."
+    }
+    $pythonLicense = @(
+        (Join-Path $pythonBase "LICENSE.txt"),
+        (Join-Path $pythonBase "LICENSE")
+    ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
+        Select-Object -First 1
+    if ([string]::IsNullOrWhiteSpace("$pythonLicense")) {
+        throw "Could not find the CPython licence under $pythonBase."
+    }
+
+    & $venvPython (Join-Path $script:ProjectRoot "scripts\collect_third_party_licenses.py") `
+        --site-packages $sitePackages `
+        --requirements (Join-Path $script:ProjectRoot "requirements.txt") `
+        --notice-template (Join-Path $script:ProjectRoot "THIRD-PARTY-NOTICES.txt") `
+        --python-license $pythonLicense `
+        --python-version $pythonVersion `
+        --fallback-root (Join-Path $script:ProjectRoot "packaging\third-party") `
+        --output-root $DistDirectory
+    if ($LASTEXITCODE -ne 0) {
+        throw "Third-party licence collection failed."
+    }
+}
+
 function Get-FirstPartyPythonFiles {
     param([string]$Root)
 
@@ -212,6 +256,7 @@ $script:NoConsole = "--windows-console-mode=disable"
 
 Install-Nuitka
 Initialize-MsvcEnvironment
+Assert-FirstPartyLicensePolicy -Path (Join-Path $script:ProjectRoot "LICENSE")
 
 Write-Host "Compiling background.py (Flask server and runtime)..."
 Invoke-NuitkaStandaloneCompile -EntryPoint "background.py" -ExtraArguments @(
@@ -225,6 +270,7 @@ Invoke-NuitkaStandaloneCompile -EntryPoint "background.py" -ExtraArguments @(
 
 $backgroundDist = Join-Path $script:OutputRoot "background.dist"
 Copy-RuntimeDataFiles -DistDirectory $backgroundDist
+Add-ThirdPartyLicenseMaterial -DistDirectory $backgroundDist
 Remove-FirstPartyPythonSource -DistDirectory $backgroundDist
 
 Write-Host "Compiling scripts/desktop_window.py (pywebview shell)..."

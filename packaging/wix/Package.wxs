@@ -11,7 +11,7 @@
       Scope="perUser">
 
     <!--
-      Community installer is deliberately unsigned. SmartScreen
+      Private-test installer is deliberately unsigned. SmartScreen
       warnings on download or first launch are expected. Do not
       start Authenticode signing from this package.
       Start with Windows stays a tray toggle (same HKCU Run value

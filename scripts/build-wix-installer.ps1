@@ -84,6 +84,28 @@ function Assert-NoFirstPartyPythonInDist {
     }
 }
 
+function Assert-LicensePolicyInDist {
+    param([string]$DistDirectory)
+
+    $licensePath = Join-Path $DistDirectory "LICENSE.txt"
+    $noticePath = Join-Path $DistDirectory "THIRD-PARTY-NOTICES.txt"
+    $thirdPartyRoot = Join-Path $DistDirectory "THIRD-PARTY-LICENSES"
+    foreach ($required in @($licensePath, $noticePath, $thirdPartyRoot)) {
+        if (-not (Test-Path -LiteralPath $required)) {
+            throw "Required licensing material is missing: $required"
+        }
+    }
+    $license = Get-Content -LiteralPath $licensePath -Raw
+    if ($license -notmatch "All rights reserved" -or
+        $license -match "MIT License" -or
+        $license -match "Permission is hereby granted, free of charge") {
+        throw "The compiled payload does not contain StreamGaffer's proprietary private-test licence."
+    }
+    if (@(Get-ChildItem -LiteralPath $thirdPartyRoot -Recurse -File).Count -eq 0) {
+        throw "The compiled payload has no separate third-party licence files."
+    }
+}
+
 function Get-MsiLongFileNames {
     param([string]$MsiPath)
 
@@ -119,6 +141,7 @@ foreach ($distName in @("background.dist", "desktop_window.dist", "tray_app.dist
     }
     Assert-NoFirstPartyPythonInDist -DistDirectory $distPath
 }
+Assert-LicensePolicyInDist -DistDirectory (Join-Path $script:NuitkaOutputRoot "background.dist")
 
 $versionModule = Join-Path $script:ProjectRoot "config\version.py"
 $versionLine = Select-String -LiteralPath $versionModule -Pattern '^VERSION\s*=\s*"([^"]+)"'
@@ -165,15 +188,28 @@ $sourceCommit = & git -C $script:ProjectRoot rev-parse HEAD
 if ($LASTEXITCODE -ne 0) {
     $sourceCommit = "unknown"
 }
+$sourceDirty = $true
+if ($sourceCommit -ne "unknown") {
+    $sourceStatus = & git -C $script:ProjectRoot status --porcelain
+    if ($LASTEXITCODE -eq 0) {
+        $sourceDirty = -not [string]::IsNullOrWhiteSpace(
+            (($sourceStatus | Out-String).Trim())
+        )
+    }
+}
 
 $sha256 = (Get-FileHash -LiteralPath $msiPath -Algorithm SHA256).Hash.ToLowerInvariant()
 $manifestPath = Join-Path $script:WixOutputRoot "release-manifest.json"
 $manifest = [ordered]@{
     product = "StreamGaffer"
     version = $script:ProductVersion
-    distribution = "community-unsigned"
+    distribution = "private-test-unsigned"
+    license = "proprietary-private-test"
+    license_file = "LICENSE.txt"
+    third_party_notice = "THIRD-PARTY-NOTICES.txt"
     signed = $false
     source_commit = "$sourceCommit"
+    source_dirty = $sourceDirty
     nuitka_version = "$nuitkaVersion"
     artifact = "StreamGaffer.msi"
     sha256 = $sha256
@@ -181,7 +217,7 @@ $manifest = [ordered]@{
 $manifest | ConvertTo-Json | Set-Content -LiteralPath $manifestPath -Encoding utf8
 
 Write-Host ""
-Write-Host "UNSIGNED community MSI (SmartScreen warnings expected)"
+Write-Host "UNSIGNED private-test MSI (SmartScreen warnings expected)"
 Write-Host "MSI: $msiPath"
 Write-Host "SHA256: $sha256"
 Write-Host "Manifest: $manifestPath"

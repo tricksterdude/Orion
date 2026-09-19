@@ -1,5 +1,13 @@
 # StreamGaffer
 
+## Licence
+
+StreamGaffer is proprietary software made available only for authorised private
+testing. See [LICENSE](LICENSE) for the first-party terms. Dependencies,
+including any future bundled FFmpeg or FFprobe files, remain under their own
+separate licences and notices; see
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
 > A local-first Home Cinema Operations Centre for Windows.
 
 StreamGaffer watches supported media players, analyses the selected stream,
