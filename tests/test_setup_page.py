@@ -117,6 +117,32 @@ class FakeDisplay:
         return FakeMode()
 
 
+class FakeDisplayTarget:
+
+    def __init__(self, monitor_id, ambiguous=False):
+
+        self.monitor_id = monitor_id
+        self.friendly_name = "DENON-AVR"
+        self.width = 3840
+        self.height = 2160
+        self.refresh = 120
+        self.primary = True
+        self.connection = "HDMI"
+        self.resolution = "3840x2160 @ 120Hz"
+        self.ambiguous = ambiguous
+
+
+class FakeDisplayRegistry:
+
+    def __init__(self):
+
+        self.displays = []
+
+    def list_displays(self):
+
+        return list(self.displays)
+
+
 class FakeOnboarding:
 
     def snapshot(
@@ -230,6 +256,7 @@ class FakeOnboarding:
 
 original_manager = routes.setup_profile_manager
 original_display = routes.DisplayAdapter
+original_display_registry = routes.display_registry
 original_reload = routes.service_status.reload
 original_onboarding = routes.onboarding_assistant
 original_signal_stop = routes.signal_runtime_stop
@@ -239,6 +266,8 @@ original_schedule_stop = routes.schedule_runtime_stop
 manager = FakeProfileManager()
 routes.setup_profile_manager = manager
 routes.DisplayAdapter = FakeDisplay
+fake_display_registry = FakeDisplayRegistry()
+routes.display_registry = fake_display_registry
 routes.service_status.reload = lambda: None
 routes.onboarding_assistant = FakeOnboarding()
 
@@ -491,6 +520,29 @@ try:
 
     print("✓ Setup changes require a token and preserve services")
 
+    fake_display_registry.displays = [
+        FakeDisplayTarget("MONITOR-CLONED", ambiguous=True),
+    ]
+    cloned_data = dict(setup_data)
+    cloned_data["monitor_id"] = "MONITOR-CLONED"
+    cloned = client.post(
+        "/setup/save",
+        data=cloned_data,
+        follow_redirects=True,
+    )
+    fake_display_registry.displays = []
+
+    assert cloned.status_code == 200
+    cloned_page = cloned.get_data(as_text=True)
+    assert "duplicating that screen" in cloned_page
+    assert "Choose Extend" in cloned_page
+    assert manager.saved["media"]["display"].get(
+        "monitor_id",
+        "",
+    ) != "MONITOR-CLONED"
+
+    print("✓ Setup refuses to save a duplicated Windows display target")
+
     updated_data = dict(setup_data)
     updated_data["display_profile_id"] = first_profile_id
     updated_data["display_name"] = "Living room television"
@@ -626,16 +678,35 @@ try:
 
     assert restart_response.status_code == 200
     assert restart_calls == {"signalled": 1, "spawned": 1}
+    restart_document = restart_response.get_json()
     assert (
         "restarting"
-        in restart_response.get_json()["status"]
+        in restart_document["status"]
     )
-    assert "will reload automatically" in restart_response.get_json()[
+    assert "will reload automatically" in restart_document[
         "message"
     ]
-    assert "refresh the page" not in restart_response.get_json()[
+    assert "refresh the page" not in restart_document[
         "message"
     ]
+    assert restart_document["previous_instance"] == (
+        routes.runtime_instance_id
+    )
+
+    instance_response = client.get("/runtime/instance")
+    assert instance_response.status_code == 200
+    assert instance_response.get_json() == {
+        "instance": routes.runtime_instance_id,
+    }
+    assert instance_response.headers["Cache-Control"] == (
+        "no-store, max-age=0"
+    )
+
+    remote_instance_response = client.get(
+        "/runtime/instance",
+        environ_base={"REMOTE_ADDR": "192.168.1.50"},
+    )
+    assert remote_instance_response.status_code == 403
 
     setup_source = (
         Path(__file__).resolve().parents[1]
@@ -645,6 +716,8 @@ try:
         / "setup.html"
     ).read_text(encoding="utf-8")
     assert "window.location.replace(setupUrl)" in setup_source
+    assert "state.instance !== previousInstance" in setup_source
+    assert "home.runtime_instance_route" in setup_source
     assert "will reload automatically" in setup_source
 
     print(
@@ -655,6 +728,7 @@ try:
 finally:
     routes.setup_profile_manager = original_manager
     routes.DisplayAdapter = original_display
+    routes.display_registry = original_display_registry
     routes.service_status.reload = original_reload
     routes.onboarding_assistant = original_onboarding
     routes.signal_runtime_stop = original_signal_stop

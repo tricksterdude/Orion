@@ -229,6 +229,10 @@ recovery_status_token = (
     secrets.token_urlsafe(32)
 )
 
+runtime_instance_id = (
+    secrets.token_urlsafe(32)
+)
+
 
 def _require_loopback_request():
 
@@ -1082,23 +1086,40 @@ def first_run_finish_route():
         except Exception:
             chosen = None
 
-        if chosen is not None and chosen.width and chosen.height:
-            current["media"]["display"]["name"] = (
-                chosen.friendly_name
+        if (
+            chosen is None
+            or not chosen.width
+            or not chosen.height
+            or not chosen.refresh
+        ):
+            return render_template(
+                "first_run.html",
+                **_first_run_context(
+                    current,
+                    (
+                        "StreamGaffer cannot safely target that screen. "
+                        "If Windows is duplicating it onto another monitor, "
+                        "choose Extend in Windows Display settings and try again."
+                    ),
+                ),
             )
-            current["media"]["display"]["monitor_id"] = (
-                chosen.monitor_id
-            )
-            current["media"]["display"]["resolution"] = (
-                f"{chosen.width}x{chosen.height}"
-            )
-            current["media"]["display"]["desktop_refresh_rate"] = (
-                chosen.refresh
-            )
-            # The wizard doesn't manage saved display profiles - clear
-            # any active one so a different live selection here can't
-            # collide with _media()'s active-profile-must-match check.
-            current["media"]["active_display_profile_id"] = ""
+
+        current["media"]["display"]["name"] = (
+            chosen.friendly_name
+        )
+        current["media"]["display"]["monitor_id"] = (
+            chosen.monitor_id
+        )
+        current["media"]["display"]["resolution"] = (
+            f"{chosen.width}x{chosen.height}"
+        )
+        current["media"]["display"]["desktop_refresh_rate"] = (
+            chosen.refresh
+        )
+        # The wizard doesn't manage saved display profiles - clear
+        # any active one so a different live selection here can't
+        # collide with _media()'s active-profile-must-match check.
+        current["media"]["active_display_profile_id"] = ""
 
     current["media"]["display"]["television_adapter"] = (
         request.form.get("television_adapter", "none")
@@ -1392,6 +1413,31 @@ def setup_save_route():
             current["services"],
             request.form.getlist("discovered_services"),
         )
+        requested_monitor_id = request.form.get(
+            "monitor_id",
+            "",
+        ).strip()
+
+        if requested_monitor_id:
+            try:
+                matching_displays = [
+                    candidate
+                    for candidate in display_registry.list_displays()
+                    if candidate.monitor_id == requested_monitor_id
+                ]
+            except Exception:
+                matching_displays = []
+
+            if any(
+                getattr(candidate, "ambiguous", False)
+                for candidate in matching_displays
+            ):
+                raise SetupProfileError(
+                    "Windows is duplicating that screen onto another monitor. "
+                    "Choose Extend in Windows Display settings before saving "
+                    "it as the cinema screen."
+                )
+
         display = {
             "name": request.form.get(
                 "display_name",
@@ -1416,10 +1462,7 @@ def setup_save_route():
                 "television_host",
                 "",
             ),
-            "monitor_id": request.form.get(
-                "monitor_id",
-                "",
-            ),
+            "monitor_id": requested_monitor_id,
         }
         display_profiles = list(
             current["media"].get("display_profiles", [])
@@ -1604,6 +1647,20 @@ def setup_save_route():
     )
 
 
+@home.get("/runtime/instance")
+def runtime_instance_route():
+
+    _require_loopback_request()
+
+    response = jsonify(
+        {
+            "instance": runtime_instance_id,
+        }
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 @home.post("/setup/restart")
 def setup_restart_route():
 
@@ -1619,6 +1676,7 @@ def setup_restart_route():
     return jsonify(
         {
             "status": "restarting",
+            "previous_instance": runtime_instance_id,
             "message": (
                 "StreamGaffer is restarting. This window will reload "
                 "automatically when it is ready, which can take up to "

@@ -10,6 +10,20 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ## [Unreleased]
 
+### Fixed
+
+- Display targeting now fails closed when Windows duplicates multiple active
+  physical screens onto one display source. Setup explains that Windows must
+  use Extend before that cinema screen can be selected.
+- Docker-service configuration backups now stay with the packaged profile
+  under `%LOCALAPPDATA%\Orion`, instead of writing beside the installed app.
+- Setup waits for a genuinely new StreamGaffer runtime instance before
+  reloading after Restart, so the old server cannot satisfy the readiness
+  check during shutdown.
+- The Windows safe suite now includes the CCD/EnumDisplayDevices merge and
+  cloned-display regression test, and its desktop-window icon check no longer
+  assumes a particular checkout drive or folder.
+
 ### Added
 
 - Unsigned per-user `StreamGaffer.msi` community installer path (MSVC

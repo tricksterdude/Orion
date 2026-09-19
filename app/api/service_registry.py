@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app.api.service_names import service_slug
-from app.local_configuration import services_config_path
+from app.local_configuration import local_configuration
 
 
 class ServiceRegistry:
@@ -18,18 +18,19 @@ class ServiceRegistry:
         self,
         services_config=None,
         backup_root=None,
+        configuration=None,
     ):
 
-        project_root = Path(__file__).resolve().parents[2]
+        self.configuration = configuration or local_configuration
 
         self.services_config = Path(
             services_config
-            or services_config_path()
+            or self.configuration.ensure("services")
         )
 
         self.backup_root = Path(
             backup_root
-            or project_root
+            or self.configuration.user_data_root
             / "data"
             / "service_registry_backups"
         )
