@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "product": "FFprobe",
+  "version": "n9.0.2-20260919",
+  "architecture": "win64",
+  "license": "LGPL-3.0-or-later",
+  "bundle_directory": "ffprobe",
+  "provider": {
+    "name": "BtbN FFmpeg-Builds",
+    "release": "autobuild-2026-09-19-13-11",
+    "release_url": "https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-09-19-13-11",
+    "workflow_run": "https://github.com/BtbN/FFmpeg-Builds/actions/runs/35442268553",
+    "workflow_job": "https://github.com/BtbN/FFmpeg-Builds/actions/runs/35442268553/job/105898002752"
+  },
+  "archive": {
+    "filename": "ffmpeg-n9.0.2-win64-lgpl-shared-9.0.zip",
+    "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-09-19-13-11/ffmpeg-n9.0.2-win64-lgpl-shared-9.0.zip",
+    "bytes": 76388759,
+    "sha256": "74e35908a759dbebca48c1f382ea0366f3d9d270e4bf4660503803052896b807",
+    "root": "ffmpeg-n9.0.2-win64-lgpl-shared-9.0"
+  },
+  "source": {
+    "filename": "ffmpeg-9.0.2.tar.xz",
+    "url": "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz",
+    "signature_url": "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz.asc",
+    "bytes": 12040788,
+    "sha256": "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e",
+    "tag": "n9.0.2",
+    "tag_object": "ce8f11b9fac4cd7ccfb41ca7c01bc17f5cda8cc3",
+    "commit": "946fcce07b6dcd0331c8cc609192aeff5e1924f8"
+  },
+  "build_recipe": {
+    "repository": "https://github.com/BtbN/FFmpeg-Builds",
+    "commit": "3e6685eda92f9288c15ac320139622dcedca09a4",
+    "tree": "3234e1ab2b294cd4858b54acf074e190515a6581",
+    "target": "win64",
+    "variant": "lgpl-shared 9.0",
+    "compiler": "gcc 16.2.0 (crosstool-NG 1.29.0.7_b1a94f6)",
+    "ffmpeg_patches": [],
+    "configuration": "--prefix=/ffbuild/prefix --pkg-config-flags=--static --pkg-config=pkg-config --cross-prefix=x86_64-w64-mingw32- --arch=x86_64 --target-os=mingw32 --enable-version3 --disable-debug --enable-shared --disable-static --disable-w32threads --enable-pthreads --enable-iconv --enable-zlib --enable-libxml2 --enable-libvmaf --enable-fontconfig --enable-libharfbuzz --enable-libfreetype --enable-libfribidi --enable-vulkan --enable-libdav1d --enable-libvorbis --enable-librav1e --enable-librsvg --disable-libxcb --disable-xlib --disable-libpulse --enable-gmp --enable-lzma --enable-liblcevc-dec --enable-opencl --enable-amf --enable-libaom --disable-avisynth --enable-chromaprint --disable-libdavs2 --disable-libdvdread --disable-libdvdnav --disable-libfdk-aac --enable-ffnvcodec --enable-cuda-llvm --disable-frei0r --enable-libgme --enable-libkvazaar --enable-libaribb24 --enable-libaribcaption --enable-libass --enable-libbluray --enable-libjxl --enable-libmp3lame --enable-libopus --enable-libplacebo --enable-librist --enable-libssh --enable-libtheora --enable-libvpx --enable-libwebp --enable-libzmq --enable-lv2 --enable-libvpl --enable-openal --enable-liboapv --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-libopenh264 --enable-libopenjpeg --enable-libopenmpt --disable-librubberband --enable-schannel --enable-sdl2 --enable-libsnappy --enable-libsoxr --enable-libsrt --enable-libsvtav1 --enable-libtwolame --enable-libuavs3d --disable-libdrm --enable-vaapi --disable-libvidstab --enable-libvvenc --disable-whisper --disable-libx264 --disable-libx265 --disable-libxavs2 --disable-libxvid --enable-libzimg --enable-libzvbi --extra-cflags=-DLIBTWOLAME_STATIC --extra-cxxflags= --extra-libs=-lgomp --extra-ldflags=-pthread --extra-ldexeflags= --cc=x86_64-w64-mingw32-gcc --cxx=x86_64-w64-mingw32-g++ --ar=x86_64-w64-mingw32-gcc-ar --ranlib=x86_64-w64-mingw32-gcc-ranlib --nm=x86_64-w64-mingw32-gcc-nm --extra-version=20260919"
+  },
+  "files": [
+    {"name": "ffprobe.exe", "archive_path": "bin/ffprobe.exe", "bytes": 228864, "sha256": "1b61d47afd7f629bece8035f4f5b44c8d3ee937dda63e334e8f8a1205550d2f5"},
+    {"name": "avcodec-63.dll", "archive_path": "bin/avcodec-63.dll", "bytes": 90353152, "sha256": "e5bb21e6e8e0f8de6fcf1597f6484bce0b970ffa02e0cab08b5b9412686532a2"},
+    {"name": "avdevice-63.dll", "archive_path": "bin/avdevice-63.dll", "bytes": 4047872, "sha256": "aec6d2d6cca83b215740fa39792613b56a237dc07299b7319f41a6bc5176a336"},
+    {"name": "avfilter-12.dll", "archive_path": "bin/avfilter-12.dll", "bytes": 30806016, "sha256": "6f1b99910727462ccad0dee07db258358280397c33fc5c0e27e0966b49d71be6"},
+    {"name": "avformat-63.dll", "archive_path": "bin/avformat-63.dll", "bytes": 22668800, "sha256": "562c324c7d5996cae8e75f84e7f14b33d38e360432c1bd758d92c5170a982497"},
+    {"name": "avutil-61.dll", "archive_path": "bin/avutil-61.dll", "bytes": 3014656, "sha256": "94f9d395d5c80c5150ebbcc545d977e922a54da09ff870a1c22c548a2cb0bd69"},
+    {"name": "swresample-7.dll", "archive_path": "bin/swresample-7.dll", "bytes": 733696, "sha256": "0cd24a1750d9cacb02b9d063cc4983338811182fea8c3b820689c33899f58802"},
+    {"name": "swscale-10.dll", "archive_path": "bin/swscale-10.dll", "bytes": 2330624, "sha256": "90674374b5b65e90de09ecc69c1d1b1f6ad5992029ddc2c6e6c6ee8cd7f66ade"},
+    {"name": "LICENSE-FFMPEG-LGPLv3.txt", "archive_path": "LICENSE.txt", "bytes": 7651, "sha256": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768"}
+  ],
+  "excluded_executables": [
+    "ffmpeg.exe",
+    "ffplay.exe"
+  ]
+}

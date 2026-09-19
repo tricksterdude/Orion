@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -27,10 +28,19 @@ project = (root / "packaging" / "wix" / "StreamGaffer.wixproj").read_text(
     encoding="utf-8"
 )
 
+fetch_ffprobe = (root / "scripts" / "fetch-ffprobe.ps1").read_text(encoding="utf-8-sig")
+ffprobe_definition = json.loads(
+    (root / "packaging" / "ffprobe" / "bundle.json").read_text(encoding="utf-8")
+)
+ffprobe_notice = (
+    root / "packaging" / "ffprobe" / "THIRD-PARTY-NOTICES.txt"
+).read_text(encoding="utf-8")
+
 for powershell_script in (
     root / "scripts" / "build-wix-installer.ps1",
     root / "scripts" / "build-nuitka-standalone.ps1",
     root / "scripts" / "prepare-nuitka-build-environment.ps1",
+    root / "scripts" / "fetch-ffprobe.ps1",
 ):
     syntax_check = subprocess.run(
         [
@@ -205,6 +215,15 @@ with tempfile.TemporaryDirectory(prefix="streamgaffer-stop-test-") as temporary:
 
 print("✓ Packaged runtime shutdown waits until its executable has exited")
 
+assert 'Id="FFPROBEFOLDER" Name="ffprobe"' in package
+assert 'Id="FfprobeFiles" Directory="FFPROBEFOLDER"' in package
+assert "$(var.FfprobeBundleDir)\\**" in package
+assert 'Id="RemoveFfprobeFolder" On="uninstall"' in package
+assert 'ComponentGroupRef Id="FfprobeFiles"' in package
+assert "orion-tray.ps1" in (
+    root / "packaging" / "wix" / "stop-packaged-runtime.vbs"
+).read_text(encoding="utf-8")
+
 print("✓ WiX package is per-user, unsigned, and uses the StreamGaffer icon")
 print("✓ Installer does not nest Microsoft WebView2 setup inside the MSI")
 print("✓ Installer shows a UI, offers Repair or Remove on an existing copy, and launches StreamGaffer when it finishes")
@@ -236,9 +255,34 @@ assert "WixToolset.Sdk/7.0.0" in project
 assert "ICE38;ICE64" in project
 assert "WixToolset.UI.wixext" in project
 assert "WixToolset.Util.wixext" in project
+assert "FfprobeBundleDir=$(FfprobeBundleDir)" in project
 assert (root / "packaging" / "wix" / "License.rtf").is_file()
 assert (root / "packaging" / "wix" / "stop-packaged-runtime.vbs").is_file()
 
+assert ffprobe_definition["version"] == "n9.0.2-20260919"
+assert ffprobe_definition["architecture"] == "win64"
+assert ffprobe_definition["license"] == "LGPL-3.0-or-later"
+assert ffprobe_definition["archive"]["bytes"] == 76388759
+assert ffprobe_definition["archive"]["sha256"] == "74e35908a759dbebca48c1f382ea0366f3d9d270e4bf4660503803052896b807"
+assert ffprobe_definition["source"]["sha256"] == "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e"
+assert ffprobe_definition["build_recipe"]["commit"] == "3e6685eda92f9288c15ac320139622dcedca09a4"
+configuration = ffprobe_definition["build_recipe"]["configuration"]
+assert all(flag in configuration for flag in ("--enable-version3", "--enable-shared", "--disable-static"))
+assert "--enable-gpl" not in configuration
+assert "--enable-nonfree" not in configuration
+assert {item["name"] for item in ffprobe_definition["files"]} == {
+    "ffprobe.exe", "avcodec-63.dll", "avdevice-63.dll", "avfilter-12.dll",
+    "avformat-63.dll", "avutil-61.dll", "swresample-7.dll", "swscale-10.dll",
+    "LICENSE-FFMPEG-LGPLv3.txt",
+}
+assert set(ffprobe_definition["excluded_executables"]) == {"ffmpeg.exe", "ffplay.exe"}
+for marker in ("Assert-FileMatches", "Get-FileHash", "Definition.bytes", "Definition.sha256", "exact file allowlist", "excluded_executables", "THIRD-PARTY-NOTICES.txt", "FFPROBE-BUNDLE.json"):
+    assert marker in fetch_ffprobe
+assert "GNU Lesser General Public License, version 3 or later" in ffprobe_notice
+assert "must accompany a distributed StreamGaffer release" in ffprobe_notice
+for marker in ("FfprobeBundleDirectory", "requiredFfprobeFiles", "excluded_executables", "installed_bytes", "artifact_bytes", "ConvertTo-Json -Depth 8"):
+    assert marker in wix
 print("✓ WiX build records unsigned status and inspects the MSI payload")
+print("✓ Installer carries only the pinned LGPL FFprobe bundle and its notices")
 print()
 print("✓ Private-test installer packaging test passed")

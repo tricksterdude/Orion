@@ -1,9 +1,13 @@
 import os
 import shutil
+import sys
 from functools import lru_cache
 from pathlib import Path
 
-from app.product_identity import ffprobe_override
+from app.product_identity import (
+    ffprobe_override,
+    running_packaged_install,
+)
 
 try:
 
@@ -67,13 +71,54 @@ def _registry_path():
     return os.pathsep.join(values)
 
 
+FFPROBE_BUNDLE_DIRECTORY = "ffprobe"
+
+
+def bundled_ffprobe_path(argv0=None, packaged=None):
+
+    executable = argv0 or sys.argv[0]
+
+    if not running_packaged_install(
+        argv0=executable,
+        packaged=packaged,
+    ):
+
+        return None
+
+    return (
+        Path(executable).resolve().parent
+        / FFPROBE_BUNDLE_DIRECTORY
+        / "ffprobe.exe"
+    )
+
+
+def bundled_ffprobe_missing(argv0=None, packaged=None):
+
+    # An explicit override is intentional and must not be described as
+    # damage to an otherwise packaged installation.
+    if ffprobe_override():
+
+        return False
+
+    candidate = bundled_ffprobe_path(
+        argv0=argv0,
+        packaged=packaged,
+    )
+
+    if candidate is None:
+
+        return False
+
+    try:
+
+        return not candidate.is_file()
+
+    except OSError:
+
+        return True
+
+
 def _candidate_paths():
-
-    configured = ffprobe_override()
-
-    if configured:
-
-        yield Path(configured)
 
     local_app_data_roots = []
 
@@ -152,16 +197,42 @@ def ffprobe_executable():
 
     configured = ffprobe_override()
 
-    if not configured:
+    if configured:
 
-        resolved = (
-            shutil.which("ffprobe.exe")
-            or shutil.which("ffprobe")
-        )
+        candidate = Path(configured)
 
-        if resolved:
+        try:
 
-            return str(Path(resolved).resolve())
+            if candidate.is_file():
+
+                return str(candidate.resolve())
+
+        except OSError:
+
+            pass
+
+    bundled = bundled_ffprobe_path()
+
+    if bundled is not None:
+
+        try:
+
+            if bundled.is_file():
+
+                return str(bundled.resolve())
+
+        except OSError:
+
+            pass
+
+    resolved = (
+        shutil.which("ffprobe.exe")
+        or shutil.which("ffprobe")
+    )
+
+    if resolved:
+
+        return str(Path(resolved).resolve())
 
     for candidate in _candidate_paths():
 
