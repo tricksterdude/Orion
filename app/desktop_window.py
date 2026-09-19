@@ -7,7 +7,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-from app.product_identity import dashboard_url
+from app.product_identity import dashboard_url, user_data_root
 from app.webview2 import (
     notify_missing_webview2,
     webview2_runtime_available,
@@ -24,6 +24,22 @@ WINDOW_HEIGHT = 800
 WINDOW_X = 80
 WINDOW_Y = 80
 DASHBOARD_WAIT_SECONDS = 20.0
+LOG_NAME = "desktop-window.log"
+
+
+def write_window_log(message, root=None):
+
+    # The window falls back to the ordinary browser without any visible
+    # error, so record why. Logging must never break that fallback.
+    try:
+        logs = Path(root or user_data_root()) / "logs"
+        logs.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+
+        with open(logs / LOG_NAME, "a", encoding="utf-8") as handle:
+            handle.write(f"{stamp} {message}\n")
+    except Exception:
+        pass
 
 
 def wait_for_dashboard(
@@ -156,6 +172,7 @@ def run(
     missing_notifier=None,
     wait=None,
     icon_path=None,
+    log=None,
 ):
     """Open the StreamGaffer dashboard in a native window.
 
@@ -175,6 +192,7 @@ def run(
         return
 
     opener = browser_opener or webbrowser.open
+    record = log or write_window_log
     available = (
         webview2_runtime_available
         if runtime_available is None
@@ -186,12 +204,17 @@ def run(
         if not available():
             notifier = missing_notifier or notify_missing_webview2
             notifier()
+            record("Native window skipped: WebView2 runtime not found.")
             opener(dashboard_url())
             return
 
         ready = wait if wait is not None else wait_for_dashboard
 
         if not ready(dashboard_url()):
+            record(
+                "Native window skipped: the dashboard did not answer "
+                "within the wait."
+            )
             opener(dashboard_url())
             return
 
@@ -221,8 +244,12 @@ def run(
         else:
             webview.start()
 
-    except Exception:
+    except Exception as error:
 
+        record(
+            "Native window failed and the browser was opened instead: "
+            f"{type(error).__name__}: {error}"
+        )
         opener(dashboard_url())
 
     finally:
