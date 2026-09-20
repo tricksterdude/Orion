@@ -36,6 +36,11 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   check. A Cinema Checkup saved by an earlier version is not shown; run it
   again.
 - The first-run walkthrough no longer promises to report unverifiable output.
+- Wording pass: Diagnostics says "One StreamGaffer runtime is running"
+  (the word "independent" now means only "measured by the device"); the safe
+  report labels the embedded result "Last saved Cinema Checkup" with its date so
+  it cannot read as a live check; the Checkup says "receiver" instead of "AVR"
+  and describes the HDR match as "the HDR support you set for your display".
 
 ### Fixed
 

@@ -478,7 +478,7 @@ with TemporaryDirectory() as directory:
     result = checkup.run()
 
     assert result["status"] == "action_required"
-    assert "AV receiver" in (
+    assert "receiver" in (
         find_check(result, "playback_evidence")["detail"]
     )
 

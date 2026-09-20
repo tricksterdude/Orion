@@ -967,12 +967,12 @@ class SystemDiagnostics:
                 "single_instance",
                 "StreamGaffer runtime",
                 "action_required",
-                "More than one independent StreamGaffer runtime appears to be active.",
+                "More than one StreamGaffer runtime appears to be running.",
                 (
                     "Close the extra StreamGaffer instance, then restart "
                     "StreamGaffer once from its normal shortcut."
                 ),
-                f"Independent runtime trees detected: {len(root_instances)}.",
+                f"StreamGaffer runtimes detected: {len(root_instances)}.",
             )
 
         if not root_instances:
@@ -992,7 +992,7 @@ class SystemDiagnostics:
             "single_instance",
             "StreamGaffer runtime",
             "healthy",
-            "One independent StreamGaffer runtime is active.",
+            "One StreamGaffer runtime is running.",
             "No action is required.",
         )
 

@@ -9,7 +9,7 @@ existing system checks into one clear result before a film starts.
 - StreamGaffer configuration, Docker, FFprobe and single-instance protection
 - Configured cinema services and supported player detection
 - The current Windows display matches the saved desktop restoration baseline
-- No display, spatial-audio or AVR recovery checkpoint is still pending
+- No display, spatial-audio or receiver recovery checkpoint is still pending
 - Automatic spatial-audio helpers are available when automatic mode is enabled
 - The most recent completed playback confirmed display, spatial-audio and any
   automatic receiver session cleanup
@@ -20,13 +20,13 @@ existing system checks into one clear result before a film starts.
 - If the television or receiver you configured can report the signal it
   receives, what it reported for the latest session (see "Signal readings"
   below)
-- The configured Windows audio output and optional AVR monitor are available
+- The configured Windows audio output and optional receiver monitor are available
 - The optional LG television monitor is paired and reachable
 
 ## Safety
 
 The checkup is read-only. It does not start a title, switch refresh rate,
-change the Windows spatial format, control the AVR, or modify Docker. StreamGaffer
+change the Windows spatial format, control the receiver, or modify Docker. StreamGaffer
 does not change television power, inputs or picture settings. StreamGaffer
 refuses to run it during active playback so that the temporary cinema state is
 never mistaken for the normal desktop baseline.

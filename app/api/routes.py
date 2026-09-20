@@ -2008,14 +2008,19 @@ def diagnostics_report_route():
     report_text = system_diagnostics.report(snapshot)
     checkup_snapshot = cinema_checkup.latest()
 
-    report_text += "\nCINEMA CHECKUP\n"
-
     if checkup_snapshot is None:
         report_text += (
+            "\nCINEMA CHECKUP\n"
             "Cinema Checkup has not been run yet - run it from the "
             "Cinema Checkup page to include its results here.\n"
         )
     else:
+        report_text += (
+            "\nLAST SAVED CINEMA CHECKUP "
+            f"(generated {checkup_snapshot.get('generated_at') or 'unknown'})\n"
+            "This is the saved result from the last time Cinema Checkup was "
+            "run. It can differ from the live checks above.\n"
+        )
         report_text += cinema_checkup.report(checkup_snapshot)
 
     response = Response(
