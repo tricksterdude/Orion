@@ -25,7 +25,7 @@ StreamGaffer checks:
   the resolution, refresh rate, dynamic range or audio format it receives, a
   **Signal reporting** row says so. Equipment that cannot report the signal
   adds no row.
-- Only one independent StreamGaffer runtime is active.
+- Only one StreamGaffer runtime is running.
 - Stremio is installed or AIOStreams detection is ready when Stremio is open.
 - Configured service health endpoints are responding.
 

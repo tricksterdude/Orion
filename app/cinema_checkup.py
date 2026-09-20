@@ -330,7 +330,7 @@ class CinemaCheckup:
                 unavailable.append("spatial-audio recovery")
 
             if receiver_error:
-                unavailable.append("AVR recovery")
+                unavailable.append("receiver recovery")
 
             return self._check(
                 "recovery",
@@ -359,7 +359,7 @@ class CinemaCheckup:
                 pending.append("spatial audio")
 
             if receiver_pending:
-                pending.append("AVR state")
+                pending.append("receiver state")
 
             return self._check(
                 "recovery",
@@ -400,7 +400,7 @@ class CinemaCheckup:
             "Safety",
             "Recovery checkpoints",
             "healthy",
-            "No unfinished display, spatial-audio or AVR recovery is pending.",
+            "No unfinished display, spatial-audio or receiver recovery is pending.",
             "No action is required.",
             (
                 "Spatial audio: "
@@ -410,7 +410,7 @@ class CinemaCheckup:
                     else "guided mode"
                 )
                 + "."
-                + " AVR coordination: "
+                + " Receiver coordination: "
                 + (
                     "automatic"
                     if receiver.get("mode") == "automatic"
@@ -462,7 +462,7 @@ class CinemaCheckup:
                 "spatial audio"
                 if audio_restored is False
                 else None,
-                "AV receiver"
+                "receiver"
                 if receiver_restored is False
                 else None,
             ]

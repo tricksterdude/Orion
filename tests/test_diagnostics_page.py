@@ -200,7 +200,9 @@ try:
         "/diagnostics/report"
     ).get_data(as_text=True)
 
-    assert "CINEMA CHECKUP" in report_with_checkup
+    assert "LAST SAVED CINEMA CHECKUP" in report_with_checkup
+    assert "2026-09-02T12:05:00+00:00" in report_with_checkup
+    assert "can differ from the live checks above" in report_with_checkup
     assert "has not been run yet" not in report_with_checkup
     assert "Overall status: Ready" in report_with_checkup
 

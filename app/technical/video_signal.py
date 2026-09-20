@@ -99,7 +99,7 @@ class VideoSignalVerifier:
             compatibility = "configured"
             summary = (
                 f"The {dynamic_range} source is compatible with the "
-                "configured HDR display capability."
+                "HDR support you set for your display."
             )
             guidance = "No profile change is required."
         elif dynamic_range == "SDR":
