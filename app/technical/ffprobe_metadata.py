@@ -318,6 +318,7 @@ def analyse_ffprobe_document(
     filename=None,
     source_host=None,
     url=None,
+    audio_index=None,
 ):
 
     streams = data.get("streams", [])
@@ -349,6 +350,24 @@ def analyse_ffprobe_document(
         audio_streams[0] if audio_streams else None,
     )
 
+    # A player that reports which audio track it is actually playing (Kodi)
+    # can pick it here. Every other caller leaves audio_index unset and gets
+    # exactly the default-track behaviour above.
+    # The filename describes the release's best track (for example "Atmos"),
+    # so it may only label the default track. A different named track is
+    # described by its own stream details alone.
+    audio_filename = filename
+
+    if (
+        isinstance(audio_index, int)
+        and not isinstance(audio_index, bool)
+        and 0 <= audio_index < len(audio_streams)
+    ):
+        if audio_streams[audio_index] is not audio:
+            audio_filename = None
+
+        audio = audio_streams[audio_index]
+
     frame_rate = (
         video.get("avg_frame_rate")
         or video.get("r_frame_rate")
@@ -368,7 +387,7 @@ def analyse_ffprobe_document(
 
     audio_codec, immersive_audio = _audio_label(
         audio,
-        filename,
+        audio_filename,
     )
 
     channels = (

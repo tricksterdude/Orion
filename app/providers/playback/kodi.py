@@ -129,8 +129,28 @@ class KodiPlaybackProvider(PlaybackProvider):
         # stream properties if the file can't be probed (e.g. it's on
         # a network share Orion can't reach, or isn't a real file at
         # all - a DVD/BD menu or add-on stream).
+        # The file can hold several audio tracks; use the one Kodi reports it
+        # is playing rather than the file's default, when Kodi says which.
+        playing_audio = (
+            (payload.get("properties") or {}).get(
+                "currentaudiostream"
+            )
+            or {}
+        )
+        audio_index = playing_audio.get("index")
+
         try:
-            technical = self.probe.analyse(file_path)
+            if (
+                isinstance(audio_index, int)
+                and not isinstance(audio_index, bool)
+            ):
+                technical = self.probe.analyse(
+                    file_path,
+                    audio_index=audio_index,
+                    audio_codec=playing_audio.get("codec"),
+                )
+            else:
+                technical = self.probe.analyse(file_path)
         except Exception:
             technical = None
 

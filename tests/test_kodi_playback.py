@@ -37,10 +37,12 @@ class FakeProbe:
         self.results = results or {}
         self.error = error
         self.calls = []
+        self.audio_requests = []
 
-    def analyse(self, filename):
+    def analyse(self, filename, audio_index=None, audio_codec=None):
 
         self.calls.append(filename)
+        self.audio_requests.append((audio_index, audio_codec))
 
         if self.error is not None:
             raise self.error
@@ -241,6 +243,51 @@ print(
 )
 
 fallback_provider.stop()
+
+# A file can hold several audio tracks. The probe must be told which one
+# Kodi is really playing, but only when Kodi says so; otherwise the call is
+# exactly the plain one it always was.
+audio_probe = FakeProbe(results={ATMOS_FILE: ATMOS_TECHNICAL})
+audio_provider = KodiPlaybackProvider(
+    object(),
+    lambda _request: None,
+    lambda: None,
+    controller=FakeController(),
+    probe=audio_probe,
+    poll_seconds=0.01,
+)
+
+audio_provider._request_from_payload(
+    {
+        "item": {"title": "A Movie", "file": ATMOS_FILE},
+        "properties": {
+            "currentaudiostream": {"index": 2, "codec": "dtshd_ma"},
+        },
+    }
+)
+audio_provider._request_from_payload(
+    {
+        "item": {"title": "A Movie", "file": ATMOS_FILE},
+        "properties": {},
+    }
+)
+audio_provider._request_from_payload(
+    {
+        "item": {"title": "A Movie", "file": ATMOS_FILE},
+        "properties": {"currentaudiostream": {"index": True}},
+    }
+)
+
+assert audio_probe.audio_requests == [
+    (2, "dtshd_ma"),
+    (None, None),
+    (None, None),
+]
+
+print(
+    "✓ The probe is told which audio track Kodi is playing, and is called "
+    "exactly as before when Kodi does not say"
+)
 
 print()
 print("✓ Kodi playback provider test passed")

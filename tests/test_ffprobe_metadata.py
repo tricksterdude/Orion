@@ -237,5 +237,96 @@ assert without_audio["color_primaries"] == "BT.709"
 assert parse_frame_rate("invalid") is None
 
 print("✓ Missing or invalid metadata fails safely")
+
+MULTI_AUDIO = {
+    "streams": [
+        {"codec_type": "video", "codec_name": "hevc", "avg_frame_rate": "24000/1001"},
+        {
+            "codec_type": "audio",
+            "codec_name": "truehd",
+            "profile": "Dolby TrueHD + Dolby Atmos",
+            "channels": 8,
+            "channel_layout": "7.1",
+            "disposition": {"default": 1},
+        },
+        {
+            "codec_type": "audio",
+            "codec_name": "ac3",
+            "channels": 6,
+            "channel_layout": "5.1(side)",
+            "disposition": {"default": 0},
+        },
+        {
+            "codec_type": "audio",
+            "codec_name": "dts",
+            "profile": "DTS-HD MA",
+            "channels": 8,
+            "channel_layout": "7.1",
+            "disposition": {"default": 0},
+        },
+    ],
+    "format": {},
+}
+
+default_track = analyse_ffprobe_document(MULTI_AUDIO, filename="film.mkv")
+assert default_track["audio_codec"] == "Dolby TrueHD"
+
+# Without audio_index the result is identical to the default-track result,
+# which is what Stremio, Nuvio and NZBDav rely on.
+for unset in (None, True, False, -1, 3, 99, "2"):
+    assert analyse_ffprobe_document(
+        MULTI_AUDIO, filename="film.mkv", audio_index=unset
+    ) == default_track
+
+playing_ac3 = analyse_ffprobe_document(
+    MULTI_AUDIO, filename="film.mkv", audio_index=1
+)
+assert playing_ac3["audio_codec"] != default_track["audio_codec"]
+assert playing_ac3["audio_codec"] == "Dolby Digital"
+assert playing_ac3["audio_channels"] == "5.1(side)"
+
+playing_dts = analyse_ffprobe_document(
+    MULTI_AUDIO, filename="film.mkv", audio_index=2
+)
+assert playing_dts["audio_profile"] == "DTS-HD MA"
+assert playing_dts["audio_codec"] != default_track["audio_codec"]
+
+print("✓ A caller that names the playing audio track gets that track; every other caller is unchanged")
+
+# The filename of a multi-track release often says "Atmos" or "DTS-HD MA",
+# describing its best track. It may only label the default track; a
+# different named track is described by its own stream details.
+ATMOS_NAME = "Film.2025.BluRay.1080p.REMUX.AVC.Atmos.DTS-HD.MA.7.1-GRP.mkv"
+
+named_default = analyse_ffprobe_document(
+    MULTI_AUDIO, filename=ATMOS_NAME
+)
+assert named_default["immersive_audio"] == "Dolby Atmos"
+
+# Naming the default track itself keeps the filename hints (no change).
+assert analyse_ffprobe_document(
+    MULTI_AUDIO, filename=ATMOS_NAME, audio_index=0
+) == named_default
+
+# Every caller that does not name a track is untouched by the filename rule.
+for unset in (None, True, -1, 99):
+    assert analyse_ffprobe_document(
+        MULTI_AUDIO, filename=ATMOS_NAME, audio_index=unset
+    ) == named_default
+
+named_dts = analyse_ffprobe_document(
+    MULTI_AUDIO, filename=ATMOS_NAME, audio_index=2
+)
+assert named_dts["audio_codec"] == "DTS-HD Master Audio"
+assert named_dts["audio_profile"] == "DTS-HD MA"
+assert named_dts["immersive_audio"] is None
+
+named_ac3 = analyse_ffprobe_document(
+    MULTI_AUDIO, filename=ATMOS_NAME, audio_index=1
+)
+assert named_ac3["audio_codec"] == "Dolby Digital"
+assert named_ac3["immersive_audio"] is None
+
+print("✓ The release filename only labels the default track, never a different playing track")
 print()
 print("✓ FFprobe audio metadata test passed")
