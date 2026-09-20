@@ -232,6 +232,37 @@ def find_check(snapshot, identifier):
     )
 
 
+def has_check(snapshot, identifier):
+
+    return any(
+        check["id"] == identifier
+        for check in snapshot["checks"]
+    )
+
+
+PROOF_WORDING = (
+    "proof",
+    "independent",
+    "not measured",
+    "unavailable",
+    "cannot verify",
+    "not verify",
+    "verification",
+)
+
+
+def assert_no_proof_wording(snapshot):
+
+    for check in snapshot["checks"]:
+        assert check["category"] != "Proof", check
+        text = " ".join(
+            str(check.get(field) or "")
+            for field in ("name", "summary", "guidance", "detail")
+        ).casefold()
+        for phrase in PROOF_WORDING:
+            assert phrase not in text, (phrase, check)
+
+
 with TemporaryDirectory() as directory:
 
     diagnostics = FakeDiagnostics()
@@ -256,11 +287,13 @@ with TemporaryDirectory() as directory:
 
     result = checkup.run(services=services)
 
-    assert result["status"] == "warning"
-    assert result["label"] == "Ready with notes"
+    # Rule 0: nothing configured can measure the incoming signal, so there is
+    # no proof row and nothing to lower the headline.
+    assert result["status"] == "healthy"
+    assert result["label"] == "Ready"
     assert result["counts"] == {
-        "healthy": 13,
-        "warning": 2,
+        "healthy": 14,
+        "warning": 0,
         "action_required": 0,
     }
     assert diagnostics.calls == [
@@ -275,14 +308,13 @@ with TemporaryDirectory() as directory:
     assert find_check(result, "audio_output")["category"] == "Audio"
     assert find_check(result, "docker")["label"] == "Ready"
     assert find_check(result, "picture_signal")["status"] == "healthy"
-    assert find_check(result, "audio_signal")["status"] == "warning"
-    assert find_check(result, "output_signal")["status"] == "warning"
-    assert "No configured device" in find_check(
-        result,
-        "output_signal",
-    )["summary"]
+    assert find_check(result, "audio_signal")["status"] == "healthy"
+    assert not has_check(result, "output_signal")
+    assert not has_check(result, "output_signal_capability")
+    assert_no_proof_wording(result)
+    assert "Proof" not in checkup.report(result)
 
-    print("✓ Complete cinema path keeps unverified output as a saved note")
+    print("✓ With no signal-capable device the checkup is plain Ready")
     print("✓ Existing diagnostics are refreshed and grouped clearly")
 
     profile.profile["media"]["playback"]["player"] = "Nuvio Desktop"
@@ -301,15 +333,11 @@ with TemporaryDirectory() as directory:
     assert acknowledged["status"] == "healthy"
     assert acknowledged["display_status"] == "healthy"
     assert acknowledged["label"] == "Ready"
-    assert acknowledged["counts"]["warning"] == 1
+    assert acknowledged["counts"]["warning"] == 0
     assert acknowledged["has_acknowledgeable_notes"] is False
-    assert find_check(
-        acknowledged,
-        "output_signal",
-    )["acknowledgeable"] is False
     assert checkup.acknowledge_notes() is False
 
-    print("✓ Read notes return Ready without hiding unavailable signal proof")
+    print("✓ Marking real notes as read returns the headline to Ready")
 
     nuvio.running = True
     result = checkup.run(services=services)
@@ -409,11 +437,23 @@ with TemporaryDirectory() as directory:
     history.sessions = []
     result = checkup.run()
 
-    assert result["status"] == "warning"
-    assert (
-        find_check(result, "playback_evidence")["status"]
-        == "warning"
-    )
+    # Nothing played yet is information, not a note.
+    assert result["status"] == "healthy"
+    assert result["counts"]["warning"] == 0
+    first_run = find_check(result, "playback_evidence")
+    assert first_run["status"] == "healthy"
+    assert first_run["label"] == "Not yet"
+    assert first_run["category"] == "Playback"
+    assert "No playback has been recorded yet" in first_run["summary"]
+    for identifier in (
+        "picture_signal",
+        "audio_signal",
+        "output_signal",
+    ):
+        assert not has_check(result, identifier)
+    assert_no_proof_wording(result)
+
+    print("✓ No playback yet is shown as information, not a warning")
 
     history.sessions = [
         {
@@ -470,12 +510,17 @@ with TemporaryDirectory() as directory:
 
     assert result["status"] == "warning"
     assert find_check(result, "audio_signal")["status"] == "warning"
-    assert "label alone cannot verify" in find_check(
+    assert "differs from the immersive source audio" in find_check(
         result,
         "audio_signal",
     )["summary"]
+    assert "Check the receiver" in find_check(
+        result,
+        "audio_signal",
+    )["guidance"]
+    assert not has_check(result, "output_signal")
 
-    print("✓ Listening-mode differences are not treated as signal proof")
+    print("✓ A receiver listening mode that differs is an actionable note")
 
     audio_signal_check = find_check(result, "audio_signal")
 
@@ -500,6 +545,125 @@ with TemporaryDirectory() as directory:
     assert "Overall status:" in report_text
 
     print("✓ CinemaCheckup.report() produces a redacted text summary")
+
+    # A configured television/receiver that CAN report the signal gets a
+    # real result: verified, unclear, or could-not-read.
+    capable_television = {
+        "available": True,
+        "capabilities": {
+            "signal_resolution": True,
+            "signal_refresh_rate": True,
+            "signal_dynamic_range": True,
+        },
+    }
+    capable_receiver = {
+        "available": True,
+        "capabilities": {"signal_format": True},
+    }
+    base_session = {
+        "playback": {
+            "source": "AIOStreams",
+            "fps": 23.976,
+            "dynamic_range": "SDR",
+            "video_signal_source": "stream_metadata",
+            "audio_codec": "AAC",
+        },
+        "audio_output": {"name": "DENON-AVR HDMI"},
+        "display_restored": True,
+        "audio_restored": True,
+        "receiver_restored": True,
+    }
+
+    history.sessions = [
+        {
+            **base_session,
+            "television": {
+                **capable_television,
+                "signal": {
+                    "status": "verified",
+                    "independently_observed": True,
+                    "resolution": "3840x2160",
+                    "refresh_hz": 23.976,
+                    "dynamic_range": "SDR",
+                },
+            },
+            "receiver": {
+                **capable_receiver,
+                "signal": {
+                    "status": "verified",
+                    "independently_observed": True,
+                    "audio_format": "Dolby Digital",
+                },
+            },
+        }
+    ]
+    result = checkup.run()
+    verified_check = find_check(result, "output_signal")
+
+    assert verified_check["status"] == "healthy"
+    assert verified_check["category"] == "Signal"
+    assert verified_check["name"] == "Signal reported by your devices"
+    assert "reported the signal they received" in verified_check["summary"]
+    assert verified_check["detail"] == (
+        "Picture: verified · Audio: verified"
+    )
+    assert result["status"] == "healthy"
+
+    history.sessions[0]["television"]["signal"] = {
+        "status": "verified",
+        "resolution": "3840x2160",
+    }
+    result = checkup.run()
+    unclear_check = find_check(result, "output_signal")
+
+    assert unclear_check["status"] == "warning"
+    assert "unclear" in unclear_check["summary"]
+    assert unclear_check["detail"] == (
+        "Picture: unclear · Audio: verified"
+    )
+    assert result["status"] == "warning"
+
+    history.sessions[0]["television"]["signal"] = None
+    history.sessions[0]["receiver"]["signal"] = None
+    result = checkup.run()
+    unread_check = find_check(result, "output_signal")
+
+    assert unread_check["status"] == "warning"
+    assert "could not report the signal this time" in (
+        unread_check["summary"]
+    )
+    assert unread_check["detail"] == (
+        "Picture: not read this time · Audio: not read this time"
+    )
+    assert result["status"] == "warning"
+
+    # Only the receiver is capable: the television is not mentioned at all.
+    history.sessions[0]["television"] = {
+        "available": True,
+        "capabilities": {"signal_resolution": False},
+        "signal": None,
+    }
+    history.sessions[0]["receiver"]["signal"] = {
+        "status": "verified",
+        "independently_observed": True,
+        "audio_format": "Dolby Digital",
+    }
+    result = checkup.run()
+    audio_only = find_check(result, "output_signal")
+
+    assert audio_only["status"] == "healthy"
+    assert audio_only["detail"] == "Audio: verified"
+
+    print("✓ A capable device shows verified, unclear or could-not-read")
+
+    checkup.run()
+    saved_document = json.loads(path.read_text(encoding="utf-8"))
+    saved_document["version"] = 2
+    saved_document["label"] = "Ready with notes"
+    path.write_text(json.dumps(saved_document), encoding="utf-8")
+    assert checkup.latest() is None
+
+    print("✓ A checkup saved before this wording change is not shown")
 
     path.write_text("not-json", encoding="utf-8")
     assert checkup.latest() is None

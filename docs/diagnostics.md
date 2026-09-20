@@ -21,18 +21,22 @@ StreamGaffer checks:
 - FFprobe is available for playback metadata analysis.
 - The current Windows display mode can be read.
 - A configured, paired LG webOS television answers read-only status requests.
-- Configured television and receiver adapters declare whether they can supply
-  independent resolution, refresh-rate, dynamic-range and audio-format facts.
+- If a configured television or receiver adapter declares that it can report
+  the resolution, refresh rate, dynamic range or audio format it receives, a
+  **Signal reporting** row says so. Equipment that cannot report the signal
+  adds no row.
 - Only one independent StreamGaffer runtime is active.
 - Stremio is installed or AIOStreams detection is ready when Stremio is open.
 - Configured service health endpoints are responding.
 
 The checks do not start or stop containers, launch or close Stremio, change
 the display mode, control the television, or modify StreamGaffer's configuration.
-The output-proof capability check does not contact hardware. With the current
-LG and Denon/Marantz adapters it remains a visible **Warning**, because their
-supported read-only APIs do not supply those signal facts. This warning is an
-honest capability boundary, not a request to change a setting.
+The signal-reporting check does not contact hardware. With the current LG and
+Denon/Marantz adapters it does not appear at all, because their supported
+read-only APIs do not supply those signal facts; a missing capability is not a
+fault, so Diagnostics stays **Healthy** and the safe report contains no line
+about it. StreamGaffer does not scan the network for other equipment that could
+measure the signal.
 
 Results are cached briefly so normal homepage refreshes do not repeatedly
 start dependency checks. Use **Run checks again** on the diagnostics page to
