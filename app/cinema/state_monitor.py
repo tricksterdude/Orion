@@ -150,6 +150,7 @@ class CinemaStateMonitor:
 
         return {
             "display": None,
+            "display_player_managed": False,
             "audio_name": None,
             "audio_form_factor": None,
             "spatial_guid": None,
@@ -293,7 +294,13 @@ class CinemaStateMonitor:
 
         return self.get()
 
-    def update_intent(self, cinema=None, audio=None, handover=False):
+    def update_intent(
+        self,
+        cinema=None,
+        audio=None,
+        handover=False,
+        display_player_managed=None,
+    ):
 
         with self._lock:
             if not self._state["active"]:
@@ -309,6 +316,18 @@ class CinemaStateMonitor:
                     self._intent["display"] = target
                     if changed:
                         self._arm_healing("display")
+
+            if isinstance(display_player_managed, bool):
+                self._intent["display_player_managed"] = (
+                    display_player_managed
+                )
+
+                if display_player_managed:
+                    self._intent["display"] = None
+                    tracking = self._healing_tracking["display"]
+                    tracking["eligible"] = False
+                    tracking["signature"] = None
+                    tracking["observations"] = 0
 
             if isinstance(audio, dict):
                 target_guid = self._normalise_guid(
@@ -364,7 +383,32 @@ class CinemaStateMonitor:
             self.observe_once(generation=generation)
             stop_event.wait(self.interval)
 
-    def _observe_display(self, expected):
+    def _observe_display(self, expected, player_managed=False):
+
+        if player_managed:
+            try:
+                observed = self._mode(self.display.current_mode())
+                observed_text = self._format_mode(observed)
+            except Exception:
+                return self._component(
+                    "unavailable",
+                    "Kodi-managed",
+                    None,
+                    (
+                        "Kodi owns refresh-rate switching, but the current "
+                        "Windows display mode could not be observed safely."
+                    ),
+                )
+
+            return self._component(
+                "healthy",
+                "Kodi-managed",
+                observed_text,
+                (
+                    "Kodi owns refresh-rate switching; StreamGaffer is "
+                    "observing the current Windows mode without correcting it."
+                ),
+            )
 
         return self._observers["display"].observe(expected)
 
@@ -659,7 +703,10 @@ class CinemaStateMonitor:
             }
 
         components = {
-            "display": self._observe_display(intent["display"]),
+            "display": self._observe_display(
+                intent["display"],
+                intent["display_player_managed"],
+            ),
             "audio": self._observe_audio(intent),
             "receiver": self._observe_receiver(intent["receiver"]),
         }

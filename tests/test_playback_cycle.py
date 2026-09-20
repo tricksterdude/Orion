@@ -189,7 +189,13 @@ class FakeStateMonitor:
             f"state:begin:{receiver['selected_input']}"
         )
 
-    def update_intent(self, cinema=None, audio=None, handover=False):
+    def update_intent(
+        self,
+        cinema=None,
+        audio=None,
+        handover=False,
+        display_player_managed=None,
+    ):
 
         target = cinema.get("target") if cinema else None
         events.append(

@@ -343,6 +343,15 @@ try:
     assert "Plex server address" in page
     assert "Kodi player — direct JSON-RPC API" in page
     assert "Kodi address" in page
+    assert "Adjust display" in page
+    assert "refresh rate" in page
+    assert "StreamGaffer switches" in page
+    assert "the refresh rate for you automatically" in page
+    assert "StreamGaffer steps aside" in page
+    assert "Kodi will own refresh switching" not in page
+    assert "Require authentication" in page
+    assert "non-blank" in page
+    assert "Leave both blank only when" in page
     assert "Playback providers" not in page
     assert "local bridge manifest" in page
     assert 'list="playback-applications"' in page

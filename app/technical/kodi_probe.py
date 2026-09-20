@@ -17,7 +17,55 @@ class KodiProbe:
     # Atmos/DTS:X presence (detected from JOC side-data or filename
     # markers, the same principled approach already used for Nuvio).
 
-    def analyse(self, filename):
+    @staticmethod
+    def _codec_family(name):
+
+        name = str(name or "").strip().casefold()
+
+        if name.startswith("dts"):
+            return "dts"
+
+        if name.startswith("pcm"):
+            return "pcm"
+
+        return name
+
+    @classmethod
+    def _matching_audio_index(cls, data, audio_index, audio_codec):
+
+        # Kodi numbers the audio tracks the same way ffprobe lists them, but
+        # only trust its index when the codec it reports agrees with the
+        # track that position points at; otherwise keep the file's default.
+        if (
+            not isinstance(audio_index, int)
+            or isinstance(audio_index, bool)
+        ):
+            return None
+
+        audio_streams = [
+            stream
+            for stream in data.get("streams", [])
+            if stream.get("codec_type") == "audio"
+        ]
+
+        if not 0 <= audio_index < len(audio_streams):
+            return None
+
+        if audio_codec and cls._codec_family(
+            audio_codec
+        ) != cls._codec_family(
+            audio_streams[audio_index].get("codec_name")
+        ):
+            return None
+
+        return audio_index
+
+    def analyse(
+        self,
+        filename,
+        audio_index=None,
+        audio_codec=None,
+    ):
 
         result = subprocess.run(
             [
@@ -52,4 +100,9 @@ class KodiProbe:
         return analyse_ffprobe_document(
             data,
             filename=filename,
+            audio_index=self._matching_audio_index(
+                data,
+                audio_index,
+                audio_codec,
+            ),
         )

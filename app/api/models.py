@@ -61,3 +61,7 @@ class PlaybackRequest:
     source: str | None = None
 
     playback_client: str | None = None
+
+    audio_passthrough: bool | None = None
+
+    display_refresh_managed: bool | None = None

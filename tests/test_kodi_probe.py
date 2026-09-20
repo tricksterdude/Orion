@@ -100,5 +100,35 @@ try:
 finally:
     kodi_probe_module.subprocess.run = original_run
 
+MULTI_TRACK_DOCUMENT = {
+    "streams": [
+        {"codec_type": "video", "codec_name": "h264"},
+        {"codec_type": "audio", "codec_name": "truehd"},
+        {"codec_type": "audio", "codec_name": "ac3"},
+        {"codec_type": "audio", "codec_name": "dts"},
+    ],
+}
+
+pick = KodiProbe._matching_audio_index
+
+# Kodi's index is used when its reported codec agrees with that track
+# (Kodi calls DTS-HD MA "dtshd_ma"; ffprobe calls every DTS flavour "dts").
+assert pick(MULTI_TRACK_DOCUMENT, 2, "dtshd_ma") == 2
+assert pick(MULTI_TRACK_DOCUMENT, 1, "ac3") == 1
+assert pick(MULTI_TRACK_DOCUMENT, 0, None) == 0
+
+# Anything doubtful falls back to the file's default track (None).
+assert pick(MULTI_TRACK_DOCUMENT, 2, "ac3") is None
+assert pick(MULTI_TRACK_DOCUMENT, 9, "dts") is None
+assert pick(MULTI_TRACK_DOCUMENT, -1, "dts") is None
+assert pick(MULTI_TRACK_DOCUMENT, True, "truehd") is None
+assert pick(MULTI_TRACK_DOCUMENT, None, "dts") is None
+assert pick(MULTI_TRACK_DOCUMENT, "1", "ac3") is None
+
+print(
+    "✓ Kodi's playing audio track is trusted only when its index and "
+    "codec agree with the file's tracks"
+)
+
 print()
 print("✓ Kodi probe test passed")

@@ -659,7 +659,7 @@
                         {% if kodi_setting.configured %}
                             Replacement password
                         {% else %}
-                            Webserver password (optional)
+                            Webserver password
                         {% endif %}
                     </label>
                     <input
@@ -672,13 +672,14 @@
                     >
 
                     <p class="hint">
-                        Only needed if Kodi's own Settings &rarr;
-                        Services &rarr; Control &rarr; webserver
-                        password is set. Leave blank if Kodi's remote
-                        control has no password - StreamGaffer will connect
-                        without credentials. StreamGaffer never sends the
-                        saved password back to this page or includes
-                        it in diagnostic reports.
+                        In Kodi's Settings &rarr; Services &rarr; Control,
+                        turning on "Require authentication" requires both
+                        a username and a non-blank password. Save that same
+                        password here and set the username in Setup. A blank
+                        password is valid only when Kodi's "Require
+                        authentication" option is off. StreamGaffer never
+                        sends the saved password back to this page or
+                        includes it in diagnostic reports.
                     </p>
 
                     <div class="actions">

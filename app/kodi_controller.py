@@ -16,6 +16,8 @@ class KodiController:
 
     REQUEST_TIMEOUT = 3.0
     DEFAULT_USERNAME = "kodi"
+    PASSTHROUGH_INFO_BOOLEAN = "Player.Passthrough"
+    REFRESH_RATE_SETTING = "videoplayer.adjustrefreshrate"
     HOST_PATTERN = re.compile(
         r"^(?=.{1,253}$)(?!-)(?:[A-Za-z0-9-]{1,63}\.)*"
         r"[A-Za-z0-9][A-Za-z0-9-]{0,62}$"
@@ -263,6 +265,22 @@ class KodiController:
             },
         )
 
+        passthrough_result = self._call(
+            "XBMC.GetInfoBooleans",
+            {
+                "booleans": [
+                    self.PASSTHROUGH_INFO_BOOLEAN,
+                ],
+            },
+        )
+
+        refresh_result = self._call(
+            "Settings.GetSettingValue",
+            {
+                "setting": self.REFRESH_RATE_SETTING,
+            },
+        )
+
         if not isinstance(item_result, dict):
             return None
 
@@ -271,9 +289,33 @@ class KodiController:
         if not isinstance(item, dict) or not item.get("file"):
             return None
 
+        passthrough = None
+
+        if isinstance(passthrough_result, dict):
+            value = passthrough_result.get(
+                self.PASSTHROUGH_INFO_BOOLEAN
+            )
+
+            if isinstance(value, bool):
+                passthrough = value
+
+        refresh_managed = None
+
+        if isinstance(refresh_result, dict):
+            value = refresh_result.get("value")
+
+            if (
+                isinstance(value, int)
+                and not isinstance(value, bool)
+                and value in {0, 1, 2, 3}
+            ):
+                refresh_managed = value != 0
+
         return {
             "item": item,
             "properties": (
                 properties if isinstance(properties, dict) else {}
             ),
+            "audio_passthrough": passthrough,
+            "display_refresh_managed": refresh_managed,
         }

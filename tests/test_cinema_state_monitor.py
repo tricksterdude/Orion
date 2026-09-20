@@ -180,6 +180,29 @@ assert "private raw receiver error" not in serialized
 
 print("✓ Mismatches are clear, read-only and privacy-safe")
 
+kodi_managed = CinemaStateMonitor(
+    display=display,
+    audio_output=audio,
+    spatial_audio=spatial,
+    receiver_manager=receiver,
+    television_manager=NoTelevisionManager(),
+)
+kodi_managed.begin(receiver={}, background=False)
+kodi_managed.update_intent(display_player_managed=True)
+display.mode.refresh = 24
+kodi_state = kodi_managed.observe_once()
+
+assert kodi_state["components"]["display"]["status"] == "healthy"
+assert kodi_state["components"]["display"]["expected"] == "Kodi-managed"
+assert kodi_state["components"]["display"]["observed"] == (
+    "3840×2160 @ 24 Hz"
+)
+assert "without correcting it" in (
+    kodi_state["components"]["display"]["message"]
+)
+
+print("✓ Kodi-owned refresh changes are observed without correction")
+
 
 class UnavailableDisplay:
     def current_mode(self):

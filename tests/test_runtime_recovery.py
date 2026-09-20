@@ -40,6 +40,7 @@ class FakeRestore:
                 "message": None,
             }
         )
+        self.release_calls = 0
 
     def save(self):
 
@@ -48,6 +49,11 @@ class FakeRestore:
     def recover_pending(self):
 
         return self.recovery_result
+
+    def release(self):
+
+        self.release_calls += 1
+        return True
 
 
 class FakeEngine:
@@ -193,6 +199,24 @@ class FakeRejectedResumeRestore(FakeResumeRestore):
         return False
 
 
+class FakeKodiResumeRestore(FakeResumeRestore):
+
+    def __init__(self):
+
+        super().__init__()
+        self.restore_calls = 0
+
+    def release(self):
+
+        self.release_calls += 1
+        return False
+
+    def restore(self):
+
+        self.restore_calls += 1
+        return True
+
+
 class FakeResumeSpatialAudio:
 
     def has_pending_recovery(self):
@@ -311,6 +335,112 @@ try:
 
     print("✓ Display switch allowed after safe checkpoint")
 
+    kodi_runtime = OrionRuntime.__new__(
+        OrionRuntime
+    )
+    kodi_runtime.restore = FakeRestore(
+        save_result=True
+    )
+    kodi_runtime.engine = FakeEngine()
+    kodi_runtime.history = FakeHistory()
+    kodi_runtime.display_checkpoint_ready = False
+
+    assert kodi_runtime.start_playback_session() is True
+
+    kodi_request = SimpleNamespace(
+        fps=23.976,
+        source="Kodi",
+        display_refresh_managed=True,
+    )
+
+    assert kodi_runtime.begin_cinema_session(
+        kodi_request
+    ) is True
+    assert kodi_runtime.restore.release_calls == 1
+    assert kodi_runtime.display_checkpoint_ready is False
+    assert kodi_runtime.engine.cinema_calls == []
+    assert kodi_runtime.history.attachments == [
+        (kodi_request, None),
+    ]
+    assert kodi_runtime.history.display_skips == [
+        "player_managed"
+    ]
+
+    print(
+        "✓ Kodi-owned refresh switching releases the local checkpoint "
+        "without a competing display change"
+    )
+
+    manages = OrionRuntime._player_manages_display_refresh
+
+    # Kodi's own "Adjust display refresh rate" ON: Kodi switches, so
+    # StreamGaffer stands aside whatever the passthrough state is.
+    for passthrough in (True, False, None):
+        assert manages(
+            SimpleNamespace(
+                source="Kodi",
+                audio_passthrough=passthrough,
+                display_refresh_managed=True,
+            )
+        ) is True
+
+    # Kodi's setting OFF (its default), or unreadable: StreamGaffer keeps
+    # switching automatically. Passthrough alone must never suppress it.
+    for passthrough in (True, False, None):
+        for managed in (False, None):
+            assert manages(
+                SimpleNamespace(
+                    source="Kodi",
+                    audio_passthrough=passthrough,
+                    display_refresh_managed=managed,
+                )
+            ) is False
+
+    # Other players never hand the display over.
+    assert manages(
+        SimpleNamespace(
+            source="Stremio",
+            audio_passthrough=True,
+            display_refresh_managed=True,
+        )
+    ) is False
+
+    print(
+        "✓ StreamGaffer stands aside only when Kodi's own refresh "
+        "switching is on"
+    )
+
+    kodi_switch_runtime = OrionRuntime.__new__(
+        OrionRuntime
+    )
+    kodi_switch_runtime.restore = FakeRestore(
+        save_result=True
+    )
+    kodi_switch_runtime.engine = FakeEngine()
+    kodi_switch_runtime.history = FakeHistory()
+    kodi_switch_runtime.display_checkpoint_ready = False
+
+    assert kodi_switch_runtime.start_playback_session() is True
+
+    kodi_switch_request = SimpleNamespace(
+        fps=23.976,
+        source="Kodi",
+        audio_passthrough=True,
+        display_refresh_managed=False,
+    )
+
+    assert kodi_switch_runtime.begin_cinema_session(
+        kodi_switch_request
+    ) is True
+    assert kodi_switch_runtime.restore.release_calls == 0
+    assert kodi_switch_runtime.engine.cinema_calls == [23.976]
+    assert kodi_switch_runtime.history.display_skips == []
+
+    print(
+        "✓ Kodi passthrough with Kodi's refresh switching off still gets "
+        "StreamGaffer's automatic display switch"
+    )
+
     runtime = OrionRuntime.__new__(
         OrionRuntime
     )
@@ -343,6 +473,38 @@ try:
     )
 
     print("✓ Active startup playback retains recovery checkpoints")
+
+    runtime = OrionRuntime.__new__(
+        OrionRuntime
+    )
+    runtime.restore = FakeKodiResumeRestore()
+    runtime.engine = FakeEngine()
+    runtime.history = FakeHistory()
+    runtime.spatial_audio = FakeResumeSpatialAudio()
+    runtime.receiver_coordinator = FakeResumeReceiver()
+    runtime.display_checkpoint_ready = False
+    runtime.clear_playback_requests = lambda: None
+    runtime.providers = SimpleNamespace(
+        reset=lambda: None,
+    )
+
+    assert runtime.resume_playback_session(kodi_request) is True
+    assert runtime.restore.release_calls == 1
+    assert runtime.player_managed_display is True
+    assert runtime.display_checkpoint_ready is False
+    assert runtime.engine.cinema_calls == []
+
+    runtime.stop_playback_session()
+
+    assert runtime.restore.restore_calls == 0
+    assert runtime.history.display_restorations == [
+        (True, False)
+    ]
+
+    print(
+        "✓ Restarted Kodi playback cannot trigger a competing "
+        "display restore"
+    )
 
     runtime = OrionRuntime.__new__(
         OrionRuntime
