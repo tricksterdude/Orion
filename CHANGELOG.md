@@ -10,6 +10,20 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ## [Unreleased]
 
+### Changed
+
+- Playback History shows signal verification only when the television or
+  receiver you configured can report the signal it receives. Equipment that
+  cannot (every supported adapter today) no longer adds grey "not proof" or
+  "verification unavailable" lines; a capable device shows a green verified
+  line, or an amber line when its readings were unclear or it could not
+  answer. The read model exposes a plain `capable` flag per picture and audio
+  component.
+- Playback History wording: "Windows display mode" with "23 Hz (the 23.976
+  mode)", "Television", "Receiver" (instead of "AVR"), "Dolby Access (Windows
+  Atmos app): installed", a separate "Play time" entry shown as 0:23, and the
+  Windows "2 - " device index is no longer shown.
+
 ### Fixed
 
 - Display targeting now fails closed when Windows duplicates multiple active

@@ -277,7 +277,7 @@ with TemporaryDirectory() as directory:
     assert find_check(result, "picture_signal")["status"] == "healthy"
     assert find_check(result, "audio_signal")["status"] == "warning"
     assert find_check(result, "output_signal")["status"] == "warning"
-    assert "unavailable" in find_check(
+    assert "No configured device" in find_check(
         result,
         "output_signal",
     )["summary"]

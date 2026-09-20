@@ -32,14 +32,24 @@ class OutputSignalReadModel:
         "dts:x": "DTS:X",
     }
     RESOLUTION_PATTERN = re.compile(r"^(\d{3,5})x(\d{3,5})$")
+    PICTURE_CAPABILITIES = (
+        "signal_resolution",
+        "signal_refresh_rate",
+        "signal_dynamic_range",
+    )
+    AUDIO_CAPABILITIES = ("signal_format",)
 
     @classmethod
-    def _component(cls, status, summary, **values):
+    def _component(cls, status, summary, capable=False, **values):
 
+        # ``capable`` is True only when the configured device declares that
+        # it can report this kind of signal. When it is False nothing about
+        # verification should be shown to the user at all.
         return {
             "status": status,
             "status_label": cls.STATUSES[status],
             "summary": summary,
+            "capable": bool(capable),
             **values,
         }
 
@@ -62,25 +72,41 @@ class OutputSignalReadModel:
         return signal if isinstance(signal, dict) else signal
 
     @classmethod
+    def _declares(cls, observation, names):
+
+        capabilities = cls._capabilities(observation)
+
+        return any(capabilities.get(name) is True for name in names)
+
+    @classmethod
     def _picture(cls, television):
 
+        capable = cls._declares(television, cls.PICTURE_CAPABILITIES)
         unavailable = cls._component(
             "unavailable",
             (
-                "The connected equipment did not provide a trustworthy "
-                "read-only picture signal."
+                "The television could not report the picture signal "
+                "this time."
+                if capable
+                else "The television does not report the picture signal."
             ),
+            capable,
             resolution=None,
             refresh_hz=None,
             dynamic_range=None,
         )
         ambiguous = cls._component(
             "ambiguous",
-            "Picture details were returned without usable proof.",
+            "The television's picture readings were unclear and were not "
+            "used.",
+            capable,
             resolution=None,
             refresh_hz=None,
             dynamic_range=None,
         )
+
+        if not capable:
+            return unavailable
 
         if not isinstance(television, dict):
             return unavailable
@@ -173,21 +199,36 @@ class OutputSignalReadModel:
 
         return cls._component(
             "verified",
-            "Independent picture signal: " + " · ".join(verified) + ".",
+            "Signal reported by the television: "
+            + " · ".join(verified)
+            + ".",
+            capable,
             **values,
         )
 
     @classmethod
     def _audio(cls, receiver):
 
+        capable = cls._declares(receiver, cls.AUDIO_CAPABILITIES)
+        unclear = cls._component(
+            "ambiguous",
+            "The receiver's audio reading was unclear and was not used.",
+            capable,
+            format=None,
+        )
         unavailable = cls._component(
             "unavailable",
             (
-                "The connected equipment did not provide a trustworthy "
-                "read-only audio signal."
+                "The receiver could not report the audio format this time."
+                if capable
+                else "The receiver does not report the audio format."
             ),
+            capable,
             format=None,
         )
+
+        if not capable:
+            return unavailable
 
         if not isinstance(receiver, dict):
             return unavailable
@@ -198,11 +239,7 @@ class OutputSignalReadModel:
             return unavailable
 
         if not isinstance(signal, dict):
-            return cls._component(
-                "ambiguous",
-                "Audio details were returned without usable proof.",
-                format=None,
-            )
+            return unclear
 
         claimed = signal.get("audio_format") is not None
 
@@ -213,28 +250,20 @@ class OutputSignalReadModel:
             receiver.get("available") is not True
             or signal.get("status") != "verified"
             or signal.get("independently_observed") is not True
-            or cls._capabilities(receiver).get("signal_format") is not True
         ):
-            return cls._component(
-                "ambiguous",
-                "Audio details were returned without usable proof.",
-                format=None,
-            )
+            return unclear
 
         audio_format = cls.AUDIO_FORMATS.get(
             str(signal.get("audio_format") or "").strip().casefold()
         )
 
         if audio_format is None:
-            return cls._component(
-                "ambiguous",
-                "Audio details were returned without usable proof.",
-                format=None,
-            )
+            return unclear
 
         return cls._component(
             "verified",
-            f"Independent receiver input signal: {audio_format}.",
+            f"Signal reported by the receiver: {audio_format}.",
+            capable,
             format=audio_format,
         )
 
@@ -243,34 +272,37 @@ class OutputSignalReadModel:
 
         picture = cls._picture(television)
         audio = cls._audio(receiver)
+        # Only a device that declares the capability can produce a result
+        # worth showing. A device that cannot report the signal is not a
+        # fault, so it never lowers the overall status.
         statuses = {
-            picture["status"],
-            audio["status"],
+            component["status"]
+            for component in (picture, audio)
+            if component["capable"]
         }
+        capable = picture["capable"] or audio["capable"]
 
-        if "ambiguous" in statuses:
+        if not capable:
+            status = "unavailable"
+            summary = "No configured device reports the incoming signal."
+        elif "ambiguous" in statuses:
             status = "ambiguous"
             summary = (
-                "Independent output details were unclear and were not used."
+                "Some device readings were unclear and were not used."
             )
         elif "verified" in statuses:
             status = "verified"
-            summary = "At least one independent output fact was verified."
+            summary = "The signal reported by your devices was read."
         else:
             status = "unavailable"
-            summary = (
-                "Independent picture and audio verification is unavailable."
-            )
+            summary = "Your devices could not report the signal this time."
 
         return {
             "version": cls.VERSION,
             "status": status,
             "status_label": cls.STATUSES[status],
             "summary": summary,
-            "scope": (
-                "Stream details, Windows mode requests, picture presets and "
-                "receiver listening-mode labels are not output proof."
-            ),
+            "capable": capable,
             "picture": picture,
             "audio": audio,
         }
@@ -322,6 +354,8 @@ class OutputSignalReadModel:
         return {
             "picture": picture,
             "audio": audio,
+            "picture_available": any(picture.values()),
+            "audio_available": any(audio.values()),
             "any_available": any(picture.values()) or any(audio.values()),
             "all_available": all(picture.values()) and all(audio.values()),
         }

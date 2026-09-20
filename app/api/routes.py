@@ -1,4 +1,5 @@
 import hmac
+import re
 import secrets
 import threading
 import time
@@ -2812,6 +2813,13 @@ def history_route():
     }
 
 
+def _display_device_name(name):
+
+    # Windows prefixes a device index ("2 - ") when two devices share a
+    # name. It is meaningless to the user, so it is not shown.
+    return re.sub(r"^\s*\d{1,2}\s+-\s+", "", str(name or "")).strip()
+
+
 def _playback_history_summary(sessions):
 
     attention_count = sum(
@@ -2923,6 +2931,14 @@ def history_view_route():
         session["output_signal"] = (
             OutputSignalReadModel.from_session(session)
         )
+
+        audio_output = session.get("audio_output")
+
+        if isinstance(audio_output, dict) and audio_output.get("name"):
+
+            audio_output["display_name"] = _display_device_name(
+                audio_output["name"]
+            )
 
         playback_data = session.get(
             "playback"

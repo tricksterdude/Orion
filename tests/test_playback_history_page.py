@@ -11,6 +11,25 @@ print("PLAYBACK HISTORY PAGE TEST")
 print("=" * 60)
 print()
 
+NO_VERIFICATION_TEXT = (
+    "not HDMI proof",
+    "not HDR proof",
+    "not receiver input proof",
+    "not received-audio proof",
+    "TV output not measured",
+    "not measured",
+    "Television / picture proof",
+    "Endpoint only",
+    "Listening-mode label only",
+    "verification unavailable",
+    "verification unclear",
+    "Independent",
+    "Picture check gave mixed results",
+    "Audio check gave mixed results",
+    "could not report",
+    "Signal reported by",
+)
+
 original_history_store = (
     routes.history_store
 )
@@ -230,8 +249,8 @@ try:
         assert "10-bit" in page
         assert "4:2:0" in page
         assert "BT.2020" in page
-        assert "Compatible with configured HDR capability" in page
-        assert "TV output not measured" in page
+        assert "Matches the HDR support you set for your display" in page
+        assert "Compatible with configured HDR capability" not in page
         assert "Dolby TrueHD" in page
         assert "Dolby Atmos" in page
         assert "7.1" in page
@@ -239,21 +258,30 @@ try:
         assert "4000 kbps" in page
         assert "DENON-AVR HDMI" in page
         assert "Dolby Access" in page
+        assert "(Windows Atmos app):" in page
         assert "Denon / Marantz" in page
         assert "DOLBY ATMOS" in page
-        assert "Windows display request" in page
-        assert "Windows-reported/requested only; not HDMI proof" in page
-        assert "Independent picture verification unavailable" in page
-        assert "Listening-mode label only; not received-audio proof" in page
-        assert "Independent audio verification unavailable" in page
+        assert "Windows display mode" in page
+        assert "Windows display request" not in page
+        assert "(the 23.976 mode)" in page
+        assert "Play time" in page
+        assert "Dynamic range / duration" not in page
+
+        # Rule 0: no configured device can report the signal, so nothing
+        # about proof or verification is shown at all.
+        for phrase in NO_VERIFICATION_TEXT:
+            assert phrase not in page, phrase
         assert "Exact immersive mode" not in page
         assert "Matches stream audio" not in page
         assert "Does not match stream audio" not in page
         assert "Spatial format switched automatically" in page
         assert "Previous spatial format restored" in page
-        assert "AVR prepared automatically" in page
+        assert "Receiver prepared automatically" in page
         assert "input, unmute" in page
-        assert "AVR session completed safely" in page
+        assert "Receiver session completed safely" in page
+        assert "AVR prepared automatically" not in page
+        assert "AVR session completed safely" not in page
+        assert "AV receiver" not in page
         assert "available" in page
         assert "Continued to next title" in page
         assert 'class="timeline-toggle"' in page
@@ -390,6 +418,166 @@ try:
         print("✓ Full history deletion secured")
         print("✓ Empty history summary displayed")
         print("✓ All-clear history summary displayed")
+
+        def render_history(**changes):
+
+            assert test_history._append(
+                {**session, "session_id": "capability", **changes}
+            )
+            rendered = client.get("/history/view")
+            assert rendered.status_code == 200
+            assert test_history.clear() == 1
+            return rendered.get_data(as_text=True)
+
+        # A real LG television and Denon receiver today: they report their
+        # own state but cannot report the incoming signal.
+        lg_without_signal = {
+            "adapter": "lg_webos",
+            "name": "LG webOS",
+            "available": True,
+            "model": "LG C3",
+            "power": "on",
+            "picture_mode": "Game",
+            "foreground_app": "HDMI 2",
+            "capabilities": {
+                "power_state": True,
+                "picture_mode": True,
+                "signal_resolution": False,
+                "signal_refresh_rate": False,
+                "signal_dynamic_range": False,
+            },
+            "output_verified": False,
+            "signal": None,
+        }
+        denon_without_signal = {
+            **session["receiver"],
+            "capabilities": {
+                "sound_mode": True,
+                "signal_format": False,
+            },
+            "signal": None,
+        }
+        windows_output = {
+            "name": "2 - DENON-AVR (Intel(R) Display Audio)",
+            "active": True,
+            "form_factor": "HDMI/display audio",
+        }
+
+        incapable_page = render_history(
+            television=lg_without_signal,
+            receiver=denon_without_signal,
+            audio_output=windows_output,
+        )
+
+        assert "LG C3" in incapable_page
+        assert "Picture preset: Game" in incapable_page
+        assert "Active input: HDMI 2" in incapable_page
+        assert "Listening mode: DOLBY ATMOS" in incapable_page
+        assert "DENON-AVR (Intel" in incapable_page
+        assert "2 - DENON-AVR" not in incapable_page
+        for phrase in NO_VERIFICATION_TEXT:
+            assert phrase not in incapable_page, phrase
+
+        print("✓ Devices that cannot report the signal add no verification text")
+
+        capable_television = {
+            **lg_without_signal,
+            "capabilities": {
+                **lg_without_signal["capabilities"],
+                "signal_resolution": True,
+                "signal_refresh_rate": True,
+                "signal_dynamic_range": True,
+            },
+        }
+        capable_receiver = {
+            **denon_without_signal,
+            "capabilities": {
+                "sound_mode": True,
+                "signal_format": True,
+            },
+        }
+
+        verified_page = render_history(
+            television={
+                **capable_television,
+                "signal": {
+                    "status": "verified",
+                    "independently_observed": True,
+                    "resolution": "3840x2160",
+                    "refresh_hz": 23.976,
+                    "dynamic_range": "HDR10",
+                },
+            },
+            receiver={
+                **capable_receiver,
+                "signal": {
+                    "status": "verified",
+                    "independently_observed": True,
+                    "audio_format": "Dolby Atmos",
+                },
+            },
+        )
+
+        assert (
+            "Signal reported by the television: 3840x2160 "
+            in verified_page
+        )
+        assert "23.976 Hz" in verified_page
+        assert (
+            "Signal reported by the receiver: Dolby Atmos."
+            in verified_page
+        )
+        assert "mixed results" not in verified_page
+        assert "could not report" not in verified_page
+
+        mixed_page = render_history(
+            television={
+                **capable_television,
+                "signal": {
+                    "status": "verified",
+                    "resolution": "3840x2160",
+                },
+            },
+            receiver={
+                **capable_receiver,
+                "signal": {
+                    "status": "verified",
+                    "independently_observed": True,
+                    "audio_format": "Not A Real Format",
+                },
+            },
+        )
+
+        assert "Picture check gave mixed results" in mixed_page
+        assert "Audio check gave mixed results" in mixed_page
+        assert "Signal reported by" not in mixed_page
+
+        unreadable_page = render_history(
+            television={**capable_television, "signal": None},
+            receiver={**capable_receiver, "signal": None},
+        )
+
+        assert "could not report the" in unreadable_page
+        assert "picture signal this time" in unreadable_page
+        assert "audio format this time" in unreadable_page
+        assert "mixed results" not in unreadable_page
+
+        print("✓ Capable devices show verified, mixed and could-not-read results")
+
+        native_rate_page = render_history(
+            playback={**session["playback"], "fps": 24.0},
+            cinema={
+                "current_mode": {"refresh": 120},
+                "target_mode": {"refresh": 24},
+                "switched": True,
+            },
+        )
+
+        assert "24 Hz" in native_rate_page
+        assert "(the 24.0 mode)" not in native_rate_page
+        assert "(the 23.976 mode)" not in native_rate_page
+
+        print("✓ Only fractional refresh modes get an explanatory label")
 
 finally:
 
