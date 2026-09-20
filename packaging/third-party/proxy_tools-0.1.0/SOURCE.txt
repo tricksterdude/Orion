@@ -1,0 +1,10 @@
+proxy_tools 0.1.0
+
+The 0.1.0 wheel and source archive declare MIT but omit a licence file. The
+matching upstream source commit carries the BSD-style LICENSE.txt reproduced
+beside this record. Both facts are retained rather than silently applying
+StreamGaffer's first-party terms.
+
+Source commit: 70b751ef5e0647d974506fd5871903711b5e1811
+Source URL: https://github.com/jtushman/proxy_tools/blob/70b751ef5e0647d974506fd5871903711b5e1811/LICENSE.txt
+SHA-256: a428fb8a2e762af3eb0a6edbbb88e9b42ccfee80fd9b423958bcacf9b9abbfe4

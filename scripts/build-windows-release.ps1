@@ -30,6 +30,7 @@ $script:RuntimeFiles = @(
     "background.py",
     "main.py",
     "LICENSE",
+    "THIRD-PARTY-NOTICES.txt",
     "requirements.txt",
     "assets/orion.ico",
     "assets/orion-icon.png",
@@ -306,6 +307,47 @@ function Install-PrivateRuntime {
     }
 }
 
+function Assert-FirstPartyLicensePolicy {
+    param([string]$Path)
+
+    $text = Get-Content -LiteralPath $Path -Raw
+    if ($text -notmatch "All rights reserved" -or
+        $text -match "MIT License" -or
+        $text -match "Permission is hereby granted, free of charge") {
+        throw "StreamGaffer's first-party licence is not the proprietary private-test licence: $Path"
+    }
+}
+
+function Add-ThirdPartyLicenseMaterial {
+    param($Definition)
+
+    $pythonLicense = Join-Path $script:CacheRoot (
+        "python-" + $Definition.python.version + "-LICENSE.txt"
+    )
+    Get-VerifiedDownload -Uri $Definition.python.license_url `
+        -Sha256 $Definition.python.license_sha256 -Destination $pythonLicense |
+        Out-Null
+
+    $command = Get-BuildPythonCommand
+    $executable = $command[0]
+    $prefix = @()
+    if ($command.Count -gt 1) {
+        $prefix = $command[1..($command.Count - 1)]
+    }
+    & $executable @prefix `
+        (Join-Path $script:ProjectRoot "scripts\collect_third_party_licenses.py") `
+        --site-packages (Join-Path $script:StageRoot "runtime\Lib\site-packages") `
+        --requirements (Join-Path $script:ProjectRoot "requirements.txt") `
+        --notice-template (Join-Path $script:ProjectRoot "THIRD-PARTY-NOTICES.txt") `
+        --python-license $pythonLicense `
+        --python-version $Definition.python.version `
+        --fallback-root (Join-Path $script:ProjectRoot "packaging\third-party") `
+        --output-root $script:StageRoot
+    if ($LASTEXITCODE -ne 0) {
+        throw "Third-party licence collection failed."
+    }
+}
+
 function Write-ReleaseMetadata {
     param([string]$Version, [string]$Commit, [bool]$Dirty, $Definition)
 
@@ -316,6 +358,9 @@ function Write-ReleaseMetadata {
         version = $Version
         architecture = $Definition.architecture
         distribution = "internal-only"
+        license = "proprietary-private-test"
+        license_file = "LICENSE"
+        third_party_notice = "THIRD-PARTY-NOTICES.txt"
         signed = $false
         source_commit = $Commit
         source_dirty = $Dirty
@@ -389,6 +434,8 @@ function New-DeterministicArchive {
 
 $definition = Get-Content -LiteralPath $script:ReleaseDefinition -Raw | ConvertFrom-Json
 $version = Get-OrionVersion
+$firstPartyLicense = Join-Path $script:ProjectRoot "LICENSE"
+Assert-FirstPartyLicensePolicy -Path $firstPartyLicense
 $commit = Get-GitValue @("rev-parse", "HEAD")
 $dirty = Test-ReleaseDirty
 if ($dirty -and -not $AllowDirty) {
@@ -403,6 +450,7 @@ Copy-TrackedRuntimeFiles
 
 if (-not $SourceOnly) {
     Install-PrivateRuntime $definition
+    Add-ThirdPartyLicenseMaterial $definition
 }
 Write-ReleaseMetadata -Version $version -Commit $commit -Dirty $dirty `
     -Definition $definition

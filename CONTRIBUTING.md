@@ -2,7 +2,7 @@
 
 Thank you for your interest in Orion.
 
-Orion is an open-source Home Cinema Operations Centre for Windows. The goal is to build reliable, well-structured software that improves the HTPC experience without unnecessary complexity.
+StreamGaffer is a proprietary Home Cinema Operations Centre for Windows. Repository access and participation do not make the project open source or grant redistribution rights. See `LICENSE` for the terms that apply to StreamGaffer's first-party materials. Third-party components remain under their own licences.
 
 ---
 

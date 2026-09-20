@@ -34,6 +34,13 @@ assert definition == {
             "4acbed6dd1c744b0376e3b1cf57ce906"
             "f9dc9e95e68824584c8099a63025a3c3"
         ),
+        "license_url": (
+            "https://raw.githubusercontent.com/python/cpython/v3.12.10/LICENSE"
+        ),
+        "license_sha256": (
+            "3b2f81fe21d181c499c59a256c8e1968"
+            "455d6689d269aa85373bfb6af41da3bf"
+        ),
     },
 }
 
@@ -55,6 +62,11 @@ assert '"^logs/"' in source
 assert '"^config/local\\.json$"' in source
 assert "source_dirty = $Dirty" in source
 assert 'distribution = "internal-only"' in source
+assert 'license = "proprietary-private-test"' in source
+assert 'license_file = "LICENSE"' in source
+assert 'third_party_notice = "THIRD-PARTY-NOTICES.txt"' in source
+assert "Assert-FirstPartyLicensePolicy" in source
+assert "Add-ThirdPartyLicenseMaterial" in source
 assert "signed = $false" in source
 assert "New-DeterministicArchive" in source
 assert '"SHA256SUMS.txt"' in source
@@ -101,6 +113,8 @@ def verify_source_only_payload():
     assert (stage / "assets" / "orion.ico").is_file()
     assert (stage / "data" / "media_profile.json").is_file()
     assert (stage / "INTERNAL-PREVIEW.txt").is_file()
+    assert (stage / "LICENSE").is_file()
+    assert (stage / "THIRD-PARTY-NOTICES.txt").is_file()
     assert not (stage / "tests").exists()
     assert not (stage / "docs").exists()
     assert not (stage / "config" / "local.json").exists()
@@ -120,6 +134,9 @@ def verify_source_only_payload():
     expected_dirty = bool(status.stdout.strip())
     assert manifest["product"] == "StreamGaffer"
     assert manifest["distribution"] == "internal-only"
+    assert manifest["license"] == "proprietary-private-test"
+    assert manifest["license_file"] == "LICENSE"
+    assert manifest["third_party_notice"] == "THIRD-PARTY-NOTICES.txt"
     assert manifest["signed"] is False
     assert manifest["source_dirty"] is expected_dirty
     assert len(manifest["source_commit"]) == 40

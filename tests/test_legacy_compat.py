@@ -332,7 +332,7 @@ try:
     assert "LocalCache" in docs
     assert "copies them into its own tools" in docs
     assert "%LOCALAPPDATA%\\Orion" in docs or "`%LOCALAPPDATA%\\Orion`" in docs
-    assert "unsigned community MSI" in docs
+    assert "unsigned private-test MSI" in docs
 
     routes = (
         Path(__file__).resolve().parents[1]
