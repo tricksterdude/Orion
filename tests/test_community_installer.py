@@ -1,4 +1,7 @@
+import os
+import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 
@@ -14,6 +17,9 @@ nuitka = (root / "scripts" / "build-nuitka-standalone.ps1").read_text(
 wix = (root / "scripts" / "build-wix-installer.ps1").read_text(
     encoding="utf-8-sig"
 )
+prepare = (
+    root / "scripts" / "prepare-nuitka-build-environment.ps1"
+).read_text(encoding="utf-8-sig")
 package = (root / "packaging" / "wix" / "Package.wxs").read_text(
     encoding="utf-8"
 )
@@ -21,20 +27,27 @@ project = (root / "packaging" / "wix" / "StreamGaffer.wixproj").read_text(
     encoding="utf-8"
 )
 
-syntax_check = subprocess.run(
-    [
-        "powershell.exe",
-        "-NoProfile",
-        "-Command",
-        "$errors=$null; [void][System.Management.Automation.Language.Parser]::ParseFile("
-        f"'{root / 'scripts' / 'build-wix-installer.ps1'}', [ref]$null, [ref]$errors); "
-        "if($errors.Count){ $errors | ForEach-Object { Write-Error $_ }; exit 1 }",
-    ],
-    check=False,
-    capture_output=True,
-    text=True,
-)
-assert syntax_check.returncode == 0, syntax_check.stdout + syntax_check.stderr
+for powershell_script in (
+    root / "scripts" / "build-wix-installer.ps1",
+    root / "scripts" / "build-nuitka-standalone.ps1",
+    root / "scripts" / "prepare-nuitka-build-environment.ps1",
+):
+    syntax_check = subprocess.run(
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-Command",
+            "$errors=$null; "
+            "[void][System.Management.Automation.Language.Parser]::ParseFile("
+            f"'{powershell_script}', [ref]$null, [ref]$errors); "
+            "if($errors.Count){ "
+            "$errors | ForEach-Object { Write-Error $_ }; exit 1 }",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert syntax_check.returncode == 0, syntax_check.stdout + syntax_check.stderr
 
 assert "--msvc=latest" in nuitka
 assert "--mingw64" not in nuitka
@@ -50,6 +63,22 @@ assert "config/__init__.py" not in nuitka
 assert "LICENSE" in nuitka
 assert "THIRD-PARTY-NOTICES.txt" in nuitka
 assert "collect_third_party_licenses.py" in nuitka
+assert "prepare-nuitka-build-environment.ps1" in nuitka
+assert "build\\nuitka-build\\venv\\Scripts\\python.exe" in nuitka
+assert '".venv\\Scripts\\python.exe"' not in nuitka
+assert "pip install" not in nuitka
+
+assert "python-3.12.10-amd64.exe" not in prepare
+assert "python_installer" in prepare
+assert "--require-hashes" in prepare
+assert "--no-build-isolation" in prepare
+assert "Assert-PinnedBuildEnvironment" in prepare
+assert "build\\nuitka-lock-wheels" in prepare
+assert "Get-RegisteredBuildPython" in prepare
+assert "Get-AuthenticodeSignature" in prepare
+assert "Python Software Foundation" in prepare
+assert "Copy-CleanPythonRuntime" in prepare
+assert "clean dedicated Windows account" in prepare
 
 print("✓ Nuitka standalone compile uses MSVC and strips first-party .py")
 
@@ -58,7 +87,13 @@ assert "MainIcon.ico" in package
 assert "assets\\orion.ico" in package or "assets/orion.ico" in package
 assert "tray_app.exe" in package
 assert "--open-dashboard" in package
-assert "AllowSameVersionUpgrades" in package
+assert "AllowSameVersionUpgrades" not in package
+assert 'Id="REINSTALLMODE"' in package
+assert 'ProductCode="$(var.ProductCode)"' in package
+assert 'Value="amus"' in package
+assert 'After="FindRelatedProducts"' in package
+assert 'Sequence="both"' in package
+assert 'Condition="WIX_UPGRADE_DETECTED"' in package
 assert "deliberately unsigned" in package
 assert "ARPPRODUCTICON" in package
 assert "ORION_STARTUP" in package
@@ -120,12 +155,15 @@ assert "wscript.exe" in package
 assert "//B" in package
 assert "powershell.exe" not in package
 assert "InstallUISequence" not in package
-assert "ScriptFullName" in (
+stop_runtime_source = (
     root / "packaging" / "wix" / "stop-packaged-runtime.vbs"
 ).read_text(encoding="utf-8")
-assert r"\Programs\StreamGaffer" not in (
-    root / "packaging" / "wix" / "stop-packaged-runtime.vbs"
-).read_text(encoding="utf-8")
+assert "ScriptFullName" in stop_runtime_source
+assert r"\Programs\StreamGaffer" not in stop_runtime_source
+assert 'DateAdd("s", 30, Now)' in stop_runtime_source
+assert "quietPolls >= 3" in stop_runtime_source
+assert "WScript.Sleep 250" in stop_runtime_source
+assert "IsPackagedProcess" in stop_runtime_source
 assert "CinemaTrayScript" in package
 assert "orion-tray.ps1" in package
 assert "ORIONAPPDATAFOLDER" in package
@@ -133,9 +171,39 @@ assert 'Name="InstallFolder"' in package
 assert 'Name="UserDataFolder"' in package
 assert "RemoveAppFolder" in package
 assert "RemoveOrionAppDataFolder" in package
-assert "orion-tray.ps1" in (
-    root / "packaging" / "wix" / "stop-packaged-runtime.vbs"
-).read_text(encoding="utf-8")
+assert "orion-tray.ps1" in stop_runtime_source
+
+# Exercise the helper against a disposable process whose executable lives
+# beside a disposable copy of the script. This proves the helper does not
+# return while a matching packaged executable is still alive.
+with tempfile.TemporaryDirectory(prefix="streamgaffer-stop-test-") as temporary:
+    temporary_root = Path(temporary)
+    temporary_script = temporary_root / "stop-packaged-runtime.vbs"
+    temporary_script.write_text(stop_runtime_source, encoding="utf-8")
+    packaged_process = temporary_root / "background.exe"
+    shutil.copy2(
+        Path(os.environ["SystemRoot"]) / "System32" / "ping.exe",
+        packaged_process,
+    )
+    running = subprocess.Popen(
+        [str(packaged_process), "-n", "30", "127.0.0.1"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    try:
+        subprocess.run(
+            ["cscript.exe", "//B", "//Nologo", str(temporary_script)],
+            check=True,
+            timeout=35,
+        )
+        assert running.poll() is not None
+    finally:
+        if running.poll() is None:
+            running.kill()
+            running.wait(timeout=5)
+
+print("✓ Packaged runtime shutdown waits until its executable has exited")
 
 print("✓ WiX package is per-user, unsigned, and uses the StreamGaffer icon")
 print("✓ Installer does not nest Microsoft WebView2 setup inside the MSI")
@@ -148,11 +216,19 @@ assert "private-test-unsigned" in wix
 assert 'license = "proprietary-private-test"' in wix
 assert 'license_file = "LICENSE.txt"' in wix
 assert 'third_party_notice = "THIRD-PARTY-NOTICES.txt"' in wix
+assert 'build_python_version = "$pythonVersion"' in wix
+assert 'product_code = $script:ProductCode' in wix
+assert '"/p:ProductCode=$script:ProductCode"' in wix
+assert "nuitka_lock_sha256 = $nuitkaLockHash" in wix
+assert "prepare-nuitka-build-environment.ps1" in wix
 assert "source_dirty = $sourceDirty" in wix
 assert "git -C $script:ProjectRoot status --porcelain" in wix
 assert "Assert-LicensePolicyInDist" in wix
 assert "SmartScreen warnings expected" in wix
 assert "Get-MsiLongFileNames" in wix
+assert "Get-MsiPropertyValue" in wix
+assert "--no-incremental" in wix
+assert "Built MSI identity is stale or incorrect" in wix
 assert "Assert-NoFirstPartyPythonInDist" in wix
 assert "Get-WebView2Bootstrapper" not in wix
 assert "WebView2Bootstrapper" not in wix

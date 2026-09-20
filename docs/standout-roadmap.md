@@ -1,5 +1,5 @@
 # StreamGaffer — Ideas to Make It Stand Out
-*Roadmap status updated 19 September 2026. Current code baseline reviewed: `1946bfa` on `main`. Jellyfin, Kodi, Nuvio, and Plex are working. Stremio is on hold pending its WebView2 shell change.*
+*Roadmap status updated 20 September 2026. Current merged baseline originally reviewed: `1946bfa` on `main`; the validated installer milestone is complete, and the tester-derived follow-ups below remain planned work. Jellyfin, Kodi, Nuvio, Plex, and Stremio have now passed real playback on the designated tester PC, with the limitations recorded below.*
 
 **Status:** This is the canonical StreamGaffer product and delivery roadmap.
 
@@ -18,7 +18,7 @@ The naming prerequisite and first five near-term foundations have been implement
 
 PR `#96` completed the last full installed proof on 17 September: install, native window and tray, fresh first-run with optional equipment skipped, dashboard, diagnostics download, and uninstall while preserving the cinema source installation. Installer lifecycle and display-safety fixes were merged afterwards through PR `#103`. PR `#103` passed the automated Windows safe suite and a read-only display-enumeration check, but its MSI was deliberately not rebuilt or installed and the cinema runtime was not restarted.
 
-**Current gate:** build an unsigned release candidate from current `main` and complete the installed new-user journey on a separate Windows test machine, not the cinema PC. Do not begin code signing or community distribution until this current-build validation passes.
+**Completed installer gate:** the controlled 0.6.1-to-0.6.2 upgrade and prompt-free Repair test passed with the exact unsigned candidate on the designated Windows tester PC. Configuration and Start with Windows were preserved, and Stremio and Nuvio passed real playback, switching, and restoration. The tested MSI was built with `source_dirty: true` and is retained as test evidence only; any candidate intended for wider use must be rebuilt from the clean committed source and receive a new recorded identity and hash.
 
 The current-build validation must confirm:
 
@@ -32,7 +32,7 @@ The current-build validation must confirm:
 - repair, upgrade, rollback/failure handling, and uninstall affect only the packaged installation and do not disturb the cinema source runtime; and
 - Docker-backed service checks are judged only after Docker Desktop's Linux engine is running; testers can use `scripts/tester-wait-for-docker.cmd` when needed.
 
-**Next after that gate passes:** begin the narrow LG + Denon/Marantz community-testing round. Yamaha real-hardware verification and a genuinely verified output-signal step remain later roadmap items.
+**Current next milestone:** complete the separate Kodi reliability work, followed by the capability-driven results milestone below, before beginning the narrow LG + Denon/Marantz community-testing round. Yamaha real-hardware verification and a genuinely verified output-signal step remain later roadmap items.
 
 ## 1. More players/platforms to support
 
@@ -76,9 +76,9 @@ Community testing is about **hardware breadth**, not player breadth, so it does 
 
 ## 3. Lean into the trust/verification angle
 
-`OutputSignalReadModel` and local-session matching for Jellyfin/Plex are genuinely differentiating. Surface this explicitly: *“StreamGaffer tells you what it can actually verify, and says plainly when proof is unavailable.”*
+`OutputSignalReadModel` and local-session matching for Jellyfin/Plex are genuinely differentiating. Surface this explicitly: *“StreamGaffer shows what it requested and what your configured devices actually report.”*
 
-That wording is more accurate than promising that StreamGaffer always sees the final HDMI signal. The current LG, Denon/Marantz, and Yamaha adapters do **not** expose independently observed picture or received-audio signal formats. StreamGaffer correctly labels that proof as unavailable.
+Do not imply that StreamGaffer always sees the final HDMI signal. The current LG, Denon/Marantz, and Yamaha adapters do **not** expose independently observed picture or received-audio signal formats. Missing measurement capability is not a fault and must not appear as a warning, counted note, empty proof section, or repeated “unavailable” line. Show verification only when the TV or receiver configured in Setup declares the relevant capability: confirmed readings are positive, contradictory readings remain visible, and a capable device that could not be read this time is actionable. StreamGaffer must not scan for unrelated equipment merely to find a device that can measure the signal.
 
 ## 4. Quality-of-life additions
 
@@ -94,7 +94,10 @@ Complete these as separate feature branches and pull requests:
 2. Native desktop window
 3. First-run walkthrough
 4. Diagnostics export
-5. Nuitka-compiled release build, final installer verification, and narrow community-testing release
+5. Nuitka-compiled release build and final installer verification
+6. Kodi passthrough ownership and configuration guidance
+7. Capability-driven verification presentation and actionable status wording
+8. Narrow community-testing release
 
 “Installer plumbing first” means building the packaging mechanics early enough to test the native window and walkthrough inside a real installed copy of StreamGaffer. It does **not** mean releasing an unguided installer. The native window and walkthrough should be designed to fit together, but should not be mixed into one implementation branch. Each needs its own regression run and applicable Windows/live test. The final tester installer must package versions that have independently passed those checks, and the installed first-run journey must pass end to end before distribution.
 
@@ -167,11 +170,11 @@ Closing the window ends only the viewer process, like closing a browser tab, and
 2. `OnboardingAssistant` does **not** currently auto-detect and connect Jellyfin, Kodi, and Plex. Its direct installed-player catalogue covers Stremio and Nuvio; it also discovers selected Docker services and Denon/Marantz receivers. Jellyfin/Kodi/Plex need guided manual connection until each has a trustworthy discovery mechanism.
 3. LG pairing remains explicitly described as read-only monitoring, not TV control.
 4. Yamaha is code-complete but lacks real-hardware verification. Keep it in advanced Settings, but leave it out of the beginner walkthrough until a controlled Yamaha test passes.
-5. No current supported adapter can prove final HDMI picture format or received audio format. A first-run test must not claim independently verified output today.
+5. No current supported adapter can prove final HDMI picture format or received audio format. A first-run test must not claim independently verified output today or present that missing capability as a fault.
 
 ### Implemented launch walkthrough: four solid steps
 
-1. **Welcome** — explains that StreamGaffer watches playback, coordinates approved Windows/display/AVR changes, restores previous state, and reports what it could or could not verify.
+1. **Welcome** — explains that StreamGaffer watches playback, coordinates approved Windows/display/receiver changes, restores previous state, and reports only useful facts from the source, Windows, and configured devices.
 2. **Choose and connect players** — reuses `OnboardingAssistant` and the shared player/profile logic. It auto-suggests Stremio/Nuvio only when genuinely detected, offers guided connection fields for Jellyfin, Kodi, and Plex, and never labels a manually entered or merely configured player as “found running.”
 3. **Pick the cinema display** — reuses `DisplayRegistry` and the saved stable monitor identity. With one display it explains the suggestion; with several it requires an explicit choice or “use Windows default.” It fails closed rather than guessing when a saved display is missing or ambiguous.
 4. **Connect optional equipment** — reuses LG read-only pairing and proven Denon/Marantz discovery/configuration. Both are skippable. Automatic AVR actions remain off by default and separate from the safe read-only connection test. Yamaha remains outside this beginner step until live verification is complete.
@@ -180,9 +183,9 @@ Finishing step 4 stores the existing completion state and opens the normal dashb
 
 ### Deferred fifth step: verified test run
 
-Do not include a green “output verified” step in the first release. The current code can truthfully show that playback was detected, a Windows display mode was requested, and cleanup/recovery completed, but LG, Denon/Marantz, and Yamaha all declare independent received-signal proof unavailable.
+Do not include an “output verified” step in the first release. The current code can truthfully show that playback was detected, a Windows display mode was requested, and cleanup/recovery completed, but LG, Denon/Marantz, and Yamaha do not currently declare independent received-signal capabilities.
 
-Keep the fifth step behind this gate: at least one supported hardware adapter must declare and live-prove the relevant signal capabilities, and `OutputSignalReadModel` must return `verified` from independently observed values on a real playback. Until then, the walkthrough may link to **Cinema Checkup** after completion and explain its honest “Ready with notes” result, but it must not turn absence of proof into success.
+Keep the fifth step behind this gate: at least one supported hardware adapter must declare and live-prove the relevant signal capabilities, and `OutputSignalReadModel` must return `verified` from independently observed values on a real playback. Until then, the walkthrough may link to **Cinema Checkup** after completion, but no proof heading, row, warning, counted note, or downgraded headline should be shown merely because the configured equipment lacks that capability. Absence of proof must not be presented as proof of success either; the verification UI simply does not apply until capable equipment is configured.
 
 ### Walkthrough release gates
 
@@ -200,10 +203,14 @@ Keep the fifth step behind this gate: at least one supported hardware adapter mu
 2. **Complete** — Prove the `pywebview` shell and close-to-tray lifecycle in its own branch and inside an installed build.
 3. **Complete** — Build the four-step walkthrough using the existing completion state and configuration paths, including the fresh-profile redirect.
 4. **Complete** — Add diagnostics export and verify that it excludes credentials, addresses, history, logs, recovery data, and other private material not intended for a tester report.
-5. **Current validation gate** — Nuitka standalone compilation and the WiX MSI are implemented and were previously installed successfully. Rebuild from current `main` and repeat the complete installed new-user test on a separate Windows test machine because later hardening changes have not yet passed that packaged test.
-6. **Not started** — Only after step 5 passes for the current build, prepare and begin the narrow LG + Denon/Marantz community-testing round using the mechanics in section 2b: a tester spreadsheet, a plain-language expectations note, and clear instructions for sending the privacy-safe diagnostics export. An installer without the walkthrough must never be treated as a tester release.
-7. **Pending hardware** — Live-test Yamaha hardware, then decide whether to add Yamaha to the walkthrough.
-8. **Blocked by capability** — Add a genuinely verified test-run step only after a supported adapter can independently observe the final output signal.
+5. **Complete** — The exact unsigned 0.6.2 candidate passed the complete safe Windows regression suite, package inspection, a normal non-elevated upgrade from 0.6.1, and a prompt-free Repair while StreamGaffer was running. Configuration and Start with Windows survived; the shutdown helper prevented in-use replacement; and Stremio and Nuvio passed real playback, switching, and restoration. The tested `source_dirty: true` MSI is evidence only, not a wider release candidate.
+6. **Current next: Kodi reliability** — Detect Kodi's passthrough ownership through its existing remote-control connection and do not change Windows spatial audio while Kodi is managing exclusive WASAPI output. Correct the Setup/Settings guidance so authentication-on with a blank Kodi password is never presented as valid. Re-run real Atmos and DTS playback in Automatic mode and prove audio, refresh switching, restoration, and the other players remain correct.
+7. **Planned next: capability-driven results** — Add explicit picture/audio capability flags derived only from the configured adapters. Playback History, Diagnostics, Cinema Checkup, their safe report, and the maintained documentation must hide verification UI when the configured equipment is not capable, keep the overall headline healthy/ready, and show verified, contradictory, or temporarily unreadable results only for capable equipment. Preserve source analysis, requested changes, device-reported state, failures, and restoration evidence. Cover no-capability and fake-capable adapters in automated tests.
+8. **Not started** — Only after steps 5–7 pass, prepare and begin the narrow LG + Denon/Marantz community-testing round using the mechanics in section 2b: a tester spreadsheet, a plain-language expectations note, and clear instructions for sending the privacy-safe diagnostics export. An installer without the walkthrough must never be treated as a tester release.
+9. **Pending hardware** — Live-test Yamaha hardware, then decide whether to add Yamaha to the walkthrough.
+10. **Blocked by capability** — Add a genuinely verified test-run step only after a supported adapter can independently observe the final output signal.
+
+Tester findings that are real but remain separate follow-ups: identify the actual Plex version when titles are merged; treat an HTTP 401 as responding rather than offline where safe; replace unverified Jellyfin “player managed” claims with checked facts; validate FFprobe compatibility rather than mere presence; migrate the misleading `cinema.simulation` history field; warn when Dolby Vision source streams lack usable colour metadata instead of reporting an apparently healthy result with wrong colours; and prevent a hung player launch from blocking the tray menu for up to 180 seconds. Each belongs with its behaviour fix and regression/live-test evidence, not inside the Kodi or wording branches.
 
 ### Why this order
 

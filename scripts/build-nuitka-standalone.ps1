@@ -1,5 +1,6 @@
 param(
-    [string]$OutputDirectory = ""
+    [string]$OutputDirectory = "",
+    [string]$BuildPython = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -22,6 +23,11 @@ $script:OutputRoot = if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
     Join-Path $script:ProjectRoot "build\nuitka-standalone"
 } else {
     [System.IO.Path]::GetFullPath($OutputDirectory)
+}
+$script:BuildPython = if ([string]::IsNullOrWhiteSpace($BuildPython)) {
+    Join-Path $script:ProjectRoot "build\nuitka-build\venv\Scripts\python.exe"
+} else {
+    [System.IO.Path]::GetFullPath($BuildPython)
 }
 
 # JSON/assets/licence only - never first-party .py. Nuitka compiles
@@ -58,30 +64,14 @@ $script:FirstPartyPythonPrefixes = @(
 function Invoke-BuildPython {
     param([string[]]$Arguments)
 
-    $venvPython = Join-Path $script:ProjectRoot ".venv\Scripts\python.exe"
-    if (-not (Test-Path -LiteralPath $venvPython -PathType Leaf)) {
-        throw "Expected a project virtual environment at $venvPython."
+    if (-not (Test-Path -LiteralPath $script:BuildPython -PathType Leaf)) {
+        throw "Expected the pinned build environment at $script:BuildPython."
     }
-    & $venvPython @Arguments
+    & $script:BuildPython @Arguments
     if ($LASTEXITCODE -ne 0) {
         throw "Python command failed: $($Arguments -join ' ')"
     }
-    return $venvPython
-}
-
-function Install-Nuitka {
-    $venvPython = Join-Path $script:ProjectRoot ".venv\Scripts\python.exe"
-    & $venvPython -m pip show nuitka *>$null
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "Installing Nuitka into the project virtual environment..."
-        Invoke-BuildPython @(
-            "-m",
-            "pip",
-            "install",
-            "--disable-pip-version-check",
-            "nuitka"
-        ) | Out-Null
-    }
+    return $script:BuildPython
 }
 
 function Initialize-MsvcEnvironment {
@@ -123,7 +113,6 @@ function Invoke-NuitkaStandaloneCompile {
         [string[]]$ExtraArguments = @()
     )
 
-    $venvPython = Join-Path $script:ProjectRoot ".venv\Scripts\python.exe"
     $arguments = @(
         "-m", "nuitka",
         "--standalone",
@@ -135,7 +124,7 @@ function Invoke-NuitkaStandaloneCompile {
 
     Push-Location $script:ProjectRoot
     try {
-        & $venvPython @arguments
+        & $script:BuildPython @arguments
         if ($LASTEXITCODE -ne 0) {
             throw "Nuitka compilation failed for $EntryPoint."
         }
@@ -177,10 +166,9 @@ function Assert-FirstPartyLicensePolicy {
 function Add-ThirdPartyLicenseMaterial {
     param([string]$DistDirectory)
 
-    $venvPython = Join-Path $script:ProjectRoot ".venv\Scripts\python.exe"
-    $sitePackages = Join-Path $script:ProjectRoot ".venv\Lib\site-packages"
-    $pythonBase = (& $venvPython -c "import sys; print(sys.base_prefix)").Trim()
-    $pythonVersion = (& $venvPython -c "import platform; print(platform.python_version())").Trim()
+    $sitePackages = (& $script:BuildPython -c "import sysconfig; print(sysconfig.get_paths()['purelib'])").Trim()
+    $pythonBase = (& $script:BuildPython -c "import sys; print(sys.base_prefix)").Trim()
+    $pythonVersion = (& $script:BuildPython -c "import platform; print(platform.python_version())").Trim()
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($pythonBase)) {
         throw "Could not identify the CPython runtime used by Nuitka."
     }
@@ -193,7 +181,7 @@ function Add-ThirdPartyLicenseMaterial {
         throw "Could not find the CPython licence under $pythonBase."
     }
 
-    & $venvPython (Join-Path $script:ProjectRoot "scripts\collect_third_party_licenses.py") `
+    & $script:BuildPython (Join-Path $script:ProjectRoot "scripts\collect_third_party_licenses.py") `
         --site-packages $sitePackages `
         --requirements (Join-Path $script:ProjectRoot "requirements.txt") `
         --notice-template (Join-Path $script:ProjectRoot "THIRD-PARTY-NOTICES.txt") `
@@ -254,7 +242,11 @@ $script:AppIcon = "--windows-icon-from-ico=assets/orion.ico"
 # the same name.
 $script:NoConsole = "--windows-console-mode=disable"
 
-Install-Nuitka
+& (Join-Path $PSScriptRoot "prepare-nuitka-build-environment.ps1") `
+    -VerifyOnly -PythonPath $script:BuildPython
+if ($LASTEXITCODE -ne 0) {
+    throw "The pinned Nuitka build environment failed verification."
+}
 Initialize-MsvcEnvironment
 Assert-FirstPartyLicensePolicy -Path (Join-Path $script:ProjectRoot "LICENSE")
 
