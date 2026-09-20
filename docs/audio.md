@@ -169,6 +169,12 @@ silent.
 - Credentials stored through Orion’s private settings layer
 
 The current Denon/Marantz and Yamaha network adapters do not expose a supported
-input-format query, so independent received-audio verification is displayed as
-**Unavailable**. A source codec, Windows endpoint or listening-mode label is
-never promoted to a received-audio fact.
+input-format query, so Playback History shows no received-audio verification
+line for them: a receiver that cannot report the incoming audio format is not a
+fault and is not displayed as one. A source codec, Windows endpoint or
+listening-mode label is never promoted to a received-audio fact. When a
+configured receiver adapter declares `signal_format` and reports an explicit,
+independently observed value, Playback History shows "Signal reported by the
+receiver" (green); unclear readings show "Audio check gave mixed results" and a
+capable receiver that did not answer shows "could not report the audio format
+this time" (both amber).

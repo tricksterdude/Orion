@@ -43,5 +43,5 @@ when playback ends.
 The LG status API does not provide enough trustworthy evidence to claim that
 the GPU-to-HDMI path used QMS or that the panel rendered a particular HDR
 format. Orion therefore labels a refresh-only change only as a QMS candidate,
-keeps the TV report separate and continues to say that the HDMI output was not
+keeps the TV report separate and never presents the HDMI output as
 independently verified.

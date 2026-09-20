@@ -839,7 +839,7 @@
 
                     <div class="detail">
                         <span class="detail-label">
-                            Windows display request
+                            Windows display mode
                         </span>
 
                         <span class="detail-value">
@@ -848,12 +848,16 @@
                                 {{ current.refresh }} Hz
                                 &rarr;
                                 {{ target.refresh }} Hz
+                                {# Windows reports the 23.976 / 59.94 style
+                                   modes as whole numbers (23, 59). #}
+                                {% if media.fps and
+                                      media.fps != (media.fps | int) and
+                                      (media.fps | int) == target.refresh %}
+                                    (the {{ media.fps }} mode)
+                                {% endif %}
                             {% else %}
                                 No switch recorded
                             {% endif %}
-                            <br><span class="no">
-                                Windows-reported/requested only; not HDMI proof
-                            </span>
                         </span>
                     </div>
 
@@ -885,7 +889,7 @@
                             {% endif %}
                             {% if video_signal.compatibility == 'configured' %}
                                 <br><span class="yes">
-                                    Compatible with configured HDR capability
+                                    Matches the HDR support you set for your display
                                 </span>
                             {% elif video_signal.compatibility == 'not_supported' %}
                                 <br><span class="status-bad">
@@ -896,17 +900,12 @@
                                     Format inferred from filename only
                                 </span>
                             {% endif %}
-                            {% if video_signal.scope %}
-                                <br><span class="no">
-                                    Source/profile evidence; TV output not measured
-                                </span>
-                            {% endif %}
                         </span>
                     </div>
 
                     <div class="detail">
                         <span class="detail-label">
-                            Television / picture proof
+                            Television
                         </span>
 
                         <span class="detail-value">
@@ -917,28 +916,32 @@
                                 {% endif %}
                                 {% if television.picture_mode %}
                                     <br>Picture preset: {{ television.picture_mode }}
-                                    <span class="no">(not HDR proof)</span>
                                 {% endif %}
                                 {% if television.foreground_app %}
-                                    <br>Active TV app/input: {{ television.foreground_app }}
+                                    <br>Active input: {{ television.foreground_app }}
                                 {% endif %}
                             {% elif television.error %}
                                 {{ television.error }}
                             {% else %}
                                 Not monitored for this session
                             {% endif %}
-                            {% if output_picture.status == 'verified' %}
-                                <br><span class="yes">
-                                    {{ output_picture.summary }}
-                                </span>
-                            {% elif output_picture.status == 'ambiguous' %}
-                                <br><span class="status-bad">
-                                    Independent picture verification unclear
-                                </span>
-                            {% else %}
-                                <br><span class="no">
-                                    Independent picture verification unavailable
-                                </span>
+                            {# Shown only when the configured television can
+                               report the signal it receives. #}
+                            {% if output_picture.capable %}
+                                {% if output_picture.status == 'verified' %}
+                                    <br><span class="yes">
+                                        {{ output_picture.summary }}
+                                    </span>
+                                {% elif output_picture.status == 'ambiguous' %}
+                                    <br><span class="status-bad">
+                                        Picture check gave mixed results
+                                    </span>
+                                {% else %}
+                                    <br><span class="status-bad">
+                                        The television could not report the
+                                        picture signal this time
+                                    </span>
+                                {% endif %}
                             {% endif %}
                         </span>
                     </div>
@@ -967,8 +970,11 @@
                             {% if audio_processing.processor %}
                                 <br>
                                 {{ audio_processing.processor }}
+                                {% if audio_processing.processor == 'Dolby Access' %}
+                                    (Windows Atmos app):
+                                {% endif %}
                                 {% if audio_processing.installed %}
-                                    <span class="yes">available</span>
+                                    <span class="yes">installed</span>
                                 {% else %}
                                     <span class="no">not detected</span>
                                 {% endif %}
@@ -988,7 +994,9 @@
                                 </span>
                             {% elif session.audio_restored is sameas false %}
                                 <br><span class="status-bad">
-                                    Spatial format restoration needs attention
+                                    The previous spatial format was not
+                                    restored. Check Windows Sound settings, or
+                                    open the session timeline below.
                                 </span>
                             {% endif %}
                         </span>
@@ -1000,19 +1008,17 @@
                         </span>
 
                         <span class="detail-value">
-                            {{ audio_output.name or "Not observed" }}
+                            {{ audio_output.display_name or
+                               audio_output.name or "Not observed" }}
                             {% if audio_output.form_factor %}
                                 &middot; {{ audio_output.form_factor }}
                             {% endif %}
-                            <br><span class="no">
-                                Endpoint only; not receiver input proof
-                            </span>
                         </span>
                     </div>
 
                     <div class="detail">
                         <span class="detail-label">
-                            AV receiver
+                            Receiver
                         </span>
 
                         <span class="detail-value">
@@ -1024,27 +1030,27 @@
                                 {% if receiver.selected_input %}
                                     &middot; {{ receiver.selected_input }}
                                 {% endif %}
-                                {% if receiver.sound_mode %}
-                                    <br><span class="no">
-                                        Listening-mode label only; not received-audio proof
-                                    </span>
-                                {% endif %}
-                                {% if output_audio.status == 'verified' %}
-                                    <br><span class="yes">
-                                        {{ output_audio.summary }}
-                                    </span>
-                                {% elif output_audio.status == 'ambiguous' %}
-                                    <br><span class="status-bad">
-                                        Independent audio verification unclear
-                                    </span>
-                                {% else %}
-                                    <br><span class="no">
-                                        Independent audio verification unavailable
-                                    </span>
+                                {# Shown only when the configured receiver can
+                                   report the audio format it receives. #}
+                                {% if output_audio.capable %}
+                                    {% if output_audio.status == 'verified' %}
+                                        <br><span class="yes">
+                                            {{ output_audio.summary }}
+                                        </span>
+                                    {% elif output_audio.status == 'ambiguous' %}
+                                        <br><span class="status-bad">
+                                            Audio check gave mixed results
+                                        </span>
+                                    {% else %}
+                                        <br><span class="status-bad">
+                                            The receiver could not report the
+                                            audio format this time
+                                        </span>
+                                    {% endif %}
                                 {% endif %}
                                 {% if receiver_control.status == 'prepared' %}
                                     <br><span class="yes">
-                                        AVR prepared automatically
+                                        Receiver prepared automatically
                                         {% if receiver_control.actions %}
                                             &middot;
                                             {{ receiver_control.actions | join(', ') }}
@@ -1052,17 +1058,18 @@
                                     </span>
                                 {% elif receiver_control.status == 'failed' %}
                                     <br><span class="status-bad">
-                                        Automatic AVR preparation failed
+                                        Automatic receiver preparation failed
                                     </span>
                                 {% endif %}
                                 {% if session.receiver_restored is sameas true and
                                       receiver_control.changed %}
                                     <br><span class="yes">
-                                        AVR session completed safely
+                                        Receiver session completed safely
                                     </span>
                                 {% elif session.receiver_restored is sameas false %}
                                     <br><span class="status-bad">
-                                        AVR restoration needs attention
+                                        Receiver settings were not restored.
+                                        Check its input and mute setting.
                                     </span>
                                 {% endif %}
                             {% elif receiver.error %}
@@ -1077,7 +1084,7 @@
 
                     <div class="detail">
                         <span class="detail-label">
-                            Dynamic range / duration
+                            Dynamic range
                         </span>
 
                         <span class="detail-value">
@@ -1093,9 +1100,15 @@
                             {% else %}
                                 <span class="no">Unknown / SDR</span>
                             {% endif %}
+                        </span>
+                    </div>
 
-                            &middot;
+                    <div class="detail">
+                        <span class="detail-label">
+                            Play time
+                        </span>
 
+                        <span class="detail-value">
                             <span
                                 class="duration"
                                 data-seconds="{{
@@ -1222,17 +1235,15 @@
                 return;
             }
 
-            const minutes = Math.floor(
-                totalSeconds / 60
-            );
+            const whole = Math.round(totalSeconds);
+            const hours = Math.floor(whole / 3600);
+            const minutes = Math.floor((whole % 3600) / 60);
+            const seconds = whole % 60;
+            const pad = (value) => String(value).padStart(2, "0");
 
-            const seconds = Math.round(
-                totalSeconds % 60
-            );
-
-            element.textContent = minutes > 0
-                ? `${minutes}m ${seconds}s`
-                : `${seconds}s`;
+            element.textContent = hours > 0
+                ? `${hours}:${pad(minutes)}:${pad(seconds)}`
+                : `${minutes}:${pad(seconds)}`;
         }
     );
 

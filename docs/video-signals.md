@@ -18,9 +18,10 @@ Playback History shows these source facts beside the display mode Orion chose.
 Cinema Checkup compares the latest source with the HDR capability saved in the
 local system profile.
 
-Playback History labels the display mode as a **Windows display request**. It
-is evidence of the current Windows mode only, not proof of the format that
-reached the receiver or television.
+Playback History labels the display mode as the **Windows display mode**: the
+mode Windows switched to. Windows reports the 23.976 mode as 23 Hz, so a
+23.976 fps film shows "23 Hz (the 23.976 mode)". The page does not add
+disclaimers to this line; it simply does not claim more than Windows reported.
 
 ## Evidence boundary
 
@@ -31,11 +32,21 @@ GPU output format or HDMI signalling. The supported LG adapter can read its
 current picture preset, but a preset name is not proof of HDR, Dolby Vision,
 resolution or refresh rate.
 
-For that reason, the interface uses wording such as “compatible with configured
-HDR capability” and always states that television output was not measured.
-Filename-derived Dolby Vision or HDR hints are shown as notes rather than
-verified stream metadata. Independent picture proof is therefore shown as
-**Unavailable** with today's supported adapters. A future adapter must declare
-the exact signal capability and return an explicit independently observed value
-before Orion can show **Verified**. Unsupported or malformed claims are hidden
-and shown as **Unclear**.
+For that reason, the interface uses wording such as “Matches the HDR support
+you set for your display” and never presents a source or profile fact as
+something the television measured. Filename-derived Dolby Vision or HDR hints
+are shown as notes rather than verified stream metadata.
+
+Picture verification is **capability-driven**. It appears only when the
+television adapter you configured in Setup declares that it can report the
+signal it receives (`signal_resolution`, `signal_refresh_rate` or
+`signal_dynamic_range`). StreamGaffer does not scan the network for other
+equipment. With today's supported adapters no such capability exists, so
+Playback History shows no verification lines, headings or notes at all: a
+device that cannot measure the signal is not a fault and is not displayed as
+one. When a capable adapter is configured, Playback History shows a green
+"Signal reported by the television" line when the device returned an explicit,
+independently observed value, an amber "Picture check gave mixed results" line
+when the readings were unclear or contradictory (the values are hidden), and an
+amber "could not report the picture signal this time" line when the device can
+report the signal but did not.

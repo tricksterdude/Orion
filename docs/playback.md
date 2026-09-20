@@ -63,8 +63,11 @@ entries remain readable and show that timeline detail was not recorded.
 When the optional LG webOS monitor is paired, a playback record also keeps the
 TV model, reported power state, current picture preset and foreground TV app or
 input observed for that session. It never stores the TV address or pairing key.
-This is television-side context, not proof of the full HDMI signal or rendered
-HDR format.
+Playback History presents these values as what the television reported. It
+adds a signal-verification line under the **Television** or **Receiver** entry
+only when the television or receiver you configured declares that it can report
+the signal it receives; with equipment that cannot, no verification line
+appears. See [Video signals](video-signals.md).
 
 When Orion starts with an unfinished cinema recovery checkpoint, it gives the
 enabled playback providers a short, bounded opportunity to report real active
