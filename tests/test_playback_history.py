@@ -420,6 +420,53 @@ with TemporaryDirectory() as temporary_directory:
     print("✓ Stremio and Nuvio playback paths remain distinct")
     print("✓ Skips, failures and startup retries use safe explanations")
 
+    kodi_request = replace(
+        request,
+        source="Kodi",
+        playback_client="Kodi",
+        audio_passthrough=True,
+        display_refresh_managed=True,
+    )
+    history.start()
+    history.attach_metadata(kodi_request)
+    history.record_display_skipped("player_managed")
+    history.attach_audio_control(
+        {
+            "status": "kodi_passthrough",
+            "changed": False,
+            "message": "Kodi private runtime detail",
+        }
+    )
+    kodi_timeline = " ".join(
+        event["detail"]
+        for event in history.current["timeline"]
+    )
+    assert "native refresh-rate switching" in kodi_timeline
+    assert "direct audio connection" in kodi_timeline
+    assert "private runtime detail" not in kodi_timeline
+
+    history.start()
+    history.attach_metadata(
+        replace(kodi_request, audio_passthrough=None)
+    )
+    history.attach_audio_control(
+        {
+            "status": "kodi_audio_unknown",
+            "changed": False,
+            "message": "Kodi private error",
+        }
+    )
+    kodi_unknown_timeline = " ".join(
+        event["detail"]
+        for event in history.current["timeline"]
+    )
+    assert "live passthrough state was unavailable" in (
+        kodi_unknown_timeline
+    )
+    assert "private error" not in kodi_unknown_timeline
+
+    print("✓ Kodi-owned display and audio decisions are recorded safely")
+
     history.start()
     history.attach_metadata(request, cinema_result)
     assert history.finish(None, continued=True) is True

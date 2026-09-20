@@ -257,6 +257,21 @@ class DisplayRestore:
             or self.checkpoint_path.exists()
         )
 
+    def release(self) -> bool:
+
+        with self._lock:
+
+            if (
+                self.checkpoint_path.exists()
+                and not self._clear_checkpoint()
+            ):
+
+                return False
+
+            self.original = None
+
+            return True
+
     def retain_pending(self):
 
         with self._lock:

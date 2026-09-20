@@ -135,14 +135,36 @@ class KodiPlaybackProvider(PlaybackProvider):
             technical = None
 
         if technical is not None:
-            return self._request_from_technical(title, technical)
+            return self._request_from_technical(
+                title,
+                technical,
+                audio_passthrough=payload.get(
+                    "audio_passthrough"
+                ),
+                display_refresh_managed=payload.get(
+                    "display_refresh_managed"
+                ),
+            )
 
         return self._request_from_properties(
-            title, file_path, payload.get("properties") or {}
+            title,
+            file_path,
+            payload.get("properties") or {},
+            audio_passthrough=payload.get(
+                "audio_passthrough"
+            ),
+            display_refresh_managed=payload.get(
+                "display_refresh_managed"
+            ),
         )
 
     @staticmethod
-    def _request_from_technical(title, technical):
+    def _request_from_technical(
+        title,
+        technical,
+        audio_passthrough=None,
+        display_refresh_managed=None,
+    ):
 
         resolution = None
 
@@ -179,10 +201,20 @@ class KodiPlaybackProvider(PlaybackProvider):
             bitrate=technical.get("bitrate"),
             source="Kodi",
             playback_client="Kodi",
+            audio_passthrough=audio_passthrough,
+            display_refresh_managed=(
+                display_refresh_managed
+            ),
         )
 
     @staticmethod
-    def _request_from_properties(title, file_path, properties):
+    def _request_from_properties(
+        title,
+        file_path,
+        properties,
+        audio_passthrough=None,
+        display_refresh_managed=None,
+    ):
 
         video_stream = properties.get("currentvideostream") or {}
         audio_stream = properties.get("currentaudiostream") or {}
@@ -215,4 +247,8 @@ class KodiPlaybackProvider(PlaybackProvider):
             immersive_audio=None,
             source="Kodi",
             playback_client="Kodi",
+            audio_passthrough=audio_passthrough,
+            display_refresh_managed=(
+                display_refresh_managed
+            ),
         )

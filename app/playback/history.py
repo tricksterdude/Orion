@@ -160,6 +160,11 @@ class PlaybackHistory:
                 "No safe display recovery point was available, so "
                 "StreamGaffer left the display unchanged."
             ),
+            "player_managed": (
+                "Kodi retained ownership of its native refresh-rate "
+                "switching, so StreamGaffer did not make a competing "
+                "Windows display change."
+            ),
         }
 
         self._add_timeline_event(
@@ -649,6 +654,30 @@ class PlaybackHistory:
                 (
                     "StreamGaffer left Windows spatial audio unchanged so the "
                     "player could keep its direct HDMI connection."
+                ),
+            )
+
+        elif status == "kodi_passthrough":
+
+            self._add_timeline_event(
+                "audio",
+                "skipped",
+                "Audio passthrough managed by Kodi",
+                (
+                    "StreamGaffer left Windows spatial audio unchanged "
+                    "while Kodi held its direct audio connection."
+                ),
+            )
+
+        elif status == "kodi_audio_unknown":
+
+            self._add_timeline_event(
+                "audio",
+                "skipped",
+                "Kodi audio ownership was not confirmed",
+                (
+                    "StreamGaffer left Windows spatial audio unchanged "
+                    "because Kodi's live passthrough state was unavailable."
                 ),
             )
 

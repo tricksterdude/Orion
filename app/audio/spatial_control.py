@@ -322,6 +322,28 @@ class SpatialAudioController:
             in SpatialAudioController.PLAYER_MANAGED_CLIENTS
         )
 
+    @staticmethod
+    def _kodi_audio_ownership(request):
+
+        source = str(
+            getattr(request, "source", None) or ""
+        ).strip().casefold()
+
+        if source != "kodi":
+            return None
+
+        passthrough = getattr(
+            request,
+            "audio_passthrough",
+            None,
+        )
+
+        return (
+            passthrough
+            if isinstance(passthrough, bool)
+            else "unknown"
+        )
+
     def __init__(
         self,
         configuration=None,
@@ -467,6 +489,30 @@ class SpatialAudioController:
                 "status": "not_required",
                 "changed": False,
                 "message": "The stream does not require an immersive format switch.",
+            }
+
+        kodi_ownership = self._kodi_audio_ownership(request)
+
+        if kodi_ownership is True:
+
+            return {
+                "status": "kodi_passthrough",
+                "changed": False,
+                "message": (
+                    "Kodi is using audio passthrough; the Windows "
+                    "spatial format was left unchanged."
+                ),
+            }
+
+        if kodi_ownership == "unknown":
+
+            return {
+                "status": "kodi_audio_unknown",
+                "changed": False,
+                "message": (
+                    "Kodi's audio ownership could not be confirmed; "
+                    "the Windows spatial format was left unchanged."
+                ),
             }
 
         if self._player_manages_immersive_audio(request):
@@ -734,6 +780,30 @@ class SpatialAudioController:
                 "message": (
                     "The current Windows audio path was retained across "
                     "the playback handover."
+                ),
+            }
+
+        kodi_ownership = self._kodi_audio_ownership(request)
+
+        if kodi_ownership is True:
+
+            return {
+                "status": "kodi_passthrough",
+                "changed": False,
+                "message": (
+                    "Kodi is using audio passthrough; the Windows "
+                    "spatial format was retained."
+                ),
+            }
+
+        if kodi_ownership == "unknown":
+
+            return {
+                "status": "kodi_audio_unknown",
+                "changed": False,
+                "message": (
+                    "Kodi's audio ownership could not be confirmed; "
+                    "the Windows spatial format was retained."
                 ),
             }
 

@@ -122,6 +122,7 @@ class OrionRuntime:
             )
 
         self.display_checkpoint_ready = False
+        self.player_managed_display = False
         self.stop_requested = stop_requested or (lambda: False)
 
         self.playback_requests = Queue()
@@ -271,6 +272,7 @@ class OrionRuntime:
         cinema=None,
         audio=None,
         handover=False,
+        display_player_managed=None,
     ):
 
         monitor = getattr(self, "state_monitor", None)
@@ -278,11 +280,18 @@ class OrionRuntime:
 
         if callable(update):
             try:
-                update(
-                    cinema=cinema,
-                    audio=audio,
-                    handover=handover,
-                )
+                intent = {
+                    "cinema": cinema,
+                    "audio": audio,
+                    "handover": handover,
+                }
+
+                if isinstance(display_player_managed, bool):
+                    intent["display_player_managed"] = (
+                        display_player_managed
+                    )
+
+                update(**intent)
             except Exception:
                 return
 
@@ -316,8 +325,56 @@ class OrionRuntime:
             )
         )
 
+    @staticmethod
+    def _player_manages_display_refresh(request):
+
+        source = str(
+            getattr(request, "source", None) or ""
+        ).strip().casefold()
+
+        if source != "kodi":
+            return False
+
+        managed = getattr(
+            request,
+            "display_refresh_managed",
+            None,
+        )
+
+        # StreamGaffer stands aside only when Kodi has been read as
+        # switching the display itself (its "Adjust display refresh rate"
+        # is on), so the two never compete. When that setting is off (Kodi's
+        # default) or cannot be read, StreamGaffer keeps switching
+        # automatically, as before. Audio passthrough is deliberately not
+        # part of this decision: it only stops StreamGaffer changing the
+        # Windows spatial-audio format, and Kodi passthrough with a
+        # StreamGaffer refresh switch played cleanly on the tester PC.
+        return managed is True
+
+    def _release_display_to_player(self):
+
+        release = getattr(
+            self.restore,
+            "release",
+            None,
+        )
+        released = bool(
+            callable(release)
+            and release()
+        )
+
+        # Never perform an external display switch once the player has
+        # claimed ownership, even if the local checkpoint could not be
+        # discarded. A retained checkpoint remains available for cautious
+        # cleanup instead of being silently lost.
+        self.display_checkpoint_ready = False
+        self.player_managed_display = True
+
+        return released
+
     def start_playback_session(self):
 
+        self.player_managed_display = False
         self.engine.playback_started()
 
         print("✓ Playback started")
@@ -498,9 +555,19 @@ class OrionRuntime:
 
         cinema_result = None
 
+        player_managed_display = (
+            self._player_manages_display_refresh(
+                request
+            )
+        )
+
+        if player_managed_display:
+            self._release_display_to_player()
+
         if (
             request.fps is not None
             and self.display_checkpoint_ready
+            and not player_managed_display
         ):
 
             print("✓ Playback metadata recovered")
@@ -521,6 +588,16 @@ class OrionRuntime:
                 "display recovery checkpoint is invalid"
             )
             print(retained.get("message"))
+
+        elif player_managed_display:
+
+            self._record_history(
+                "record_display_skipped",
+                "player_managed",
+            )
+            print(
+                "✓ Kodi retained ownership of display refresh switching"
+            )
 
         elif request.fps is None:
 
@@ -544,6 +621,9 @@ class OrionRuntime:
         self._update_state_monitoring(
             cinema=cinema_result,
             audio=audio_control,
+            display_player_managed=(
+                player_managed_display
+            ),
         )
 
         if retained_status == "failed":
@@ -558,7 +638,10 @@ class OrionRuntime:
             print("✓ StreamGaffer rejoined the active cinema session")
         print()
 
-        return cinema_result is not None
+        return (
+            cinema_result is not None
+            or player_managed_display
+        )
 
     def recover_display_if_needed(self):
 
@@ -649,6 +732,36 @@ class OrionRuntime:
         if spatial_audio is not None:
 
             audio_control = spatial_audio.begin(request)
+
+        if self._player_manages_display_refresh(request):
+
+            released = self._release_display_to_player()
+            self.history.attach_metadata(
+                request,
+            )
+            self._attach_audio_control(audio_control)
+            self._update_state_monitoring(
+                audio=audio_control,
+                display_player_managed=True,
+            )
+            self._record_history(
+                "record_display_skipped",
+                "player_managed",
+            )
+
+            if released:
+                print(
+                    "✓ Kodi owns display refresh switching for this session"
+                )
+            else:
+                print(
+                    "✗ Kodi owns display refresh switching, but the local "
+                    "display checkpoint could not be released"
+                )
+
+            print()
+
+            return True
 
         if request.fps is None:
 
@@ -787,10 +900,19 @@ class OrionRuntime:
             )
 
         cinema_result = None
+        player_managed_display = (
+            self._player_manages_display_refresh(
+                request
+            )
+        )
+
+        if player_managed_display:
+            self._release_display_to_player()
 
         if (
             request.fps is not None
             and self.display_checkpoint_ready
+            and not player_managed_display
         ):
             cinema_result = self.engine.begin_cinema(
                 request.fps
@@ -829,9 +951,19 @@ class OrionRuntime:
             cinema=cinema_result,
             audio=audio_control,
             handover=True,
+            display_player_managed=(
+                player_managed_display
+            ),
         )
 
-        if request.fps is None:
+        if player_managed_display:
+
+            self._record_history(
+                "record_display_skipped",
+                "player_managed",
+            )
+
+        elif request.fps is None:
 
             self._record_history(
                 "record_display_skipped",
@@ -860,10 +992,17 @@ class OrionRuntime:
         )
 
         checkpoint_was_pending = (
-            self.display_checkpoint_ready
-            or self._component_recovery_pending(
-                self.restore,
-                "has_saved_mode",
+            not getattr(
+                self,
+                "player_managed_display",
+                False,
+            )
+            and (
+                self.display_checkpoint_ready
+                or self._component_recovery_pending(
+                    self.restore,
+                    "has_saved_mode",
+                )
             )
         )
 
@@ -876,6 +1015,7 @@ class OrionRuntime:
             restored = True
 
         self.display_checkpoint_ready = False
+        self.player_managed_display = False
 
         self._record_history(
             "attach_display_restoration",

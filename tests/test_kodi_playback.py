@@ -79,6 +79,8 @@ DIRECT_PAYLOAD = {
             "samplerate": 0,
         },
     },
+    "audio_passthrough": True,
+    "display_refresh_managed": True,
 }
 
 # Confirmed live against a real Atmos REMUX: ffprobe's own audio
@@ -151,6 +153,8 @@ assert request.video_codec == "hevc"
 assert request.audio_codec == "Dolby TrueHD"
 assert request.audio_channels == "7.1"
 assert request.immersive_audio == "Dolby Atmos"
+assert request.audio_passthrough is True
+assert request.display_refresh_managed is True
 
 print(
     "✓ A probed file reports real frame rate, HDR and Atmos - "
@@ -195,6 +199,8 @@ FALLBACK_PAYLOAD = {
             "samplerate": 48000,
         },
     },
+    "audio_passthrough": False,
+    "display_refresh_managed": False,
 }
 
 fallback_controller = FakeController()
@@ -222,6 +228,8 @@ assert fallback_request.audio_codec == "ac3"
 assert fallback_request.audio_channels == "6"
 assert fallback_request.audio_bitrate == 448000
 assert fallback_request.audio_sample_rate == 48000
+assert fallback_request.audio_passthrough is False
+assert fallback_request.display_refresh_managed is False
 # Never guessed when the probe fails and only Kodi's own API is left.
 assert fallback_request.fps is None
 assert fallback_request.hdr is False

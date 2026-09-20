@@ -46,6 +46,20 @@ The current-build validation must confirm:
 
 **Important nuance for MPC-HC/mpv users:** when madVR already performs refresh-rate switching, StreamGaffer's value shifts to receiver, audio, television, verification, and recovery coordination.
 
+**Important nuance for Kodi users:** Kodi can perform its own refresh-rate
+switching ("Adjust display refresh rate"), which is off by default. StreamGaffer
+reads that setting: when it is on, Kodi keeps ownership and StreamGaffer stands
+aside; when it is off or unreadable, StreamGaffer switches automatically, as it
+does for the other players. Kodi audio passthrough never suppresses the display
+switch; it only stops StreamGaffer changing the Windows spatial-audio format.
+StreamGaffer's value is the work around the player: one
+consistent system across Kodi, Jellyfin, Plex, Nuvio and the other supported
+clients; opt-in receiver preparation and restoration; read-only LG status;
+safe Windows display targeting and observation; shared history, diagnostics
+and recovery; and one local dashboard. StreamGaffer can confirm the Windows
+display state it requested for players it manages, but it must not present
+that as independent proof of the final HDMI signal.
+
 **Suggested order:** Emby → MPC-HC/VLC → mpv → PotPlayer.
 
 ## 2. Expand TV control beyond LG
@@ -204,7 +218,7 @@ Keep the fifth step behind this gate: at least one supported hardware adapter mu
 3. **Complete** — Build the four-step walkthrough using the existing completion state and configuration paths, including the fresh-profile redirect.
 4. **Complete** — Add diagnostics export and verify that it excludes credentials, addresses, history, logs, recovery data, and other private material not intended for a tester report.
 5. **Complete** — The exact unsigned 0.6.2 candidate passed the complete safe Windows regression suite, package inspection, a normal non-elevated upgrade from 0.6.1, and a prompt-free Repair while StreamGaffer was running. Configuration and Start with Windows survived; the shutdown helper prevented in-use replacement; and Stremio and Nuvio passed real playback, switching, and restoration. The tested `source_dirty: true` MSI is evidence only, not a wider release candidate.
-6. **Current next: Kodi reliability** — Detect Kodi's passthrough ownership through its existing remote-control connection and do not change Windows spatial audio while Kodi is managing exclusive WASAPI output. Correct the Setup/Settings guidance so authentication-on with a blank Kodi password is never presented as valid. Re-run real Atmos and DTS playback in Automatic mode and prove audio, refresh switching, restoration, and the other players remain correct.
+6. **Current next: Kodi reliability** — Detect Kodi's passthrough and native refresh-switching ownership through its existing remote-control connection. Do not change Windows spatial audio while Kodi is managing exclusive WASAPI output, and do not perform a competing Windows display switch or restore only when Kodi's own refresh switching is on; with it off (the default) StreamGaffer switches and restores automatically. Correct the Setup/Settings guidance so authentication-on with a blank Kodi password is never presented as valid. Re-run real Atmos and DTS playback in Automatic mode and prove audio, StreamGaffer's automatic refresh switching and restoration with Kodi's own switching off (and, separately, Kodi-owned switching with it on), StreamGaffer's surrounding AVR/television coordination, and the other players remain correct.
 7. **Planned next: capability-driven results** — Add explicit picture/audio capability flags derived only from the configured adapters. Playback History, Diagnostics, Cinema Checkup, their safe report, and the maintained documentation must hide verification UI when the configured equipment is not capable, keep the overall headline healthy/ready, and show verified, contradictory, or temporarily unreadable results only for capable equipment. Preserve source analysis, requested changes, device-reported state, failures, and restoration evidence. Cover no-capability and fake-capable adapters in automated tests.
 8. **Not started** — Only after steps 5–7 pass, prepare and begin the narrow LG + Denon/Marantz community-testing round using the mechanics in section 2b: a tester spreadsheet, a plain-language expectations note, and clear instructions for sending the privacy-safe diagnostics export. An installer without the walkthrough must never be treated as a tester release.
 9. **Pending hardware** — Live-test Yamaha hardware, then decide whether to add Yamaha to the walkthrough.

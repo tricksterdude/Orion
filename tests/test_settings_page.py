@@ -65,6 +65,9 @@ try:
     assert "Kodi" in page
     assert "Not configured" in page
     assert 'type="password"' in page
+    assert "Require authentication" in page
+    assert "non-blank password" in page
+    assert "valid only when Kodi's" in page
     assert routes.settings_management_token in page
     assert "no-store" in response.headers["Cache-Control"]
     assert "System profile" in page

@@ -265,6 +265,16 @@ video_session = SequencedSession(
                 }
             ),
         ),
+        FakeResponse(
+            200,
+            rpc_result(
+                {"Player.Passthrough": True}
+            ),
+        ),
+        FakeResponse(
+            200,
+            rpc_result({"value": 2}),
+        ),
     ]
 )
 video_controller = KodiController(
@@ -277,11 +287,57 @@ playing = video_controller.now_playing()
 assert playing is not None
 assert playing["item"]["title"] == "A Movie"
 assert playing["properties"]["currentvideostream"]["codec"] == "hevc"
+assert playing["audio_passthrough"] is True
+assert playing["display_refresh_managed"] is True
+assert video_session.calls[3]["json"]["method"] == (
+    "XBMC.GetInfoBooleans"
+)
+assert video_session.calls[3]["json"]["params"] == {
+    "booleans": ["Player.Passthrough"]
+}
+assert video_session.calls[4]["json"]["method"] == (
+    "Settings.GetSettingValue"
+)
+assert video_session.calls[4]["json"]["params"] == {
+    "setting": "videoplayer.adjustrefreshrate"
+}
 
 print(
-    "✓ A genuine video player's item and stream properties are "
-    "returned together"
+    "✓ A genuine video player's item, stream properties and live "
+    "audio/display ownership are returned together"
 )
+
+unknown_ownership_session = SequencedSession(
+    [
+        FakeResponse(
+            200,
+            rpc_result([{"playerid": 1, "type": "video"}]),
+        ),
+        FakeResponse(
+            200,
+            rpc_result(
+                {
+                    "item": {
+                        "title": "A Movie",
+                        "file": "C:\\Media\\Movies\\a-movie.mkv",
+                    }
+                }
+            ),
+        ),
+        FakeResponse(200, rpc_result({})),
+        FakeResponse(200, rpc_result({})),
+        FakeResponse(200, rpc_result({"value": "unexpected"})),
+    ]
+)
+unknown_ownership = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=unknown_ownership_session,
+).now_playing()
+
+assert unknown_ownership["audio_passthrough"] is None
+assert unknown_ownership["display_refresh_managed"] is None
+
+print("✓ Unrecognised ownership values remain safely unknown")
 
 failing_controller = KodiController(
     configuration=FakeConfiguration(host="192.168.1.60:8080"),

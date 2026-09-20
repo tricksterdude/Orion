@@ -1210,9 +1210,13 @@
                                 Must be on your local network and have
                                 "Allow remote control via HTTP" turned
                                 on in Kodi's own Settings &rarr;
-                                Services &rarr; Control. Add a password
-                                on the Settings page only if Kodi's own
-                                webserver password is set.
+                                Services &rarr; Control. Leave Kodi's
+                                Player &rarr; Videos &rarr; "Adjust display
+                                refresh rate" off and StreamGaffer switches
+                                the refresh rate for you automatically. If
+                                you turn it on, Kodi does the switching and
+                                StreamGaffer steps aside, so the two never
+                                compete.
                             </p>
                         </div>
                         <div class="field-full">
@@ -1227,9 +1231,12 @@
                                 value="{{ profile.media.playback.kodi_username }}"
                             >
                             <p class="hint">
-                                Only needed if Kodi's webserver password
-                                is set and you changed its default
-                                username away from "kodi". Unlike
+                                If Kodi's "Require authentication" option
+                                is on, both a username and a non-blank
+                                password are required. Enter the matching
+                                username here and save the password on the
+                                Settings page. Leave both blank only when
+                                "Require authentication" is off. Unlike
                                 Jellyfin and Plex, Kodi is a single-user
                                 local player, not a shared server - there
                                 is no other device's session to

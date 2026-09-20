@@ -209,6 +209,74 @@ with TemporaryDirectory() as directory:
     )
     print("✓ Other Jellyfin clients retain normal automatic spatial control")
 
+    kodi_tools = FakeTools(DTS)
+    kodi_controller = SpatialAudioController(
+        configuration=FakeConfiguration(),
+        tools=kodi_tools,
+        checkpoint_path=checkpoint,
+    )
+    kodi_passthrough_atmos = SimpleNamespace(
+        immersive_audio="Dolby Atmos",
+        source="Kodi",
+        playback_client="Kodi",
+        audio_passthrough=True,
+    )
+
+    kodi_managed = kodi_controller.begin(
+        kodi_passthrough_atmos
+    )
+
+    assert kodi_managed["status"] == "kodi_passthrough"
+    assert kodi_managed["changed"] is False
+    assert kodi_tools.changes == []
+    assert kodi_tools.current_guid == DTS
+    assert not checkpoint.exists()
+
+    kodi_unknown_atmos = SimpleNamespace(
+        immersive_audio="Dolby Atmos",
+        source="Kodi",
+        playback_client="Kodi",
+        audio_passthrough=None,
+    )
+    kodi_unknown = kodi_controller.begin(
+        kodi_unknown_atmos
+    )
+
+    assert kodi_unknown["status"] == "kodi_audio_unknown"
+    assert kodi_unknown["changed"] is False
+    assert kodi_tools.changes == []
+    assert not checkpoint.exists()
+
+    kodi_decoded_atmos = SimpleNamespace(
+        immersive_audio="Dolby Atmos",
+        source="Kodi",
+        playback_client="Kodi",
+        audio_passthrough=False,
+    )
+    kodi_automatic = kodi_controller.begin(
+        kodi_decoded_atmos
+    )
+
+    assert kodi_automatic["status"] == "switched"
+    assert kodi_tools.current_guid == DOLBY
+    assert checkpoint.is_file()
+
+    kodi_handover = kodi_controller.transition(
+        kodi_passthrough_atmos
+    )
+    assert kodi_handover["status"] == "kodi_passthrough"
+    assert kodi_tools.current_guid == DOLBY
+    assert checkpoint.is_file()
+    assert kodi_controller.restore() is True
+
+    print(
+        "✓ Kodi passthrough and unknown ownership leave Windows spatial "
+        "audio untouched"
+    )
+    print(
+        "✓ Explicitly decoded Kodi audio retains normal automatic control"
+    )
+
     failed_tools = FakeTools(DTS, switch_ok=False)
     failed_controller = SpatialAudioController(
         configuration=FakeConfiguration(),
