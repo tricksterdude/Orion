@@ -13,35 +13,55 @@ root = Path(__file__).resolve().parents[1]
 builder = root / "scripts" / "build-windows-release.ps1"
 definition_path = root / "packaging" / "windows" / "release.json"
 lock_path = root / "packaging" / "windows" / "requirements.lock"
+nuitka_lock_path = (
+    root / "packaging" / "windows" / "nuitka-requirements.lock"
+)
 tray_path = root / "scripts" / "orion-tray.ps1"
 
 assert builder.is_file()
 assert definition_path.is_file()
 assert lock_path.is_file()
+assert nuitka_lock_path.is_file()
 
 definition = json.loads(definition_path.read_text(encoding="utf-8"))
-assert definition == {
-    "schema": 1,
-    "distribution": "internal-only",
-    "architecture": "x64",
-    "python": {
-        "version": "3.12.10",
-        "url": (
-            "https://www.python.org/ftp/python/3.12.10/"
-            "python-3.12.10-embed-amd64.zip"
-        ),
-        "sha256": (
-            "4acbed6dd1c744b0376e3b1cf57ce906"
-            "f9dc9e95e68824584c8099a63025a3c3"
-        ),
-        "license_url": (
-            "https://raw.githubusercontent.com/python/cpython/v3.12.10/LICENSE"
-        ),
-        "license_sha256": (
-            "3b2f81fe21d181c499c59a256c8e1968"
-            "455d6689d269aa85373bfb6af41da3bf"
-        ),
-    },
+assert definition["schema"] == 2
+assert definition["distribution"] == "internal-only"
+assert definition["architecture"] == "x64"
+assert definition["product_code"] == (
+    "c802d884-3e29-4f5f-951f-5c5603f6644e"
+)
+assert definition["python"] == {
+    "version": "3.12.10",
+    "url": (
+        "https://www.python.org/ftp/python/3.12.10/"
+        "python-3.12.10-embed-amd64.zip"
+    ),
+    "sha256": (
+        "4acbed6dd1c744b0376e3b1cf57ce906"
+        "f9dc9e95e68824584c8099a63025a3c3"
+    ),
+    "license_url": (
+        "https://raw.githubusercontent.com/python/cpython/v3.12.10/LICENSE"
+    ),
+    "license_sha256": (
+        "3b2f81fe21d181c499c59a256c8e1968"
+        "455d6689d269aa85373bfb6af41da3bf"
+    ),
+}
+assert definition["nuitka_build"] == {
+    "python_version": "3.12.10",
+    "python_installer": "python-3.12.10-amd64.exe",
+    "python_url": (
+        "https://www.python.org/ftp/python/3.12.10/"
+        "python-3.12.10-amd64.exe"
+    ),
+    "python_size": 26964224,
+    "python_sha256": (
+        "67b5635e80ea51072b87941312d00ec8"
+        "927c4db9ba18938f7ad2d27b328b95fb"
+    ),
+    "nuitka_version": "4.2.1",
+    "requirements_lock": "nuitka-requirements.lock",
 }
 
 lock = lock_path.read_text(encoding="utf-8")
@@ -54,6 +74,17 @@ for dependency in (
     assert dependency in lock
 assert lock.count("--hash=sha256:") == 14
 assert ">=" not in lock
+
+nuitka_lock = nuitka_lock_path.read_text(encoding="utf-8")
+for dependency in (
+    "Nuitka==4.2.1",
+    "pywebview==6.2.1",
+    "pythonnet==3.1.0",
+    "winsdk==1.0.0b10",
+):
+    assert dependency in nuitka_lock
+assert nuitka_lock.count("--hash=sha256:") == 30
+assert ">=" not in nuitka_lock
 
 source = builder.read_text(encoding="utf-8-sig")
 assert "git -C $script:ProjectRoot ls-files" in source

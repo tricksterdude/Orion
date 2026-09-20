@@ -8,6 +8,21 @@ $ErrorActionPreference = "Stop"
 Set-StrictMode -Version 2.0
 
 $script:ProjectRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
+$script:ReleaseDefinitionPath = Join-Path $script:ProjectRoot "packaging\windows\release.json"
+$script:ReleaseDefinition = Get-Content -LiteralPath $script:ReleaseDefinitionPath -Raw |
+    ConvertFrom-Json
+$script:NuitkaBuildDefinition = $script:ReleaseDefinition.nuitka_build
+$script:ProductCode = [string]$script:ReleaseDefinition.product_code
+$parsedProductCode = [guid]::Empty
+if (-not [guid]::TryParse($script:ProductCode, [ref]$parsedProductCode)) {
+    throw "packaging/windows/release.json has an invalid product_code."
+}
+$script:NuitkaLockPath = Join-Path (
+    Split-Path -Parent $script:ReleaseDefinitionPath
+) $script:NuitkaBuildDefinition.requirements_lock
+$script:BuildPython = Join-Path $script:ProjectRoot (
+    "build\nuitka-build\venv\Scripts\python.exe"
+)
 $script:NuitkaOutputRoot = if ([string]::IsNullOrWhiteSpace($NuitkaOutputDirectory)) {
     Join-Path $script:ProjectRoot "build\nuitka-standalone"
 } else {
@@ -126,6 +141,37 @@ function Get-MsiLongFileNames {
     return $names
 }
 
+function Get-MsiPropertyValue {
+    param(
+        [string]$MsiPath,
+        [string]$PropertyName
+    )
+
+    if ($PropertyName -notmatch '^[A-Za-z0-9_]+$') {
+        throw "Invalid MSI property name: $PropertyName"
+    }
+
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $database = $installer.OpenDatabase($MsiPath, 0)
+    $query = "SELECT ``Value`` FROM ``Property`` WHERE ``Property`` = '$PropertyName'"
+    $view = $database.OpenView($query)
+    $view.Execute() | Out-Null
+    $record = $view.Fetch()
+    $value = if ($null -eq $record) {
+        ""
+    } else {
+        [string]$record.StringData(1)
+    }
+    $view.Close()
+    return $value
+}
+
+& (Join-Path $PSScriptRoot "prepare-nuitka-build-environment.ps1") `
+    -VerifyOnly -PythonPath $script:BuildPython
+if ($LASTEXITCODE -ne 0) {
+    throw "The pinned Nuitka build environment failed verification."
+}
+
 if (-not $SkipNuitka) {
     Write-Host "Compiling background.exe, desktop_window.exe and tray_app.exe with Nuitka..."
     & (Join-Path $PSScriptRoot "build-nuitka-standalone.ps1") -OutputDirectory $script:NuitkaOutputRoot
@@ -153,8 +199,10 @@ Write-Host "Packaging unsigned StreamGaffer $script:ProductVersion (SmartScreen 
 
 dotnet build $script:WixProject `
     --configuration Release `
+    --no-incremental `
     --output $script:WixOutputRoot `
     "/p:ProductVersion=$script:ProductVersion" `
+    "/p:ProductCode=$script:ProductCode" `
     "/p:ProjectRoot=$script:ProjectRoot" `
     "/p:BackgroundDistDir=$(Join-Path $script:NuitkaOutputRoot 'background.dist')" `
     "/p:DesktopWindowDistDir=$(Join-Path $script:NuitkaOutputRoot 'desktop_window.dist')" `
@@ -169,20 +217,29 @@ if (-not (Test-Path -LiteralPath $msiPath -PathType Leaf)) {
     throw "WiX did not produce $msiPath."
 }
 
+$actualProductVersion = Get-MsiPropertyValue -MsiPath $msiPath -PropertyName "ProductVersion"
+$actualProductCode = Get-MsiPropertyValue -MsiPath $msiPath -PropertyName "ProductCode"
+$actualProductGuid = [guid]::Empty
+if ($actualProductVersion -ne $script:ProductVersion -or
+    -not [guid]::TryParse($actualProductCode, [ref]$actualProductGuid) -or
+    $actualProductGuid -ne $parsedProductCode) {
+    throw "Built MSI identity is stale or incorrect. Expected version $script:ProductVersion and ProductCode $script:ProductCode; found version $actualProductVersion and ProductCode $actualProductCode."
+}
+
 $msiFiles = Get-MsiLongFileNames -MsiPath $msiPath
 $leakedMsi = @($msiFiles | Where-Object { Test-FirstPartyPythonMsiFileName -Name $_ })
 if ($leakedMsi.Count -gt 0) {
     throw "First-party Python source is present in the MSI File table: $($leakedMsi -join '; ')"
 }
 
-$venvPython = Join-Path $script:ProjectRoot ".venv\Scripts\python.exe"
-$nuitkaVersion = "unknown"
-if (Test-Path -LiteralPath $venvPython -PathType Leaf) {
-    $nuitkaVersion = (& $venvPython -m nuitka --version 2>$null | Select-Object -First 1)
-    if ([string]::IsNullOrWhiteSpace("$nuitkaVersion")) {
-        $nuitkaVersion = "unknown"
-    }
+$pythonVersion = (& $script:BuildPython -c "import platform; print(platform.python_version())").Trim()
+$nuitkaOutput = @(& $script:BuildPython -m nuitka --version 2>$null)
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not record the pinned Nuitka version."
 }
+$nuitkaVersion = ([string]$nuitkaOutput[0]).Trim()
+$nuitkaLockHash = (Get-FileHash -LiteralPath $script:NuitkaLockPath -Algorithm SHA256).
+    Hash.ToLowerInvariant()
 
 $sourceCommit = & git -C $script:ProjectRoot rev-parse HEAD
 if ($LASTEXITCODE -ne 0) {
@@ -203,6 +260,7 @@ $manifestPath = Join-Path $script:WixOutputRoot "release-manifest.json"
 $manifest = [ordered]@{
     product = "StreamGaffer"
     version = $script:ProductVersion
+    product_code = $script:ProductCode
     distribution = "private-test-unsigned"
     license = "proprietary-private-test"
     license_file = "LICENSE.txt"
@@ -210,7 +268,10 @@ $manifest = [ordered]@{
     signed = $false
     source_commit = "$sourceCommit"
     source_dirty = $sourceDirty
+    build_python_version = "$pythonVersion"
     nuitka_version = "$nuitkaVersion"
+    nuitka_lock = $script:NuitkaBuildDefinition.requirements_lock
+    nuitka_lock_sha256 = $nuitkaLockHash
     artifact = "StreamGaffer.msi"
     sha256 = $sha256
 }

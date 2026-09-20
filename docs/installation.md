@@ -110,7 +110,27 @@ upgrade rollback and a conventional Windows uninstaller.
 
 ## Private-test MSI (unsigned)
 
-`scripts/build-wix-installer.ps1` builds the per-user `StreamGaffer.msi`.
+Run `scripts/prepare-nuitka-build-environment.ps1` before the first MSI
+build. It verifies the pinned official Python installer, creates an isolated
+Python 3.12.10 environment under the ignored `build` directory, and installs
+only the exact hash-locked dependencies in
+`packaging/windows/nuitka-requirements.lock`. If a different Python 3.12 patch
+is already registered for the Windows account, preparation stops instead of
+upgrading or replacing it. Use a clean dedicated build account in that case.
+Later builds verify this environment and refuse to use the project's mutable
+`.venv`.
+
+The MSI `product_code` is pinned in
+`packaging/windows/release.json`. An issued MSI keeps that identity
+permanently, and only that exact MSI should be used for its normal **Repair**
+path. If the payload or package must change after a candidate has been installed,
+advance the MSI product version and generate a new product code. Windows can
+refuse a changed same-version package, or require an elevated command-line
+recache that does not represent the normal user experience.
+
+`scripts/build-wix-installer.ps1` then builds the per-user
+`StreamGaffer.msi`. The release manifest records the build Python version,
+Nuitka version and lock-file hash as well as the source and MSI hashes.
 It is deliberately unsigned. Windows SmartScreen warnings are expected.
 The installer shows the private-test licence, lets the user keep the
 default folder (`%LOCALAPPDATA%\Programs\StreamGaffer`) or **Browse**
@@ -150,6 +170,13 @@ install: that bootstrapper is itself an installer, and Windows cannot
 run one MSI inside another. If WebView2 is missing, StreamGaffer still
 installs and the dashboard opens in an ordinary browser until WebView2
 is installed from Microsoft.
+
+Every installer upgrade increments one of the first three MSI version fields;
+same-version replacement is disabled. During a detected major upgrade the MSI
+forces every payload file to be written before the earlier product is removed.
+This prevents Windows Installer from keeping an older product's
+higher-file-version Python runtime registered during costing, skipping the new
+runtime, and then deleting the only copy when it removes the old product.
 
 The MSI turns **Start with Windows** on for a new tester (tray only, no
 dashboard). If `OrionHomeCinema` is already in the current-user Run key —

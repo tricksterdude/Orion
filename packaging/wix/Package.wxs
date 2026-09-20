@@ -7,6 +7,7 @@
       Name="StreamGaffer"
       Manufacturer="Richard Nelson"
       Version="$(var.ProductVersion)"
+      ProductCode="$(var.ProductCode)"
       UpgradeCode="484d1f5e-4ee7-49b8-9339-04d476406da5"
       Scope="perUser">
 
@@ -41,8 +42,22 @@
       when the native window starts (ordinary browser fallback).
     -->
     <MajorUpgrade
-        DowngradeErrorMessage="A newer version of StreamGaffer is already installed."
-        AllowSameVersionUpgrades="yes" />
+        DowngradeErrorMessage="A newer version of StreamGaffer is already installed." />
+    <!--
+      Major upgrades are costed while the previous product is still
+      registered. The 0.6.0 test MSI used a locally newer CPython runtime,
+      so normal MSI version rules would skip those files and then remove
+      the old copies. Force every payload file only for a detected major
+      upgrade. Repairs and first installs keep normal Windows Installer
+      behaviour. Same-version replacement is deliberately disabled; every
+      upgrade must increment one of MSI's first three version fields.
+    -->
+    <SetProperty
+        Id="REINSTALLMODE"
+        Value="amus"
+        After="FindRelatedProducts"
+        Sequence="both"
+        Condition="WIX_UPGRADE_DETECTED" />
     <MediaTemplate EmbedCab="yes" />
     <Property Id="ARPPRODUCTICON" Value="MainIcon.ico" />
     <Property Id="ORION_STARTUP">
