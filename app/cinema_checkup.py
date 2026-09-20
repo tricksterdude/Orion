@@ -17,7 +17,7 @@ class CinemaCheckupError(RuntimeError):
 
 class CinemaCheckup:
 
-    VERSION = 2
+    VERSION = 3
     STATUS_LABELS = {
         "healthy": "Ready",
         "warning": "Ready with notes",
@@ -29,8 +29,7 @@ class CinemaCheckup:
         "ffprobe": "Playback",
         "display": "Picture",
         "television": "Picture",
-        "output_signal": "Proof",
-        "output_signal_capability": "Proof",
+        "output_signal_capability": "Signal",
         "audio_output": "Audio",
         "single_instance": "Foundation",
         "stremio": "Playback",
@@ -80,6 +79,7 @@ class CinemaCheckup:
         detail=None,
         acknowledgeable=True,
         report_detail=None,
+        label=None,
     ):
 
         return {
@@ -87,7 +87,7 @@ class CinemaCheckup:
             "category": category,
             "name": name,
             "status": status,
-            "label": CinemaCheckup.STATUS_LABELS[status],
+            "label": label or CinemaCheckup.STATUS_LABELS[status],
             "summary": summary,
             "guidance": guidance,
             "detail": detail,
@@ -428,16 +428,20 @@ class CinemaCheckup:
             sessions = []
 
         if not sessions:
+            # Nothing has been played yet. That is not a fault, so it is
+            # shown as plain information and never lowers the headline.
             return self._check(
                 "playback_evidence",
-                "Proof",
-                "Recent playback recovery",
-                "warning",
-                "No completed playback session is available to verify yet.",
+                "Playback",
+                "Recent playback",
+                "healthy",
+                "No playback has been recorded yet.",
+                "No action is required.",
                 (
-                    "Play and stop one title, then run Cinema Checkup "
-                    "again to verify the complete recovery path."
+                    "Play and stop one title, then run Cinema Checkup again "
+                    "to add its recovery, picture and audio results."
                 ),
+                label="Not yet",
             )
 
         session = sessions[0]
@@ -466,7 +470,7 @@ class CinemaCheckup:
 
             return self._check(
                 "playback_evidence",
-                "Proof",
+                "Safety",
                 "Recent playback recovery",
                 "action_required",
                 "The most recent playback did not confirm full recovery.",
@@ -494,7 +498,7 @@ class CinemaCheckup:
 
         return self._check(
             "playback_evidence",
-            "Proof",
+            "Safety",
             "Recent playback recovery",
             "healthy",
             "The most recent playback completed with recovery confirmed.",
@@ -510,14 +514,9 @@ class CinemaCheckup:
             sessions = []
 
         if not sessions:
-            return self._check(
-                "picture_signal",
-                "Picture",
-                "Recent picture signal",
-                "warning",
-                "No completed playback signal is available yet.",
-                "Play and stop one title, then run Cinema Checkup again.",
-            )
+            # The "Recent playback" entry already explains that nothing has
+            # been played yet.
+            return None
 
         session = sessions[0]
         playback = session.get("playback") or {}
@@ -543,9 +542,6 @@ class CinemaCheckup:
         if assessment.get("detail"):
             detail.append(str(assessment["detail"]))
 
-        if assessment.get("scope"):
-            detail.append(str(assessment["scope"]))
-
         return self._check(
             "picture_signal",
             "Picture",
@@ -570,14 +566,7 @@ class CinemaCheckup:
             sessions = []
 
         if not sessions:
-            return self._check(
-                "audio_signal",
-                "Audio",
-                "Recent audio path",
-                "warning",
-                "No completed playback audio path is available yet.",
-                "Play and stop one title, then run Cinema Checkup again.",
-            )
+            return None
 
         session = sessions[0]
         playback = session.get("playback") or {}
@@ -622,49 +611,42 @@ class CinemaCheckup:
             matches is True
             or match_quality in {"exact", "compatible"}
         ):
-            status = "warning"
+            status = "healthy"
             summary = (
-                "The receiver listening-mode label was consistent with the "
-                "source family, but it did not verify the received signal."
+                "The source audio and the receiver's listening mode agree."
             )
-            guidance = (
-                "Treat the source, Windows endpoint and listening-mode label "
-                "as separate facts."
-            )
+            guidance = "No action is required."
         elif immersive and matches is False:
             status = "warning"
             summary = (
-                "The source and receiver listening-mode label differed, but "
-                "the label alone cannot verify an audio mismatch."
+                "The receiver's listening mode differs from the immersive "
+                "source audio."
             )
             guidance = (
-                "Review Playback History if needed; StreamGaffer has no independent "
-                "receiver input-signal proof for this session."
+                "Check the receiver's listening mode, or review Playback "
+                "History for this session."
             )
-        elif immersive:
-            status = "warning"
-            summary = (
-                "The immersive source audio was identified, but receiver "
-                "input-signal verification was unavailable."
-            )
-            guidance = (
-                "Confirm receiver monitoring in Setup if end-to-end audio "
-                "evidence is required."
-            )
-        elif output.get("name"):
-            status = "healthy"
-            summary = (
-                "The recent source audio and Windows endpoint were observed; "
-                "this does not verify the receiver input signal."
-            )
-            guidance = "No action is required."
-        else:
+        elif not output.get("name"):
             status = "warning"
             summary = (
                 "The source audio was identified, but Windows output was "
                 "not observed."
             )
             guidance = "Confirm the default Windows audio output."
+        elif immersive:
+            status = "healthy"
+            summary = (
+                "The immersive source audio was identified and the Windows "
+                "audio output was observed."
+            )
+            guidance = "No action is required."
+        else:
+            status = "healthy"
+            summary = (
+                "The recent source audio and Windows audio output were "
+                "observed."
+            )
+            guidance = "No action is required."
 
         return self._check(
             "audio_signal",
@@ -679,88 +661,76 @@ class CinemaCheckup:
 
     def _output_signal_check(self):
 
+        # Signal reporting exists only when the television or receiver the
+        # user configured declares that it can report the signal it
+        # receives. With equipment that cannot (or before any playback) there
+        # is nothing to say, so no row is produced at all.
         try:
             sessions = self.history.read(limit=1)
         except Exception:
             sessions = []
 
         if not sessions:
-            return self._check(
-                "output_signal",
-                "Proof",
-                "Independent output verification",
-                "warning",
-                "No completed playback session is available to verify yet.",
-                "Play and stop one title, then run Cinema Checkup again.",
-                acknowledgeable=False,
-            )
+            return None
 
         observation = self.output_signal.from_session(sessions[0])
-        picture = observation["picture"]
-        audio = observation["audio"]
-        detail = (
-            f"Picture: {picture['status_label']} · "
-            f"Audio: {audio['status_label']}"
+        components = [
+            (name, observation[key])
+            for name, key in (("Picture", "picture"), ("Audio", "audio"))
+            if observation[key].get("capable")
+        ]
+
+        if not components:
+            return None
+
+        outcomes = {
+            "verified": "verified",
+            "ambiguous": "unclear",
+            "unavailable": "not read this time",
+        }
+        detail = " · ".join(
+            f"{name}: {outcomes[component['status']]}"
+            for name, component in components
         )
+        statuses = {component["status"] for _, component in components}
 
-        if (
-            picture["status"] == "verified"
-            and audio["status"] == "verified"
-        ):
+        if "ambiguous" in statuses:
             return self._check(
                 "output_signal",
-                "Proof",
-                "Independent output verification",
-                "healthy",
-                "Independent picture and audio facts were verified.",
-                "No action is required.",
-                detail,
-                acknowledgeable=False,
-            )
-
-        if observation["status"] == "ambiguous":
-            return self._check(
-                "output_signal",
-                "Proof",
-                "Independent output verification",
+                "Signal",
+                "Signal reported by your devices",
                 "warning",
-                "Output details were returned without enough proof to use.",
+                "Some device readings were unclear and were not used.",
                 (
-                    "StreamGaffer has hidden the unclear values and kept source and "
-                    "Windows facts separate."
+                    "StreamGaffer hid the unclear values. Play another "
+                    "title; if this repeats, check that the device is on "
+                    "and reachable from this PC."
                 ),
                 detail,
-                acknowledgeable=False,
             )
 
-        if observation["status"] == "verified":
+        if "unavailable" in statuses:
             return self._check(
                 "output_signal",
-                "Proof",
-                "Independent output verification",
+                "Signal",
+                "Signal reported by your devices",
                 "warning",
-                "Only part of the output signal was independently verified.",
+                "Your device could not report the signal this time.",
                 (
-                    "Treat the remaining picture or audio details as "
-                    "unavailable; do not infer them from source metadata or "
-                    "device labels."
+                    "Check that the television or receiver is on and "
+                    "reachable from this PC, then play another title."
                 ),
                 detail,
-                acknowledgeable=False,
             )
 
         return self._check(
             "output_signal",
-            "Proof",
-            "Independent output verification",
-            "warning",
-            observation["summary"],
-            (
-                "No setting change is required. StreamGaffer will continue to report "
-                "verification as unavailable rather than infer it."
-            ),
+            "Signal",
+            "Signal reported by your devices",
+            "healthy",
+            "Your devices reported the signal they received.",
+            "No action is required.",
             detail,
-            acknowledgeable=False,
         )
 
     @staticmethod
@@ -780,9 +750,6 @@ class CinemaCheckup:
                 check["label"] = CinemaCheckup.STATUS_LABELS[
                     status
                 ]
-
-            if check.get("id") == "output_signal_capability":
-                check["acknowledgeable"] = False
 
             checks.append(check)
 
@@ -891,7 +858,8 @@ class CinemaCheckup:
 
             checks.extend(diagnostic_checks)
             checks.extend(
-                [
+                check
+                for check in [
                     self._baseline_check(profile),
                     self._recovery_check(profile),
                     self._playback_evidence_check(),
@@ -899,6 +867,7 @@ class CinemaCheckup:
                     self._audio_signal_check(),
                     self._output_signal_check(),
                 ]
+                if check is not None
             )
             status, counts = self._summary(checks)
             snapshot = {

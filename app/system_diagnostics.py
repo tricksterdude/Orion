@@ -817,6 +817,10 @@ class SystemDiagnostics:
 
     def _output_signal_check(self):
 
+        # Signal reporting is a capability of the equipment the user
+        # configured. When no configured television or receiver can report
+        # the signal it receives there is nothing to check, so the row is
+        # omitted entirely rather than shown as a warning.
         try:
             television = self.television_manager.configured()
             receiver = self.receiver_manager.configured()
@@ -827,7 +831,7 @@ class SystemDiagnostics:
         except Exception:
             return self._check(
                 "output_signal_capability",
-                "Independent output verification",
+                "Signal reporting",
                 "warning",
                 "StreamGaffer could not safely read the configured signal capabilities.",
                 "Review the television and receiver selections in Setup.",
@@ -836,72 +840,56 @@ class SystemDiagnostics:
                 ),
             )
 
+        if not capabilities["any_available"]:
+            return None
+
         picture = capabilities["picture"]
         audio = capabilities["audio"]
-        detail = (
-            "Resolution: "
-            + ("available" if picture["resolution"] else "unavailable")
-            + " · refresh rate: "
-            + ("available" if picture["refresh_rate"] else "unavailable")
-            + " · HDR/Dolby Vision: "
-            + ("available" if picture["dynamic_range"] else "unavailable")
-            + " · audio format: "
-            + ("available" if audio["format"] else "unavailable")
-        )
+        parts = []
 
-        if capabilities["all_available"]:
-            return self._check(
-                "output_signal_capability",
-                "Independent output verification",
-                "healthy",
-                (
-                    "The configured adapters can report every independent "
-                    "picture and audio signal fact."
-                ),
-                "Verified facts will appear after a completed playback session.",
-                detail,
-                (
-                    "Independent signal capability is available; no source, "
-                    "device or address details are included."
-                ),
+        if capabilities["picture_available"]:
+            picture_facts = [
+                label
+                for available, label in (
+                    (picture["resolution"], "resolution"),
+                    (picture["refresh_rate"], "refresh rate"),
+                    (picture["dynamic_range"], "HDR/Dolby Vision"),
+                )
+                if available
+            ]
+            parts.append("Television: " + " · ".join(picture_facts))
+
+        if capabilities["audio_available"]:
+            parts.append("Receiver: audio format")
+
+        detail = " · ".join(parts)
+
+        if capabilities["picture_available"] and capabilities[
+            "audio_available"
+        ]:
+            summary = (
+                "Your television and receiver can report the picture and "
+                "audio signal they receive."
             )
-
-        if capabilities["any_available"]:
-            return self._check(
-                "output_signal_capability",
-                "Independent output verification",
-                "warning",
-                (
-                    "The configured adapters can report only part of the "
-                    "transported picture and audio signal."
-                ),
-                (
-                    "StreamGaffer will verify supported facts and leave every "
-                    "remaining fact unavailable."
-                ),
-                detail,
-                (
-                    "Independent signal capability is partial; no source, "
-                    "device or address details are included."
-                ),
+        elif capabilities["picture_available"]:
+            summary = (
+                "Your television can report the picture signal it receives."
+            )
+        else:
+            summary = (
+                "Your receiver can report the audio format it receives."
             )
 
         return self._check(
             "output_signal_capability",
-            "Independent output verification",
-            "warning",
-            (
-                "The configured adapters cannot independently report the "
-                "transported picture or audio signal."
-            ),
-            (
-                "No setting change is required. StreamGaffer will report verification "
-                "as unavailable rather than infer it."
-            ),
+            "Signal reporting",
+            "healthy",
+            summary,
+            "Results appear in Playback History after a completed playback session.",
             detail,
             (
-                "Independent resolution, refresh-rate, HDR/Dolby Vision and "
-                "audio-format verification are unavailable."
+                "Signal reporting is available; no source, device or "
+                "address details are included."
             ),
         )
 
@@ -1157,7 +1145,7 @@ class SystemDiagnostics:
             ),
             (
                 "output_signal_capability",
-                "Independent output verification",
+                "Signal reporting",
                 self._output_signal_check,
             ),
             (
@@ -1191,9 +1179,15 @@ class SystemDiagnostics:
                 for check_id, name, function in tasks
             ]
 
+            # A check that does not apply to this setup returns None and is
+            # left out completely (no row, no count, no report line).
             checks = [
-                future.result()
-                for future in futures
+                check
+                for check in (
+                    future.result()
+                    for future in futures
+                )
+                if check is not None
             ]
 
         counts = {

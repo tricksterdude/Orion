@@ -24,6 +24,19 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   Atmos app): installed", a separate "Play time" entry shown as 0:23, and the
   Windows "2 - " device index is no longer shown.
 
+- Diagnostics and Cinema Checkup say plain **Healthy** / **Ready** when the
+  only thing missing is a device that can measure the incoming signal. The
+  "Independent output verification" row, the whole "Proof" category, the
+  "not verified" audio-path notes and the picture "not measured" line are gone
+  for equipment that cannot report the signal (and from the safe report). A
+  signal row appears only for a configured television or receiver that can
+  report the signal: verified is Ready, unclear or unreadable is a note. "No
+  playback recorded yet" is now information ("Not yet"), not a warning, and a
+  receiver listening mode that differs from the source is a plain note to
+  check. A Cinema Checkup saved by an earlier version is not shown; run it
+  again.
+- The first-run walkthrough no longer promises to report unverifiable output.
+
 ### Fixed
 
 - Display targeting now fails closed when Windows duplicates multiple active

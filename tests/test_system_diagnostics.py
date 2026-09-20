@@ -5,7 +5,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from app.audio.windows_output import WindowsAudioOutputError
+from app.receivers.models import ReceiverCapabilities
 from app.system_diagnostics import SystemDiagnostics
+from app.televisions.models import TelevisionCapabilities
 
 
 print("=" * 60)
@@ -104,9 +106,10 @@ class FakeSpatialProcessors:
 
 class FakeReceiverManager:
 
-    def __init__(self, result=None):
+    def __init__(self, result=None, adapter=None):
 
         self.result = result
+        self.adapter = adapter
 
     def observe(self):
 
@@ -114,22 +117,51 @@ class FakeReceiverManager:
 
     def configured(self):
 
-        return None
+        return self.adapter
+
+
+class SignalTelevision:
+
+    def __init__(self, **capabilities):
+
+        self.CAPABILITIES = TelevisionCapabilities(**capabilities)
+
+
+class SignalReceiver:
+
+    def __init__(self, **capabilities):
+
+        self.CAPABILITIES = ReceiverCapabilities(**capabilities)
 
 
 class FakeTelevisionManager:
 
+    def __init__(self, adapter=None, error=None):
+
+        self.adapter = adapter
+        self.error = error
+
     def configured(self):
 
-        return None
+        if self.error is not None:
+
+            raise self.error
+
+        return self.adapter
 
     def paired(self):
 
-        return False
+        # A configured television is paired and answering, so only the
+        # signal-reporting row is under test.
+        return self.adapter is not None
 
     def observe(self):
 
-        return None
+        if self.adapter is None:
+
+            return None
+
+        return {"available": True, "model": "LG C3", "power": "on"}
 
 
 class CommandRunner:
@@ -211,6 +243,7 @@ def build_diagnostics(
     stremio=None,
     audio_output=None,
     receiver_manager=None,
+    television_manager=None,
     clock=None,
 ):
 
@@ -226,7 +259,9 @@ def build_diagnostics(
         receiver_manager=(
             receiver_manager or FakeReceiverManager()
         ),
-        television_manager=FakeTelevisionManager(),
+        television_manager=(
+            television_manager or FakeTelevisionManager()
+        ),
         command_runner=command_runner or CommandRunner(),
         process_iter=(
             lambda attributes: processes
@@ -271,11 +306,14 @@ try:
         services=services
     )
 
-    assert snapshot["status"] == "warning"
-    assert snapshot["label"] == "Warning"
+    # Rule 0: no configured television or receiver can report the incoming
+    # signal, so there is no verification row and the headline is plain
+    # Healthy.
+    assert snapshot["status"] == "healthy"
+    assert snapshot["label"] == "Healthy"
     assert snapshot["counts"] == {
         "healthy": 9,
-        "warning": 1,
+        "warning": 0,
         "action_required": 0,
     }
     assert [
@@ -288,22 +326,142 @@ try:
         "display",
         "audio_output",
         "television",
-        "output_signal_capability",
         "single_instance",
         "stremio",
         "services",
     ]
 
-    output_check = next(
-        check
-        for check in snapshot["checks"]
-        if check["id"] == "output_signal_capability"
-    )
-    assert output_check["status"] == "warning"
-    assert "cannot independently report" in output_check["summary"]
-    assert "HDR/Dolby Vision: unavailable" in output_check["detail"]
+    plain_report = diagnostics.report(snapshot).casefold()
 
-    print("✓ Healthy foundations still disclose unavailable signal proof")
+    for phrase in (
+        "signal reporting",
+        "verification",
+        "independent output",
+        "proof",
+        "unavailable",
+        "cannot report",
+    ):
+        assert phrase not in plain_report, phrase
+
+    print("✓ With no signal-capable device Diagnostics is plain Healthy")
+
+    def signal_check(manager_diagnostics):
+
+        result = manager_diagnostics.run(services=services)
+        matches = [
+            check
+            for check in result["checks"]
+            if check["id"] == "output_signal_capability"
+        ]
+
+        return result, (matches[0] if matches else None)
+
+    # Adapters that exist but only report their own state (like today's LG
+    # and Denon/Marantz) are not signal-capable either.
+    state_only_result, state_only_check = signal_check(
+        build_diagnostics(
+            root,
+            receiver_manager=FakeReceiverManager(
+                adapter=SignalReceiver(sound_mode=True, control=True)
+            ),
+            television_manager=FakeTelevisionManager(
+                adapter=SignalTelevision(
+                    power_state=True,
+                    picture_mode=True,
+                )
+            ),
+        )
+    )
+
+    assert state_only_check is None
+    assert state_only_result["status"] == "healthy"
+
+    full_result, full_check = signal_check(
+        build_diagnostics(
+            root,
+            receiver_manager=FakeReceiverManager(
+                adapter=SignalReceiver(signal_format=True)
+            ),
+            television_manager=FakeTelevisionManager(
+                adapter=SignalTelevision(
+                    signal_resolution=True,
+                    signal_refresh_rate=True,
+                    signal_dynamic_range=True,
+                )
+            ),
+        )
+    )
+
+    assert full_check["status"] == "healthy"
+    assert full_check["name"] == "Signal reporting"
+    assert "television and receiver can report" in full_check["summary"]
+    assert full_check["detail"] == (
+        "Television: resolution · refresh rate · HDR/Dolby Vision · "
+        "Receiver: audio format"
+    )
+    assert full_result["status"] == "healthy"
+    assert full_result["counts"]["healthy"] == 10
+
+    partial_result, partial_check = signal_check(
+        build_diagnostics(
+            root,
+            television_manager=FakeTelevisionManager(
+                adapter=SignalTelevision(signal_resolution=True)
+            ),
+        )
+    )
+
+    # Only what the device CAN report is described; the missing audio side
+    # is not mentioned and does not lower the result.
+    assert partial_check["status"] == "healthy"
+    assert partial_check["summary"] == (
+        "Your television can report the picture signal it receives."
+    )
+    assert partial_check["detail"] == "Television: resolution"
+    assert "unavailable" not in str(partial_check).casefold()
+    assert "audio" not in str(partial_check).casefold()
+    assert partial_result["status"] == "healthy"
+
+    audio_result, audio_only_check = signal_check(
+        build_diagnostics(
+            root,
+            receiver_manager=FakeReceiverManager(
+                adapter=SignalReceiver(signal_format=True)
+            ),
+        )
+    )
+
+    assert audio_only_check["status"] == "healthy"
+    assert audio_only_check["summary"] == (
+        "Your receiver can report the audio format it receives."
+    )
+    assert audio_only_check["detail"] == "Receiver: audio format"
+
+    report_with_signal = build_diagnostics(
+        root,
+        television_manager=FakeTelevisionManager(
+            adapter=SignalTelevision(signal_resolution=True)
+        ),
+    )
+    signal_snapshot = report_with_signal.run(services=services)
+    assert "Signal reporting" in report_with_signal.report(signal_snapshot)
+
+    # A configuration that cannot be read safely is a real problem, so it
+    # remains an actionable warning.
+    broken_result, broken_check = signal_check(
+        build_diagnostics(
+            root,
+            television_manager=FakeTelevisionManager(
+                error=RuntimeError("boom")
+            ),
+        )
+    )
+
+    assert broken_check["status"] == "warning"
+    assert "could not safely read" in broken_check["summary"]
+    assert broken_result["status"] == "warning"
+
+    print("✓ A capable device is described; a broken setup still warns")
 
     audio_check = next(
         check

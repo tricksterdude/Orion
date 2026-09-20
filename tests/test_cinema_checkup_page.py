@@ -10,7 +10,7 @@ print()
 
 
 SNAPSHOT = {
-    "version": 2,
+    "version": 3,
     "generated_at": "2026-09-05T12:00:00+00:00",
     "status": "warning",
     "label": "Ready with notes",
@@ -24,6 +24,33 @@ SNAPSHOT = {
             "id": "desktop_baseline",
             "category": "Picture",
             "name": "Desktop restoration baseline",
+            "status": "warning",
+            "label": "Ready with notes",
+            "summary": "The current display mode differs from the baseline.",
+            "guidance": "Confirm the normal desktop mode in Setup.",
+            "detail": "3840x2160 at 23 Hz.",
+        },
+    ],
+}
+
+# What a setup with no signal-capable device produces: plain Ready, no proof
+# rows, and a plain "Not yet" entry before the first playback.
+READY_SNAPSHOT = {
+    **SNAPSHOT,
+    "status": "healthy",
+    "display_status": "healthy",
+    "label": "Ready",
+    "counts": {
+        "healthy": 11,
+        "warning": 0,
+        "action_required": 0,
+    },
+    "has_acknowledgeable_notes": False,
+    "checks": [
+        {
+            "id": "desktop_baseline",
+            "category": "Picture",
+            "name": "Desktop restoration baseline",
             "status": "healthy",
             "label": "Ready",
             "summary": "The desktop baseline is ready.",
@@ -32,31 +59,13 @@ SNAPSHOT = {
         },
         {
             "id": "playback_evidence",
-            "category": "Proof",
-            "name": "Recent playback recovery",
-            "status": "warning",
-            "label": "Ready with notes",
-            "summary": "Complete one playback proof.",
-            "guidance": "Play and stop one title.",
-            "detail": None,
-        },
-    ],
-}
-
-PERSISTENT_SNAPSHOT = {
-    **SNAPSHOT,
-    "has_acknowledgeable_notes": False,
-    "checks": [
-        {
-            "id": "output_signal",
-            "category": "Proof",
-            "name": "Independent output verification",
-            "status": "warning",
-            "label": "Ready with notes",
-            "summary": "Independent picture and audio verification is unavailable.",
-            "guidance": "No setting change is required.",
-            "detail": "Picture: Unavailable · Audio: Unavailable",
-            "acknowledgeable": False,
+            "category": "Playback",
+            "name": "Recent playback",
+            "status": "healthy",
+            "label": "Not yet",
+            "summary": "No playback has been recorded yet.",
+            "guidance": "No action is required.",
+            "detail": "Play and stop one title, then run Cinema Checkup again.",
         },
     ],
 }
@@ -138,8 +147,8 @@ try:
     assert 'action="/checkup/acknowledge-notes"' in page
     assert "action-buttons" in page
     assert "Desktop restoration baseline" in page
-    assert "Recent playback recovery" in page
-    assert "Play and stop one title." in page
+    assert "The current display mode differs from the baseline." in page
+    assert "Confirm the normal desktop mode in Setup." in page
     assert response.headers["Cache-Control"] == "no-store, max-age=0"
 
     print("✓ Cinema Checkup page shows the latest clear, local result")
@@ -166,13 +175,18 @@ try:
 
     print("✓ Checkup notes can be marked as read safely")
 
-    fake_checkup.snapshot = PERSISTENT_SNAPSHOT
-    persistent_response = client.get("/checkup")
-    persistent_page = persistent_response.get_data(as_text=True)
-    assert "Independent output verification" in persistent_page
-    assert "Mark notes as read" not in persistent_page
+    fake_checkup.snapshot = READY_SNAPSHOT
+    ready_response = client.get("/checkup")
+    ready_page = ready_response.get_data(as_text=True)
+    assert "Ready with notes" not in ready_page
+    assert "overall-healthy" in ready_page
+    assert "Mark notes as read" not in ready_page
+    assert "Not yet" in ready_page
+    assert "No playback has been recorded yet." in ready_page
+    for phrase in ("Proof", "proof", "verification", "unavailable"):
+        assert phrase not in ready_page, phrase
 
-    print("✓ Missing signal proof stays visible and cannot be dismissed")
+    print("✓ A setup with no signal-capable device shows plain Ready")
 
     fake_checkup.snapshot = SNAPSHOT
 

@@ -12,12 +12,14 @@ existing system checks into one clear result before a film starts.
 - No display, spatial-audio or AVR recovery checkpoint is still pending
 - Automatic spatial-audio helpers are available when automatic mode is enabled
 - The most recent completed playback confirmed display, spatial-audio and any
-  automatic AVR session cleanup
-- The most recent source picture format matches the configured HDR capability
-- The latest session contains independently observed picture and received-audio
-  facts where configured adapters explicitly support them
-- Source audio and receiver listening-mode labels are kept as separate context,
-  never treated as received-signal proof
+  automatic receiver session cleanup
+- The most recent source picture format matches the HDR support you set for
+  your display
+- The receiver's listening mode agrees with the source audio (a difference is
+  shown as a note to check)
+- If the television or receiver you configured can report the signal it
+  receives, what it reported for the latest session (see "Signal readings"
+  below)
 - The configured Windows audio output and optional AVR monitor are available
 - The optional LG television monitor is paired and reachable
 
@@ -34,20 +36,28 @@ is excluded from Git and contains no credentials or playback URLs.
 
 ## Result meanings
 
-- **Ready** means every operational check passed. Independent output
-  verification can still appear in the list as a saved note; it does not
-  keep the overall result on **Ready with notes** after ordinary notes are
-  marked as read.
-- **Ready with notes** means playback can usually proceed, but StreamGaffer has advice
-  such as confirming setup or completing a first playback proof. Those notes
-  can be marked as read. The **Mark notes as read** control sits next to
-  **Run Cinema Checkup**.
+- **Ready** means every operational check passed. Equipment that cannot
+  measure the incoming signal (every supported television and receiver today)
+  never lowers the result and adds no rows, headings or counted notes.
+- **Ready with notes** means playback can usually proceed, but there is
+  something you could act on, such as confirming setup, or a device that can
+  report the signal but did not this time. Those notes can be marked as read.
+  The **Mark notes as read** control sits next to **Run Cinema Checkup**.
 - **Needs attention** means a required component or recovery guarantee could
   not be verified. Follow the guidance shown for that check before playback.
 
-The independent-output note is deliberately persistent: marking ordinary notes
-as read cannot hide missing signal proof. With today's supported LG and
-Denon/Marantz adapters that proof stays visible in the list even when the
-overall result returns to **Ready**. This does not block playback or ask
-StreamGaffer to change any device; it prevents an unsupported **verified**
-claim on that check.
+Before the first title has been played, the list shows a plain **Not yet**
+entry ("No playback has been recorded yet") instead of warnings; the
+recovery, picture and audio results appear after the first completed playback.
+
+## Signal readings
+
+A missing measurement capability is not a fault, so the checkup does not
+mention it. A **Signal reported by your devices** entry appears only when the
+television or receiver you configured in Setup declares that it can report the
+signal it receives (StreamGaffer does not scan the network for other
+equipment). With such a device the entry is **Ready** when its readings were
+verified, and **Ready with notes** when the readings were unclear or the
+device could not report the signal this time. With today's supported LG and
+Denon/Marantz adapters no such entry exists and the checkup can show plain
+**Ready**.

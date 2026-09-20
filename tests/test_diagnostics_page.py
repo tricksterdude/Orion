@@ -29,12 +29,14 @@ SNAPSHOT = {
         },
         {
             "id": "output_signal_capability",
-            "name": "Independent output signal",
-            "status": "warning",
-            "label": "Warning",
-            "summary": "Independent output-signal verification is unavailable.",
-            "guidance": "No setting change is required.",
-            "detail": "Resolution: unavailable · Audio format: unavailable.",
+            "name": "Signal reporting",
+            "status": "healthy",
+            "label": "Healthy",
+            "summary": (
+                "Your television can report the picture signal it receives."
+            ),
+            "guidance": "Results appear in Playback History.",
+            "detail": "Television: resolution",
         },
         {
             "id": "services",
@@ -135,8 +137,9 @@ try:
     assert "Overall state" in page
     assert "Warning" in page
     assert "Docker engine" in page
-    assert "Independent output signal" in page
-    assert "Independent output-signal verification is unavailable." in page
+    assert "Signal reporting" in page
+    assert "Your television can report the picture signal it receives." in page
+    assert "verification is unavailable" not in page
     assert "Configured services" in page
     assert "Playback analysis" in page
     assert "What to do:" in page
