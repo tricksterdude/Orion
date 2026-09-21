@@ -371,6 +371,24 @@ try:
         "without a competing display change"
     )
 
+    emby_runtime = OrionRuntime.__new__(OrionRuntime)
+    emby_runtime.restore = FakeRestore(save_result=True)
+    emby_runtime.engine = FakeEngine()
+    emby_runtime.history = FakeHistory()
+    emby_runtime.display_checkpoint_ready = False
+    assert emby_runtime.start_playback_session() is True
+    emby_request = SimpleNamespace(
+        fps=23.976,
+        source="Emby",
+        display_refresh_managed=True,
+    )
+    assert emby_runtime.begin_cinema_session(emby_request) is True
+    assert emby_runtime.restore.release_calls == 1
+    assert emby_runtime.engine.cinema_calls == []
+    assert emby_runtime.history.display_skips == ["emby_managed"]
+
+    print("✓ Emby-owned playback leaves Windows display control to Emby")
+
     manages = OrionRuntime._player_manages_display_refresh
 
     # Kodi's own "Adjust display refresh rate" ON: Kodi switches, so
@@ -424,6 +442,14 @@ try:
             display_refresh_managed=False,
         )
     ) is False
+    # Emby hands over only when the user explicitly selected its app.
+    assert manages(
+        SimpleNamespace(source="Emby", display_refresh_managed=True)
+    ) is True
+    for managed in (False, None):
+        assert manages(
+            SimpleNamespace(source="Emby", display_refresh_managed=managed)
+        ) is False
 
     # Other players never hand the display over.
     assert manages(
@@ -435,8 +461,8 @@ try:
     ) is False
 
     print(
-        "✓ StreamGaffer stands aside only for confirmed Kodi or "
-        "configured MPC-HC/madVR or PotPlayer refresh switching"
+        "✓ StreamGaffer stands aside only for confirmed Kodi, Emby, "
+        "or configured MPC-HC/madVR or PotPlayer refresh switching"
     )
 
     kodi_switch_runtime = OrionRuntime.__new__(

@@ -70,6 +70,7 @@ class LocalConfiguration:
                     "jellyfin_device_name": "",
                     "emby_host": "",
                     "emby_device_name": "",
+                    "emby_display_control": "streamgaffer",
                     "plex_host": "",
                     "plex_device_name": "",
                     "kodi_host": "",

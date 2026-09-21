@@ -203,6 +203,61 @@ assert "without correcting it" in (
 
 print("✓ Kodi-owned refresh changes are observed without correction")
 
+clock = [100.0]
+emby_display = FakeDisplay()
+emby_display.mode.refresh = 120
+emby_managed = CinemaStateMonitor(
+    display=emby_display,
+    audio_output=FakeAudioOutput(),
+    spatial_audio=spatial,
+    receiver_manager=receiver,
+    television_manager=NoTelevisionManager(),
+    clock=lambda: clock[0],
+    healing_enabled=True,
+)
+emby_managed.begin(receiver={}, background=False)
+emby_managed.update_intent(
+    display_player_managed=True,
+    display_player="Emby",
+    display_fps=23.976,
+)
+settling = emby_managed.observe_once()
+assert settling["components"]["display"]["status"] == "checking"
+assert settling["components"]["display"]["expected"] == (
+    "Windows refresh 23 Hz"
+)
+clock[0] = 113.0
+missed = emby_managed.observe_once()
+assert missed["status"] == "warning"
+assert missed["components"]["display"]["status"] == "warning"
+assert "Check Display Control for this screen" in missed["summary"]
+assert missed["components"]["display"]["healing"]["attempts"] == 0
+assert missed["components"]["display"]["healing"]["status"] == (
+    "not_configured"
+)
+emby_display.mode.refresh = 23
+matched = emby_managed.observe_once()
+assert matched["components"]["display"]["status"] == "healthy"
+assert "final HDMI signal is not independently measured" in (
+    matched["components"]["display"]["message"]
+)
+emby_managed.end()
+
+emby_managed.begin(receiver={}, background=False)
+emby_managed.update_intent(
+    display_player_managed=True,
+    display_player="Emby",
+    display_fps=None,
+)
+unknown_fps = emby_managed.observe_once()
+assert unknown_fps["components"]["display"]["status"] == (
+    "not_monitored"
+)
+assert unknown_fps["status"] != "warning"
+emby_managed.end()
+
+print("✓ Emby-owned refresh has a delayed, actionable Windows-mode warning")
+
 
 class UnavailableDisplay:
     def current_mode(self):

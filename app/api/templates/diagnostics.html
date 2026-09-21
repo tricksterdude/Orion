@@ -405,6 +405,19 @@
             </div>
         </header>
 
+        {% if cinema_state.active and cinema_state.components.display.status == 'warning' %}
+            <section class="check-list" aria-label="Active Emby display check">
+                <article class="check">
+                    <div class="check-status status-warning">Check Emby display setting</div>
+                    <div>
+                        <h3>Windows refresh rate has not matched this title</h3>
+                        <p class="check-summary">{{ cinema_state.components.display.message }}</p>
+                        <p class="check-detail">This reads the Windows display mode; it does not independently verify the final HDMI signal.</p>
+                    </div>
+                </article>
+            </section>
+        {% endif %}
+
         <section aria-labelledby="checks-heading">
             <div class="section-header">
                 <div>

@@ -63,6 +63,7 @@ PROFILE = {
             "jellyfin_device_name": "",
             "emby_host": "",
             "emby_device_name": "",
+            "emby_display_control": "streamgaffer",
             "plex_host": "",
             "plex_device_name": "",
             "kodi_host": "",
@@ -202,10 +203,12 @@ with TemporaryDirectory() as directory:
     before_emby = json.loads(json.dumps(PROFILE))
     before_emby["media"]["playback"].pop("emby_host")
     before_emby["media"]["playback"].pop("emby_device_name")
+    before_emby["media"]["playback"].pop("emby_display_control")
     migrated_emby = manager.validate(before_emby)["media"]["playback"]
 
     assert migrated_emby["emby_host"] == ""
     assert migrated_emby["emby_device_name"] == ""
+    assert migrated_emby["emby_display_control"] == "streamgaffer"
 
     with_emby = json.loads(json.dumps(PROFILE))
     with_emby["media"]["playback"]["emby_host"] = "192.168.1.55:8097"
@@ -214,6 +217,21 @@ with TemporaryDirectory() as directory:
 
     assert kept_emby["emby_host"] == "192.168.1.55:8097"
     assert kept_emby["emby_device_name"] == "Chrome"
+
+    with_emby["media"]["playback"]["emby_display_control"] = "emby"
+    assert manager.validate(with_emby)["media"]["playback"][
+        "emby_display_control"
+    ] == "emby"
+    for invalid_choice in ("automatic", "", None, True, []):
+        invalid = json.loads(json.dumps(PROFILE))
+        invalid["media"]["playback"][
+            "emby_display_control"
+        ] = invalid_choice
+        try:
+            manager.validate(invalid)
+            raise AssertionError("An invalid Emby display owner was accepted")
+        except SetupProfileError as error:
+            assert "switches the display" in str(error)
 
     for bad_host in (
         "8.8.8.8:8096",

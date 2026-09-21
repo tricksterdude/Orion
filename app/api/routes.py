@@ -1069,6 +1069,7 @@ def first_run_finish_route():
         "jellyfin_device_name",
         "emby_host",
         "emby_device_name",
+        "emby_display_control",
         "plex_host",
         "plex_device_name",
         "kodi_host",
@@ -1717,6 +1718,10 @@ def setup_save_route():
                         "emby_device_name",
                         "",
                     ),
+                    "emby_display_control": request.form.get(
+                        "emby_display_control",
+                        "streamgaffer",
+                    ),
                     "plex_host": request.form.get(
                         "plex_host",
                         "",
@@ -2358,6 +2363,7 @@ def diagnostics_route():
     return render_template(
         "diagnostics.html",
         diagnostics=snapshot,
+        cinema_state=cinema_state_monitor.get(),
         safe_report=system_diagnostics.report(
             snapshot
         ),
@@ -2372,6 +2378,17 @@ def diagnostics_report_route():
     )
 
     report_text = system_diagnostics.report(snapshot)
+    live_state = cinema_state_monitor.get()
+    if (
+        live_state.get("active")
+        and live_state.get("components", {}).get("display", {}).get("status")
+        == "warning"
+    ):
+        report_text += (
+            "\nACTIVE EMBY DISPLAY CHECK\n"
+            + live_state["components"]["display"]["message"]
+            + "\n"
+        )
     checkup_snapshot = cinema_checkup.latest()
 
     if checkup_snapshot is None:

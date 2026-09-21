@@ -291,6 +291,10 @@ try:
     assert spatial_option(page, "automatic") is True
     assert spatial_option(page, "guided") is False
 
+    assert "Who switches refresh rate for the Emby desktop app?" in page
+    assert "Settings → Display Control" in page
+    assert "automatic refresh switching off" in page
+    assert "published Emby server session API does not expose" in page
     print("✓ The wizard renders all four steps with detected players and displays")
 
     denied = client.post("/first-run/finish", data={"token": "wrong"})
@@ -335,6 +339,7 @@ try:
             "jellyfin_host": "192.168.1.20:8096",
             "emby_host": "192.168.1.20:8097",
             "emby_device_name": "Chrome",
+            "emby_display_control": "emby",
             "monitor_id": "MONITOR-A",
             "television_adapter": "lg_webos",
             "television_host": "192.168.1.40",
@@ -351,6 +356,7 @@ try:
     assert saved["media"]["playback"]["jellyfin_host"] == "192.168.1.20:8096"
     assert saved["media"]["playback"]["emby_host"] == "192.168.1.20:8097"
     assert saved["media"]["playback"]["emby_device_name"] == "Chrome"
+    assert saved["media"]["playback"]["emby_display_control"] == "emby"
     assert saved["media"]["display"]["monitor_id"] == "MONITOR-A"
     assert saved["media"]["display"]["resolution"] == "3840x2160"
     assert saved["media"]["display"]["desktop_refresh_rate"] == 60

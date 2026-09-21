@@ -1,8 +1,10 @@
 import re
 import threading
+from dataclasses import replace
 
 from app.api.models import PlaybackRequest
 from app.emby_controller import EmbyController
+from app.local_configuration import local_configuration
 from app.providers.playback.base import PlaybackProvider
 
 
@@ -18,6 +20,7 @@ class EmbyPlaybackProvider(PlaybackProvider):
         on_stopped=None,
         controller=None,
         poll_seconds=None,
+        configuration=None,
     ):
 
         super().__init__(session)
@@ -25,6 +28,11 @@ class EmbyPlaybackProvider(PlaybackProvider):
         self.on_playback = on_playback
         self.on_stopped = on_stopped
         self.controller = controller or EmbyController()
+        self.configuration = (
+            configuration
+            or getattr(self.controller, "configuration", None)
+            or local_configuration
+        )
         self.poll_seconds = (
             self.POLL_SECONDS
             if poll_seconds is None
@@ -109,6 +117,13 @@ class EmbyPlaybackProvider(PlaybackProvider):
                         session,
                         self._stream_lookup,
                     )
+                    if request is not None:
+                        request = replace(
+                            request,
+                            display_refresh_managed=(
+                                self._emby_owns_display(request)
+                            ),
+                        )
                 except Exception:
                     request = None
 
@@ -116,6 +131,26 @@ class EmbyPlaybackProvider(PlaybackProvider):
                     self.on_playback(request)
 
             self._wait()
+
+    def _emby_owns_display(self, request):
+
+        client = str(
+            getattr(request, "playback_client", None) or ""
+        ).strip().casefold()
+        if client not in {"emby windows", "emby theater"}:
+            # The desktop app's Display Control choice does not apply to
+            # Emby Web or another client using the same server.
+            return False
+
+        try:
+            playback = self.configuration.read("media").get(
+                "playback", {}
+            )
+            return playback.get("emby_display_control") == "emby"
+        except Exception:
+            # Older or unreadable profiles retain StreamGaffer's existing
+            # display-switching behavior.
+            return False
 
     def _stream_lookup(self, session):
 

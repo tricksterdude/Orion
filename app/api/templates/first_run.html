@@ -498,6 +498,12 @@
                             placeholder="e.g. Chrome"
                             value="{{ profile.media.playback.emby_device_name if profile else '' }}"
                         >
+                        <label for="emby-display-control">Who switches refresh rate for the Emby desktop app?</label>
+                        <select id="emby-display-control" name="emby_display_control">
+                            <option value="streamgaffer" {% if not profile or profile.media.playback.emby_display_control|default('streamgaffer') == 'streamgaffer' %}selected{% endif %}>StreamGaffer (default)</option>
+                            <option value="emby" {% if profile and profile.media.playback.emby_display_control|default('streamgaffer') == 'emby' %}selected{% endif %}>Emby</option>
+                        </select>
+                        <p class="hint">In the Emby desktop app, open Settings → Display Control for the screen you use. Turn Emby's automatic refresh switching off when StreamGaffer is selected here, or on when Emby is selected. Automatic HDR is separate; this choice does not control it. The published Emby server session API does not expose these per-screen app settings.</p>
                         <p class="hint">
                             Emby and Jellyfin both use port 8096 unless you change one. If both
                             run on this PC, give Emby its own port (for example 8097) and use

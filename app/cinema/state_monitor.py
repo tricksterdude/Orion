@@ -19,6 +19,7 @@ from app.cinema.state_observers import (
     spatial_name,
 )
 from app.display.adapter import DisplayAdapter
+from app.display.controller import DisplayController
 from app.local_configuration import local_configuration
 from app.receivers.manager import ReceiverManager
 from app.televisions.manager import TelevisionManager
@@ -151,6 +152,9 @@ class CinemaStateMonitor:
         return {
             "display": None,
             "display_player_managed": False,
+            "display_player": None,
+            "display_fps": None,
+            "display_owner_since": None,
             "audio_name": None,
             "audio_form_factor": None,
             "spatial_guid": None,
@@ -300,6 +304,8 @@ class CinemaStateMonitor:
         audio=None,
         handover=False,
         display_player_managed=None,
+        display_player=None,
+        display_fps=None,
     ):
 
         with self._lock:
@@ -324,6 +330,9 @@ class CinemaStateMonitor:
 
                 if display_player_managed:
                     self._intent["display"] = None
+                    self._intent["display_player"] = display_player
+                    self._intent["display_fps"] = display_fps
+                    self._intent["display_owner_since"] = self.clock()
                     tracking = self._healing_tracking["display"]
                     tracking["eligible"] = False
                     tracking["signature"] = None
@@ -383,29 +392,79 @@ class CinemaStateMonitor:
             self.observe_once(generation=generation)
             stop_event.wait(self.interval)
 
-    def _observe_display(self, expected, player_managed=False):
+    def _observe_display(
+        self,
+        expected,
+        player_managed=False,
+        player=None,
+        fps=None,
+        owner_since=None,
+    ):
 
         if player_managed:
+            player = "Emby" if player == "Emby" else "Kodi"
             try:
                 observed = self._mode(self.display.current_mode())
                 observed_text = self._format_mode(observed)
             except Exception:
                 return self._component(
                     "unavailable",
-                    "Kodi-managed",
+                    f"{player}-managed",
                     None,
                     (
-                        "Kodi owns refresh-rate switching, but the current "
+                        f"{player} owns refresh-rate switching, but the current "
                         "Windows display mode could not be observed safely."
                     ),
                 )
 
+            if observed is None:
+                return self._component(
+                    "unavailable",
+                    f"{player}-managed",
+                    None,
+                    "The current Windows display mode could not be observed safely.",
+                )
+
+            if player == "Emby":
+                target = DisplayController().choose_refresh(fps)
+                if target is None:
+                    return self._component(
+                        "not_monitored",
+                        "Emby-managed",
+                        observed_text,
+                        "This title has no usable frame rate for a Windows refresh comparison.",
+                    )
+                if target is not None and observed is not None:
+                    if observed["refresh"] == target:
+                        return self._component(
+                            "healthy",
+                            f"Windows refresh {target} Hz",
+                            observed_text,
+                            "Windows is showing the expected refresh rate for this Emby title; the final HDMI signal is not independently measured.",
+                        )
+                    if (
+                        owner_since is not None
+                        and self.clock() - owner_since >= 12
+                    ):
+                        return self._component(
+                            "warning",
+                            f"Windows refresh {target} Hz",
+                            observed_text,
+                            "Emby is selected for display switching, but Windows has not reached the expected refresh rate for this title. Check Display Control for this screen in the Emby app, or choose StreamGaffer in Setup.",
+                        )
+                    return self._component(
+                        "checking",
+                        f"Windows refresh {target} Hz",
+                        observed_text,
+                        "Waiting briefly for Emby's display switch to settle.",
+                    )
+
             return self._component(
                 "healthy",
-                "Kodi-managed",
+                f"{player}-managed",
                 observed_text,
                 (
-                    "Kodi owns refresh-rate switching; StreamGaffer is "
+                    f"{player} owns refresh-rate switching; StreamGaffer is "
                     "observing the current Windows mode without correcting it."
                 ),
             )
@@ -562,6 +621,17 @@ class CinemaStateMonitor:
                 tracking = self._healing_tracking[name]
                 status = component["status"]
 
+                if name == "display" and intent["display_player_managed"]:
+                    tracking["eligible"] = False
+                    tracking["signature"] = None
+                    tracking["observations"] = 0
+                    tracking["status"] = "not_configured"
+                    tracking["message"] = (
+                        "The player-managed display is observed, not corrected."
+                    )
+                    component["healing"] = self._healing_public(tracking)
+                    continue
+
                 if not self._healing_active:
                     tracking["status"] = "disabled"
                     tracking["message"] = (
@@ -706,6 +776,9 @@ class CinemaStateMonitor:
             "display": self._observe_display(
                 intent["display"],
                 intent["display_player_managed"],
+                intent["display_player"],
+                intent["display_fps"],
+                intent["display_owner_since"],
             ),
             "audio": self._observe_audio(intent),
             "receiver": self._observe_receiver(intent["receiver"]),
@@ -722,6 +795,10 @@ class CinemaStateMonitor:
         )
         unavailable = sum(
             component["status"] == "unavailable"
+            for component in components.values()
+        )
+        warnings = sum(
+            component["status"] == "warning"
             for component in components.values()
         )
 
@@ -751,6 +828,10 @@ class CinemaStateMonitor:
                 )
             else:
                 summary = prefix + "No changes were made."
+        elif warnings:
+            status = "warning"
+            label = "Check Emby display setting"
+            summary = components["display"]["message"]
         elif unavailable:
             status = "unavailable"
             label = "Observation incomplete"

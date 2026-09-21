@@ -111,6 +111,7 @@ class FakeCinemaCheckup:
 original_diagnostics = routes.system_diagnostics
 original_service_get_all = routes.service_status.get_all
 original_cinema_checkup = routes.cinema_checkup
+original_cinema_state_monitor = routes.cinema_state_monitor
 
 try:
 
@@ -208,11 +209,42 @@ try:
 
     print("✓ Report includes Cinema Checkup results once available")
 
+    class FakeEmbyWarning:
+
+        def get(self):
+            return {
+                "active": True,
+                "components": {
+                    "display": {
+                        "status": "warning",
+                        "message": (
+                            "Emby is set to switch the display, but Windows "
+                            "has not reached this title's refresh rate. "
+                            "Turn Display Control on in the Emby app."
+                        ),
+                    },
+                },
+            }
+
+    routes.cinema_state_monitor = FakeEmbyWarning()
+    warning_page = client.get("/diagnostics").get_data(as_text=True)
+    warning_report = client.get(
+        "/diagnostics/report"
+    ).get_data(as_text=True)
+    assert "Active Emby display check" in warning_page
+    assert "Turn Display Control on in the Emby app" in warning_page
+    assert "final HDMI signal" in warning_page
+    assert "ACTIVE EMBY DISPLAY CHECK" in warning_report
+    assert "Turn Display Control on in the Emby app" in warning_report
+
+    print("✓ Live Emby refresh warning appears in Diagnostics and safe report")
+
 finally:
 
     routes.system_diagnostics = original_diagnostics
     routes.service_status.get_all = original_service_get_all
     routes.cinema_checkup = original_cinema_checkup
+    routes.cinema_state_monitor = original_cinema_state_monitor
 
 print()
 print("✓ Orion diagnostics page test passed")

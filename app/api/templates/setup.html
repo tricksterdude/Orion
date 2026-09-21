@@ -1705,6 +1705,14 @@
                             </summary>
                         <div class="player-card-body">
                         <div class="field-full">
+                            <label for="emby-display-control">Who switches refresh rate for the Emby desktop app?</label>
+                            <select id="emby-display-control" name="emby_display_control">
+                                <option value="streamgaffer" {% if profile.media.playback.emby_display_control|default('streamgaffer') == 'streamgaffer' %}selected{% endif %}>StreamGaffer (default)</option>
+                                <option value="emby" {% if profile.media.playback.emby_display_control|default('streamgaffer') == 'emby' %}selected{% endif %}>Emby</option>
+                            </select>
+                            <p class="hint">In the Emby desktop app, open Settings → Display Control for the screen you use. If StreamGaffer is selected here, turn Emby's automatic refresh switching off. If Emby is selected here, turn it on. Automatic HDR is a separate Emby setting; this choice does not control HDR. The published Emby server session API does not expose these per-screen app settings; leaving both refresh switches on can cause competing changes, and leaving both off means no refresh switch.</p>
+                        </div>
+                        <div class="field-full">
                             <label for="plex-host">
                                 Plex server address
                             </label>

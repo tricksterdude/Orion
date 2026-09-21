@@ -213,6 +213,58 @@ print("✓ Playback ending restores StreamGaffer's cinema session")
 
 provider.stop()
 
+class FakeConfiguration:
+
+    def __init__(self, owner):
+        self.owner = owner
+
+    def read(self, kind):
+        assert kind == "media"
+        return {"playback": {"emby_display_control": self.owner}}
+
+
+for owner, expected in (("emby", True), ("streamgaffer", False)):
+    ownership_controller = FakeController()
+    ownership_controller.session = session_of([video(), audio()])
+    ownership_requests = []
+    ownership_provider = EmbyPlaybackProvider(
+        object(),
+        ownership_requests.append,
+        controller=ownership_controller,
+        configuration=FakeConfiguration(owner),
+        poll_seconds=0.01,
+    )
+    ownership_provider.start()
+    assert wait_for(lambda: len(ownership_requests) == 1)
+    assert ownership_requests[0].display_refresh_managed is expected
+    ownership_provider.stop()
+
+print("✓ Emby playback carries the saved display ownership choice")
+
+for client, expected in (
+    ("Emby Windows", True),
+    ("Emby Web", False),
+    ("Unknown client", False),
+):
+    client_controller = FakeController()
+    client_controller.session = session_of(
+        [video(), audio()], Client=client
+    )
+    client_requests = []
+    client_provider = EmbyPlaybackProvider(
+        object(),
+        client_requests.append,
+        controller=client_controller,
+        configuration=FakeConfiguration("emby"),
+        poll_seconds=0.01,
+    )
+    client_provider.start()
+    assert wait_for(lambda: len(client_requests) == 1)
+    assert client_requests[0].display_refresh_managed is expected
+    client_provider.stop()
+
+print("✓ Emby refresh ownership applies only to recognised desktop clients")
+
 # ---- Picture: Dolby Vision, HDR10, HDR10+, HLG, SDR -----------------
 
 hdr10 = request_of(
