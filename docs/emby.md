@@ -96,13 +96,24 @@ reported as HDR or Dolby Vision.
 ### How Atmos and DTS:X are recognised
 
 Emby has **no** field that says a track is Atmos or DTS:X (Jellyfin has
-`AudioSpatialFormat`; Emby's API description has nothing like it). StreamGaffer
-therefore reports Dolby Atmos or DTS:X only when the playing track's own
-description says so, as a whole word, in `Profile` (for example
-`Dolby TrueHD + Dolby Atmos`) or Emby's `DisplayTitle`. It does not guess from
-the codec alone (TrueHD and E-AC-3 are often plain 5.1/7.1, and DTS-HD MA is not
-DTS:X), and it ignores the free-text `Title` tag, which a release can set to
-anything. If Emby does not say it, the record does not claim it.
+`AudioSpatialFormat`; Emby's API description has nothing like it). Worse, on a
+real TrueHD Atmos film in a real Emby library, Emby left `Profile` **empty**:
+the only place the word "Atmos" appeared was the track's own name, for example
+`TrueHD Atmos 7.1 / 2781 kbps / Lossless`. So StreamGaffer reads the playing
+track's own text (`Profile`, Emby's `DisplayTitle` and the track name `Title`) as
+whole words, and reports Dolby Atmos or DTS:X only when **the codec can really
+carry that format**:
+
+- Dolby Atmos: the track's codec must be TrueHD or E-AC-3 (the only codecs
+  Atmos rides on).
+- DTS:X: the track's codec must be DTS.
+
+It never guesses from the codec alone (TrueHD and E-AC-3 are often plain
+5.1/7.1, and DTS-HD MA is not DTS:X), ignores an "Atmos" label on an AC3, AAC or
+PCM track, and ignores look-alikes and denials such as "Atmosphere", "non-Atmos"
+or "no Atmos". A track name is written by whoever made the file, so a wrong label
+on a genuine Atmos-capable codec would still be believed; if Emby's text does not
+say it, the record does not claim it.
 
 ## What has and has not been verified
 
@@ -112,6 +123,13 @@ anything. If Emby does not say it, the record does not claim it.
 - Covered by tests with pretend Emby replies: every case in the table, transcoded
   audio and video, several audio tracks, several versions of one title, and
   the Jellyfin/Emby mix-up warnings, in both directions.
-- Not yet confirmed here: a genuine Atmos or DTS:X title playing in Emby. Until
-  that has been played and read back, treat Atmos/DTS:X detection for Emby as
-  unproven; it fails safe (no claim) rather than over-claiming.
+- Live playback (21 September 2026, Emby for Windows playing a TrueHD Atmos +
+  Dolby Vision film from an Emby container): the session was detected as source
+  Emby, the display switched to 3840x2160 @ 23 Hz and everything was restored
+  afterwards, and the picture (Dolby Vision, 10-bit, 23.976 fps) and the audio
+  codec and layout (TrueHD 7.1) were recorded correctly. The first version did
+  **not** recognise the Atmos (Emby leaves `Profile` empty; see above), so
+  Windows spatial audio was not switched and the receiver showed DTS. The
+  track-name rule above is the fix for that.
+- Still to confirm live after that fix: the receiver showing Dolby Atmos for the
+  same film.

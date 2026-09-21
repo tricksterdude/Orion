@@ -32,13 +32,13 @@ The current-build validation must confirm:
 - repair, upgrade, rollback/failure handling, and uninstall affect only the packaged installation and do not disturb the cinema source runtime; and
 - Docker-backed service checks are judged only after Docker Desktop's Linux engine is running; testers can use `scripts/tester-wait-for-docker.cmd` when needed.
 
-**Current next milestone:** the narrow LG + Denon/Marantz community-testing round. The Kodi reliability, capability-driven results and Emby provider milestones are complete (Emby's live Atmos/DTS:X read-back is still to be confirmed with a real title; see `docs/emby.md`). MPC-HC/VLC are the next players. Yamaha real-hardware verification and a genuinely verified output-signal step remain later roadmap items.
+**Current next milestone:** the narrow LG + Denon/Marantz community-testing round. The Kodi reliability, capability-driven results and Emby provider milestones are complete (Emby was live-tested on 21 September 2026: detection, display switch and restore worked; the Atmos read-back needed the track-name fix, whose receiver result is still to be confirmed; see `docs/emby.md`). MPC-HC/VLC are the next players. Yamaha real-hardware verification and a genuinely verified output-signal step remain later roadmap items.
 
 ## 1. More players/platforms to support
 
 | Player | Why it's worth it | Technical notes |
 |---|---|---|
-| **Emby** ✅ | Same API family as Jellyfin (Jellyfin was forked from it), so the local-session-matching pattern was reused | Built and tested (`docs/emby.md`). Not a copy of Jellyfin: checked against Emby Server 4.10's own API description, Emby uses `X-Emby-Token`, names Dolby Vision through `ExtendedVideoType`, and has no `AudioSpatialFormat`, so Atmos/DTS:X is read only from the track's own `Profile`/`DisplayTitle` text. Emby and Jellyfin both default to port 8096; StreamGaffer warns when a saved address is answered by the other server |
+| **Emby** ✅ | Same API family as Jellyfin (Jellyfin was forked from it), so the local-session-matching pattern was reused | Built and tested (`docs/emby.md`). Not a copy of Jellyfin: checked against Emby Server 4.10's own API description, Emby uses `X-Emby-Token`, names Dolby Vision through `ExtendedVideoType`, and has no `AudioSpatialFormat`, so Atmos/DTS:X is read only from the track's own text (`Profile`, `DisplayTitle` or the track name) and only when the codec can carry it; Emby leaves `Profile` empty for TrueHD/E-AC-3, so the track name is often the only evidence. Emby and Jellyfin both default to port 8096; StreamGaffer warns when a saved address is answered by the other server |
 | **MPC-HC / MPC-BE** | Classic videophile HTPC player, especially paired with madVR. Real, active community | Has an official built-in web interface. Much safer than the Stremio approach |
 | **VLC** | Widely installed as a fallback and used as a primary player by some | Has an official built-in web interface (`--extraintf http`) |
 | **mpv** | The power-user/reference-quality pick, often used with HDR tone-mapping configurations | No official remote API by default — investigate before committing |
