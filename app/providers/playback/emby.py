@@ -225,29 +225,53 @@ class EmbyPlaybackProvider(PlaybackProvider):
 
     # Emby (checked against Emby Server 4.10's own API description) has
     # no field that says a track is Atmos or DTS:X - unlike Jellyfin's
-    # AudioSpatialFormat. What it does return is ffprobe-style text on
-    # the track: "Profile" (e.g. "Dolby TrueHD + Dolby Atmos") and the
-    # server-built "DisplayTitle". Immersive audio is claimed only when
-    # one of those two says so as a whole word. A bare codec (truehd,
-    # eac3, dts) never counts - TrueHD and E-AC-3 are just as often plain
-    # 5.1/7.1 - and the free-text "Title" tag is ignored, since a muxer
-    # or release group can write anything there.
-    IMMERSIVE_TEXT_FIELDS = ("Profile", "DisplayTitle")
-    ATMOS_PATTERN = re.compile(r"\batmos\b")
-    DTSX_PATTERN = re.compile(r"\bdts[\s:\-]?x\b")
+    # AudioSpatialFormat - and, confirmed on a real TrueHD Atmos remux
+    # in a real Emby library, it leaves "Profile" empty for TrueHD and
+    # E-AC-3 tracks. The only place the word Atmos appeared was the
+    # track's own name ("Title", written by the release), e.g.
+    # "TrueHD Atmos 7.1 / 2781 kbps / Lossless".
+    #
+    # So the track's own text - Profile, the server-built DisplayTitle
+    # and that name - is read as whole words, and only counts when the
+    # track's codec can actually carry the format: Atmos rides only on
+    # TrueHD or E-AC-3, DTS:X only on DTS. A bare codec never counts by
+    # itself (TrueHD and E-AC-3 are as often plain 5.1/7.1), and an
+    # "Atmos" label on an AC3, AAC or PCM track, or "no Atmos" /
+    # "non-Atmos", is ignored.
+    IMMERSIVE_TEXT_FIELDS = ("Profile", "DisplayTitle", "Title")
+    ATMOS_CODECS = {"truehd", "eac3", "ec3"}
+    DTSX_CODECS = {"dts", "dca"}
+    ATMOS_PATTERN = re.compile(
+        r"(?<!non-)(?<!non )(?<!no )(?<!without )\batmos\b"
+    )
+    DTSX_PATTERN = re.compile(
+        r"(?<!non-)(?<!non )(?<!no )(?<!without )"
+        r"\bdts[\s:\-]?x\b"
+    )
 
     @classmethod
     def _immersive_audio(cls, audio_stream):
 
+        codec = re.sub(
+            r"[\s_\-]",
+            "",
+            str(audio_stream.get("Codec") or "").casefold(),
+        )
         text = " ".join(
             str(audio_stream.get(field) or "")
             for field in cls.IMMERSIVE_TEXT_FIELDS
         ).casefold()
 
-        if cls.ATMOS_PATTERN.search(text):
+        if (
+            codec in cls.ATMOS_CODECS
+            and cls.ATMOS_PATTERN.search(text)
+        ):
             return "Dolby Atmos"
 
-        if cls.DTSX_PATTERN.search(text):
+        if (
+            codec in cls.DTSX_CODECS
+            and cls.DTSX_PATTERN.search(text)
+        ):
             return "DTS:X"
 
         return None

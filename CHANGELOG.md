@@ -48,6 +48,14 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Fixed
 
+- Emby: a TrueHD Atmos film played in Emby for Windows was recorded as plain
+  TrueHD, so Windows spatial audio was never switched and the receiver showed
+  DTS. Found in the first real playback test: Emby leaves the `Profile` field
+  empty for TrueHD and E-AC-3 tracks, and the word "Atmos" appears only in the
+  track's own name (for example `TrueHD Atmos 7.1 / 2781 kbps / Lossless`).
+  StreamGaffer now also reads the track name, but only trusts Atmos on a
+  TrueHD or E-AC-3 track and DTS:X on a DTS track, and ignores look-alikes and
+  denials such as "Atmosphere", "non-Atmos" or "no Atmos".
 - Display targeting now fails closed when Windows duplicates multiple active
   physical screens onto one display source. Setup explains that Windows must
   use Extend before that cinema screen can be selected.
@@ -69,8 +77,9 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   channels, judging picture and sound separately when Emby transcodes. Field
   names were checked against a real Emby Server 4.10, not assumed from
   Jellyfin: Emby has no `AudioSpatialFormat`, so Dolby Atmos or DTS:X is
-  reported only when the playing track's own `Profile` or `DisplayTitle`
-  says so, never from a codec alone. The API key is stored encrypted like the
+  reported only when the playing track's own text (`Profile`, `DisplayTitle` or
+  the track name) says so and the codec can carry it, never from a codec alone.
+  The API key is stored encrypted like the
   Jellyfin key and is sent only in Emby's `X-Emby-Token` header. Emby has
   entries in Setup, Settings and the first-run walkthrough; see `docs/emby.md`.
 - Setup and Settings warn in plain words when the saved Jellyfin address is

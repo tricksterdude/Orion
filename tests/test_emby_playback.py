@@ -397,24 +397,123 @@ for plain in (
     plain_request = request_of(session_of([video(), plain]))
     assert plain_request.immersive_audio is None, plain
 
-# A bare word that only contains the letters is not the format, and a
-# free-text muxer Title tag is not evidence either.
-lookalike = request_of(
-    session_of(
-        [
-            video(),
-            audio(
-                DisplayTitle="English (TRUEHD 7.1) Atmosphere Mix",
-                Title="Atmos rip by somebody",
-            ),
-        ]
-    )
+# The real case (21 September 2026, a real TrueHD Atmos remux in a real
+# Emby 4.10 library): Emby left Profile EMPTY, and the only place the
+# word Atmos appeared was the track's own name. Reading only Profile and
+# DisplayTitle missed it, so Windows spatial audio was never switched and
+# the receiver showed DTS. The track name counts, when the codec fits.
+REAL_ATMOS_STREAMS = [
+    video(),
+    audio(
+        index=1,
+        Codec="truehd",
+        Profile=None,
+        Title="TrueHD Atmos 7.1 / 2781 kbps / Lossless",
+        DisplayTitle="English (TRUEHD 7.1)",
+    ),
+    audio(
+        index=2,
+        Codec="eac3",
+        Profile=None,
+        Channels=6,
+        ChannelLayout="5.1",
+        Title="Dolby Atmos 5.1 / 1024 kbps / Compatibility",
+    ),
+    audio(
+        index=3,
+        Codec="ac3",
+        Profile=None,
+        Channels=2,
+        ChannelLayout="stereo",
+        Title="Commentary by co-directors Phil Lord and Christopher Miller",
+    ),
+]
+
+real_atmos = request_of(
+    session_of(REAL_ATMOS_STREAMS, PlayState={"AudioStreamIndex": 1})
 )
-assert lookalike.immersive_audio is None
+assert real_atmos.immersive_audio == "Dolby Atmos"
+assert real_atmos.audio_codec == "truehd"
+
+compat_track = request_of(
+    session_of(REAL_ATMOS_STREAMS, PlayState={"AudioStreamIndex": 2})
+)
+assert compat_track.immersive_audio == "Dolby Atmos"
+assert compat_track.audio_codec == "eac3"
+
+commentary = request_of(
+    session_of(REAL_ATMOS_STREAMS, PlayState={"AudioStreamIndex": 3})
+)
+# The stereo commentary track playing is not Atmos, even though the
+# film's other tracks are.
+assert commentary.immersive_audio is None
+assert commentary.audio_codec == "ac3"
 
 print(
-    "✓ Atmos is never guessed from a codec, a look-alike word or a "
-    "free-text tag"
+    "✓ A real Atmos remux (empty Profile, Atmos only in the track name) "
+    "is recognised, per track"
+)
+
+# The label only counts when the codec can carry it: Atmos rides on
+# TrueHD or E-AC-3 only, DTS:X on DTS only.
+for wrong_codec in ("ac3", "aac", "pcm_s24le", "flac", "dts", "opus", ""):
+    mislabeled = request_of(
+        session_of(
+            [video(), audio(Codec=wrong_codec, Title="Dolby Atmos 7.1")]
+        )
+    )
+    assert mislabeled.immersive_audio is None, wrong_codec
+
+for wrong_codec in ("truehd", "eac3", "ac3", "aac"):
+    mislabeled = request_of(
+        session_of(
+            [video(), audio(Codec=wrong_codec, Title="DTS:X 7.1")]
+        )
+    )
+    assert mislabeled.immersive_audio is None, wrong_codec
+
+# Codec spellings that mean the same thing.
+for spelling in ("EAC3", "eac3", "E-AC-3", "ec3", "TrueHD"):
+    spelled = request_of(
+        session_of(
+            [video(), audio(Codec=spelling, Title="Atmos 7.1")]
+        )
+    )
+    assert spelled.immersive_audio == "Dolby Atmos", spelling
+
+for spelling in ("dts", "DTS", "dca"):
+    spelled = request_of(
+        session_of(
+            [video(), audio(Codec=spelling, Title="DTS-X 7.1")]
+        )
+    )
+    assert spelled.immersive_audio == "DTS:X", spelling
+
+print("✓ A label only counts when the codec can really carry that format")
+
+# A word that merely contains the letters, or a denial, is not the format.
+for text in (
+    "English (TRUEHD 7.1) Atmosphere Mix",
+    "TrueHD 7.1 (non-Atmos)",
+    "TrueHD 7.1 non Atmos",
+    "TrueHD 7.1 - no Atmos",
+    "TrueHD 7.1 without Atmos",
+):
+    denied = request_of(
+        session_of([video(), audio(Codec="truehd", Title=text)])
+    )
+    assert denied.immersive_audio is None, text
+
+    denied_display = request_of(
+        session_of(
+            [video(), audio(Codec="truehd", DisplayTitle=text)]
+        )
+    )
+    assert denied_display.immersive_audio is None, text
+
+print(
+    "✓ Look-alike words and 'no Atmos' / 'non-Atmos' are never "
+    "mistaken for Atmos"
 )
 
 # ---- Transcoding is judged separately for video and audio ----------
