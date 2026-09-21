@@ -74,6 +74,48 @@ If Emby runs in Docker on this PC, a player on this PC reaches it through the
 Docker network and no longer looks local, so it is recognised by its device
 name instead. A phone or tablet elsewhere in the house is never picked up.
 
+## Set up Emby for Windows for the right sound
+
+The Emby app on this PC (Emby for Windows, from the Microsoft Store) decides how
+sound reaches the receiver, and its default is not what a home cinema wants.
+Live testing on 21 September 2026 (Windows, a Denon receiver over HDMI) showed:
+
+- **With Emby's default audio** the app decodes the sound itself and hands
+  Windows plain PCM. The receiver then showed whatever Windows was set to (for
+  example "DTS:X MSTR" for an ordinary Dolby Digital Plus film, or "MULTI CH IN"
+  for an Atmos film after StreamGaffer switched Windows to Dolby Atmos), never the
+  film's real format. Changing the audio track during a movie also lost the
+  sound.
+- **After turning on exclusive audio and the passthrough options** for the
+  formats the receiver supports (in the app under Emby Windows Settings, then
+  **Video Player**) the receiver showed each film's real format: Dolby Digital
+  Plus for a Dolby Digital Plus 5.1 film, TrueHD for a TrueHD 5.1 film and Dolby
+  Atmos for a TrueHD Atmos film, and it followed the audio track when it was
+  changed mid-movie. Setting names can differ between app versions.
+
+Recommended:
+
+1. In Emby for Windows, **Video Player**: turn on exclusive audio and the
+   passthrough options for the formats your receiver supports. While a film
+   plays, other Windows sounds will not come out of that output.
+2. Leave Emby's own **Display Control** (its refresh-rate switching) **off**, so
+   StreamGaffer is the only thing switching and restoring the display.
+   StreamGaffer cannot see that setting: it lives inside the Emby app, and
+   Emby's server does not report it (unlike Kodi, whose own switching setting
+   StreamGaffer can read and then stands aside). For Emby, StreamGaffer always
+   switches the display itself, so if Emby's switching is on as well, the two can
+   compete.
+3. In StreamGaffer **Setup**, set Windows spatial audio to **Guided**. With
+   passthrough the receiver decodes the film itself, so Windows' Dolby or DTS
+   setting is not involved. StreamGaffer cannot see whether the Emby app is
+   passing sound through, and changing Windows audio after playback has begun can
+   interrupt an app that is holding the audio device. (Automatic mode did not
+   break the live test, but it is not needed.)
+
+StreamGaffer records the audio track that is playing when the movie starts. A
+track changed later in the movie is not followed, so Playback History can show
+the starting track while the receiver (correctly) shows the new one.
+
 ## What StreamGaffer reads
 
 Field names were checked against the API description published by a real Emby
@@ -123,13 +165,23 @@ say it, the record does not claim it.
 - Covered by tests with pretend Emby replies: every case in the table, transcoded
   audio and video, several audio tracks, several versions of one title, and
   the Jellyfin/Emby mix-up warnings, in both directions.
-- Live playback (21 September 2026, Emby for Windows playing a TrueHD Atmos +
-  Dolby Vision film from an Emby container): the session was detected as source
-  Emby, the display switched to 3840x2160 @ 23 Hz and everything was restored
-  afterwards, and the picture (Dolby Vision, 10-bit, 23.976 fps) and the audio
-  codec and layout (TrueHD 7.1) were recorded correctly. The first version did
-  **not** recognise the Atmos (Emby leaves `Profile` empty; see above), so
-  Windows spatial audio was not switched and the receiver showed DTS. The
-  track-name rule above is the fix for that.
-- Still to confirm live after that fix: the receiver showing Dolby Atmos for the
-  same film.
+- Live playback (21 September 2026, Emby for Windows against an Emby container,
+  a Denon receiver over HDMI, several films of 30 to 60 seconds each). Every
+  session was detected as source Emby, the display switched to the film's rate
+  (23 Hz) and display, audio and receiver were restored afterwards, and picture
+  details (Dolby Vision, HDR, resolution, 23.976 fps) and the audio codec and
+  layout were recorded correctly.
+  - The first version did **not** recognise the Atmos (Emby leaves `Profile`
+    empty; see above), so Windows spatial audio was not switched and the receiver
+    showed DTS. The track-name rule above fixed the recognition: both Atmos films
+    were then recorded as Dolby Atmos, while a Dolby Digital Plus 5.1 film and a
+    TrueHD 5.1 film were correctly not called Atmos.
+  - Recognition alone did not put the right format on the receiver, because the
+    app was decoding the sound itself. With exclusive audio and passthrough on in
+    the app (see above) the receiver showed Dolby Digital Plus, TrueHD and Dolby
+    Atmos for those films, and followed the track when it was changed mid-movie.
+- Not verified: a DTS, DTS-HD or DTS:X title; a natively installed Emby server
+  (only the container was used); other Emby apps (browser, phone, TV); other
+  receivers; and StreamGaffer detecting whether the Emby app is passing sound
+  through (today that is the Guided setting above, chosen by you).
+- Not built: following an audio track changed after the movie has started.
