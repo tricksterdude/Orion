@@ -127,6 +127,9 @@ class OrionRuntime:
 
         self.playback_requests = Queue()
         self.provider_stop_event = Event()
+        self.pending_stop_deadline = None
+        self.current_content_type = None
+        self.last_request_received_at = None
 
         self.api = OrionAPIServer(
             self.playback_received
@@ -159,6 +162,7 @@ class OrionRuntime:
     def next_playback_request(self):
 
         latest = None
+        received_at_latest = None
         now = time.monotonic()
 
         try:
@@ -175,10 +179,121 @@ class OrionRuntime:
                 ):
 
                     latest = request
+                    received_at_latest = received_at
 
         except Empty:
 
+            if latest is not None:
+                self.last_request_received_at = received_at_latest
             return latest
+
+    def _stop_grace_seconds(self):
+
+        manager = getattr(self, "media_manager", None)
+        if manager is not None:
+            return manager.stop_grace_seconds(
+                getattr(self, "current_content_type", None)
+            )
+
+        # Older test doubles may construct a runtime without its manager.
+        from app.playback.grace import STOP_GRACE_FIELDS
+
+        field = {
+            "episode": "episode_stop_grace_seconds",
+            "movie": "movie_stop_grace_seconds",
+        }.get(
+            getattr(self, "current_content_type", None),
+            "unknown_stop_grace_seconds",
+        )
+        return STOP_GRACE_FIELDS[field][1]
+
+    def _advance_playback(
+        self,
+        playback,
+        provider_stopped,
+        request,
+        session_active,
+        cinema_active,
+        now,
+    ):
+
+        deadline = getattr(self, "pending_stop_deadline", None)
+        request_received_at = getattr(
+            self, "last_request_received_at", None
+        )
+
+        # A request that arrived after the deadline starts a fresh
+        # session. One received before it retains all recovery points,
+        # even if the one-second loop processes it a little later.
+        if (
+            session_active
+            and deadline is not None
+            and now >= deadline
+            and (
+                request is None
+                or request_received_at is None
+                or request_received_at > deadline
+            )
+        ):
+            self.stop_playback_session()
+            session_active = False
+            cinema_active = False
+            self.current_content_type = None
+            self.pending_stop_deadline = None
+            deadline = None
+
+        if request is not None:
+            self.pending_stop_deadline = None
+
+            if not session_active:
+                self.start_playback_session()
+                session_active = True
+                cinema_active = False
+
+            if cinema_active:
+                cinema_active = self.continue_cinema_session(request)
+            else:
+                cinema_active = self.begin_cinema_session(request)
+
+            content_type = getattr(request, "content_type", None)
+            self.current_content_type = (
+                content_type
+                if content_type in {"episode", "movie"}
+                else None
+            )
+            return session_active, cinema_active
+
+        if playback["started"] and deadline is not None:
+            self.pending_stop_deadline = None
+            return session_active, cinema_active
+
+        if session_active and (playback["stopped"] or provider_stopped):
+            if deadline is None:
+                deadline = now + self._stop_grace_seconds()
+                self.pending_stop_deadline = deadline
+                print(
+                    "Playback stop reported; waiting "
+                    f"{self._stop_grace_seconds()} seconds for a "
+                    "resume or next title."
+                )
+
+        elif playback["started"] and not session_active:
+            self.start_playback_session()
+            session_active = True
+            cinema_active = False
+
+        if (
+            session_active
+            and deadline is not None
+            and now >= deadline
+        ):
+            self.stop_playback_session()
+            session_active = False
+            cinema_active = False
+            self.current_content_type = None
+            self.pending_stop_deadline = None
+
+        return session_active, cinema_active
 
     def clear_playback_requests(self):
 
@@ -1006,22 +1121,44 @@ class OrionRuntime:
             )
         )
 
-        if checkpoint_was_pending:
+        display_intentionally_retained = False
 
+        restore_preference = getattr(
+            getattr(self, "media_manager", None),
+            "restore_desktop_enabled",
+            None,
+        )
+        keep_display = (
+            reason == "player"
+            and callable(restore_preference)
+            and restore_preference() is False
+        )
+
+        if checkpoint_was_pending and keep_display:
+            # Release only after normal playback. If clearing the
+            # checkpoint fails, restore instead so startup recovery
+            # never mistakes an intentional retained mode for a crash.
+            display_intentionally_retained = self.restore.release()
+            restored = (
+                True if display_intentionally_retained
+                else self.restore.restore()
+            )
+        elif checkpoint_was_pending:
             restored = self.restore.restore()
-
         else:
-
             restored = True
 
         self.display_checkpoint_ready = False
         self.player_managed_display = False
 
-        self._record_history(
-            "attach_display_restoration",
-            restored,
-            checkpoint_was_pending,
-        )
+        if display_intentionally_retained:
+            self._record_history("attach_display_retained")
+        else:
+            self._record_history(
+                "attach_display_restoration",
+                restored,
+                checkpoint_was_pending,
+            )
 
         audio_restored = True
         spatial_audio = getattr(
@@ -1063,7 +1200,11 @@ class OrionRuntime:
                 "The AVR recovery checkpoint was retained for the next StreamGaffer startup."
             )
 
-        if restored and checkpoint_was_pending:
+        if display_intentionally_retained:
+
+            print("✓ Playback display mode retained by Setup preference")
+
+        elif restored and checkpoint_was_pending:
 
             print(
                 "✓ Desktop display mode restored"
@@ -1119,7 +1260,9 @@ class OrionRuntime:
                 receiver_restored
             )
 
-        self.history.finish(restored)
+        self.history.finish(
+            None if display_intentionally_retained else restored
+        )
         self.engine.playback_stopped()
 
         self.clear_playback_requests()
@@ -1214,6 +1357,9 @@ class OrionRuntime:
 
         if startup_recovery["status"] == "active":
 
+            self.current_content_type = getattr(
+                startup_recovery["request"], "content_type", None
+            )
             cinema_active = self.resume_playback_session(
                 startup_recovery["request"]
             )
@@ -1241,55 +1387,15 @@ class OrionRuntime:
 
                     self.provider_stop_event.clear()
 
-                if (
-                    (
-                        playback["stopped"]
-                        or provider_stopped
-                    )
-                    and session_active
-                ):
-
-                    self.stop_playback_session()
-
-                    session_active = False
-                    cinema_active = False
-
-                elif (
-                    playback["started"]
-                    and not session_active
-                ):
-
-                    self.start_playback_session()
-
-                    session_active = True
-                    cinema_active = False
-
                 request = self.next_playback_request()
-
-                if request is not None:
-
-                    if not session_active:
-
-                        self.start_playback_session()
-
-                        session_active = True
-                        cinema_active = False
-
-                    if cinema_active:
-
-                        cinema_active = (
-                            self.continue_cinema_session(
-                                request
-                            )
-                        )
-
-                    else:
-
-                        cinema_active = (
-                            self.begin_cinema_session(
-                                request
-                            )
-                        )
+                session_active, cinema_active = self._advance_playback(
+                    playback,
+                    provider_stopped,
+                    request,
+                    session_active,
+                    cinema_active,
+                    time.monotonic(),
+                )
 
                 if session_active:
 

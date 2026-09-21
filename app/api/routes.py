@@ -68,6 +68,7 @@ from app.nuvio_bridge import nuvio_aiostreams_bridge
 from app.onboarding import OnboardingAssistant, OnboardingError
 from app.output_signal import OutputSignalReadModel
 from app.playback.history import PlaybackHistory
+from app.playback.grace import STOP_GRACE_FIELDS
 from app.playback.analysis_status import (
     playback_analysis_status,
 )
@@ -1606,6 +1607,16 @@ def setup_save_route():
                         )
                         == "on"
                     ),
+                    **{
+                        field: request.form.get(
+                            field,
+                            current["media"]["playback"].get(
+                                field, default
+                            ),
+                        )
+                        for field, (_label, default, _maximum)
+                        in STOP_GRACE_FIELDS.items()
+                    },
                     "jellyfin_host": request.form.get(
                         "jellyfin_host",
                         "",

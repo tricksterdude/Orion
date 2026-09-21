@@ -144,6 +144,7 @@ telemetry.consume(
 assert wait_for(lambda: len(requests) == 1)
 request = requests[0]
 assert request.source == "Nuvio via AIOStreams"
+assert request.content_type == "movie"
 assert request.fps == 23.976
 assert request.resolution == "3840x2160"
 assert request.immersive_audio == "Dolby Atmos"
@@ -215,6 +216,7 @@ telemetry.consume(
 )
 
 assert wait_for(lambda: len(requests) == 2)
+assert requests[1].content_type == "episode"
 assert stops == []
 
 # Nuvio can report completion for the old player after the new episode

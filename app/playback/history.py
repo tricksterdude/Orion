@@ -900,6 +900,22 @@ class PlaybackHistory:
                     "StreamGaffer had not made a reversible AVR change.",
                 )
 
+    def attach_display_retained(self):
+
+        if self.current is None:
+            return
+
+        self._display_restoration_recorded = True
+        self._add_timeline_event(
+            "restoration",
+            "skipped",
+            "Playback display mode retained",
+            (
+                "Setup is configured to keep the playback display mode "
+                "after a normal stop. The recovery point was cleared."
+            ),
+        )
+
     def attach_display_restoration(self, restored, required):
 
         if self.current is None:

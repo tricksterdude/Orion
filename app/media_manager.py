@@ -1,4 +1,5 @@
 from app.media_profile import MediaProfile
+from app.playback.grace import STOP_GRACE_FIELDS
 
 
 class MediaManager:
@@ -44,3 +45,21 @@ class MediaManager:
         return self.profile.playback[
             "restore_desktop_after_playback"
         ]
+
+    def stop_grace_seconds(self, content_type):
+
+        field = {
+            "episode": "episode_stop_grace_seconds",
+            "movie": "movie_stop_grace_seconds",
+        }.get(content_type, "unknown_stop_grace_seconds")
+        _, default, maximum = STOP_GRACE_FIELDS[field]
+        value = self.profile.playback.get(field, default)
+
+        if (
+            isinstance(value, int)
+            and not isinstance(value, bool)
+            and 1 <= value <= maximum
+        ):
+            return value
+
+        return default

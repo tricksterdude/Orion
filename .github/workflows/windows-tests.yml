@@ -128,6 +128,7 @@ jobs:
             "tests/test_playback_history.py",
             "tests/test_playback_history_page.py",
             "tests/test_playback_cycle.py",
+            "tests/test_display_restoration_grace.py",
             "tests/test_runtime_recovery.py",
             "tests/test_playback_recovery_manager.py",
             "tests/test_service_details_page.py",

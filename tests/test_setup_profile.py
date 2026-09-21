@@ -96,6 +96,34 @@ with TemporaryDirectory() as directory:
 
     print("✓ Valid profile saved, verified and backed up")
 
+    adjustable = json.loads(json.dumps(PROFILE))
+    adjustable["media"]["playback"].update({
+        "episode_stop_grace_seconds": 75,
+        "movie_stop_grace_seconds": 7,
+        "unknown_stop_grace_seconds": 45,
+    })
+    validated = manager.validate(adjustable)
+    assert validated["media"]["playback"]["episode_stop_grace_seconds"] == 75
+    assert validated["media"]["playback"]["movie_stop_grace_seconds"] == 7
+    assert validated["media"]["playback"]["unknown_stop_grace_seconds"] == 45
+
+    for field in (
+        "episode_stop_grace_seconds",
+        "movie_stop_grace_seconds",
+        "unknown_stop_grace_seconds",
+    ):
+        for invalid in (0, -1, 999, "2.5", "bad", True):
+            rejected = json.loads(json.dumps(adjustable))
+            rejected["media"]["playback"][field] = invalid
+            try:
+                manager.validate(rejected)
+            except SetupProfileError:
+                pass
+            else:
+                raise AssertionError((field, invalid))
+
+    print("✓ Grace waits are saved as bounded whole seconds")
+
     exported = manager.export_text()
     exported_data = json.loads(exported)
 

@@ -659,9 +659,10 @@
                             StreamGaffer switches a
                             <span class="desktop-refresh-guidance-value">{{ profile.media.display.desktop_refresh_rate }}</span>
                             Hz desktop to the stream's native rate during
-                            playback, then restores
+                            playback. When restoration is enabled, it waits
+                            for the period below and then restores
                             <span class="desktop-refresh-guidance-value">{{ profile.media.display.desktop_refresh_rate }}</span>
-                            Hz afterwards. A refresh-only change may use QMS
+                            Hz unless playback resumes. A refresh-only change may use QMS
                             when the complete HDMI chain supports it, but StreamGaffer
                             does not claim that QMS was used.
                         </p>
@@ -673,6 +674,61 @@
                             >
                             Restore desktop after playback
                         </label>
+                        <p class="hint field-full">
+                            When off, StreamGaffer leaves the playback display
+                            mode after a normal stop. An active session still
+                            restores its saved display, audio and receiver state
+                            on shutdown or interrupted-session recovery.
+                        </p>
+                        <div>
+                            <label for="episode-stop-grace">
+                                TV episode wait (seconds)
+                            </label>
+                            <input
+                                id="episode-stop-grace"
+                                type="number"
+                                name="episode_stop_grace_seconds"
+                                min="1"
+                                max="180"
+                                step="1"
+                                value="{{ profile.media.playback.get('episode_stop_grace_seconds', 30) }}"
+                            >
+                        </div>
+                        <div>
+                            <label for="movie-stop-grace">
+                                Movie wait (seconds)
+                            </label>
+                            <input
+                                id="movie-stop-grace"
+                                type="number"
+                                name="movie_stop_grace_seconds"
+                                min="1"
+                                max="60"
+                                step="1"
+                                value="{{ profile.media.playback.get('movie_stop_grace_seconds', 5) }}"
+                            >
+                        </div>
+                        <div>
+                            <label for="unknown-stop-grace">
+                                Type unavailable wait (seconds)
+                            </label>
+                            <input
+                                id="unknown-stop-grace"
+                                type="number"
+                                name="unknown_stop_grace_seconds"
+                                min="1"
+                                max="180"
+                                step="1"
+                                value="{{ profile.media.playback.get('unknown_stop_grace_seconds', 8) }}"
+                            >
+                        </div>
+                        <p class="hint field-full">
+                            Direct Stremio AIOStreams and UsenetStreamer playback
+                            currently use the type unavailable wait. Nuvio, Emby,
+                            Jellyfin, Plex and Kodi use episode or movie waits
+                            when the player reports a type. New values take
+                            effect after StreamGaffer restarts.
+                        </p>
                         <label class="choice">
                             <input
                                 type="checkbox"

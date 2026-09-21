@@ -181,7 +181,8 @@ class NuvioPlaybackProvider(PlaybackProvider):
             try:
                 technical = self.probe.analyse(selected)
                 request = self._request_from_technical(
-                    technical
+                    technical,
+                    content_type=selected.get("content_type"),
                 )
             except Exception as error:
                 self._publish_analysis_status("failed")
@@ -229,7 +230,7 @@ class NuvioPlaybackProvider(PlaybackProvider):
             return
 
     @staticmethod
-    def _request_from_technical(technical):
+    def _request_from_technical(technical, content_type=None):
 
         resolution = None
 
@@ -240,6 +241,11 @@ class NuvioPlaybackProvider(PlaybackProvider):
             )
 
         return PlaybackRequest(
+            content_type=(
+                "episode" if content_type == "series"
+                else "movie" if content_type == "movie"
+                else None
+            ),
             filename=technical.get("filename"),
             resolution=resolution,
             fps=technical.get("fps"),

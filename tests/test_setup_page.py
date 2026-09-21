@@ -322,6 +322,9 @@ try:
     assert "120 Hz" in page
     assert "Native — derived from stream FPS" in page
     assert 'id="display-refresh-guidance"' in page
+    assert 'name="episode_stop_grace_seconds"' in page
+    assert 'name="movie_stop_grace_seconds"' in page
+    assert 'name="unknown_stop_grace_seconds"' in page
     assert page.count(
         'class="desktop-refresh-guidance-value">120</span>'
     ) == 2
@@ -441,6 +444,9 @@ try:
         "desktop_refresh_rate": "120",
         "hdr": "on",
         "restore_desktop": "on",
+        "episode_stop_grace_seconds": "45",
+        "movie_stop_grace_seconds": "7",
+        "unknown_stop_grace_seconds": "20",
         "state_healing_enabled": "on",
         "player": "Stremio",
         "receiver": "AVR",
@@ -491,6 +497,9 @@ try:
     assert manager.saved["media"]["display"][
         "desktop_refresh_rate"
     ] == "120"
+    assert manager.saved["media"]["playback"]["episode_stop_grace_seconds"] == "45"
+    assert manager.saved["media"]["playback"]["movie_stop_grace_seconds"] == "7"
+    assert manager.saved["media"]["playback"]["unknown_stop_grace_seconds"] == "20"
     first_profile_id = manager.saved["media"][
         "active_display_profile_id"
     ]
