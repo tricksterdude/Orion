@@ -241,6 +241,25 @@ assert matched["components"]["display"]["status"] == "healthy"
 assert "final HDMI signal is not independently measured" in (
     matched["components"]["display"]["message"]
 )
+clock[0] = 114.0
+emby_display.mode.refresh = 120
+brief_restore = emby_managed.observe_once()
+assert brief_restore["components"]["display"]["status"] == "checking"
+clock[0] = 116.0
+emby_managed.end()
+assert emby_managed.get()["status"] == "inactive"
+
+emby_managed.begin(receiver={}, background=False)
+emby_managed.update_intent(
+    display_player_managed=True,
+    display_player="Emby",
+    display_fps=23.976,
+)
+first_mismatch = emby_managed.observe_once()
+assert first_mismatch["components"]["display"]["status"] == "checking"
+clock[0] = 129.0
+sustained_mismatch = emby_managed.observe_once()
+assert sustained_mismatch["components"]["display"]["status"] == "warning"
 emby_managed.end()
 
 emby_managed.begin(receiver={}, background=False)

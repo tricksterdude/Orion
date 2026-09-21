@@ -31,6 +31,7 @@ class CinemaStateMonitor:
     MISMATCH_OBSERVATIONS = 3
     MAX_ATTEMPTS = 2
     COOLDOWN_SECONDS = 30.0
+    EMBY_MISMATCH_SECONDS = 12.0
 
     _component = staticmethod(component_state)
     _safe_text = staticmethod(safe_text)
@@ -95,6 +96,7 @@ class CinemaStateMonitor:
         self._healing_active = False
         self._healing_tracking = self._empty_healing_tracking()
         self._state = self._inactive_state()
+        self._emby_mismatch_since = None
 
     @staticmethod
     def _empty_healing_tracking():
@@ -154,7 +156,6 @@ class CinemaStateMonitor:
             "display_player_managed": False,
             "display_player": None,
             "display_fps": None,
-            "display_owner_since": None,
             "audio_name": None,
             "audio_form_factor": None,
             "spatial_guid": None,
@@ -232,6 +233,7 @@ class CinemaStateMonitor:
             generation = self._generation
             self._stop_event = stop_event
             self._intent = intent
+            self._emby_mismatch_since = None
             self._healing_active = healing_active
             self._healing_tracking = self._empty_healing_tracking()
 
@@ -332,7 +334,7 @@ class CinemaStateMonitor:
                     self._intent["display"] = None
                     self._intent["display_player"] = display_player
                     self._intent["display_fps"] = display_fps
-                    self._intent["display_owner_since"] = self.clock()
+                    self._emby_mismatch_since = None
                     tracking = self._healing_tracking["display"]
                     tracking["eligible"] = False
                     tracking["signature"] = None
@@ -380,6 +382,7 @@ class CinemaStateMonitor:
                 self._stop_event.set()
             self._stop_event = None
             self._intent = self._empty_intent()
+            self._emby_mismatch_since = None
             self._healing_active = False
             self._healing_tracking = self._empty_healing_tracking()
             self._state = self._inactive_state()
@@ -392,13 +395,26 @@ class CinemaStateMonitor:
             self.observe_once(generation=generation)
             stop_event.wait(self.interval)
 
+    def _emby_mismatch_elapsed(self, generation, mismatched):
+
+        with self._lock:
+            if generation != self._generation or not self._state["active"]:
+                return 0.0
+            if not mismatched:
+                self._emby_mismatch_since = None
+                return 0.0
+            now = self.clock()
+            if self._emby_mismatch_since is None:
+                self._emby_mismatch_since = now
+            return max(0.0, now - self._emby_mismatch_since)
+
     def _observe_display(
         self,
         expected,
         player_managed=False,
         player=None,
         fps=None,
-        owner_since=None,
+        generation=None,
     ):
 
         if player_managed:
@@ -407,6 +423,8 @@ class CinemaStateMonitor:
                 observed = self._mode(self.display.current_mode())
                 observed_text = self._format_mode(observed)
             except Exception:
+                if player == "Emby":
+                    self._emby_mismatch_elapsed(generation, False)
                 return self._component(
                     "unavailable",
                     f"{player}-managed",
@@ -418,6 +436,8 @@ class CinemaStateMonitor:
                 )
 
             if observed is None:
+                if player == "Emby":
+                    self._emby_mismatch_elapsed(generation, False)
                 return self._component(
                     "unavailable",
                     f"{player}-managed",
@@ -428,6 +448,7 @@ class CinemaStateMonitor:
             if player == "Emby":
                 target = DisplayController().choose_refresh(fps)
                 if target is None:
+                    self._emby_mismatch_elapsed(generation, False)
                     return self._component(
                         "not_monitored",
                         "Emby-managed",
@@ -436,16 +457,16 @@ class CinemaStateMonitor:
                     )
                 if target is not None and observed is not None:
                     if observed["refresh"] == target:
+                        self._emby_mismatch_elapsed(generation, False)
                         return self._component(
                             "healthy",
                             f"Windows refresh {target} Hz",
                             observed_text,
                             "Windows is showing the expected refresh rate for this Emby title; the final HDMI signal is not independently measured.",
                         )
-                    if (
-                        owner_since is not None
-                        and self.clock() - owner_since >= 12
-                    ):
+                    if self._emby_mismatch_elapsed(
+                        generation, True
+                    ) >= self.EMBY_MISMATCH_SECONDS:
                         return self._component(
                             "warning",
                             f"Windows refresh {target} Hz",
@@ -456,7 +477,7 @@ class CinemaStateMonitor:
                         "checking",
                         f"Windows refresh {target} Hz",
                         observed_text,
-                        "Waiting briefly for Emby's display switch to settle.",
+                        "Waiting to see whether Emby's refresh mismatch persists.",
                     )
 
             return self._component(
@@ -778,7 +799,7 @@ class CinemaStateMonitor:
                 intent["display_player_managed"],
                 intent["display_player"],
                 intent["display_fps"],
-                intent["display_owner_since"],
+                current_generation,
             ),
             "audio": self._observe_audio(intent),
             "receiver": self._observe_receiver(intent["receiver"]),
