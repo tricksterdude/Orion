@@ -320,13 +320,34 @@ with TemporaryDirectory() as directory:
     profile.profile["media"]["playback"]["player"] = "Nuvio Desktop"
     result = checkup.run(services=services)
 
-    assert result["status"] == "warning"
-    assert find_check(result, "nuvio")["status"] == "warning"
-    assert "1.1.22" in find_check(result, "nuvio")["detail"]
+    # Nuvio installed but not open is the normal resting state between
+    # films: plain Ready, on every run, with nothing to mark as read.
+    idle_check = find_check(result, "nuvio")
+
+    assert idle_check["status"] == "healthy"
+    assert idle_check["label"] == "Ready"
+    assert "1.1.22" in idle_check["detail"]
+    assert "homepage or tray icon" in idle_check["detail"]
+    assert result["status"] == "healthy"
+    assert result["label"] == "Ready"
+    assert result["counts"]["warning"] == 0
+    assert result["has_acknowledgeable_notes"] is False
+    assert checkup.run(services=services)["status"] == "healthy"
     assert not any(
         check["id"] == "stremio"
         for check in result["checks"]
     )
+
+    print("✓ Nuvio installed but not open is plain Ready on every run")
+
+    # A version StreamGaffer has not verified is a real note, and is what
+    # "Mark notes as read" clears.
+    nuvio.supported = False
+    result = checkup.run(services=services)
+
+    assert result["status"] == "warning"
+    assert find_check(result, "nuvio")["status"] == "warning"
+    assert "1.1.22" in find_check(result, "nuvio")["detail"]
 
     assert checkup.acknowledge_notes() is True
     acknowledged = checkup.latest()
@@ -339,6 +360,7 @@ with TemporaryDirectory() as directory:
 
     print("✓ Marking real notes as read returns the headline to Ready")
 
+    nuvio.supported = True
     nuvio.running = True
     result = checkup.run(services=services)
 

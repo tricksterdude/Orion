@@ -211,17 +211,28 @@ class CinemaCheckup:
                 detail,
             )
 
+        # Installed but not open is the normal resting state between films,
+        # not something to act on, so it is plain Ready. The two real
+        # problems (unverified version, running without detection) are
+        # handled above.
         return self._check(
             "nuvio",
             "Playback",
             "Nuvio Desktop",
-            "warning",
+            "healthy",
             "Nuvio Desktop is installed and can be launched by StreamGaffer.",
-            (
-                "Automatic stream, refresh-rate and audio analysis "
-                "begins once Nuvio is launched from StreamGaffer."
+            "No action is required.",
+            " ".join(
+                part
+                for part in (
+                    detail,
+                    (
+                        "StreamGaffer starts playback detection when you "
+                        "open Nuvio from its homepage or tray icon."
+                    ),
+                )
+                if part
             ),
-            detail,
         )
 
     def _baseline_check(self, profile):
