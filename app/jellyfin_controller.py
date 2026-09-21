@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 import requests
 
 from app.local_configuration import local_configuration
+from app.media_server_identity import identify_media_server
 from app.secure_settings import SecureSettingsError, SecureSettingsStore
 
 
@@ -127,6 +128,19 @@ class JellyfinController:
             return ""
 
         return str(playback.get("jellyfin_host") or "").strip()
+
+    def configured_host(self):
+
+        return self._host()
+
+    def identify_server(self):
+        """Which server actually answers at the saved address
+        ({"kind": "Jellyfin" | "Emby", "name": ...}) or None."""
+
+        return identify_media_server(
+            self._base_url(),
+            session=self.session,
+        )
 
     def _base_url(self):
 

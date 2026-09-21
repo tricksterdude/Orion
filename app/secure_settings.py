@@ -19,6 +19,7 @@ class SecureSettingsStore:
     TMDB_API_KEY = "tmdb.api_key"
     LG_WEBOS_CLIENT_KEY = "lg_webos.client_key"
     JELLYFIN_API_KEY = "jellyfin.api_key"
+    EMBY_API_KEY = "emby.api_key"
     PLEX_TOKEN = "plex.token"
     KODI_PASSWORD = "kodi.password"
     TMDB_KEY_PATTERN = re.compile(
@@ -27,6 +28,12 @@ class SecureSettingsStore:
     )
     LG_CLIENT_KEY_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{8,256}$")
     JELLYFIN_KEY_PATTERN = re.compile(
+        r"^[0-9a-f]{32}$",
+        re.IGNORECASE,
+    )
+    # Emby API keys created in its dashboard are 32 hex characters, the
+    # same shape as Jellyfin's.
+    EMBY_KEY_PATTERN = re.compile(
         r"^[0-9a-f]{32}$",
         re.IGNORECASE,
     )
@@ -43,6 +50,7 @@ class SecureSettingsStore:
         TMDB_API_KEY,
         LG_WEBOS_CLIENT_KEY,
         JELLYFIN_API_KEY,
+        EMBY_API_KEY,
         PLEX_TOKEN,
         KODI_PASSWORD,
     }
@@ -90,6 +98,14 @@ class SecureSettingsStore:
         ):
             raise SecureSettingsError(
                 "Enter a valid 32-character Jellyfin API key."
+            )
+
+        if (
+            key == cls.EMBY_API_KEY
+            and not cls.EMBY_KEY_PATTERN.fullmatch(value)
+        ):
+            raise SecureSettingsError(
+                "Enter a valid 32-character Emby API key."
             )
 
         if (

@@ -156,6 +156,11 @@ version numbers.
   to Stremio's internals) was never affected by any of this either way.
 - ✅ Add a Jellyfin playback provider, detecting real sessions through
   its own Sessions API with direct-play-aware technical metadata
+- ✅ Add an Emby playback provider (`docs/emby.md`), detecting real sessions
+  through Emby's Sessions API. Built from Emby's own API description rather
+  than copied from Jellyfin: Atmos/DTS:X is only reported when the playing
+  track's own text says so, and Setup warns when a saved Jellyfin or Emby
+  address (both default to port 8096) is answered by the other server
 - ✅ Add a Plex playback provider, detecting real sessions through its own
   sessions API with direct-play-aware technical metadata, mirroring Jellyfin
 - ✅ Confirm real Atmos/DTS:X detection against a genuine direct-play Plex

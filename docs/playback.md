@@ -116,6 +116,7 @@ Responsibilities include:
 
 ## Next playback goals
 
+- ✅ Emby playback provider (see `docs/emby.md`)
 - Add stable Jellyfin and Plex adapters through the common provider contract
 - Generate setup, homepage and tray player choices from one capability registry
 - Offer additional provider health adapters through the failover contract

@@ -63,6 +63,8 @@ class LocalConfiguration:
                     "state_healing_enabled": False,
                     "jellyfin_host": "",
                     "jellyfin_device_name": "",
+                    "emby_host": "",
+                    "emby_device_name": "",
                     "plex_host": "",
                     "plex_device_name": "",
                     "kodi_host": "",

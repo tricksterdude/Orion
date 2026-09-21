@@ -10,6 +10,10 @@ from app.jellyfin_controller import (
     JellyfinConfigurationError,
     JellyfinController,
 )
+from app.emby_controller import (
+    EmbyConfigurationError,
+    EmbyController,
+)
 from app.plex_controller import (
     PlexConfigurationError,
     PlexController,
@@ -41,6 +45,7 @@ class SetupProfileManager:
         "UsenetStreamer",
         "Nuvio",
         "Jellyfin",
+        "Emby",
         "Plex",
         "Kodi",
     )
@@ -298,6 +303,18 @@ class SetupProfileManager:
             raise SetupProfileError(str(error))
 
         try:
+            emby_host = EmbyController.validate_host(
+                playback.get("emby_host")
+            )
+            emby_device_name = (
+                EmbyController.validate_device_name(
+                    playback.get("emby_device_name")
+                )
+            )
+        except EmbyConfigurationError as error:
+            raise SetupProfileError(str(error))
+
+        try:
             plex_host = PlexController.validate_host(
                 playback.get("plex_host")
             )
@@ -537,6 +554,8 @@ class SetupProfileManager:
                 "state_healing_enabled": state_healing,
                 "jellyfin_host": jellyfin_host,
                 "jellyfin_device_name": jellyfin_device_name,
+                "emby_host": emby_host,
+                "emby_device_name": emby_device_name,
                 "plex_host": plex_host,
                 "plex_device_name": plex_device_name,
                 "kodi_host": kodi_host,

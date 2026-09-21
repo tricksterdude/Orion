@@ -54,10 +54,13 @@ from app.display.registry import DisplayRegistry
 from app.display.restore import DisplayRestore
 from app.display.selection import resolve_saved_display_target
 from app.display.switcher import DisplaySwitcher
+from app.emby_controller import EmbyController
+from app.jellyfin_controller import JellyfinController
 from app.lifecycle import (
     signal_runtime_stop,
     spawn_restart_helper,
 )
+from app.media_server_identity import saved_address_notes
 from app.media_manager import MediaManager
 from app.media.title import friendly_media_title
 from app.nuvio_controller import NuvioController
@@ -112,6 +115,7 @@ PLAYBACK_MONITOR_LABELS = {
     "UsenetStreamer": "UsenetStreamer service",
     "Nuvio": "Nuvio player — AIOStreams via StreamGaffer",
     "Jellyfin": "Jellyfin server — direct Sessions API",
+    "Emby": "Emby server — direct Sessions API",
     "Plex": "Plex server — direct sessions API",
     "Kodi": "Kodi player — direct JSON-RPC API",
 }
@@ -402,6 +406,24 @@ def _jellyfin_setting_status():
         return {
             "configured": secure_settings_store.configured(
                 SecureSettingsStore.JELLYFIN_API_KEY
+            ),
+            "available": True,
+            "message": None,
+        }
+    except SecureSettingsError as error:
+        return {
+            "configured": False,
+            "available": False,
+            "message": str(error),
+        }
+
+
+def _emby_setting_status():
+
+    try:
+        return {
+            "configured": secure_settings_store.configured(
+                SecureSettingsStore.EMBY_API_KEY
             ),
             "available": True,
             "message": None,
@@ -831,6 +853,7 @@ def settings_route():
             "settings.html",
             tmdb_setting=_tmdb_setting_status(),
             jellyfin_setting=_jellyfin_setting_status(),
+            emby_setting=_emby_setting_status(),
             plex_setting=_plex_setting_status(),
             kodi_setting=_kodi_setting_status(),
             setup_profile=_setup_profile_status(),
@@ -1069,6 +1092,8 @@ def first_run_finish_route():
     for field in (
         "jellyfin_host",
         "jellyfin_device_name",
+        "emby_host",
+        "emby_device_name",
         "plex_host",
         "plex_device_name",
         "kodi_host",
@@ -1589,6 +1614,14 @@ def setup_save_route():
                         "jellyfin_device_name",
                         "",
                     ),
+                    "emby_host": request.form.get(
+                        "emby_host",
+                        "",
+                    ),
+                    "emby_device_name": request.form.get(
+                        "emby_device_name",
+                        "",
+                    ),
                     "plex_host": request.form.get(
                         "plex_host",
                         "",
@@ -1646,6 +1679,27 @@ def setup_save_route():
             setup_message=message,
         )
     )
+
+
+@home.get("/setup/server-address-check")
+def server_address_check_route():
+
+    # Read-only. Asks each saved Jellyfin/Emby address which server
+    # really answers, so a swapped address (both default to port 8096)
+    # is named in plain words. Run by the page after it has loaded, so
+    # a slow or absent server never delays Setup or Settings.
+    _require_loopback_request()
+
+    response = jsonify(
+        saved_address_notes(
+            {
+                "jellyfin": ("Jellyfin", JellyfinController()),
+                "emby": ("Emby", EmbyController()),
+            }
+        )
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
 
 
 @home.get("/runtime/instance")
@@ -1866,6 +1920,53 @@ def jellyfin_settings_route():
             status = "updated"
             message = (
                 "The Jellyfin API key was encrypted and saved "
+                "for this Windows account."
+            )
+        else:
+            abort(400)
+    except SecureSettingsError as error:
+        status = "failed"
+        message = str(error)
+
+    return redirect(
+        url_for(
+            "home.settings_route",
+            settings_status=status,
+            settings_message=message,
+        )
+    )
+
+
+@home.post("/settings/emby")
+def emby_settings_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    action = request.form.get("action", "save")
+
+    try:
+        if action == "remove":
+            removed = secure_settings_store.delete(
+                SecureSettingsStore.EMBY_API_KEY
+            )
+            status = "updated"
+            message = (
+                "The Emby API key was removed."
+                if removed
+                else "No Emby API key was stored."
+            )
+        elif action == "save":
+            secure_settings_store.set(
+                SecureSettingsStore.EMBY_API_KEY,
+                request.form.get("api_key", ""),
+            )
+            status = "updated"
+            message = (
+                "The Emby API key was encrypted and saved "
                 "for this Windows account."
             )
         else:

@@ -99,6 +99,13 @@
             color: var(--red);
         }
 
+        .result-warning {
+            border-color: rgba(255, 209, 102, 0.5);
+            color: #ffd166;
+        }
+
+        .result-warning[hidden] { display: none; }
+
         .panel {
             margin-top: 44px;
             overflow: hidden;
@@ -426,6 +433,13 @@
                     </div>
                 {% endif %}
 
+                <div
+                    class="result result-warning"
+                    id="jellyfin-address-note"
+                    role="alert"
+                    hidden
+                ></div>
+
                 <form method="post" action="{{ url_for('home.jellyfin_settings_route') }}">
                     <input
                         type="hidden"
@@ -477,6 +491,123 @@
                         method="post"
                         action="{{ url_for('home.jellyfin_settings_route') }}"
                         onsubmit="return confirm('Remove the saved Jellyfin API key?');"
+                    >
+                        <input
+                            type="hidden"
+                            name="token"
+                            value="{{ settings_management_token }}"
+                        >
+                        <input type="hidden" name="action" value="remove">
+                        <div class="actions">
+                            <button
+                                class="button button-remove"
+                                type="submit"
+                            >
+                                Remove saved key
+                            </button>
+                        </div>
+                    </form>
+                {% endif %}
+
+                <p class="privacy">
+                    The encrypted settings file works only for the
+                    Windows account that created it and is excluded
+                    from Git.
+                </p>
+            </div>
+        </section>
+
+        <section class="panel">
+            <header class="panel-header">
+                <div>
+                    <h2>Emby</h2>
+                    <p>
+                        Lets StreamGaffer detect Emby playback and switch
+                        the display automatically, the same way it
+                        already does for Stremio, Nuvio, Jellyfin and Emby. Set the
+                        server's address in Setup, under Playback
+                        monitoring.
+                    </p>
+                </div>
+
+                <span
+                    class="status{% if emby_setting.configured %} status-configured{% endif %}"
+                >
+                    {% if emby_setting.configured %}
+                        Configured
+                    {% elif not emby_setting.available %}
+                        Needs attention
+                    {% else %}
+                        Not configured
+                    {% endif %}
+                </span>
+            </header>
+
+            <div class="form-body">
+                {% if not emby_setting.available %}
+                    <div class="result result-failed" role="alert">
+                        {{ emby_setting.message }}
+                    </div>
+                {% endif %}
+
+                <div
+                    class="result result-warning"
+                    id="emby-address-note"
+                    role="alert"
+                    hidden
+                ></div>
+
+                <form method="post" action="{{ url_for('home.emby_settings_route') }}">
+                    <input
+                        type="hidden"
+                        name="token"
+                        value="{{ settings_management_token }}"
+                    >
+                    <input type="hidden" name="action" value="save">
+
+                    <label for="emby-api-key">
+                        {% if emby_setting.configured %}
+                            Replacement API key
+                        {% else %}
+                            API key
+                        {% endif %}
+                    </label>
+                    <input
+                        id="emby-api-key"
+                        name="api_key"
+                        type="password"
+                        required
+                        minlength="32"
+                        maxlength="32"
+                        pattern="[0-9A-Fa-f]{32}"
+                        autocomplete="new-password"
+                        spellcheck="false"
+                        placeholder="32-character Emby API key"
+                    >
+
+                    <p class="hint">
+                        Create one in Emby's own dashboard, under
+                        Advanced, in the Api Keys section. StreamGaffer never sends the
+                        saved key back to this page or includes it in
+                        diagnostic reports.
+                    </p>
+
+                    <div class="actions">
+                        <button class="button" type="submit">
+                            {% if emby_setting.configured %}
+                                Replace securely
+                            {% else %}
+                                Save securely
+                            {% endif %}
+                        </button>
+                    </div>
+                </form>
+
+                {% if emby_setting.configured %}
+                    <form
+                        method="post"
+                        action="{{ url_for('home.emby_settings_route') }}"
+                        onsubmit="return confirm('Remove the saved Emby API key?');"
                     >
                         <input
                             type="hidden"
@@ -621,7 +752,7 @@
                     <p>
                         Lets StreamGaffer detect Kodi playback and switch the
                         display automatically, the same way it already
-                        does for Stremio, Nuvio, Jellyfin and Plex. Set
+                        does for Stremio, Nuvio, Jellyfin, Emby and Plex. Set
                         Kodi's address in Setup, under Playback
                         monitoring.
                     </p>
@@ -846,5 +977,29 @@
         </section>
 
     </main>
+<script>
+    (function () {
+        // Asks StreamGaffer which server really answers at each saved
+        // Jellyfin/Emby address, after the page has loaded, so a slow
+        // or absent server never delays this page. A failed check
+        // shows nothing.
+        fetch("{{ url_for('home.server_address_check_route') }}", {
+            cache: "no-store"
+        }).then(function (response) {
+            return response.ok ? response.json() : {};
+        }).then(function (notes) {
+            ["jellyfin", "emby"].forEach(function (key) {
+                var element = document.getElementById(
+                    key + "-address-note"
+                );
+
+                if (element && notes[key]) {
+                    element.textContent = notes[key];
+                    element.hidden = false;
+                }
+            });
+        }).catch(function () {});
+    })();
+</script>
 </body>
 </html>
