@@ -431,8 +431,8 @@
                     <header class="panel-header">
                         <h2>Choose and connect players</h2>
                         <p>
-                            Installed players below were genuinely detected. Jellyfin, Plex
-                            and Kodi are shared servers, so connect them manually.
+                            Installed players below were genuinely detected. Jellyfin, Emby,
+                            Plex and Kodi are shared servers, so connect them manually.
                         </p>
                     </header>
                     <div class="panel-body">
@@ -476,6 +476,23 @@
                             placeholder="e.g. Chrome"
                             value="{{ profile.media.playback.jellyfin_device_name if profile else '' }}"
                         >
+                        <label for="emby-host">Emby server address (optional)</label>
+                        <input
+                            id="emby-host" name="emby_host" type="text"
+                            placeholder="192.168.1.50:8096"
+                            value="{{ profile.media.playback.emby_host if profile else '' }}"
+                        >
+                        <label for="emby-device-name">Emby device name (optional)</label>
+                        <input
+                            id="emby-device-name" name="emby_device_name" type="text"
+                            placeholder="e.g. Chrome"
+                            value="{{ profile.media.playback.emby_device_name if profile else '' }}"
+                        >
+                        <p class="hint">
+                            Emby and Jellyfin both use port 8096 unless you change one. If both
+                            run on this PC, give Emby its own port (for example 8097) and use
+                            it here, so "localhost" cannot reach the other one.
+                        </p>
                         <label for="plex-host">Plex server address (optional)</label>
                         <input
                             id="plex-host" name="plex_host" type="text"
@@ -501,7 +518,7 @@
                             value="{{ profile.media.playback.kodi_username if profile else '' }}"
                         >
                         <p class="hint">
-                            Jellyfin, Plex and Kodi are shared servers - other devices could be
+                            Jellyfin, Emby, Plex and Kodi are shared servers - other devices could be
                             playing through them too. StreamGaffer always recognises this PC's
                             own app safely on its own; only fill in a device/username field if
                             you also want a browser on this PC to trigger cinema switching.

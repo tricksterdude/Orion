@@ -32,13 +32,13 @@ The current-build validation must confirm:
 - repair, upgrade, rollback/failure handling, and uninstall affect only the packaged installation and do not disturb the cinema source runtime; and
 - Docker-backed service checks are judged only after Docker Desktop's Linux engine is running; testers can use `scripts/tester-wait-for-docker.cmd` when needed.
 
-**Current next milestone:** the Emby provider (section 1, its own branch), before beginning the narrow LG + Denon/Marantz community-testing round. The Kodi reliability and capability-driven results milestones are complete. Yamaha real-hardware verification and a genuinely verified output-signal step remain later roadmap items.
+**Current next milestone:** the narrow LG + Denon/Marantz community-testing round. The Kodi reliability, capability-driven results and Emby provider milestones are complete (Emby's live Atmos/DTS:X read-back is still to be confirmed with a real title; see `docs/emby.md`). MPC-HC/VLC are the next players. Yamaha real-hardware verification and a genuinely verified output-signal step remain later roadmap items.
 
 ## 1. More players/platforms to support
 
 | Player | Why it's worth it | Technical notes |
 |---|---|---|
-| **Emby** | Same API family as Jellyfin (Jellyfin was forked from it) — likely the cheapest addition on the whole list given the local-session-matching pattern already exists for Jellyfin | Reuse the Jellyfin provider almost directly |
+| **Emby** ✅ | Same API family as Jellyfin (Jellyfin was forked from it), so the local-session-matching pattern was reused | Built and tested (`docs/emby.md`). Not a copy of Jellyfin: checked against Emby Server 4.10's own API description, Emby uses `X-Emby-Token`, names Dolby Vision through `ExtendedVideoType`, and has no `AudioSpatialFormat`, so Atmos/DTS:X is read only from the track's own `Profile`/`DisplayTitle` text. Emby and Jellyfin both default to port 8096; StreamGaffer warns when a saved address is answered by the other server |
 | **MPC-HC / MPC-BE** | Classic videophile HTPC player, especially paired with madVR. Real, active community | Has an official built-in web interface. Much safer than the Stremio approach |
 | **VLC** | Widely installed as a fallback and used as a primary player by some | Has an official built-in web interface (`--extraintf http`) |
 | **mpv** | The power-user/reference-quality pick, often used with HDR tone-mapping configurations | No official remote API by default — investigate before committing |
@@ -60,7 +60,7 @@ and recovery; and one local dashboard. StreamGaffer can confirm the Windows
 display state it requested for players it manages, but it must not present
 that as independent proof of the final HDMI signal.
 
-**Suggested order:** Emby → MPC-HC/VLC → mpv → PotPlayer.
+**Suggested order:** ~~Emby~~ (done) → MPC-HC/VLC → mpv → PotPlayer.
 
 ## 2. Expand TV control beyond LG
 

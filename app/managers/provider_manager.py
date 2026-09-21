@@ -23,6 +23,9 @@ from app.providers.playback.nuvio import (
 from app.providers.playback.jellyfin import (
     JellyfinPlaybackProvider,
 )
+from app.providers.playback.emby import (
+    EmbyPlaybackProvider,
+)
 from app.providers.playback.plex import (
     PlexPlaybackProvider,
 )
@@ -43,6 +46,7 @@ class ProviderManager:
         "UsenetStreamer": UsenetStreamerPlaybackProvider,
         "Nuvio": NuvioPlaybackProvider,
         "Jellyfin": JellyfinPlaybackProvider,
+        "Emby": EmbyPlaybackProvider,
         "Plex": PlexPlaybackProvider,
         "Kodi": KodiPlaybackProvider,
     }

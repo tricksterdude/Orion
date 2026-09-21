@@ -98,6 +98,13 @@
             color: var(--red);
         }
 
+        .hint.address-note {
+            color: var(--yellow);
+            font-weight: 650;
+        }
+
+        .hint.address-note[hidden] { display: none; }
+
         .readiness {
             margin-top: 28px;
             overflow: hidden;
@@ -1126,6 +1133,12 @@
                                 Must be on your local network. Add the API
                                 key on the Settings page.
                             </p>
+                            <p
+                                class="hint address-note"
+                                id="jellyfin-address-note"
+                                role="alert"
+                                hidden
+                            ></p>
                         </div>
                         <div class="field-full">
                             <label for="jellyfin-device-name">
@@ -1150,6 +1163,65 @@
                                 for that browser (e.g. "Chrome"). Leave blank
                                 otherwise; a phone or tablet elsewhere in the
                                 house is never picked up by mistake.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label for="emby-host">
+                                Emby server address
+                            </label>
+                            <input
+                                id="emby-host"
+                                name="emby_host"
+                                type="text"
+                                placeholder="192.168.1.50:8096"
+                                value="{{ profile.media.playback.emby_host }}"
+                            >
+                            <p class="hint">
+                                Needed only if Emby is selected above.
+                                Must be on your local network. Add the API
+                                key on the Settings page.
+                            </p>
+                            <p class="hint">
+                                Emby and Jellyfin both use port 8096 unless
+                                you change one. If both run on this PC, give
+                                Emby its own port (for example 8097) and use
+                                that here - otherwise "localhost" can reach
+                                the other one. StreamGaffer tells you below
+                                if the address is answered by Jellyfin.
+                            </p>
+                            <p
+                                class="hint address-note"
+                                id="emby-address-note"
+                                role="alert"
+                                hidden
+                            ></p>
+                        </div>
+                        <div class="field-full">
+                            <label for="emby-device-name">
+                                Emby device name (optional)
+                            </label>
+                            <input
+                                id="emby-device-name"
+                                name="emby_device_name"
+                                type="text"
+                                placeholder="e.g. Chrome"
+                                value="{{ profile.media.playback.emby_device_name }}"
+                            >
+                            <p class="hint">
+                                Emby is a shared server - other people's
+                                phones or tablets can be playing something
+                                through it at the same time. StreamGaffer
+                                recognises Emby's own app on this PC by the
+                                PC's name. Only fill this in if you also
+                                want to trigger cinema switching by playing
+                                through a browser on this PC, or if Emby
+                                itself runs in Docker on this PC (a player
+                                here then reaches Emby through Docker and
+                                does not look local) - type the exact device
+                                name Emby's dashboard shows for it (e.g.
+                                "Chrome"). Leave blank otherwise; a phone or
+                                tablet elsewhere in the house is never
+                                picked up by mistake.
                             </p>
                         </div>
                         <div class="field-full">
@@ -1237,7 +1309,7 @@
                                 username here and save the password on the
                                 Settings page. Leave both blank only when
                                 "Require authentication" is off. Unlike
-                                Jellyfin and Plex, Kodi is a single-user
+                                Jellyfin, Emby and Plex, Kodi is a single-user
                                 local player, not a shared server - there
                                 is no other device's session to
                                 accidentally pick up.
@@ -1638,5 +1710,29 @@
             });
         }
     </script>
+<script>
+    (function () {
+        // Asks StreamGaffer which server really answers at each saved
+        // Jellyfin/Emby address, after the page has loaded, so a slow
+        // or absent server never delays this page. A failed check
+        // shows nothing.
+        fetch("{{ url_for('home.server_address_check_route') }}", {
+            cache: "no-store"
+        }).then(function (response) {
+            return response.ok ? response.json() : {};
+        }).then(function (notes) {
+            ["jellyfin", "emby"].forEach(function (key) {
+                var element = document.getElementById(
+                    key + "-address-note"
+                );
+
+                if (element && notes[key]) {
+                    element.textContent = notes[key];
+                    element.hidden = false;
+                }
+            });
+        }).catch(function () {});
+    })();
+</script>
 </body>
 </html>

@@ -133,5 +133,17 @@ print(
     "it becomes reachable"
 )
 
+from app.providers.playback.emby import EmbyPlaybackProvider
+from app.setup_profile import SetupProfileManager
+
+assert ProviderManager.PROVIDERS["Emby"] is EmbyPlaybackProvider
+assert EmbyPlaybackProvider.name == "Emby"
+# Everything Setup can offer is something the manager can start.
+assert set(SetupProfileManager.SUPPORTED_PROVIDERS) == set(
+    ProviderManager.PROVIDERS
+)
+
+print("✓ Emby is a selectable playback provider")
+
 print()
 print("✓ Playback provider selection test passed")

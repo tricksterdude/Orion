@@ -82,6 +82,22 @@ with TemporaryDirectory() as directory:
 
     print("✓ Jellyfin API keys use the same Windows-protected storage")
 
+    emby_key = "0123456789abcdef0123456789abcdef"
+    store.set(store.EMBY_API_KEY, emby_key)
+    assert store.get(store.EMBY_API_KEY) == emby_key
+    assert emby_key not in private_file.read_text(encoding="utf-8")
+    # Emby's key is stored under its own name, never mixed up with
+    # Jellyfin's.
+    assert store.get(store.JELLYFIN_API_KEY) == jellyfin_key
+
+    try:
+        store.set(store.EMBY_API_KEY, "not-a-key")
+        raise AssertionError("Invalid Emby key was accepted")
+    except SecureSettingsError as error:
+        assert "32-character Emby" in str(error)
+
+    print("✓ Emby API keys use the same Windows-protected storage")
+
     plex_token = "y2yngKayswBWUiGazzv-"
     store.set(store.PLEX_TOKEN, plex_token)
     assert store.get(store.PLEX_TOKEN) == plex_token
@@ -123,6 +139,8 @@ with TemporaryDirectory() as directory:
     assert store.delete(store.LG_WEBOS_CLIENT_KEY)
     assert private_file.exists()
     assert store.delete(store.JELLYFIN_API_KEY)
+    assert private_file.exists()
+    assert store.delete(store.EMBY_API_KEY)
     assert private_file.exists()
     assert store.delete(store.PLEX_TOKEN)
     assert private_file.exists()

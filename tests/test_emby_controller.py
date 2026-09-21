@@ -1,0 +1,382 @@
+from app.emby_controller import (
+    EmbyConfigurationError,
+    EmbyController,
+)
+from app.secure_settings import SecureSettingsError, SecureSettingsStore
+
+
+print("=" * 60)
+print("EMBY CONTROLLER TEST")
+print("=" * 60)
+print()
+
+
+class FakeConfiguration:
+
+    def __init__(self, host="", device_name=""):
+
+        self.host = host
+        self.device_name = device_name
+
+    def read(self, kind):
+
+        return {
+            "playback": {
+                "emby_host": self.host,
+                "emby_device_name": self.device_name,
+                # Jellyfin's saved address must never be mistaken for
+                # Emby's.
+                "jellyfin_host": "10.9.9.9:8096",
+            }
+        }
+
+
+class FakeSecureSettings:
+
+    EMBY_API_KEY = SecureSettingsStore.EMBY_API_KEY
+
+    def __init__(self, key=""):
+
+        self.key = key
+
+    def get(self, name):
+
+        return self.key if name == self.EMBY_API_KEY else None
+
+
+class BrokenSecureSettings:
+
+    EMBY_API_KEY = SecureSettingsStore.EMBY_API_KEY
+
+    def get(self, name):
+
+        raise SecureSettingsError("locked")
+
+
+class FakeResponse:
+
+    def __init__(self, status_code=200, payload=None):
+
+        self.status_code = status_code
+        self._payload = payload
+
+    def json(self):
+
+        if self._payload is None:
+            raise ValueError("no payload")
+
+        return self._payload
+
+
+class FakeSession:
+
+    def __init__(self, response=None, error=None, by_path=None):
+
+        self.response = response
+        self.error = error
+        self.by_path = by_path or {}
+        self.calls = []
+
+    def get(self, url, headers=None, timeout=None):
+
+        self.calls.append(
+            {"url": url, "headers": headers, "timeout": timeout}
+        )
+
+        if self.error is not None:
+            raise self.error
+
+        for path, response in self.by_path.items():
+            if url.endswith(path):
+                return response
+
+        return self.response
+
+
+KEY = "0123456789abcdef0123456789abcdef"
+HOST = "192.168.1.50:8097"
+
+
+def make(host=HOST, device_name="", key=KEY, session=None, hostname=None):
+
+    return EmbyController(
+        configuration=FakeConfiguration(host, device_name),
+        secure_settings=FakeSecureSettings(key=key),
+        session=session or FakeSession(response=FakeResponse(200, [])),
+        hostname=hostname or (lambda: "HTPC"),
+    )
+
+
+# ---- Configured ----------------------------------------------------
+
+assert make().is_configured() is True
+assert make(host="").is_configured() is False
+assert make(key="").is_configured() is False
+
+locked = EmbyController(
+    configuration=FakeConfiguration(HOST),
+    secure_settings=BrokenSecureSettings(),
+    session=FakeSession(),
+)
+assert locked.is_configured() is False
+
+print("✓ Emby is configured only with both a saved address and API key")
+
+# ---- Address validation -------------------------------------------
+
+assert EmbyController.validate_host("") == ""
+assert EmbyController.validate_host("192.168.1.50") == "192.168.1.50"
+assert EmbyController.validate_host("127.0.0.1:8097") == "127.0.0.1:8097"
+assert EmbyController.validate_host("localhost:8097") == "localhost:8097"
+assert EmbyController.validate_host("emby.local") == "emby.local"
+assert (
+    EmbyController.validate_host("http://192.168.1.50:8097")
+    == "http://192.168.1.50:8097"
+)
+
+try:
+    EmbyController.validate_host("8.8.8.8")
+    raise AssertionError("A public IP address was accepted")
+except EmbyConfigurationError as error:
+    assert "Emby" in str(error)
+    assert "local network" in str(error)
+
+for unsafe in (
+    "host/with?bad#chars",
+    "http://user:pass@192.168.1.50",
+    "192.168.1.50/emby/web",
+    "ftp://192.168.1.50",
+):
+    try:
+        EmbyController.validate_host(unsafe)
+        raise AssertionError(f"An unsafe address was accepted: {unsafe}")
+    except EmbyConfigurationError as error:
+        assert "Emby" in str(error)
+
+assert EmbyController.validate_device_name("  Chrome ") == "Chrome"
+
+try:
+    EmbyController.validate_device_name("bad\x00name")
+    raise AssertionError("A control character was accepted")
+except EmbyConfigurationError:
+    pass
+
+print("✓ Emby's address is restricted to a safe local network address")
+
+# ---- Requests: which URL, which header -----------------------------
+
+auth_session = FakeSession(response=FakeResponse(200, []))
+auth_controller = make(session=auth_session)
+assert auth_controller.is_reachable() is True
+call = auth_session.calls[0]
+
+# Verified against Emby Server 4.10: an API key goes in X-Emby-Token,
+# and the routes work without an /emby prefix.
+assert call["headers"] == {"X-Emby-Token": KEY}
+assert call["url"] == "http://192.168.1.50:8097/Sessions"
+assert call["timeout"] == EmbyController.REQUEST_TIMEOUT
+# The key is never put in the address, where it could reach a log.
+assert KEY not in call["url"]
+assert "api_key" not in call["url"]
+
+with_scheme = make(
+    host="http://192.168.1.50:8097/",
+    session=auth_session,
+)
+with_scheme.is_reachable()
+assert auth_session.calls[-1]["url"] == "http://192.168.1.50:8097/Sessions"
+
+print("✓ Requests carry the key in Emby's own header, never in the URL")
+
+# ---- Whose playback counts -----------------------------------------
+
+
+def playing(name="A Movie", **fields):
+
+    session = {"NowPlayingItem": {"Id": "1", "Name": name}}
+    session.update(fields)
+
+    return session
+
+
+def now_playing(sessions, **kwargs):
+
+    controller = make(
+        session=FakeSession(response=FakeResponse(200, sessions)),
+        **kwargs,
+    )
+
+    return controller.now_playing()
+
+
+assert now_playing([{"Client": "Emby Web"}, {"NowPlayingItem": None}]) is None
+
+# A phone or tablet elsewhere in the house is never this PC's playback,
+# even when it is the only thing playing.
+assert (
+    now_playing(
+        [
+            playing(
+                Client="Emby for Android",
+                DeviceName="Sams Galaxy",
+                RemoteEndPoint="192.168.1.77",
+            )
+        ]
+    )
+    is None
+)
+
+print("✓ Someone else's device on the shared server is never picked up")
+
+# Loopback in every spelling Emby or Windows can produce.
+for endpoint in (
+    "127.0.0.1",
+    "::1",
+    "::ffff:127.0.0.1",
+    "127.0.0.1:53211",
+    "[::1]:53211",
+    "localhost",
+):
+    assert (
+        now_playing(
+            [playing(DeviceName="Chrome", RemoteEndPoint=endpoint)]
+        )
+        is not None
+    ), endpoint
+
+# ...and none of the look-alikes.
+for endpoint in (
+    "192.168.1.77",
+    "::ffff:192.168.1.77",
+    "192.168.1.77:53211",
+    "172.17.0.1",
+    "",
+    None,
+    "not an address",
+):
+    assert (
+        now_playing(
+            [playing(DeviceName="Chrome", RemoteEndPoint=endpoint)]
+        )
+        is None
+    ), endpoint
+
+print("✓ A loopback connection is recognised however it is written")
+
+# Emby's own app on this PC is recognised by the PC's name, even when
+# it reaches a Docker-hosted server through the Docker gateway.
+found = now_playing(
+    [
+        playing(
+            "Not This One",
+            DeviceName="Sams Galaxy",
+            RemoteEndPoint="192.168.1.77",
+        ),
+        playing(
+            "A Movie",
+            Client="Emby Theater",
+            DeviceName="htpc",
+            RemoteEndPoint="172.17.0.1",
+        ),
+    ]
+)
+assert found is not None
+assert found["NowPlayingItem"]["Name"] == "A Movie"
+
+print("✓ This PC's own Emby app is recognised by the PC's name")
+
+docker_browser = [
+    playing(
+        Client="Emby Web",
+        DeviceName="Chrome",
+        RemoteEndPoint="172.17.0.1",
+    )
+]
+assert now_playing(docker_browser) is None
+assert now_playing(docker_browser, device_name="Chrome") is not None
+assert now_playing(docker_browser, device_name="Firefox") is None
+
+print("✓ A named device is an opt-in, never trusted unless set")
+
+# ---- Failure handling ----------------------------------------------
+
+failing = make(session=FakeSession(error=OSError("connection refused")))
+assert failing.is_reachable() is False
+assert failing.now_playing() is None
+
+for status in (401, 403, 404, 500):
+    denied = make(session=FakeSession(response=FakeResponse(status)))
+    assert denied.is_reachable() is False
+    assert denied.now_playing() is None
+
+not_json = make(session=FakeSession(response=FakeResponse(200, None)))
+assert not_json.is_reachable() is False
+
+not_a_list = make(
+    session=FakeSession(response=FakeResponse(200, {"oops": True}))
+)
+assert not_a_list.now_playing() is None
+
+print("✓ A network error or bad reply is 'unreachable', never raised")
+
+# ---- Stream lookup ---------------------------------------------------
+
+lookup_session = FakeSession(
+    by_path={
+        "/Users/user-1/Items/item-9": FakeResponse(
+            200, {"Id": "item-9", "MediaSources": []}
+        ),
+    },
+    response=FakeResponse(404),
+)
+lookup = make(session=lookup_session)
+
+item = lookup.item_streams(
+    {"UserId": "user-1", "NowPlayingItem": {"Id": "item-9"}}
+)
+assert item == {"Id": "item-9", "MediaSources": []}
+assert lookup_session.calls[0]["headers"] == {"X-Emby-Token": KEY}
+assert lookup.item_streams({"NowPlayingItem": {"Id": "item-9"}}) is None
+assert lookup.item_streams({"UserId": "user-1"}) is None
+
+print("✓ Stream details can be fetched for one item, nothing else")
+
+# ---- Which server answers at the address ---------------------------
+
+EMBY_REPLY = {
+    "LocalAddresses": [],
+    "RemoteAddresses": [],
+    "ServerName": "MINI",
+    "Version": "4.10.0.40",
+    "Id": "7d1c9393fd094d6b9364cf09a7570f3a",
+}
+JELLYFIN_REPLY = {
+    "LocalAddress": "http://172.17.0.3:8096",
+    "ServerName": "TrickyHome",
+    "Version": "12.0.0",
+    "ProductName": "Jellyfin Server",
+    "OperatingSystem": "",
+    "Id": "2c44da19e94c4281ac4e2f4e77849b2d",
+    "StartupWizardCompleted": True,
+}
+
+right = make(
+    session=FakeSession(response=FakeResponse(200, EMBY_REPLY))
+)
+assert right.identify_server() == {"kind": "Emby", "name": "MINI"}
+
+wrong = make(
+    session=FakeSession(response=FakeResponse(200, JELLYFIN_REPLY))
+)
+assert wrong.identify_server() == {
+    "kind": "Jellyfin",
+    "name": "TrickyHome",
+}
+
+assert make(host="").identify_server() is None
+assert make(session=FakeSession(error=OSError("down"))).identify_server() is None
+
+print("✓ The controller can say which server really answers its address")
+
+print()
+print("✓ Emby controller test passed")

@@ -48,6 +48,8 @@ PROFILE = {
             "state_healing_enabled": True,
             "jellyfin_host": "",
             "jellyfin_device_name": "",
+            "emby_host": "",
+            "emby_device_name": "",
             "plex_host": "",
             "plex_device_name": "",
             "kodi_host": "",
@@ -138,6 +140,41 @@ with TemporaryDirectory() as directory:
     }
 
     print("✓ Earlier profiles keep receiver networking disabled")
+
+    # Profiles saved before Emby existed have no Emby fields; they
+    # load as "not set", never as an error.
+    before_emby = json.loads(json.dumps(PROFILE))
+    before_emby["media"]["playback"].pop("emby_host")
+    before_emby["media"]["playback"].pop("emby_device_name")
+    migrated_emby = manager.validate(before_emby)["media"]["playback"]
+
+    assert migrated_emby["emby_host"] == ""
+    assert migrated_emby["emby_device_name"] == ""
+
+    with_emby = json.loads(json.dumps(PROFILE))
+    with_emby["media"]["playback"]["emby_host"] = "192.168.1.55:8097"
+    with_emby["media"]["playback"]["emby_device_name"] = "Chrome"
+    kept_emby = manager.validate(with_emby)["media"]["playback"]
+
+    assert kept_emby["emby_host"] == "192.168.1.55:8097"
+    assert kept_emby["emby_device_name"] == "Chrome"
+
+    for bad_host in (
+        "8.8.8.8:8096",
+        "host/with?bad#chars",
+    ):
+        bad_emby = json.loads(json.dumps(PROFILE))
+        bad_emby["media"]["playback"]["emby_host"] = bad_host
+
+        try:
+            manager.validate(bad_emby)
+            raise AssertionError("A bad Emby address was accepted")
+        except SetupProfileError as error:
+            assert "Emby" in str(error)
+
+    assert "Emby" in SetupProfileManager.SUPPORTED_PROVIDERS
+
+    print("✓ The Emby address is saved, checked and optional")
 
     enabled_failover = json.loads(json.dumps(PROFILE))
     enabled_failover["providers"] = [

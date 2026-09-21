@@ -1,0 +1,317 @@
+import ipaddress
+import re
+import socket
+from urllib.parse import urlsplit
+
+import requests
+
+from app.local_configuration import local_configuration
+from app.media_server_identity import identify_media_server
+from app.secure_settings import SecureSettingsError, SecureSettingsStore
+
+
+class EmbyConfigurationError(RuntimeError):
+    pass
+
+
+class EmbyController:
+
+    REQUEST_TIMEOUT = 3.0
+    HOST_PATTERN = re.compile(
+        r"^(?=.{1,253}$)(?!-)(?:[A-Za-z0-9-]{1,63}\.)*"
+        r"[A-Za-z0-9][A-Za-z0-9-]{0,62}$"
+    )
+
+    # Emby is a shared household server by design - /Sessions returns
+    # every connected client, not just the one running on this PC. A
+    # loopback RemoteEndPoint reliably means "some client on this same
+    # machine". Emby may report it with an IPv6 wrapper
+    # (::ffff:127.0.0.1) or a port, so it is parsed, not string-matched.
+    # When Emby itself runs in Docker, a client on this PC arrives from
+    # the Docker gateway instead, so it is recognised by device name.
+
+    def __init__(
+        self,
+        configuration=None,
+        secure_settings=None,
+        session=None,
+        hostname=None,
+    ):
+
+        self.configuration = (
+            configuration or local_configuration
+        )
+        self.secure_settings = (
+            secure_settings or SecureSettingsStore()
+        )
+        self.session = session or requests
+        self.hostname = hostname or socket.gethostname
+
+    @staticmethod
+    def validate_device_name(value):
+
+        name = str(value or "").strip()
+
+        if len(name) > 128 or any(
+            ord(character) < 32 for character in name
+        ):
+            raise EmbyConfigurationError(
+                "The Emby device name is invalid."
+            )
+
+        return name
+
+    @classmethod
+    def validate_host(cls, value):
+
+        raw = str(value or "").strip()
+
+        if not raw:
+            return ""
+
+        candidate = raw
+
+        if not candidate.lower().startswith(
+            ("http://", "https://")
+        ):
+            candidate = f"http://{candidate}"
+
+        parsed = urlsplit(candidate)
+
+        if (
+            parsed.scheme not in ("http", "https")
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.query
+            or parsed.fragment
+            or parsed.path not in ("", "/")
+        ):
+            raise EmbyConfigurationError(
+                "Enter a valid Emby server address, like "
+                "192.168.1.50:8096."
+            )
+
+        hostname = parsed.hostname
+
+        try:
+            address = ipaddress.ip_address(hostname)
+
+            if not (
+                address.is_private
+                or address.is_loopback
+                or address.is_link_local
+            ):
+                raise EmbyConfigurationError(
+                    "The Emby server must use a local network "
+                    "address."
+                )
+
+        except ValueError:
+
+            if not cls.HOST_PATTERN.fullmatch(hostname):
+                raise EmbyConfigurationError(
+                    "Enter a valid Emby server address."
+                )
+
+        return raw
+
+    def _host(self):
+
+        try:
+            media = self.configuration.read("media")
+            playback = media.get("playback") or {}
+        except Exception:
+            return ""
+
+        return str(playback.get("emby_host") or "").strip()
+
+    def configured_host(self):
+
+        return self._host()
+
+    def _base_url(self):
+
+        host = self._host()
+
+        if not host:
+            return ""
+
+        if not host.lower().startswith(
+            ("http://", "https://")
+        ):
+            host = f"http://{host}"
+
+        return host.rstrip("/")
+
+    def _configured_device_name(self):
+
+        try:
+            media = self.configuration.read("media")
+            playback = media.get("playback") or {}
+        except Exception:
+            return ""
+
+        return str(
+            playback.get("emby_device_name") or ""
+        ).strip()
+
+    @staticmethod
+    def _is_loopback(remote_endpoint):
+
+        text = str(remote_endpoint or "").strip()
+
+        if not text:
+            return False
+
+        if text.casefold() == "localhost":
+            return True
+
+        # "127.0.0.1:53211", "[::1]:53211" or "::ffff:127.0.0.1".
+        candidates = [text]
+
+        if text.startswith("["):
+            candidates.append(text[1:].split("]")[0])
+        elif text.count(":") == 1:
+            candidates.append(text.split(":")[0])
+
+        for candidate in candidates:
+            try:
+                address = ipaddress.ip_address(candidate)
+            except ValueError:
+                continue
+
+            mapped = getattr(address, "ipv4_mapped", None)
+
+            if mapped is not None:
+                address = mapped
+
+            if address.is_loopback:
+                return True
+
+        return False
+
+    def _is_local_session(self, session):
+
+        # Never guess which of several connected clients is "this
+        # PC's" one - only trust a session that's clearly identifiable
+        # as local, the same way a saved display is only ever trusted
+        # when it resolves to exactly one real screen.
+        if self._is_loopback(session.get("RemoteEndPoint")):
+            return True
+
+        device_name = str(
+            session.get("DeviceName") or ""
+        ).strip()
+
+        if not device_name:
+            return False
+
+        try:
+            local_hostname = self.hostname()
+        except Exception:
+            local_hostname = ""
+
+        if (
+            local_hostname
+            and device_name.casefold() == local_hostname.casefold()
+        ):
+            return True
+
+        configured = self._configured_device_name()
+
+        return bool(
+            configured
+            and device_name.casefold() == configured.casefold()
+        )
+
+    def _api_key(self):
+
+        try:
+            return self.secure_settings.get(
+                self.secure_settings.EMBY_API_KEY
+            ) or ""
+        except SecureSettingsError:
+            return ""
+
+    def is_configured(self):
+
+        return bool(self._base_url() and self._api_key())
+
+    def _headers(self):
+
+        # Emby accepts a static API key in X-Emby-Token (its published
+        # API description, securityScheme "apikeyauth"). The key is
+        # sent only as a header, never in the URL, so it cannot end up
+        # in a log line or a copied address. Emby serves the same
+        # routes with or without a leading /emby (checked against
+        # Emby Server 4.10), so no prefix is added.
+        return {"X-Emby-Token": self._api_key()}
+
+    def _get(self, path):
+
+        base_url = self._base_url()
+
+        if not base_url:
+            return None
+
+        try:
+            response = self.session.get(
+                f"{base_url}{path}",
+                headers=self._headers(),
+                timeout=self.REQUEST_TIMEOUT,
+            )
+        except Exception:
+            return None
+
+        if response.status_code != 200:
+            return None
+
+        try:
+            return response.json()
+        except ValueError:
+            return None
+
+    def identify_server(self):
+        """Which server actually answers at the saved address
+        ({"kind": "Emby" | "Jellyfin", "name": ...}) or None."""
+
+        return identify_media_server(
+            self._base_url(),
+            session=self.session,
+        )
+
+    def is_reachable(self):
+
+        return self._get("/Sessions") is not None
+
+    def item_streams(self, session):
+        """Stream details for the playing item, fetched only when the
+        session itself did not carry them."""
+
+        user_id = str(session.get("UserId") or "").strip()
+        item_id = str(
+            (session.get("NowPlayingItem") or {}).get("Id") or ""
+        ).strip()
+
+        if not user_id or not item_id:
+            return None
+
+        return self._get(f"/Users/{user_id}/Items/{item_id}")
+
+    def now_playing(self):
+
+        sessions = self._get("/Sessions")
+
+        if not isinstance(sessions, list):
+            return None
+
+        for session in sessions:
+            if (
+                isinstance(session, dict)
+                and session.get("NowPlayingItem")
+                and self._is_local_session(session)
+            ):
+                return session
+
+        return None

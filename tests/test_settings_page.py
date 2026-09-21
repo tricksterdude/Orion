@@ -61,6 +61,9 @@ try:
     assert "Settings · StreamGaffer" in page
     assert "TMDb metadata" in page
     assert "Jellyfin" in page
+    assert "Emby" in page
+    assert "Emby's own dashboard" in page
+    assert "32-character Emby API key" in page
     assert "Plex" in page
     assert "Kodi" in page
     assert "Not configured" in page
@@ -167,6 +170,56 @@ try:
     assert "was removed" in jellyfin_removed.get_data(as_text=True)
 
     print("✓ Saved Jellyfin API key can be removed")
+
+    emby_key = "c" * 32
+    emby_saved = client.post(
+        "/settings/emby",
+        data={
+            "token": routes.settings_management_token,
+            "action": "save",
+            "api_key": emby_key,
+        },
+        follow_redirects=True,
+    )
+    emby_saved_page = emby_saved.get_data(as_text=True)
+
+    assert emby_saved.status_code == 200
+    assert store.value == emby_key
+    assert "Emby API key was encrypted and saved" in emby_saved_page
+    assert emby_key not in emby_saved_page
+
+    emby_bad = client.post(
+        "/settings/emby",
+        data={
+            "token": routes.settings_management_token,
+            "action": "save",
+            "api_key": "not-a-key",
+        },
+        follow_redirects=True,
+    )
+
+    assert "32-character Emby API key" in emby_bad.get_data(as_text=True)
+    assert store.value == emby_key
+
+    emby_forbidden = client.post(
+        "/settings/emby",
+        data={"token": "wrong", "action": "save", "api_key": emby_key},
+    )
+    assert emby_forbidden.status_code == 403
+
+    emby_removed = client.post(
+        "/settings/emby",
+        data={
+            "token": routes.settings_management_token,
+            "action": "remove",
+        },
+        follow_redirects=True,
+    )
+    assert emby_removed.status_code == 200
+    assert store.value is None
+    assert "Emby API key was removed" in emby_removed.get_data(as_text=True)
+
+    print("✓ Emby API key can be saved without being echoed, and removed")
 
     plex_token = "y2yngKayswBWUiGazzv-"
     plex_saved = client.post(

@@ -62,6 +62,23 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- **Emby playback provider.** StreamGaffer can watch an Emby server for
+  playback that starts on this PC and switch the display and audio for it,
+  recorded in Playback History as source Emby. It reads resolution, frame
+  rate, Dolby Vision / HDR10 / HDR10+ / HLG / SDR, video and audio codec and
+  channels, judging picture and sound separately when Emby transcodes. Field
+  names were checked against a real Emby Server 4.10, not assumed from
+  Jellyfin: Emby has no `AudioSpatialFormat`, so Dolby Atmos or DTS:X is
+  reported only when the playing track's own `Profile` or `DisplayTitle`
+  says so, never from a codec alone. The API key is stored encrypted like the
+  Jellyfin key and is sent only in Emby's `X-Emby-Token` header. Emby has
+  entries in Setup, Settings and the first-run walkthrough; see `docs/emby.md`.
+- Setup and Settings warn in plain words when the saved Jellyfin address is
+  answered by Emby, or the saved Emby address by Jellyfin. Both default to
+  port 8096, and "localhost" can reach the other one on a PC that runs both.
+  The check is read-only, runs after the page has loaded, and says nothing
+  for an empty, offline or unrecognised address.
+
 - Unsigned per-user `StreamGaffer.msi` community installer path (MSVC
   Nuitka standalone + WiX). The payload is inspected so first-party
   `.py` source is not shipped; SmartScreen warnings are expected.

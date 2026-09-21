@@ -268,6 +268,8 @@ try:
             "token": routes.settings_management_token,
             "player": "Nuvio Desktop",
             "jellyfin_host": "192.168.1.20:8096",
+            "emby_host": "192.168.1.20:8097",
+            "emby_device_name": "Chrome",
             "monitor_id": "MONITOR-A",
             "television_adapter": "lg_webos",
             "television_host": "192.168.1.40",
@@ -279,6 +281,8 @@ try:
     saved = fake_profile_manager.saved[-1]
     assert saved["media"]["playback"]["player"] == "Nuvio Desktop"
     assert saved["media"]["playback"]["jellyfin_host"] == "192.168.1.20:8096"
+    assert saved["media"]["playback"]["emby_host"] == "192.168.1.20:8097"
+    assert saved["media"]["playback"]["emby_device_name"] == "Chrome"
     assert saved["media"]["display"]["monitor_id"] == "MONITOR-A"
     assert saved["media"]["display"]["resolution"] == "3840x2160"
     assert saved["media"]["display"]["desktop_refresh_rate"] == 60

@@ -66,6 +66,7 @@ class FakeProfileManager:
         "UsenetStreamer",
         "Nuvio",
         "Jellyfin",
+        "Emby",
         "Plex",
         "Kodi",
     )
@@ -339,6 +340,17 @@ try:
     assert "Nuvio player — AIOStreams via StreamGaffer" in page
     assert "Jellyfin server — direct Sessions API" in page
     assert "Jellyfin server address" in page
+    assert "Emby server — direct Sessions API" in page
+    assert "Emby server address" in page
+    assert "Emby device name (optional)" in page
+    # The Emby hint names the port clash with Jellyfin in plain words.
+    assert "Emby and Jellyfin both use port 8096" in page
+    assert "can reach" in page
+    # Address warnings start hidden and are filled in only after the
+    # page has loaded (nothing waits on a server).
+    assert 'id="emby-address-note"' in page
+    assert 'id="jellyfin-address-note"' in page
+    assert "server-address-check" in page
     assert "Plex server — direct sessions API" in page
     assert "Plex server address" in page
     assert "Kodi player — direct JSON-RPC API" in page
@@ -442,6 +454,8 @@ try:
         "receiver_unmute_control": "on",
         "preferred_audio_format": "Atmos",
         "jellyfin_host": "192.168.1.55:8096",
+        "emby_host": "192.168.1.55:8097",
+        "emby_device_name": "Chrome",
         "plex_host": "192.168.1.55:32400",
         "kodi_host": "192.168.1.55:8080",
         "providers": [
@@ -490,6 +504,12 @@ try:
     assert manager.saved["media"]["playback"][
         "jellyfin_host"
     ] == "192.168.1.55:8096"
+    assert manager.saved["media"]["playback"][
+        "emby_host"
+    ] == "192.168.1.55:8097"
+    assert manager.saved["media"]["playback"][
+        "emby_device_name"
+    ] == "Chrome"
     assert manager.saved["media"]["playback"][
         "plex_host"
     ] == "192.168.1.55:32400"
