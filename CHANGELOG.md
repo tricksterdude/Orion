@@ -36,6 +36,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   check. A Cinema Checkup saved by an earlier version is not shown; run it
   again.
 - The first-run walkthrough no longer promises to report unverifiable output.
+- Cinema Checkup no longer adds a "Ready with notes" note just because
+  Nuvio Desktop is installed but not open; that resting state is plain Ready.
+  An unverified Nuvio version is still a note, and Nuvio running without
+  StreamGaffer's detection still needs attention.
 - Wording pass: Diagnostics says "One StreamGaffer runtime is running"
   (the word "independent" now means only "measured by the device"); the safe
   report labels the embedded result "Last saved Cinema Checkup" with its date so
