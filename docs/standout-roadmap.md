@@ -32,7 +32,7 @@ The current-build validation must confirm:
 - repair, upgrade, rollback/failure handling, and uninstall affect only the packaged installation and do not disturb the cinema source runtime; and
 - Docker-backed service checks are judged only after Docker Desktop's Linux engine is running; testers can use `scripts/tester-wait-for-docker.cmd` when needed.
 
-**Current next milestone:** the narrow LG + Denon/Marantz community-testing round. The Kodi reliability, capability-driven results and Emby provider milestones are complete (Emby was live-tested on 21 September 2026: detection, display switch and restore worked; the Atmos read-back needed the track-name fix, whose receiver result is still to be confirmed; see `docs/emby.md`). MPC-HC/VLC are the next players. Yamaha real-hardware verification and a genuinely verified output-signal step remain later roadmap items.
+**Current next milestone:** the narrow LG + Denon/Marantz community-testing round. The Kodi reliability, capability-driven results and Emby provider milestones are complete (Emby was live-tested on 21 September 2026: detection, display switch and restore worked; Atmos recognition needed the track-name fix; and the receiver showed each film's real format once Emby for Windows was set to exclusive audio with passthrough. Not yet tried: a DTS/DTS:X title, a native Emby install and other Emby apps; see `docs/emby.md`). MPC-HC/VLC are the next players. Yamaha real-hardware verification and a genuinely verified output-signal step remain later roadmap items.
 
 ## 1. More players/platforms to support
 
