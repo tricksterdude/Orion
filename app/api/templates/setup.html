@@ -1077,14 +1077,23 @@
                                 >SoundVolumeCommandLine</a>.
                             </p>
                             <p class="hint">
-                                Create the following folders and extract
-                                each file to its respective folder.
+                                Create the following folders on this
+                                computer and extract each file to its
+                                respective folder.
                             </p>
                             <p class="hint">
-                                <code>C:\Users\your_username\AppData\Local\StreamGaffer\tools\SoundVolumeView</code>
+                                <code>{{ spatial_audio_tools_folders.view }}</code>
                                 <br>
-                                <code>C:\Users\your_username\AppData\Local\StreamGaffer\tools\SoundVolumeCommandLine</code>
+                                <code>{{ spatial_audio_tools_folders.command }}</code>
                             </p>
+                            <button
+                                class="secondary"
+                                type="submit"
+                                formmethod="post"
+                                formaction="{{ url_for('home.setup_tools_folder_open_route') }}"
+                            >
+                                Open tools folder
+                            </button>
                             <p class="hint">
                                 Without them, StreamGaffer still works in
                                 guided mode.

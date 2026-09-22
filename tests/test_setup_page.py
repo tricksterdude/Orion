@@ -382,6 +382,16 @@ try:
     assert "with the tray icon running, a Windows" in page
     assert "sending the format" in page
     assert "straight to the receiver itself" in page
+    assert "your_username" not in page
+    real_folders = (
+        routes.spatial_audio_controller.tools.folder_paths()
+    )
+    assert real_folders["view"] in page
+    assert real_folders["command"] in page
+    assert "Open tools folder" in page
+    assert (
+        'formaction="/setup/tools-folder/open"' in page
+    )
     assert 'name="receiver_control"' in page
     assert "Automatic — prepare and restore safely" in page
     assert 'name="receiver_input"' in page
@@ -756,6 +766,62 @@ try:
     print(
         "✓ Restarting Orion from Setup requires the settings token "
         "and hands off to an independent helper"
+    )
+
+    class FakeTools:
+
+        def __init__(self, result=None):
+
+            self.opened = 0
+            self.result = result or {
+                "ok": True,
+                "message": "Tools folder opened.",
+            }
+
+        def open_tools_folder(self):
+
+            self.opened += 1
+            return self.result
+
+    original_tools = routes.spatial_audio_controller.tools
+    fake_tools = FakeTools()
+
+    try:
+
+        routes.spatial_audio_controller.tools = fake_tools
+
+        denied = client.post(
+            "/setup/tools-folder/open",
+            data={"token": "wrong"},
+        )
+        assert denied.status_code == 403
+        assert fake_tools.opened == 0
+
+        opened = client.post(
+            "/setup/tools-folder/open",
+            data={"token": routes.settings_management_token},
+        )
+        assert opened.status_code == 302
+        assert fake_tools.opened == 1
+        assert "setup_status=updated" in opened.location
+
+        fake_tools.result = {
+            "ok": False,
+            "message": "StreamGaffer could not open the tools folder.",
+        }
+        failed = client.post(
+            "/setup/tools-folder/open",
+            data={"token": routes.settings_management_token},
+        )
+        assert "setup_status=failed" in failed.location
+
+    finally:
+
+        routes.spatial_audio_controller.tools = original_tools
+
+    print(
+        "✓ Opening the tools folder requires the settings token and "
+        "reports success or failure plainly"
     )
 
 finally:

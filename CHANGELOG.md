@@ -12,6 +12,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- Setup shows the real, resolved per-user folders for the two optional
+  NirSoft tools instead of a `C:\Users\your_username\...` placeholder, and
+  a genuine "Open tools folder" button that opens Explorer there directly
+  (creating the folder first if this is a fresh install).
 - Guided spatial-audio mode is now proactive instead of silent. As soon as
   StreamGaffer can name a title's immersive format, it recommends the
   matching Windows Sound setting up front: a homepage line (with the

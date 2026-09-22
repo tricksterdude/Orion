@@ -73,6 +73,50 @@ class SoundVolumeTools:
             and self.command_path.is_file()
         )
 
+    def folder_paths(self):
+
+        # The two folders Setup tells the user to extract each tool
+        # into - the real, resolved per-user location, not a
+        # "your_username" placeholder.
+        return {
+            "view": str(self.view_path.parent),
+            "command": str(self.command_path.parent),
+        }
+
+    def open_tools_folder(self, opener=None):
+
+        opener = (
+            opener
+            if opener is not None
+            else getattr(os, "startfile", None)
+        )
+        root = self.view_path.parent.parent
+
+        if opener is None:
+            return {
+                "ok": False,
+                "message": (
+                    "StreamGaffer could not open the tools folder "
+                    "on this system."
+                ),
+            }
+
+        try:
+            root.mkdir(parents=True, exist_ok=True)
+            opener(str(root))
+        except OSError:
+            return {
+                "ok": False,
+                "message": (
+                    "StreamGaffer could not open the tools folder."
+                ),
+            }
+
+        return {
+            "ok": True,
+            "message": "Tools folder opened.",
+        }
+
     @staticmethod
     def _creation_flags():
 
