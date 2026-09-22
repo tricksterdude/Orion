@@ -97,6 +97,14 @@ The setting does not prove that the receiver heard the intended format. Atmos,
 DTS:X, ordinary Dolby and PCM must be compared through controlled playback
 before enabling it for normal use.
 
+Separately from that off-by-default handover helper, Automatic spatial-audio
+mode now selects the Windows DTS:X output setting when the selected audio codec
+is DTS, including DTS-HD Master Audio. Live tests of one DTS-HD MA file and one
+plain DTS file in Nuvio had audible sound and a Denon `DTS:X MSTR` display;
+stopping each file restored the previous Atmos setting and 120 Hz desktop.
+The receiver label does not establish that Nuvio passed the original compressed
+bitstream through untouched; see [audio handling](audio.md).
+
 ## Remaining boundary
 
 The bridge provides playback lifecycle, the exact stream URL and technical
