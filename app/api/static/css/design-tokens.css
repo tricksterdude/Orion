@@ -1,0 +1,98 @@
+/*
+ * StreamGaffer shared design tokens.
+ *
+ * Every dashboard page links this file instead of repeating its own copy
+ * of the colour palette. Changing a colour here changes it everywhere;
+ * before this file existed, the same hex values were pasted into up to
+ * ten templates independently, and the risk was that one file would be
+ * edited and the others quietly left behind.
+ *
+ * Three pages (Operations, Playback History, Service) were already using
+ * their own slightly different palette and variable names (--panel /
+ * --panel-light / --panel-soft / --panel-dark instead of --surface /
+ * --surface-light) before this file was introduced. Their exact colours
+ * are kept byte-for-byte below, keyed by a body class, so moving to a
+ * shared file does not change how any page looks. Consolidating those
+ * three onto the common --surface names is a follow-up, not done here,
+ * because it would mean touching every rule that reads --panel(-*) in
+ * those three templates' own <style> blocks, not just the token list.
+ */
+
+@font-face {
+    font-family: "Inter";
+    src: url("../fonts/inter/InterVariable.woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+}
+
+:root {
+    color-scheme: dark;
+    --background: #050a13;
+    --surface: #0d1728;
+    --surface-light: #132039;
+    --border: #294363;
+    --text: #f4f7ff;
+    --muted: #9bb9e5;
+    --cyan: #38cfff;
+    --green: #51efbc;
+    --yellow: #ffd166;
+    --red: #ff7085;
+}
+
+/* Operations page's historical palette (app/api/templates/operations.html). */
+body.page-operations {
+    --background: #050b15;
+    --panel: #0d192d;
+    --panel-soft: #0a1526;
+    --border: #294a70;
+    --text: #f5f7ff;
+    --muted: #91b4ee;
+    --cyan: #38cfff;
+    --green: #4de3b2;
+    --yellow: #ffd166;
+    --red: #ff7085;
+}
+
+/* Playback History page's historical palette
+   (app/api/templates/playback_history.html). */
+body.page-playback-history {
+    --background: #070b14;
+    --panel: #101827;
+    --panel-light: #172235;
+    --border: #263752;
+    --text: #f3f7ff;
+    --muted: #91a2bc;
+    --cyan: #43d7ff;
+    --green: #58e49b;
+    --red: #ff7585;
+}
+
+/* Service detail page's historical palette
+   (app/api/templates/service.html). */
+body.page-service {
+    --background: #050a14;
+    --panel: #101b30;
+    --panel-dark: #0c1628;
+    --border: #30496b;
+    --text: #f4f7ff;
+    --muted: #9bbced;
+    --cyan: #39c9ff;
+    --green: #4df0c1;
+    --red: #ff6f7d;
+}
+
+/* Respect the operating system's "reduce motion" setting everywhere.
+   StreamGaffer's only motion is small hover/state transitions (no
+   auto-playing animation), so removing the transition itself is enough:
+   elements still change state instantly, nothing is hidden or broken. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition-duration: 0.001ms !important;
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+    }
+}

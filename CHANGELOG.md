@@ -12,6 +12,19 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Changed
 
+- Every dashboard page now links one shared stylesheet
+  (`app/api/static/css/design-tokens.css`) for its colour palette instead of
+  each page carrying its own copy. The three pages that already used a
+  slightly different palette (Operations, Playback History, Service) keep
+  their exact colours unchanged, now defined in that one shared file.
+- The "Inter" font named in most pages' font stack is now actually bundled
+  and loaded (`app/api/static/fonts/inter/InterVariable.woff2`, offline, no
+  CDN); it previously had no `@font-face` rule, so every page silently fell
+  back to Segoe UI.
+- Every page now respects the operating system's "reduce motion"
+  accessibility setting for its (small, non-essential) hover/state
+  transitions.
+
 - Playback History shows signal verification only when the television or
   receiver you configured can report the signal it receives. Equipment that
   cannot (every supported adapter today) no longer adds grey "not proof" or

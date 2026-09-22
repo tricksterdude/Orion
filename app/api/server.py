@@ -1,3 +1,5 @@
+import mimetypes
+
 from flask import Flask
 
 from app.api.routes import (
@@ -6,6 +8,12 @@ from app.api.routes import (
     home,
     playback,
 )
+
+# Some Windows/Python installs have no ".woff2" entry in their mimetypes
+# database, so Flask's static file handler would otherwise send the bundled
+# Inter font as a generic "application/octet-stream". Registering it
+# explicitly does not depend on the host machine's own configuration.
+mimetypes.add_type("font/woff2", ".woff2")
 
 
 class OrionAPIServer:
