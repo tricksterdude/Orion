@@ -610,6 +610,65 @@
                             later from Setup.
                         </p>
 
+                        <label for="spatial-control">Dolby Atmos / DTS:X switching</label>
+                        <select id="spatial-control" name="spatial_control">
+                            <option
+                                value="automatic"
+                                {% if not profile_completed or profile.media.audio.spatial_control != 'guided' %}selected{% endif %}
+                            >Automatic (recommended) — StreamGaffer switches it for you</option>
+                            <option
+                                value="guided"
+                                {% if profile_completed and profile.media.audio.spatial_control == 'guided' %}selected{% endif %}
+                            >Guided — StreamGaffer tells me, I switch it myself</option>
+                        </select>
+
+                        <div id="spatial-automatic-details">
+                            <p class="hint">
+                                StreamGaffer will switch Windows to the right Dolby Atmos or
+                                DTS:X setting for each film and switch it back afterwards.
+                                This needs two free helper tools, not bundled with
+                                StreamGaffer:
+                                <a href="https://www.nirsoft.net/utils/sound_volume_view.html" target="_blank" rel="noopener">SoundVolumeView</a>
+                                and
+                                <a href="https://www.nirsoft.net/utils/sound_volume_command_line.html" target="_blank" rel="noopener">SoundVolumeCommandLine</a>.
+                            </p>
+                            <p class="hint">
+                                Extract each one into its own folder:
+                            </p>
+                            <p class="hint">
+                                <code>{{ spatial_audio_tools_folders.view }}</code>
+                                <br>
+                                <code>{{ spatial_audio_tools_folders.command }}</code>
+                            </p>
+                            <p
+                                class="hint"
+                                id="spatial-tools-status"
+                                data-available="{{ 'true' if spatial_audio_setup.helpers_available else 'false' }}"
+                            >
+                                {% if spatial_audio_setup.helpers_available %}
+                                    Both helpers are detected on this computer.
+                                {% else %}
+                                    Not detected yet - extract them into the folders
+                                    above, then check again.
+                                {% endif %}
+                            </p>
+                            <button type="button" class="button-secondary button" id="spatial-tools-recheck">
+                                Check again
+                            </button>
+                        </div>
+
+                        <p class="hint" id="spatial-guided-note" hidden>
+                            StreamGaffer will tell you which Windows Sound setting to pick
+                            for each film - as a message on the homepage and, with the
+                            tray icon running, a Windows notification. You switch it
+                            yourself in Windows Sound settings.
+                        </p>
+
+                        <p class="hint" id="spatial-tools-required-warning" hidden>
+                            Extract both tools into the folders above, then check again,
+                            or choose Guided instead.
+                        </p>
+
                         <div class="actions">
                             <button type="button" class="button-secondary button" data-back>Back</button>
                             <button type="submit" class="button">Finish setup</button>
@@ -661,6 +720,74 @@
             });
 
             render();
+        </script>
+
+        <script>
+            (() => {
+                const spatialControl = document.getElementById("spatial-control");
+                const automaticDetails = document.getElementById("spatial-automatic-details");
+                const guidedNote = document.getElementById("spatial-guided-note");
+                const toolsStatus = document.getElementById("spatial-tools-status");
+                const recheckButton = document.getElementById("spatial-tools-recheck");
+                const toolsWarning = document.getElementById("spatial-tools-required-warning");
+                const wizardForm = document.getElementById("wizard-form");
+
+                if (!spatialControl) return;
+
+                const toolsAvailable = () => toolsStatus.dataset.available === "true";
+
+                const renderSpatialMode = () => {
+                    const automatic = spatialControl.value === "automatic";
+                    automaticDetails.hidden = !automatic;
+                    guidedNote.hidden = automatic;
+                    toolsWarning.hidden = !(automatic && !toolsAvailable());
+                };
+
+                spatialControl.addEventListener("change", renderSpatialMode);
+
+                if (recheckButton) {
+                    recheckButton.addEventListener("click", async () => {
+                        recheckButton.disabled = true;
+                        recheckButton.textContent = "Checking…";
+
+                        try {
+                            const response = await fetch(
+                                "{{ url_for('home.spatial_audio_tools_status_route') }}",
+                                { cache: "no-store" }
+                            );
+                            const data = await response.json();
+
+                            toolsStatus.dataset.available = data.available ? "true" : "false";
+                            toolsStatus.textContent = data.available
+                                ? "Both helpers are detected on this computer."
+                                : "Not detected yet - extract them into the folders above, then check again.";
+                        } catch (error) {
+                            // A failed check must never block the wizard.
+                        }
+
+                        recheckButton.disabled = false;
+                        recheckButton.textContent = "Check again";
+                        renderSpatialMode();
+                    });
+                }
+
+                if (wizardForm) {
+                    wizardForm.addEventListener("submit", (event) => {
+                        if (
+                            spatialControl.value === "automatic"
+                            && !toolsAvailable()
+                        ) {
+                            event.preventDefault();
+                            current = 4;
+                            render();
+                            renderSpatialMode();
+                            toolsWarning.hidden = false;
+                        }
+                    });
+                }
+
+                renderSpatialMode();
+            })();
         </script>
     {% endif %}
 </body>

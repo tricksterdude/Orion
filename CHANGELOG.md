@@ -12,6 +12,20 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- The first-run wizard now actively asks about Dolby Atmos/DTS:X switching
+  (step 4), steering toward **Automatic** as the recommended choice, with
+  **Guided** as the fallback for anyone who would rather not install the two
+  free NirSoft tools. Shows a live found/not-found check for both tools with
+  a "Check again" button and the real per-user folder paths, and will not
+  finish the wizard with Automatic selected while a tool is missing. A
+  profile that has already been completed keeps its own explicit choice on
+  a wizard re-run, instead of defaulting back to Automatic every time.
+- Setup can no longer silently save Automatic spatial-audio switching
+  without both tools installed - the same rule now applies whether it is
+  saved from Setup or from the wizard.
+- Diagnostics shows an **Automatic spatial-audio switching** row only when
+  Automatic mode is actually turned on, confirming its tools are installed
+  or naming them if missing. Guided mode adds no row.
 - Guided spatial-audio mode is now proactive instead of silent. As soon as
   StreamGaffer can name a title's immersive format, it recommends the
   matching Windows Sound setting up front: a homepage line (with the

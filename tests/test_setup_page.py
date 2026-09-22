@@ -758,6 +758,39 @@ try:
         "and hands off to an independent helper"
     )
 
+    class FakeTools:
+
+        def __init__(self, result):
+
+            self.result = result
+
+        def available(self):
+
+            return self.result
+
+    original_tools = routes.spatial_audio_controller.tools
+
+    try:
+
+        routes.spatial_audio_controller.tools = FakeTools(True)
+        detected = client.get("/setup/spatial-audio/tools-status")
+        assert detected.status_code == 200
+        assert detected.get_json() == {"available": True}
+        assert detected.headers["Cache-Control"] == "no-store"
+
+        routes.spatial_audio_controller.tools = FakeTools(False)
+        missing = client.get("/setup/spatial-audio/tools-status")
+        assert missing.get_json() == {"available": False}
+
+    finally:
+
+        routes.spatial_audio_controller.tools = original_tools
+
+    print(
+        "✓ The spatial-audio tools status can be re-checked live, "
+        "with no token needed for this read-only check"
+    )
+
 finally:
     routes.setup_profile_manager = original_manager
     routes.DisplayAdapter = original_display

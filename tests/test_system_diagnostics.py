@@ -164,6 +164,29 @@ class FakeTelevisionManager:
         return {"available": True, "model": "LG C3", "power": "on"}
 
 
+class FakeSpatialAudioTools:
+
+    def __init__(self, available=False):
+
+        self.available_value = available
+
+    def available(self):
+
+        return self.available_value
+
+
+class FakeSpatialAudioController:
+
+    def __init__(self, mode="guided", tools_available=False):
+
+        self.mode_value = mode
+        self.tools = FakeSpatialAudioTools(tools_available)
+
+    def mode(self):
+
+        return self.mode_value
+
+
 class CommandRunner:
 
     def __init__(self, failures=None):
@@ -244,6 +267,7 @@ def build_diagnostics(
     audio_output=None,
     receiver_manager=None,
     television_manager=None,
+    spatial_audio_controller=None,
     clock=None,
 ):
 
@@ -261,6 +285,9 @@ def build_diagnostics(
         ),
         television_manager=(
             television_manager or FakeTelevisionManager()
+        ),
+        spatial_audio_controller=(
+            spatial_audio_controller or FakeSpatialAudioController()
         ),
         command_runner=command_runner or CommandRunner(),
         process_iter=(
@@ -462,6 +489,67 @@ try:
     assert broken_result["status"] == "warning"
 
     print("✓ A capable device is described; a broken setup still warns")
+
+    def spatial_audio_check(manager_diagnostics):
+
+        result = manager_diagnostics.run(services=services)
+        matches = [
+            check
+            for check in result["checks"]
+            if check["id"] == "spatial_audio_tools"
+        ]
+
+        return result, (matches[0] if matches else None)
+
+    guided_result, guided_check = spatial_audio_check(
+        build_diagnostics(
+            root,
+            spatial_audio_controller=FakeSpatialAudioController(
+                mode="guided",
+                tools_available=False,
+            ),
+        )
+    )
+
+    # Guided mode needs neither tool, so this check does not apply and
+    # adds no row at all - not even a healthy one.
+    assert guided_check is None
+    assert guided_result["status"] == "healthy"
+
+    automatic_ready_result, automatic_ready_check = spatial_audio_check(
+        build_diagnostics(
+            root,
+            spatial_audio_controller=FakeSpatialAudioController(
+                mode="automatic",
+                tools_available=True,
+            ),
+        )
+    )
+
+    assert automatic_ready_check["status"] == "healthy"
+    assert automatic_ready_result["status"] == "healthy"
+
+    automatic_missing_result, automatic_missing_check = (
+        spatial_audio_check(
+            build_diagnostics(
+                root,
+                spatial_audio_controller=FakeSpatialAudioController(
+                    mode="automatic",
+                    tools_available=False,
+                ),
+            )
+        )
+    )
+
+    assert automatic_missing_check["status"] == "warning"
+    assert "not installed" in automatic_missing_check["summary"]
+    assert "Guided" in automatic_missing_check["guidance"]
+    assert automatic_missing_result["status"] == "warning"
+
+    print(
+        "✓ Automatic spatial-audio switching gets a Diagnostics row only "
+        "when it is actually enabled"
+    )
 
     audio_check = next(
         check

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import psutil
 
+from app.audio.spatial_control import SpatialAudioController
 from app.audio.spatial_processors import SpatialAudioProcessors
 from app.audio.windows_output import WindowsAudioOutput
 from app.display.adapter import DisplayAdapter
@@ -101,6 +102,7 @@ class SystemDiagnostics:
         receiver_manager=None,
         television_manager=None,
         output_signal=None,
+        spatial_audio_controller=None,
         command_runner=None,
         process_iter=None,
         clock=None,
@@ -158,6 +160,9 @@ class SystemDiagnostics:
         )
         self.output_signal = (
             output_signal or OutputSignalReadModel()
+        )
+        self.spatial_audio_controller = (
+            spatial_audio_controller or SpatialAudioController()
         )
         self.command_runner = (
             command_runner or self._run_command
@@ -893,6 +898,43 @@ class SystemDiagnostics:
             ),
         )
 
+    def _spatial_audio_tools_check(self):
+
+        # Only applies when Automatic spatial-audio switching is actually
+        # turned on. Guided mode needs neither tool, so this check would
+        # have nothing to say - omit the row entirely rather than show a
+        # check that doesn't apply to this setup.
+        try:
+            automatic = self.spatial_audio_controller.mode() == "automatic"
+        except Exception:
+            return None
+
+        if not automatic:
+            return None
+
+        if self.spatial_audio_controller.tools.available():
+            return self._check(
+                "spatial_audio_tools",
+                "Automatic spatial-audio switching",
+                "healthy",
+                "The two helper tools Automatic mode needs are installed.",
+                "No action is required.",
+            )
+
+        return self._check(
+            "spatial_audio_tools",
+            "Automatic spatial-audio switching",
+            "warning",
+            (
+                "Automatic spatial-audio switching is turned on, but its "
+                "helper tools are not installed."
+            ),
+            (
+                "Install SoundVolumeView and SoundVolumeCommandLine (see "
+                "Setup), or change spatial-audio switching to Guided."
+            ),
+        )
+
     @staticmethod
     def _is_orion_command(command_line):
 
@@ -1147,6 +1189,11 @@ class SystemDiagnostics:
                 "output_signal_capability",
                 "Signal reporting",
                 self._output_signal_check,
+            ),
+            (
+                "spatial_audio_tools",
+                "Automatic spatial-audio switching",
+                self._spatial_audio_tools_check,
             ),
             (
                 "single_instance",

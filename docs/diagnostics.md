@@ -25,6 +25,10 @@ StreamGaffer checks:
   the resolution, refresh rate, dynamic range or audio format it receives, a
   **Signal reporting** row says so. Equipment that cannot report the signal
   adds no row.
+- When Automatic spatial-audio switching is turned on, an **Automatic
+  spatial-audio switching** row confirms its two helper tools are installed,
+  or names them if they are missing. Guided mode needs neither tool, so it
+  adds no row.
 - Only one StreamGaffer runtime is running.
 - Stremio is installed or AIOStreams detection is ready when Stremio is open.
 - Configured service health endpoints are responding.

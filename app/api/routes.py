@@ -555,6 +555,22 @@ def _first_run_context(profile, profile_error, result=None):
         "available_displays": _safe_available_displays(),
         "television_adapters": TelevisionManager.options(),
         "receiver_adapters": _first_run_receiver_adapters(),
+        # The saved profile always has SOME spatial_control value (the
+        # data model itself defaults to "guided"), so a virgin profile
+        # can't be told apart from one that explicitly chose Guided by
+        # its stored value alone. This flag is that distinction: only a
+        # profile someone has actually completed before carries a real,
+        # deliberate choice worth respecting on a wizard re-run.
+        "profile_completed": setup_profile_manager.completed(),
+        "spatial_audio_setup": spatial_audio_controller.status(),
+        "spatial_audio_tools_folders": {
+            "view": str(
+                spatial_audio_controller.tools.view_path.parent
+            ),
+            "command": str(
+                spatial_audio_controller.tools.command_path.parent
+            ),
+        },
         "settings_management_token": settings_management_token,
         "result": result,
     }
@@ -742,6 +758,22 @@ def audio_guidance_status_route():
 
     response = make_response(
         audio_guidance_status.get()
+    )
+    response.headers["Cache-Control"] = "no-store"
+
+    return response
+
+
+@home.get("/setup/spatial-audio/tools-status")
+def spatial_audio_tools_status_route():
+
+    # Read-only, no token needed: lets the Setup page and first-run
+    # wizard re-check the two NirSoft tools after the user has
+    # extracted them, without a full page reload.
+    response = make_response(
+        {
+            "available": spatial_audio_controller.tools.available(),
+        }
     )
     response.headers["Cache-Control"] = "no-store"
 
@@ -1158,6 +1190,9 @@ def first_run_finish_route():
     )
     current["media"]["audio"]["receiver_host"] = (
         request.form.get("receiver_host", "")
+    )
+    current["media"]["audio"]["spatial_control"] = (
+        request.form.get("spatial_control", "guided")
     )
 
     try:

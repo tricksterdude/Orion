@@ -1,4 +1,5 @@
 import copy
+import re
 
 from app.api import routes
 from app.api.server import OrionAPIServer
@@ -226,6 +227,30 @@ try:
     assert 'value="Nuvio Desktop"' in page
     assert "Living room OLED" in page
     assert routes.settings_management_token in page
+    assert 'name="spatial_control"' in page
+    assert "Automatic (recommended)" in page
+    assert "your_username" not in page
+    assert "Check again" in page
+    assert 'id="spatial-tools-required-warning"' in page
+
+    def spatial_option(option_page, value):
+
+        match = re.search(
+            r'<option\s+value="' + value + r'"[^>]*>',
+            option_page,
+        )
+        assert match, f"no <option value=\"{value}\"> found"
+
+        return "selected" in match.group(0)
+
+    # BASE_PROFILE's own stored value is "guided" (the app's baked-in
+    # default for a profile nobody has touched yet), but a fresh,
+    # not-yet-completed wizard must still default to Automatic - it
+    # cannot be told apart from a real, deliberate Guided choice by the
+    # stored value alone.
+    assert spatial_option(page, "automatic") is True
+    assert spatial_option(page, "guided") is False
+
     print("✓ The wizard renders all four steps with detected players and displays")
 
     denied = client.post("/first-run/finish", data={"token": "wrong"})
@@ -275,6 +300,7 @@ try:
             "television_host": "192.168.1.40",
             "receiver_adapter": "denon_marantz",
             "receiver_host": "192.168.1.50",
+            "spatial_control": "automatic",
         },
     )
     assert full_submission.status_code == 200
@@ -288,6 +314,7 @@ try:
     assert saved["media"]["display"]["desktop_refresh_rate"] == 60
     assert saved["media"]["display"]["television_adapter"] == "lg_webos"
     assert saved["media"]["audio"]["receiver_adapter"] == "denon_marantz"
+    assert saved["media"]["audio"]["spatial_control"] == "automatic"
     assert fake_profile_manager.completed()
     assert routes.television_manager.pair_calls == 1
     assert routes.receiver_manager.observe_calls == 1
@@ -345,6 +372,19 @@ try:
     assert fake_profile_manager.completed()
     assert fake_profile_manager.saved[-1] == BASE_PROFILE
     print("✓ Skipping the wizard saves the untouched defaults and marks it complete")
+
+    # The profile is now completed, with its stored spatial_control still
+    # "guided" (BASE_PROFILE's own default). Re-opening the wizard on this
+    # already-configured profile must respect that real, prior choice,
+    # not silently flip it back to Automatic.
+    completed_page = client.get("/first-run").get_data(as_text=True)
+    assert spatial_option(completed_page, "guided") is True
+    assert spatial_option(completed_page, "automatic") is False
+
+    print(
+        "✓ Re-opening an already-completed profile respects its saved "
+        "Guided choice instead of defaulting back to Automatic"
+    )
 
     fake_profile_manager._completed = True
     rerun_response = client.post(

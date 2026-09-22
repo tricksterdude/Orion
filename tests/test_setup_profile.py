@@ -16,6 +16,17 @@ print("=" * 60)
 print()
 
 
+class FakeSpatialAudioTools:
+
+    def __init__(self, available=True):
+
+        self.available_value = available
+
+    def available(self):
+
+        return self.available_value
+
+
 PROFILE = {
     "version": 1,
     "media": {
@@ -80,6 +91,7 @@ with TemporaryDirectory() as directory:
     manager = SetupProfileManager(
         configuration=configuration,
         backup_root=root / "backups",
+        spatial_audio_tools=FakeSpatialAudioTools(available=True),
     )
 
     backup = manager.save(PROFILE)
@@ -280,6 +292,51 @@ with TemporaryDirectory() as directory:
         assert "spatial-audio" in str(error).casefold()
 
     print("✓ Spatial-audio automation is explicitly allow-listed")
+
+    tools_missing_manager = SetupProfileManager(
+        configuration=configuration,
+        backup_root=root / "backups",
+        spatial_audio_tools=FakeSpatialAudioTools(available=False),
+    )
+
+    automatic_profile = json.loads(json.dumps(PROFILE))
+    automatic_profile["media"]["audio"]["spatial_control"] = "automatic"
+
+    try:
+        tools_missing_manager.save(automatic_profile)
+        raise AssertionError(
+            "Automatic mode was saved without its required tools"
+        )
+    except SetupProfileError as error:
+        assert "SoundVolumeView" in str(error)
+        assert "Guided" in str(error)
+
+    # A profile already saved as Automatic must still be readable even if
+    # its tools later disappear - only a new save is refused, not every
+    # read of the existing one.
+    assert (
+        tools_missing_manager.snapshot()["media"]["audio"][
+            "spatial_control"
+        ]
+        == "automatic"
+    )
+
+    guided_profile = json.loads(json.dumps(PROFILE))
+    guided_profile["media"]["audio"]["spatial_control"] = "guided"
+
+    # Guided mode needs neither tool, regardless of what's installed.
+    tools_missing_manager.save(guided_profile)
+    assert (
+        tools_missing_manager.snapshot()["media"]["audio"][
+            "spatial_control"
+        ]
+        == "guided"
+    )
+
+    print(
+        "✓ Automatic cannot be saved without its tools, but an existing "
+        "saved profile still reads normally, and Guided always saves"
+    )
 
     invalid_monitor = json.loads(json.dumps(PROFILE))
     invalid_monitor["media"]["display"]["monitor_id"] = "<script>"
