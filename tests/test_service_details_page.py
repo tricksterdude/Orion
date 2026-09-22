@@ -197,6 +197,14 @@ try:
         in page
     )
     assert routes.service_control_token in page
+    assert "Remove NZBDAV from StreamGaffer" in page
+    assert 'class="remove"' in page
+    assert 'action="/services/nzbdav/forget"' in page
+    assert routes.monitored_service_token in page
+    assert (
+        "Remove NZBDAV from StreamGaffer? "
+        "StreamGaffer will back up its configuration first."
+    ) in page
 
     aiostreams_response = client.get(
         "/services/aiostreams"

@@ -460,3 +460,239 @@ class ServiceRegistry:
                 service=service,
                 backup=backup_path,
             )
+
+    def read_services(self):
+
+        with self._lock:
+
+            try:
+
+                document = self._read_document()
+
+            except (
+                OSError,
+                ValueError,
+                json.JSONDecodeError,
+            ) as error:
+
+                return self._result(
+                    "failed",
+                    (
+                        "StreamGaffer could not read its service "
+                        f"configuration: {error}"
+                    ),
+                )
+
+        return {
+            "status": "ok",
+            "services": [
+                service
+                for service in document["services"]
+                if isinstance(service, dict)
+            ],
+        }
+
+    def remove(self, requested_slug):
+
+        slug = self._slug(requested_slug)
+
+        if not slug:
+
+            return self._result(
+                "invalid",
+                "The service name is invalid.",
+            )
+
+        return self.remove_slugs([slug])
+
+    def remove_slugs(self, requested_slugs):
+
+        slugs = []
+
+        for requested_slug in requested_slugs or []:
+
+            slug = self._slug(requested_slug)
+
+            if slug and slug not in slugs:
+
+                slugs.append(slug)
+
+        if not slugs:
+
+            return self._result(
+                "invalid",
+                "The service name is invalid.",
+            )
+
+        with self._lock:
+
+            try:
+
+                document = self._read_document()
+
+            except (
+                OSError,
+                ValueError,
+                json.JSONDecodeError,
+            ) as error:
+
+                return self._result(
+                    "failed",
+                    (
+                        "StreamGaffer could not read its service "
+                        f"configuration: {error}"
+                    ),
+                )
+
+            removed = []
+            remaining = []
+
+            for existing in document["services"]:
+
+                if (
+                    isinstance(existing, dict)
+                    and self._slug(existing.get("name"))
+                    in slugs
+                ):
+
+                    removed.append(existing)
+
+                else:
+
+                    remaining.append(existing)
+
+            if not removed:
+
+                return self._result(
+                    "missing",
+                    (
+                        "That service is not monitored "
+                        "by StreamGaffer."
+                    ),
+                )
+
+            original_text = None
+
+            if self.services_config.exists():
+
+                try:
+
+                    original_text = (
+                        self.services_config.read_text(
+                            encoding="utf-8"
+                        )
+                    )
+
+                except OSError as error:
+
+                    return self._result(
+                        "failed",
+                        (
+                            "StreamGaffer could not read its service "
+                            f"configuration: {error}"
+                        ),
+                    )
+
+            try:
+
+                backup_path = self._backup()
+
+            except (
+                OSError,
+                zipfile.BadZipFile,
+            ) as error:
+
+                return self._result(
+                    "failed",
+                    (
+                        "StreamGaffer could not back up its service "
+                        f"configuration: {error}"
+                    ),
+                )
+
+            document["services"] = remaining
+
+            try:
+
+                self._write_atomic(
+                    self.services_config,
+                    self._serialise(document),
+                )
+
+                verified_document = self._read_document()
+
+                verified_slugs = {
+                    self._slug(service.get("name"))
+                    for service in verified_document[
+                        "services"
+                    ]
+                    if isinstance(service, dict)
+                }
+
+                if verified_slugs.intersection(slugs):
+
+                    raise ValueError(
+                        "The removed service could not be verified."
+                    )
+
+            except (
+                OSError,
+                ValueError,
+                json.JSONDecodeError,
+            ) as error:
+
+                try:
+
+                    if original_text is None:
+
+                        if self.services_config.exists():
+
+                            self.services_config.unlink()
+
+                    else:
+
+                        self._write_atomic(
+                            self.services_config,
+                            original_text,
+                        )
+
+                except OSError:
+
+                    pass
+
+                return self._result(
+                    "failed",
+                    (
+                        "StreamGaffer could not save the service "
+                        "change. The previous configuration was "
+                        f"restored: {error}"
+                    ),
+                    backup=backup_path,
+                )
+
+            names = [
+                str(service.get("name") or "The service")
+                for service in removed
+            ]
+
+            if len(names) == 1:
+
+                removed_label = names[0]
+
+            else:
+
+                removed_label = ", ".join(names)
+
+            result = self._result(
+                "removed",
+                (
+                    f"{removed_label} was removed from "
+                    "StreamGaffer."
+                ),
+                service=removed[0],
+                backup=backup_path,
+            )
+
+            result["services"] = removed
+
+            return result

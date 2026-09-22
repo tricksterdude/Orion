@@ -106,6 +106,8 @@ jobs:
             "tests/test_container_update_route.py",
             "tests/test_optional_service_route.py",
             "tests/test_service_registration_route.py",
+            "tests/test_service_registry.py",
+            "tests/test_monitored_service_removal.py",
             "tests/test_service_status.py",
             "tests/test_stremio_controller.py",
             "tests/test_nuvio_controller.py",

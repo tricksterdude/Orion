@@ -61,6 +61,17 @@ container names, ports and addresses are included in the local profile.
 Unknown published containers remain unselected during onboarding and can be
 added deliberately later.
 
+Any monitored service can also be removed from StreamGaffer. Operations, the
+service page, and Setup each offer the same remove control. Setup and Settings
+offer it for a saved Jellyfin, Emby, Plex, or Kodi connection as well. Removal
+forgets that service in StreamGaffer's own configuration: it leaves Operations,
+and the matching saved address, device name, and API key or token are cleared.
+Playback history, other services, and display or audio settings stay as they
+are. StreamGaffer backs up `services.json` first and does not delete the
+Docker container, image, volumes, config folder, or media, whether or not that
+container is still installed. The separate NZBHydra2 remove on Operations is
+unchanged and still uninstalls that optional add-on from Docker.
+
 ## Export and import
 
 The Settings page exports `orion-profile.json`. Its versioned, allow-listed
