@@ -277,6 +277,102 @@ with TemporaryDirectory() as directory:
         "✓ Explicitly decoded Kodi audio retains normal automatic control"
     )
 
+    # guided_recommendation(): the proactive Guided-mode message.
+    guided_recommendation_tools = FakeTools(DTS)
+    guided_recommendation_controller = SpatialAudioController(
+        configuration=FakeConfiguration("guided"),
+        tools=guided_recommendation_tools,
+        checkpoint_path=checkpoint,
+    )
+
+    atmos_recommendation = (
+        guided_recommendation_controller.guided_recommendation(atmos)
+    )
+
+    assert atmos_recommendation == (
+        "This title appears to be Dolby Atmos - in Windows Sound "
+        "settings, consider selecting Dolby Atmos for home theater "
+        "for your receiver's output."
+    )
+
+    dts_request = SimpleNamespace(immersive_audio="DTS:X")
+    dts_recommendation = (
+        guided_recommendation_controller.guided_recommendation(
+            dts_request
+        )
+    )
+
+    assert dts_recommendation == (
+        "This title appears to be DTS:X - in Windows Sound settings, "
+        "consider selecting DTS:X for home theater for your "
+        "receiver's output."
+    )
+
+    print(
+        "✓ Guided mode names the exact label Windows Sound settings shows"
+    )
+
+    assert (
+        guided_recommendation_controller.guided_recommendation(ordinary)
+        is None
+    )
+
+    print("✓ A stream with no immersive format gets no recommendation")
+
+    automatic_mode_controller = SpatialAudioController(
+        configuration=FakeConfiguration("automatic"),
+        tools=FakeTools(DTS),
+        checkpoint_path=checkpoint,
+    )
+
+    assert (
+        automatic_mode_controller.guided_recommendation(atmos) is None
+    )
+
+    print("✓ Automatic mode has nothing to recommend - it acts instead")
+
+    assert (
+        guided_recommendation_controller.guided_recommendation(
+            jellyfin_desktop_atmos
+        )
+        is None
+    )
+    assert (
+        guided_recommendation_controller.guided_recommendation(
+            jellyfin_media_player_atmos
+        )
+        is None
+    )
+
+    print(
+        "✓ Jellyfin's own desktop players get no recommendation - "
+        "Windows' setting plays no part for them"
+    )
+
+    assert (
+        guided_recommendation_controller.guided_recommendation(
+            kodi_passthrough_atmos
+        )
+        is None
+    )
+    assert (
+        guided_recommendation_controller.guided_recommendation(
+            kodi_unknown_atmos
+        )
+        is None
+    )
+    assert (
+        guided_recommendation_controller.guided_recommendation(
+            kodi_decoded_atmos
+        )
+        is not None
+    )
+
+    print(
+        "✓ Kodi passthrough and unconfirmed ownership stay silent; "
+        "confirmed decoded audio still gets a recommendation"
+    )
+
     failed_tools = FakeTools(DTS, switch_ok=False)
     failed_controller = SpatialAudioController(
         configuration=FakeConfiguration(),

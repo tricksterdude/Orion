@@ -65,6 +65,33 @@ try:
     assert response.headers["Cache-Control"] == "no-store"
     assert document["state"] == "mismatch"
     assert document["receiver_mode"] == "DTS:X MSTR"
+    assert document["session_id"] is None
+    assert document["guided_recommendation"] is None
+
+    audio_guidance_status.update(
+        SimpleNamespace(
+            title="Atmos Test",
+            immersive_audio="Dolby Atmos",
+        ),
+        session_id="guided-session-1",
+        guided_recommendation=(
+            "This title appears to be Dolby Atmos - in Windows Sound "
+            "settings, consider selecting Dolby Atmos for home theater "
+            "for your receiver's output."
+        ),
+    )
+
+    guided_response = client.get("/audio-guidance/status")
+    guided_document = guided_response.get_json()
+
+    assert guided_document["session_id"] == "guided-session-1"
+    assert guided_document["guided_recommendation"] == (
+        "This title appears to be Dolby Atmos - in Windows Sound "
+        "settings, consider selecting Dolby Atmos for home theater "
+        "for your receiver's output."
+    )
+
+    print("✓ A live guided-mode recommendation and its session id publish")
 
     denied = client.post(
         "/audio-guidance/open-settings",

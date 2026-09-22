@@ -10,6 +10,22 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ## [Unreleased]
 
+### Added
+
+- Guided spatial-audio mode is now proactive instead of silent. As soon as
+  StreamGaffer can name a title's immersive format, it recommends the
+  matching Windows Sound setting up front: a homepage line (with the
+  existing "Open sound settings" button) and, with the tray icon running,
+  a one-time Windows notification for that session. Hedged ("appears to
+  be"), the same way the existing reactive mismatch message already is,
+  since the format name can come from a filename guess rather than
+  confirmed stream data. Stays silent when the current player already
+  sends the format straight to the receiver itself (Kodi passthrough,
+  Jellyfin's own desktop player), reusing the same check Automatic mode
+  already uses before switching anything. Works without a receiver
+  monitor configured, unlike the existing reactive card. Setup's own
+  description of Guided mode is corrected to match.
+
 ### Changed
 
 - Settings' Plex token hint links Plex's own "Finding an authentication

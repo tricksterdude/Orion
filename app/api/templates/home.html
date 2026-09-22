@@ -533,8 +533,16 @@
                 </div>
             </div>
 
-            <div id="audio-guidance-action" class="signal-action" {% if audio_guidance.state not in ('mismatch', 'recovery_failed') %}hidden{% endif %}>
-                <p id="audio-guidance-instruction">Review the Windows sound configuration.</p>
+            <div
+                id="audio-guidance-action"
+                class="signal-action"
+                {% if audio_guidance.state not in ('mismatch', 'recovery_failed')
+                      and not audio_guidance.guided_recommendation %}hidden{% endif %}
+            >
+                <p id="audio-guidance-instruction">
+                    {{ audio_guidance.guided_recommendation
+                       or "Review the Windows sound configuration." }}
+                </p>
                 <form method="post" action="{{ url_for('home.audio_guidance_settings_route') }}">
                     <input type="hidden" name="token" value="{{ audio_guidance_token }}">
                     <button type="submit">Open sound settings</button>
@@ -863,11 +871,19 @@
                 picture.textContent = data.stream_picture || "Analysing";
                 receiver.textContent = data.receiver_mode || "Checking";
                 processor.textContent = data.processor || "Automatic";
-                action.hidden = !["mismatch", "recovery_failed"].includes(data.state);
+                action.hidden = !(
+                    ["mismatch", "recovery_failed"].includes(data.state)
+                    || data.guided_recommendation
+                );
                 if (data.state === "recovery_failed") {
                     instruction.textContent = "Restore the intended Windows spatial format before the next session.";
                 } else if (data.state === "mismatch") {
                     instruction.textContent = `If playback sounds wrong, review ${data.output_name || "the active output"} and select ${data.processor || data.expected_audio}.`;
+                } else if (data.guided_recommendation) {
+                    // A real detected mismatch above is stronger evidence
+                    // than this upfront, unverified recommendation, so it
+                    // only shows when neither of those states applies.
+                    instruction.textContent = data.guided_recommendation;
                 }
             };
 

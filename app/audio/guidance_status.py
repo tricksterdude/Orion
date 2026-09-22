@@ -30,6 +30,8 @@ class AudioGuidanceStatus:
             "control_status": None,
             "automatic": False,
             "settled": False,
+            "session_id": None,
+            "guided_recommendation": None,
         }
 
     @staticmethod
@@ -47,6 +49,8 @@ class AudioGuidanceStatus:
         receiver=None,
         control=None,
         settled=False,
+        session_id=None,
+        guided_recommendation=None,
     ):
 
         audio_output = audio_output or {}
@@ -172,6 +176,11 @@ class AudioGuidanceStatus:
                 "switched",
             },
             "settled": bool(settled),
+            "session_id": self._text(session_id, limit=64),
+            "guided_recommendation": self._text(
+                guided_recommendation,
+                limit=400,
+            ),
         }
 
         with self._lock:
