@@ -294,6 +294,13 @@ class SpatialAudioController:
         "Dolby Atmos": "{A289735D-FA3E-4E35-9D7D-B6F896ACB2E7}",
         "DTS:X": "{10201B4A-3322-4967-BF40-2CAA9BAFCA44}",
     }
+    # The exact text Windows' own Sound settings page shows for each
+    # format - not the same as the plain names above, so a recommendation
+    # naming this label is naming something the user will actually see.
+    WINDOWS_LABELS = {
+        "Dolby Atmos": "Dolby Atmos for home theater",
+        "DTS:X": "DTS:X for home theater",
+    }
     # Jellyfin's own desktop players (the retired Jellyfin Desktop and
     # its stable replacement, Jellyfin Media Player) send supported
     # compressed formats directly to the HDMI receiver. Changing the
@@ -380,6 +387,49 @@ class SpatialAudioController:
             "helpers_available": self.tools.available(),
             "checkpoint_pending": self.checkpoint_path.is_file(),
         }
+
+    def guided_recommendation(self, request):
+
+        # Guided mode's whole point is telling the user what to pick
+        # themselves; Automatic mode already does the switch itself, so
+        # it has nothing to say here.
+        if self.mode() != self.GUIDED:
+            return None
+
+        expected = str(
+            getattr(request, "immersive_audio", None) or ""
+        ).strip()
+        windows_label = self.WINDOWS_LABELS.get(expected)
+
+        # No immersive format, or one Windows' own Sound settings page
+        # has no matching entry for: nothing to recommend.
+        if windows_label is None:
+            return None
+
+        kodi_ownership = self._kodi_audio_ownership(request)
+
+        if kodi_ownership in (True, "unknown"):
+            # Passthrough bypasses Windows' spatial-audio setting
+            # entirely, so recommending it would be pointless at best
+            # and misleading at worst. An unconfirmed ownership state
+            # gets the same cautious silence Automatic mode already
+            # gives it.
+            return None
+
+        if self._player_manages_immersive_audio(request):
+            # This player's own desktop client already sends the format
+            # straight to the receiver; Windows' setting plays no part.
+            return None
+
+        # Hedged like the existing reactive mismatch message
+        # ("consistent with", never stated as flat fact): the format
+        # name itself can come from a filename guess, not confirmed
+        # stream data.
+        return (
+            f"This title appears to be {expected} - in Windows Sound "
+            f"settings, consider selecting {windows_label} for your "
+            "receiver's output."
+        )
 
     @classmethod
     def target_for(cls, request):

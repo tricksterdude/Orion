@@ -1,5 +1,8 @@
+from types import SimpleNamespace
+
 from app.api import routes
 from app.api.server import OrionAPIServer
+from app.audio.guidance_status import audio_guidance_status
 
 
 print("=" * 60)
@@ -271,6 +274,49 @@ try:
     assert page.count("Launch Nuvio") == 1
 
     print("✓ Detailed operations and duplicate actions are absent")
+
+    audio_guidance_status.update(
+        SimpleNamespace(
+            title="Guided Test",
+            immersive_audio="Dolby Atmos",
+        ),
+        session_id="home-page-guided-session",
+        guided_recommendation=(
+            "This title appears to be Dolby Atmos - in Windows Sound "
+            "settings, consider selecting Dolby Atmos for home theater "
+            "for your receiver's output."
+        ),
+    )
+
+    try:
+        guided_response = client.get("/")
+        guided_page = guided_response.get_data(as_text=True)
+
+        assert guided_response.status_code == 200
+        # The apostrophe in "receiver's" is HTML-escaped by Jinja
+        # autoescaping, so the substring checked here stops just short
+        # of it rather than matching the raw text verbatim.
+        assert (
+            "This title appears to be Dolby Atmos - in Windows Sound "
+            "settings, consider selecting Dolby Atmos for home theater "
+            "for your receiver" in guided_page
+        )
+
+        # The action panel (with its "Open sound settings" button) must
+        # actually be visible for this, not left behind "hidden" markup.
+        action_start = guided_page.index('id="audio-guidance-action"')
+        action_tag_end = guided_page.index(">", action_start)
+        action_opening_tag = guided_page[action_start:action_tag_end]
+
+        assert "hidden" not in action_opening_tag
+        assert "Open sound settings" in guided_page
+    finally:
+        audio_guidance_status.clear()
+
+    print(
+        "✓ A guided-mode recommendation shows on the homepage with its "
+        "action button"
+    )
 
     operations_response = client.get("/operations")
     operations_page = operations_response.get_data(as_text=True)

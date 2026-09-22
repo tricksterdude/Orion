@@ -2,6 +2,7 @@ import ctypes
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import requests
@@ -193,6 +194,23 @@ def launch_player(player_id, token):
         return "StreamGaffer could not reach the running app to launch that player."
 
 
+GUIDED_RECOMMENDATION_POLL_SECONDS = 5
+GUIDED_RECOMMENDATION_TIMEOUT_SECONDS = 5
+
+
+def fetch_guided_recommendation():
+
+    try:
+        response = requests.get(
+            f"{dashboard_url()}/audio-guidance/status",
+            timeout=GUIDED_RECOMMENDATION_TIMEOUT_SECONDS,
+        )
+        response.raise_for_status()
+        return response.json()
+    except requests.RequestException:
+        return None
+
+
 class TrayApplication:
 
     def __init__(
@@ -203,6 +221,8 @@ class TrayApplication:
         catalog_fetcher=None,
         player_launcher=None,
         window_closer=None,
+        guided_recommendation_fetcher=None,
+        guided_poll_seconds=None,
     ):
 
         self.controller = controller or OrionLifecycleController(
@@ -213,6 +233,17 @@ class TrayApplication:
         self._catalog_fetcher = catalog_fetcher or fetch_player_catalog
         self._player_launcher = player_launcher or launch_player
         self._window_closer = window_closer or close_existing_window
+        self._guided_recommendation_fetcher = (
+            guided_recommendation_fetcher or fetch_guided_recommendation
+        )
+        self._guided_poll_seconds = (
+            GUIDED_RECOMMENDATION_POLL_SECONDS
+            if guided_poll_seconds is None
+            else guided_poll_seconds
+        )
+        self._shown_guided_session_id = None
+        self._stop_guided_polling = threading.Event()
+        self._guided_polling_thread = None
         self.icon = None
 
     def _status_text(self, _item=None):
@@ -250,7 +281,48 @@ class TrayApplication:
 
         self.startup.set_enabled(not self.startup.enabled())
 
+    def _check_guided_recommendation(self):
+
+        data = self._guided_recommendation_fetcher()
+
+        if not data:
+            return
+
+        message = data.get("guided_recommendation")
+        session_id = data.get("session_id")
+
+        if not message or not session_id:
+            return
+
+        # Once per session: the dashboard polls every few seconds and
+        # re-sends the same recommendation each time, so without this
+        # guard the same toast would pop up repeatedly through a film.
+        if session_id == self._shown_guided_session_id:
+            return
+
+        self._shown_guided_session_id = session_id
+
+        if self.icon is None:
+            return
+
+        try:
+            self.icon.notify(message, "StreamGaffer")
+        except NotImplementedError:
+            pass
+
+    def _poll_guided_recommendation(self):
+
+        while not self._stop_guided_polling.wait(self._guided_poll_seconds):
+
+            try:
+                self._check_guided_recommendation()
+            # A missed or malformed toast must never crash the tray.
+            except Exception:
+                pass
+
     def _on_exit(self, icon=None, _item=None):
+
+        self._stop_guided_polling.set()
 
         # Hide and stop the icon before waiting on the runtime. The
         # pystray menu callback runs on the Windows notify-icon thread;
@@ -404,6 +476,13 @@ class TrayApplication:
             self.controller.open_dashboard()
         else:
             self.controller.start()
+
+        self._guided_polling_thread = threading.Thread(
+            target=self._poll_guided_recommendation,
+            name="streamgaffer-guided-audio-toast",
+            daemon=True,
+        )
+        self._guided_polling_thread.start()
 
         self.icon.run()
 
