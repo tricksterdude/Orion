@@ -12,6 +12,12 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Changed
 
+- Settings' Plex token hint links Plex's own "Finding an authentication
+  token" support article, the same way the TMDb key field already links
+  TMDb's key page. (TMDb, Jellyfin, Emby and Kodi already explained what
+  their field is for and how to get one; Jellyfin and Emby keep plain
+  instructions rather than a link, since their dashboard address is the
+  user's own local server, not a fixed public page.)
 - Every dashboard page now links one shared stylesheet
   (`app/api/static/css/design-tokens.css`) for its colour palette instead of
   each page carrying its own copy. The three pages that already used a

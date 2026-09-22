@@ -65,6 +65,11 @@ try:
     assert "Emby's own dashboard" in page
     assert "32-character Emby API key" in page
     assert "Plex" in page
+    assert "Finding an authentication token" in page
+    assert (
+        "https://support.plex.tv/articles/"
+        "204059436-finding-an-authentication-token-x-plex-token/"
+    ) in page
     assert "Kodi" in page
     assert "Not configured" in page
     assert 'type="password"' in page
