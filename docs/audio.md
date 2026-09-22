@@ -69,6 +69,15 @@ Orion writes an atomic recovery checkpoint first, changes only the active
 default multimedia endpoint, verifies the selected GUID, and restores the
 previous GUID after normal, manual, or interrupted playback termination.
 
+In Automatic mode, a selected DTS audio codec (including DTS-HD Master Audio)
+selects Windows' DTS:X for home theater setting. This follows a controlled
+same-file comparison on the configured HDMI receiver: the sound was audible
+and the receiver changed from Dolby Surround to DTS:X Master Audio in both
+Stremio and Nuvio. This is a Windows output choice, **not** a claim that the
+source contains DTS:X objects or that its original DTS-HD bitstream was passed
+through untouched. Dolby and PCM tracks do not trigger this DTS rule, and
+players confirmed to own HDMI passthrough keep control of their own audio.
+
 While playback is active, Orion publishes a live audio-guidance state on the
 homepage. It waits for the receiver mode to settle, identifies a confirmed
 Atmos/DTS:X mismatch, names the installed processor suited to the stream, and
