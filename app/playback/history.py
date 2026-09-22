@@ -397,6 +397,20 @@ class PlaybackHistory:
                 ),
             )
 
+        elif result.get("audio_keepalive") is True:
+
+            self._add_timeline_event(
+                "audio",
+                "success",
+                "Nuvio handover helper was active",
+                (
+                    "StreamGaffer's silent Windows sound helper was already "
+                    "active, so it left the display unchanged during the "
+                    "Nuvio handover. Audible sound still requires a real "
+                    "playback check."
+                ),
+            )
+
         elif result.get("audio_reconnected") is False:
 
             self._add_timeline_event(
@@ -555,6 +569,9 @@ class PlaybackHistory:
             ),
             "audio_reconnected": cinema_result.get(
                 "audio_reconnected"
+            ),
+            "audio_keepalive": cinema_result.get(
+                "audio_keepalive"
             ),
             "native_rate": cinema_result.get(
                 "native_rate"

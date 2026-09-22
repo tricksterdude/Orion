@@ -283,9 +283,17 @@ class SetupProfileManager:
             "state_healing_enabled",
             False,
         )
+        nuvio_audio_keepalive = playback.get(
+            "nuvio_audio_keepalive_enabled",
+            False,
+        )
         if not all(
             isinstance(value, bool)
-            for value in (restore, state_healing)
+            for value in (
+                restore,
+                state_healing,
+                nuvio_audio_keepalive,
+            )
         ):
             raise SetupProfileError(
                 "The media profile contains invalid switches."
@@ -578,6 +586,7 @@ class SetupProfileManager:
                     "Playback application",
                 ),
                 "restore_desktop_after_playback": restore,
+                "nuvio_audio_keepalive_enabled": nuvio_audio_keepalive,
                 "state_healing_enabled": state_healing,
                 **grace_settings,
                 "jellyfin_host": jellyfin_host,

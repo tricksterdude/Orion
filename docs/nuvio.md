@@ -77,12 +77,25 @@ discarded because unrelated debug lines may contain private add-on URLs.
 Nuvio's player-event format is not a documented public API. Orion therefore
 enables the provider only for explicitly tested Nuvio Desktop versions and
 fails closed after an unknown Nuvio update until compatibility is verified.
-The currently verified Windows package versions are 1.1.22, 1.1.23 and 1.1.24.
+The currently verified Windows package versions are 1.1.22, 1.1.23, 1.1.24
+and 1.1.25.
 
 Windows HDMI audio must also remain evidence-based. The current public Nuvio
 Desktop work tracks native Dolby/DTS bitstream passthrough separately; Orion
 must not claim that an Atmos or DTS:X source reached the AVR when Nuvio decoded
 it to PCM.
+
+An optional, off-by-default Nuvio handover setting keeps a silent 48 kHz
+stereo Windows output open during verified Nuvio playback. When it was already
+active before a same-rate handover, and Windows did not need to change spatial
+format for the next title, StreamGaffer leaves the display unchanged. If the
+silent output is unavailable or the spatial-audio decision changes or fails,
+the existing sound-safe display reconnection remains the fallback. The silent
+output stops before final display and audio restoration and on shutdown.
+
+The setting does not prove that the receiver heard the intended format. Atmos,
+DTS:X, ordinary Dolby and PCM must be compared through controlled playback
+before enabling it for normal use.
 
 ## Remaining boundary
 

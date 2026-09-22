@@ -468,6 +468,27 @@ with TemporaryDirectory() as temporary_directory:
     print("✓ Kodi-owned display and audio decisions are recorded safely")
 
     history.start()
+    keepalive_result = {
+        **cinema_result,
+        "current": cinema_result["target"],
+        "target": cinema_result["target"],
+        "switched": False,
+        "audio_keepalive": True,
+    }
+    history.attach_metadata(
+        replace(request, source="Nuvio via AIOStreams"),
+        keepalive_result,
+    )
+    assert history.current["cinema"]["audio_keepalive"] is True
+    keepalive_timeline = " ".join(
+        event["title"]
+        for event in history.current["timeline"]
+    )
+    assert "Nuvio handover helper was active" in keepalive_timeline
+
+    print("✓ Nuvio's silent handover path is recorded without claiming sound")
+
+    history.start()
     history.attach_metadata(request, cinema_result)
     assert history.finish(None, continued=True) is True
     continued_record = history.read()[0]

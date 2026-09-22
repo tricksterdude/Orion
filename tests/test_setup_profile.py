@@ -45,6 +45,7 @@ PROFILE = {
         "playback": {
             "player": "Stremio",
             "restore_desktop_after_playback": True,
+            "nuvio_audio_keepalive_enabled": False,
             "state_healing_enabled": True,
             "jellyfin_host": "",
             "jellyfin_device_name": "",
@@ -143,6 +144,7 @@ with TemporaryDirectory() as directory:
     legacy["media"]["audio"].pop("receiver_input")
     legacy["media"]["audio"].pop("receiver_unmute_control")
     legacy["media"]["playback"].pop("state_healing_enabled")
+    legacy["media"]["playback"].pop("nuvio_audio_keepalive_enabled")
     legacy["media"]["display"].pop("television_adapter")
     legacy["media"]["display"].pop("television_host")
     legacy.pop("provider_failover")
@@ -157,6 +159,7 @@ with TemporaryDirectory() as directory:
     assert migrated["media"]["audio"]["receiver_input"] == ""
     assert migrated["media"]["audio"]["receiver_unmute_control"] is False
     assert migrated["media"]["playback"]["state_healing_enabled"] is False
+    assert migrated["media"]["playback"]["nuvio_audio_keepalive_enabled"] is False
     assert migrated["media"]["display"]["television_adapter"] == "none"
     assert migrated["media"]["display"]["television_host"] == ""
     assert migrated["media"]["display_profiles"] == []
@@ -403,6 +406,17 @@ with TemporaryDirectory() as directory:
     try:
         manager.validate(invalid_healing)
         raise AssertionError("A non-boolean self-healing opt-in was accepted")
+    except SetupProfileError as error:
+        assert "switches" in str(error).casefold()
+
+    invalid_keepalive = json.loads(json.dumps(PROFILE))
+    invalid_keepalive["media"]["playback"][
+        "nuvio_audio_keepalive_enabled"
+    ] = "yes"
+
+    try:
+        manager.validate(invalid_keepalive)
+        raise AssertionError("A non-boolean Nuvio audio opt-in was accepted")
     except SetupProfileError as error:
         assert "switches" in str(error).casefold()
 

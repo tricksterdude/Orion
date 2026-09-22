@@ -46,6 +46,13 @@ class MediaManager:
             "restore_desktop_after_playback"
         ]
 
+    def nuvio_audio_keepalive_enabled(self):
+
+        return self.profile.playback.get(
+            "nuvio_audio_keepalive_enabled",
+            False,
+        ) is True
+
     def stop_grace_seconds(self, content_type):
 
         field = {

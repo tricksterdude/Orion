@@ -37,6 +37,7 @@ PROFILE = {
         "playback": {
             "player": "Stremio",
             "restore_desktop_after_playback": True,
+            "nuvio_audio_keepalive_enabled": False,
             "state_healing_enabled": True,
         },
     },
@@ -325,6 +326,8 @@ try:
     assert 'name="episode_stop_grace_seconds"' in page
     assert 'name="movie_stop_grace_seconds"' in page
     assert 'name="unknown_stop_grace_seconds"' in page
+    assert 'name="nuvio_audio_keepalive_enabled"' in page
+    assert "Try flicker-free Nuvio episode changes" in page
     assert page.count(
         'class="desktop-refresh-guidance-value">120</span>'
     ) == 2
@@ -444,6 +447,7 @@ try:
         "desktop_refresh_rate": "120",
         "hdr": "on",
         "restore_desktop": "on",
+        "nuvio_audio_keepalive_enabled": "on",
         "episode_stop_grace_seconds": "45",
         "movie_stop_grace_seconds": "7",
         "unknown_stop_grace_seconds": "20",
@@ -500,6 +504,9 @@ try:
     assert manager.saved["media"]["playback"]["episode_stop_grace_seconds"] == "45"
     assert manager.saved["media"]["playback"]["movie_stop_grace_seconds"] == "7"
     assert manager.saved["media"]["playback"]["unknown_stop_grace_seconds"] == "20"
+    assert manager.saved["media"]["playback"][
+        "nuvio_audio_keepalive_enabled"
+    ] is True
     first_profile_id = manager.saved["media"][
         "active_display_profile_id"
     ]

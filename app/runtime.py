@@ -4,6 +4,7 @@ from threading import Event, Thread
 
 from app.api.server import OrionAPIServer
 from app.audio.guidance_status import audio_guidance_status
+from app.audio.nuvio_keepalive import NuvioAudioKeepalive
 from app.audio.spatial_control import SpatialAudioController
 from app.cinema.engine import CinemaEngine
 from app.cinema.session import CinemaSession
@@ -92,6 +93,7 @@ class OrionRuntime:
         )
         self.history = PlaybackHistory()
         self.spatial_audio = SpatialAudioController()
+        self.nuvio_audio_keepalive = NuvioAudioKeepalive()
         self.receiver_coordinator = ReceiverCoordinator()
         self.state_monitor = cinema_state_monitor
         configure_healing = getattr(
@@ -158,6 +160,98 @@ class OrionRuntime:
     def playback_stopped_received(self):
 
         self.provider_stop_event.set()
+
+    @staticmethod
+    def _is_nuvio_request(request):
+
+        source = str(
+            getattr(request, "source", "") or ""
+        )
+        return source.startswith("Nuvio")
+
+    def _nuvio_keepalive_enabled(self):
+
+        enabled = getattr(
+            getattr(self, "media_manager", None),
+            "nuvio_audio_keepalive_enabled",
+            None,
+        )
+
+        try:
+            return callable(enabled) and enabled() is True
+        except Exception:
+            return False
+
+    def _nuvio_keepalive_active(self):
+
+        keepalive = getattr(
+            self,
+            "nuvio_audio_keepalive",
+            None,
+        )
+
+        try:
+            return bool(
+                keepalive is not None
+                and getattr(keepalive, "active", False)
+            )
+        except Exception:
+            return False
+
+    def _start_nuvio_keepalive(self, request):
+
+        if (
+            not self._is_nuvio_request(request)
+            or not self._nuvio_keepalive_enabled()
+        ):
+            return False
+
+        keepalive = getattr(
+            self,
+            "nuvio_audio_keepalive",
+            None,
+        )
+        start = getattr(keepalive, "start", None)
+
+        try:
+            return callable(start) and start() is True
+        except Exception:
+            return False
+
+    def _stop_nuvio_keepalive(self):
+
+        keepalive = getattr(
+            self,
+            "nuvio_audio_keepalive",
+            None,
+        )
+        stop = getattr(keepalive, "stop", None)
+
+        try:
+            return not callable(stop) or stop() is True
+        except Exception:
+            return False
+
+    def _restart_nuvio_keepalive(self, request):
+
+        if (
+            not self._is_nuvio_request(request)
+            or not self._nuvio_keepalive_enabled()
+        ):
+            self._stop_nuvio_keepalive()
+            return False
+
+        keepalive = getattr(
+            self,
+            "nuvio_audio_keepalive",
+            None,
+        )
+        restart = getattr(keepalive, "restart", None)
+
+        try:
+            return callable(restart) and restart() is True
+        except Exception:
+            return False
 
     def next_playback_request(self):
 
@@ -696,6 +790,8 @@ class OrionRuntime:
                 request.fps
             )
 
+            self._start_nuvio_keepalive(request)
+
         elif retained_status == "failed":
 
             print(
@@ -935,6 +1031,8 @@ class OrionRuntime:
             request.fps
         )
 
+        self._start_nuvio_keepalive(request)
+
         self.history.attach_metadata(
             request,
             result,
@@ -965,6 +1063,16 @@ class OrionRuntime:
 
         print("✓ Continuing directly to the next title")
         print("Display and recovery checkpoints retained")
+
+        nuvio_request = self._is_nuvio_request(request)
+        keepalive_ready = (
+            nuvio_request
+            and self._nuvio_keepalive_enabled()
+            and self._nuvio_keepalive_active()
+        )
+
+        if not nuvio_request:
+            self._stop_nuvio_keepalive()
 
         self.history.finish(
             None,
@@ -1035,12 +1143,8 @@ class OrionRuntime:
 
             current = cinema_result.get("current")
             target = cinema_result.get("target")
-            source = str(
-                getattr(request, "source", "") or ""
-            )
-
             if (
-                source.startswith("Nuvio")
+                nuvio_request
                 and current is not None
                 and current == target
             ):
@@ -1050,12 +1154,29 @@ class OrionRuntime:
                     None,
                 )
 
-                if callable(reconnect) and reconnect():
+                use_keepalive = (
+                    keepalive_ready
+                    and audio_control.get("status") != "failed"
+                    and audio_control.get("changed") is not True
+                )
+
+                if use_keepalive:
+                    cinema_result["audio_keepalive"] = True
+                    print(
+                        "✓ Nuvio audio kept active without changing the screen"
+                    )
+                elif callable(reconnect) and reconnect():
                     cinema_result["audio_reconnected"] = True
                     print("✓ HDMI audio link refreshed for the next title")
                 else:
                     cinema_result["audio_reconnected"] = False
                     print("✗ HDMI audio link could not be refreshed")
+
+            if nuvio_request and self._nuvio_keepalive_enabled():
+                if audio_control.get("changed") is True:
+                    self._restart_nuvio_keepalive(request)
+                elif not keepalive_ready:
+                    self._start_nuvio_keepalive(request)
 
         self.history.attach_metadata(
             request,
@@ -1100,6 +1221,7 @@ class OrionRuntime:
     def stop_playback_session(self, reason="player"):
 
         print("✓ Playback stopped")
+        self._stop_nuvio_keepalive()
         self._stop_state_monitoring()
         self._record_history(
             "record_playback_stopped",
@@ -1431,6 +1553,8 @@ class OrionRuntime:
                 self.stop_playback_session(
                     reason="shutdown"
                 )
+
+            self._stop_nuvio_keepalive()
 
             self.clear_playback_requests()
             self.providers.reset()

@@ -60,6 +60,7 @@ class LocalConfiguration:
                 "playback": {
                     "player": "Stremio",
                     "restore_desktop_after_playback": True,
+                    "nuvio_audio_keepalive_enabled": False,
                     "state_healing_enabled": False,
                     "episode_stop_grace_seconds": 30,
                     "movie_stop_grace_seconds": 5,

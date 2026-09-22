@@ -680,6 +680,20 @@
                             restores its saved display, audio and receiver state
                             on shutdown or interrupted-session recovery.
                         </p>
+                        <label class="choice">
+                            <input
+                                type="checkbox"
+                                name="nuvio_audio_keepalive_enabled"
+                                {% if profile.media.playback.get('nuvio_audio_keepalive_enabled', false) %}checked{% endif %}
+                            >
+                            Try flicker-free Nuvio episode changes
+                        </label>
+                        <p class="hint field-full">
+                            Off by default. StreamGaffer keeps a silent sound
+                            connection open while Nuvio plays. If it is not
+                            ready, the reliable screen refresh is used instead.
+                            Restart StreamGaffer after changing this option.
+                        </p>
                         <div>
                             <label for="episode-stop-grace">
                                 TV episode wait (seconds)

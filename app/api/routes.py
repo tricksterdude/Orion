@@ -1601,6 +1601,12 @@ def setup_save_route():
                         )
                         == "on"
                     ),
+                    "nuvio_audio_keepalive_enabled": (
+                        request.form.get(
+                            "nuvio_audio_keepalive_enabled"
+                        )
+                        == "on"
+                    ),
                     "state_healing_enabled": (
                         request.form.get(
                             "state_healing_enabled"
