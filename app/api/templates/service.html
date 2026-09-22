@@ -8,19 +8,14 @@
     >
     <title>{{ service.name }} · StreamGaffer</title>
 
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/design-tokens.css') }}"
+    >
+
     <style>
-        :root {
-            color-scheme: dark;
-            --background: #050a14;
-            --panel: #101b30;
-            --panel-dark: #0c1628;
-            --border: #30496b;
-            --text: #f4f7ff;
-            --muted: #9bbced;
-            --cyan: #39c9ff;
-            --green: #4df0c1;
-            --red: #ff6f7d;
-        }
+        /* Colour tokens now live in the shared
+           static/css/design-tokens.css, linked in <head> above. */
 
         * {
             box-sizing: border-box;
@@ -518,7 +513,7 @@
     </style>
 </head>
 
-<body>
+<body class="page-service">
     <main>
         <nav
             class="navigation"

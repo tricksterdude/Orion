@@ -4,20 +4,14 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Operations · StreamGaffer</title>
+
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/design-tokens.css') }}"
+    >
     <style>
-        :root {
-            color-scheme: dark;
-            --background: #050b15;
-            --panel: #0d192d;
-            --panel-soft: #0a1526;
-            --border: #294a70;
-            --text: #f5f7ff;
-            --muted: #91b4ee;
-            --cyan: #38cfff;
-            --green: #4de3b2;
-            --yellow: #ffd166;
-            --red: #ff7085;
-        }
+        /* Colour tokens now live in the shared
+           static/css/design-tokens.css, linked in <head> above. */
 
         * { box-sizing: border-box; }
 
@@ -291,7 +285,7 @@
         }
     </style>
 </head>
-<body>
+<body class="page-operations">
     <main class="page">
         <header class="hero">
             <a class="back" href="{{ url_for('home.home_route') }}">← StreamGaffer home</a>

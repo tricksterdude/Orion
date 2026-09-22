@@ -8,19 +8,14 @@
     >
     <title>StreamGaffer Playback History</title>
 
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/design-tokens.css') }}"
+    >
+
     <style>
-        :root {
-            color-scheme: dark;
-            --background: #070b14;
-            --panel: #101827;
-            --panel-light: #172235;
-            --border: #263752;
-            --text: #f3f7ff;
-            --muted: #91a2bc;
-            --cyan: #43d7ff;
-            --green: #58e49b;
-            --red: #ff7585;
-        }
+        /* Colour tokens now live in the shared
+           static/css/design-tokens.css, linked in <head> above. */
 
         * {
             box-sizing: border-box;
@@ -644,7 +639,7 @@
     </style>
 </head>
 
-<body>
+<body class="page-playback-history">
 <main>
     <nav class="navigation" aria-label="StreamGaffer navigation">
         <a class="home-link" href="/">
