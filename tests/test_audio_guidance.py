@@ -110,8 +110,38 @@ assert recovery_failed["automatic"] is True
 
 status.clear()
 assert status.get()["active"] is False
+assert status.get()["session_id"] is None
+assert status.get()["guided_recommendation"] is None
 
 print("✓ Checking, mismatch and matched states published safely")
+
+guided = status.update(
+    request,
+    session_id="session-1",
+    guided_recommendation=(
+        "This title appears to be Dolby Atmos - in Windows Sound "
+        "settings, consider selecting Dolby Atmos for home theater "
+        "for your receiver's output."
+    ),
+)
+
+assert guided["session_id"] == "session-1"
+assert guided["guided_recommendation"] == (
+    "This title appears to be Dolby Atmos - in Windows Sound "
+    "settings, consider selecting Dolby Atmos for home theater "
+    "for your receiver's output."
+)
+
+no_recommendation = status.update(request, session_id="session-2")
+
+assert no_recommendation["session_id"] == "session-2"
+assert no_recommendation["guided_recommendation"] is None
+
+status.clear()
+assert status.get()["session_id"] is None
+assert status.get()["guided_recommendation"] is None
+
+print("✓ Guided-mode recommendation and its session id publish and clear")
 
 
 opened = []

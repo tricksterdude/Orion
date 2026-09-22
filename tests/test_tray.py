@@ -369,5 +369,102 @@ assert "Launch B" in menu_labels
 
 print("✓ Fallback pystray menu lists Launch rows instead of a Players submenu")
 
+
+class NotifyingIcon:
+
+    def __init__(self, raise_not_implemented=False):
+
+        self.notifications = []
+        self.raise_not_implemented = raise_not_implemented
+
+    def notify(self, message, title):
+
+        if self.raise_not_implemented:
+            raise NotImplementedError
+
+        self.notifications.append((message, title))
+
+
+class FakeGuidedRecommendationFetcher:
+
+    def __init__(self):
+
+        self.responses = []
+
+    def queue(self, response):
+
+        self.responses.append(response)
+
+    def __call__(self):
+
+        return self.responses.pop(0) if self.responses else None
+
+
+fetcher = FakeGuidedRecommendationFetcher()
+toast_app = TrayApplication(
+    guided_recommendation_fetcher=fetcher,
+)
+toast_app.icon = NotifyingIcon()
+
+# No data at all from the dashboard: nothing to show.
+fetcher.queue(None)
+toast_app._check_guided_recommendation()
+assert toast_app.icon.notifications == []
+
+# A session with no recommendation (Automatic mode, or nothing immersive
+# playing) stays quiet too.
+fetcher.queue({"session_id": "session-1", "guided_recommendation": None})
+toast_app._check_guided_recommendation()
+assert toast_app.icon.notifications == []
+
+# A genuine recommendation notifies once.
+fetcher.queue({
+    "session_id": "session-1",
+    "guided_recommendation": "This title appears to be Dolby Atmos.",
+})
+toast_app._check_guided_recommendation()
+assert toast_app.icon.notifications == [
+    ("This title appears to be Dolby Atmos.", "StreamGaffer")
+]
+
+# The dashboard re-sends the same recommendation on every poll; the same
+# session must not toast twice.
+fetcher.queue({
+    "session_id": "session-1",
+    "guided_recommendation": "This title appears to be Dolby Atmos.",
+})
+toast_app._check_guided_recommendation()
+assert len(toast_app.icon.notifications) == 1
+
+# A new playback session with its own recommendation toasts again.
+fetcher.queue({
+    "session_id": "session-2",
+    "guided_recommendation": "This title appears to be DTS:X.",
+})
+toast_app._check_guided_recommendation()
+assert toast_app.icon.notifications == [
+    ("This title appears to be Dolby Atmos.", "StreamGaffer"),
+    ("This title appears to be DTS:X.", "StreamGaffer"),
+]
+
+print(
+    "✓ A guided-mode recommendation toasts once per playback session, "
+    "not on every dashboard poll"
+)
+
+# A backend that cannot show notifications (pystray's NotImplementedError)
+# must not crash the check.
+silent_app = TrayApplication(
+    guided_recommendation_fetcher=FakeGuidedRecommendationFetcher(),
+)
+silent_app.icon = NotifyingIcon(raise_not_implemented=True)
+silent_app._guided_recommendation_fetcher = lambda: {
+    "session_id": "session-3",
+    "guided_recommendation": "This title appears to be Dolby Atmos.",
+}
+silent_app._check_guided_recommendation()
+
+print("✓ An unsupported notification backend is handled safely")
+
 print()
 print("✓ Tray test passed")

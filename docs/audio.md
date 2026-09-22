@@ -73,10 +73,22 @@ While playback is active, Orion publishes a live audio-guidance state on the
 homepage. It waits for the receiver mode to settle, identifies a confirmed
 Atmos/DTS:X mismatch, names the installed processor suited to the stream, and
 offers a protected button that opens the official `ms-settings:sound` page.
-In guided mode the user still selects the endpoint's spatial format. In
-automatic mode the panel reports the verified switch and falls back to the
-same guided action if automation cannot be completed. The guidance disappears
+In automatic mode the panel reports the verified switch and falls back to a
+guided instruction if automation cannot be completed. The guidance disappears
 when playback ends.
+
+In guided mode, StreamGaffer does not wait for that mismatch check before
+saying anything. As soon as it can name the title's immersive format, it
+recommends the matching Windows Sound setting up front - as a homepage line
+and, with the tray icon running, a one-time Windows notification for that
+session (`SpatialAudioController.guided_recommendation`, `app/tray.py`). This
+recommendation is hedged ("appears to be"), the same way the reactive
+mismatch message is, because the format name itself can come from a filename
+guess rather than confirmed stream data. It stays silent when the current
+player already sends the format straight to the receiver itself - Kodi
+passthrough, or Jellyfin's own desktop player - since Windows' setting plays
+no part in those cases, the same ownership check Automatic mode already uses
+before switching anything.
 
 The separate cinema state monitor also checks that the default
 Windows endpoint remains the one observed at session start. When automatic

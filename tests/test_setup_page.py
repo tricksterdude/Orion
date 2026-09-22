@@ -384,6 +384,10 @@ try:
     assert "Use this receiver" in page
     assert 'name="spatial_control"' in page
     assert "Automatic — switch and restore with a checkpoint" in page
+    assert "Guided mode watches for an immersive" in page
+    assert "with the tray icon running, a Windows" in page
+    assert "sending the format" in page
+    assert "straight to the receiver itself" in page
     assert 'name="receiver_control"' in page
     assert "Automatic — prepare and restore safely" in page
     assert 'name="receiver_input"' in page

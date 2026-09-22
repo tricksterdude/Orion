@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from app.api.models import PlaybackRequest
+from app.audio.spatial_control import SpatialAudioController
 from app.audio.windows_output import AudioEndpoint
 from app.display.mode import DisplayMode
 from app.playback.history import PlaybackHistory
@@ -92,6 +93,20 @@ class FakeVideoSignal:
             "scope": "Source evidence only.",
         }
 
+
+class FakeSpatialAudioConfiguration:
+
+    def read(self, kind):
+
+        assert kind == "media"
+
+        return {
+            "audio": {
+                "spatial_control": "guided",
+            }
+        }
+
+
 with TemporaryDirectory() as temporary_directory:
 
     history_path = (
@@ -105,6 +120,9 @@ with TemporaryDirectory() as temporary_directory:
         spatial_processors=FakeSpatialProcessors(),
         receiver_manager=FakeReceiverManager(),
         video_signal=FakeVideoSignal(),
+        spatial_audio=SpatialAudioController(
+            configuration=FakeSpatialAudioConfiguration(),
+        ),
     )
 
     request = PlaybackRequest(
@@ -164,6 +182,24 @@ with TemporaryDirectory() as temporary_directory:
     history.attach_metadata(
         request,
         cinema_result,
+    )
+
+    assert history.current["guided_recommendation"] == (
+        "This title appears to be Dolby Atmos - in Windows Sound "
+        "settings, consider selecting Dolby Atmos for home theater "
+        "for your receiver's output."
+    )
+    assert history.guidance_status.get()["guided_recommendation"] == (
+        history.current["guided_recommendation"]
+    )
+    assert (
+        history.guidance_status.get()["session_id"]
+        == history.current["session_id"]
+    )
+
+    print(
+        "✓ A guided-mode recommendation is computed at session start "
+        "and published for the dashboard/tray to read"
     )
 
     assert history.current["receiver"]["sound_mode"] == "STEREO"

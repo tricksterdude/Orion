@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from app.audio.guidance_status import audio_guidance_status
+from app.audio.spatial_control import SpatialAudioController
 from app.audio.spatial_processors import SpatialAudioProcessors
 from app.audio.windows_output import WindowsAudioOutput
 from app.output_signal import OutputSignalReadModel
@@ -33,6 +34,7 @@ class PlaybackHistory:
         video_signal=None,
         television_manager=None,
         output_signal=None,
+        spatial_audio=None,
     ):
 
         self.path = Path(path)
@@ -58,6 +60,12 @@ class PlaybackHistory:
         )
         self.output_signal = (
             output_signal or OutputSignalReadModel()
+        )
+        # Used only for its read-only guided_recommendation() lookup -
+        # the actual switch/restore for Automatic mode is owned and
+        # invoked separately, by the runtime.
+        self.spatial_audio = (
+            spatial_audio or SpatialAudioController()
         )
         self._receiver_request = None
         self._receiver_attached_monotonic = None
@@ -447,6 +455,7 @@ class PlaybackHistory:
             "audio_restored": None,
             "receiver": None,
             "output_signal": None,
+            "guided_recommendation": None,
             "receiver_control": None,
             "receiver_restored": None,
             "cinema": None,
@@ -538,6 +547,17 @@ class PlaybackHistory:
                 "available": False,
                 "error": "Receiver status was not available.",
             }
+
+        try:
+
+            self.current["guided_recommendation"] = (
+                self.spatial_audio.guided_recommendation(request)
+            )
+
+        # A recommendation is a nicety; it must never interrupt playback.
+        except Exception:
+
+            self.current["guided_recommendation"] = None
 
         self._refresh_output_signal()
 
@@ -1050,6 +1070,10 @@ class PlaybackHistory:
                 receiver=self.current.get("receiver"),
                 control=self.current.get("audio_control"),
                 settled=settled,
+                session_id=self.current.get("session_id"),
+                guided_recommendation=self.current.get(
+                    "guided_recommendation"
+                ),
             )
 
         # Live guidance must never interrupt playback.
