@@ -102,6 +102,7 @@ jobs:
             "tests/test_provider_failover.py",
             "tests/test_diagnostics_page.py",
             "tests/test_home_page.py",
+            "tests/test_design_tokens.py",
             "tests/test_container_update_route.py",
             "tests/test_optional_service_route.py",
             "tests/test_service_registration_route.py",
