@@ -78,6 +78,8 @@ class FakeSpatialAudio:
             "status": "current",
             "changed": False,
         }
+        self.keepalive = None
+        self.active_during_transition = None
 
     def begin(self, request):
         return {
@@ -86,6 +88,7 @@ class FakeSpatialAudio:
         }
 
     def transition(self, request):
+        self.active_during_transition = self.keepalive.active
         return dict(self.transition_result)
 
 
@@ -123,6 +126,10 @@ def runtime(enabled=True, active=False, transition=None):
     instance.restore = FakeRestore()
     instance.engine = FakeEngine()
     instance.spatial_audio = FakeSpatialAudio(transition)
+    instance.spatial_audio.keepalive = instance.nuvio_audio_keepalive
+    instance._nuvio_keepalive_audio_format = (
+        "Dolby Atmos" if active else None
+    )
     instance.history = FakeHistory()
     instance.state_monitor = FakeStateMonitor()
     instance.display_checkpoint_ready = True
@@ -181,6 +188,21 @@ assert failed.continue_cinema_session(nuvio) is True
 assert failed.restore.reconnects == 1
 
 print("✓ Spatial-audio changes and failures keep the sound-safe fallback")
+
+different_format = runtime(active=True)
+dts_nuvio = SimpleNamespace(
+    source="Nuvio via AIOStreams",
+    fps=23.976,
+    immersive_audio="DTS:X",
+)
+assert different_format.continue_cinema_session(dts_nuvio) is True
+assert different_format.spatial_audio.active_during_transition is False
+assert different_format.nuvio_audio_keepalive.stops == 1
+assert different_format.restore.reconnects == 1
+assert different_format.nuvio_audio_keepalive.starts == 1
+assert different_format.nuvio_audio_keepalive.active is True
+
+print("✓ A format change closes silent output before switching audio")
 
 other = runtime(active=True)
 stremio = SimpleNamespace(

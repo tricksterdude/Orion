@@ -214,7 +214,12 @@ class OrionRuntime:
         start = getattr(keepalive, "start", None)
 
         try:
-            return callable(start) and start() is True
+            started = callable(start) and start() is True
+            if started:
+                self._nuvio_keepalive_audio_format = str(
+                    getattr(request, "immersive_audio", None) or ""
+                ).strip()
+            return started
         except Exception:
             return False
 
@@ -228,7 +233,10 @@ class OrionRuntime:
         stop = getattr(keepalive, "stop", None)
 
         try:
-            return not callable(stop) or stop() is True
+            stopped = not callable(stop) or stop() is True
+            if stopped:
+                self._nuvio_keepalive_audio_format = None
+            return stopped
         except Exception:
             return False
 
@@ -249,7 +257,12 @@ class OrionRuntime:
         restart = getattr(keepalive, "restart", None)
 
         try:
-            return callable(restart) and restart() is True
+            restarted = callable(restart) and restart() is True
+            if restarted:
+                self._nuvio_keepalive_audio_format = str(
+                    getattr(request, "immersive_audio", None) or ""
+                ).strip()
+            return restarted
         except Exception:
             return False
 
@@ -1070,6 +1083,15 @@ class OrionRuntime:
             and self._nuvio_keepalive_enabled()
             and self._nuvio_keepalive_active()
         )
+
+        # A different audio requirement may reset the Windows endpoint. Let
+        # that transition finish before opening a fresh silent stream.
+        if keepalive_ready and (
+            getattr(self, "_nuvio_keepalive_audio_format", None)
+            != str(getattr(request, "immersive_audio", None) or "").strip()
+        ):
+            self._stop_nuvio_keepalive()
+            keepalive_ready = False
 
         if not nuvio_request:
             self._stop_nuvio_keepalive()
