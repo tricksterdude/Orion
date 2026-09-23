@@ -37,6 +37,7 @@ PROFILE = {
         "playback": {
             "player": "Stremio",
             "restore_desktop_after_playback": True,
+            "network_access_enabled": False,
             "nuvio_audio_keepalive_enabled": False,
             "state_healing_enabled": True,
         },
@@ -414,6 +415,18 @@ try:
     assert 'name="receiver_unmute_control"' in page
     assert 'name="state_healing_enabled"' in page
     assert "Enable bounded active-session self-healing" in page
+    assert 'name="network_access_enabled"' in page
+    assert "Allow Setup and the dashboard from other devices" in page
+    assert "only turn this on for a network you trust" in page
+    detected_address = routes.local_network_address()
+    if detected_address:
+        assert (
+            f"http://{detected_address}:8765/setup" in page
+        )
+    else:
+        assert (
+            "could not detect this PC's own" in page
+        )
     assert 'name="provider_failover_enabled"' in page
     assert "Enable automatic monitoring fallback" in page
     assert 'name="preferred_provider"' in page
@@ -494,6 +507,7 @@ try:
         "desktop_refresh_rate": "120",
         "hdr": "on",
         "restore_desktop": "on",
+        "network_access_enabled": "on",
         "nuvio_audio_keepalive_enabled": "on",
         "episode_stop_grace_seconds": "45",
         "movie_stop_grace_seconds": "7",
@@ -620,6 +634,9 @@ try:
     ] is True
     assert manager.saved["media"]["playback"][
         "state_healing_enabled"
+    ] is True
+    assert manager.saved["media"]["playback"][
+        "network_access_enabled"
     ] is True
 
     print("✓ Setup changes require a token and preserve services")

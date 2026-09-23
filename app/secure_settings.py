@@ -18,6 +18,7 @@ class SecureSettingsStore:
 
     TMDB_API_KEY = "tmdb.api_key"
     LG_WEBOS_CLIENT_KEY = "lg_webos.client_key"
+    ANDROID_TV_CLIENT_CREDENTIALS = "android_tv.client_credentials"
     JELLYFIN_API_KEY = "jellyfin.api_key"
     EMBY_API_KEY = "emby.api_key"
     PLEX_TOKEN = "plex.token"
@@ -28,6 +29,19 @@ class SecureSettingsStore:
         re.IGNORECASE,
     )
     LG_CLIENT_KEY_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{8,256}$")
+    # The Android TV Remote protocol's client identity is a self-signed
+    # cert/key pair rather than a single opaque token, so this is stored
+    # as JSON with both PEM blocks rather than matched against one pattern.
+    ANDROID_TV_CERT_PATTERN = re.compile(
+        r"^-----BEGIN CERTIFICATE-----\r?\n"
+        r"(?:[A-Za-z0-9+/=]+\r?\n)+"
+        r"-----END CERTIFICATE-----\r?\n?$"
+    )
+    ANDROID_TV_KEY_PATTERN = re.compile(
+        r"^-----BEGIN (?:RSA )?PRIVATE KEY-----\r?\n"
+        r"(?:[A-Za-z0-9+/=]+\r?\n)+"
+        r"-----END (?:RSA )?PRIVATE KEY-----\r?\n?$"
+    )
     JELLYFIN_KEY_PATTERN = re.compile(
         r"^[0-9a-f]{32}$",
         re.IGNORECASE,
@@ -53,6 +67,7 @@ class SecureSettingsStore:
     ALLOWED_KEYS = {
         TMDB_API_KEY,
         LG_WEBOS_CLIENT_KEY,
+        ANDROID_TV_CLIENT_CREDENTIALS,
         JELLYFIN_API_KEY,
         EMBY_API_KEY,
         PLEX_TOKEN,
@@ -96,6 +111,33 @@ class SecureSettingsStore:
             raise SecureSettingsError(
                 "The LG television pairing key is invalid."
             )
+
+        if key == cls.ANDROID_TV_CLIENT_CREDENTIALS:
+
+            try:
+                payload = json.loads(value)
+            except ValueError as error:
+                raise SecureSettingsError(
+                    "The Android TV pairing credentials are invalid."
+                ) from error
+
+            cert = (
+                str(payload.get("cert") or "")
+                if isinstance(payload, dict)
+                else ""
+            )
+            key_pem = (
+                str(payload.get("key") or "")
+                if isinstance(payload, dict)
+                else ""
+            )
+
+            if not cls.ANDROID_TV_CERT_PATTERN.fullmatch(
+                cert
+            ) or not cls.ANDROID_TV_KEY_PATTERN.fullmatch(key_pem):
+                raise SecureSettingsError(
+                    "The Android TV pairing credentials are invalid."
+                )
 
         if (
             key == cls.JELLYFIN_API_KEY

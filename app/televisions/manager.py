@@ -1,5 +1,6 @@
 from app.local_configuration import local_configuration
 from app.secure_settings import SecureSettingsStore
+from app.televisions.android_tv import AndroidTVTelevision
 from app.televisions.base import (
     TelevisionConfigurationError,
     TelevisionPairingError,
@@ -10,7 +11,10 @@ from app.televisions.lg_webos import LGWebOSTelevision
 
 class TelevisionManager:
 
-    ADAPTERS = {LGWebOSTelevision.adapter_id: LGWebOSTelevision}
+    ADAPTERS = {
+        LGWebOSTelevision.adapter_id: LGWebOSTelevision,
+        AndroidTVTelevision.adapter_id: AndroidTVTelevision,
+    }
 
     def __init__(
         self,
@@ -23,6 +27,7 @@ class TelevisionManager:
             path="data/television_secure_settings.json"
         )
         self.adapter_factories = adapter_factories or self.ADAPTERS
+        self._pairing_adapter = None
 
     @classmethod
     def options(cls):
@@ -61,31 +66,64 @@ class TelevisionManager:
         return factory(host)
 
     def paired(self):
-        return self.secure_settings.configured(
-            SecureSettingsStore.LG_WEBOS_CLIENT_KEY
+        adapter = self.configured()
+        if adapter is None:
+            return False
+        return self.secure_settings.configured(adapter.SECURE_SETTINGS_KEY)
+
+    def pairing_requires_code(self):
+        adapter = self.configured()
+        return bool(
+            adapter is not None
+            and getattr(adapter, "PAIRING_REQUIRES_CODE", False)
         )
 
     def pair(self):
         adapter = self.configured()
         if adapter is None:
             raise TelevisionPairingError(
-                "Save an LG television address before pairing."
+                "Save a television address before pairing."
             )
         key = adapter.pair()
-        self.secure_settings.set(
-            SecureSettingsStore.LG_WEBOS_CLIENT_KEY,
-            key,
-        )
+        self.secure_settings.set(adapter.SECURE_SETTINGS_KEY, key)
         return True
+
+    def start_pairing(self):
+        if self._pairing_adapter is not None:
+            self._pairing_adapter.cancel_pairing()
+            self._pairing_adapter = None
+
+        adapter = self.configured()
+        if adapter is None:
+            raise TelevisionPairingError(
+                "Save a television address before pairing."
+            )
+        name, mac = adapter.start_pairing()
+        self._pairing_adapter = adapter
+        return name, mac
+
+    def finish_pairing(self, code):
+        if self._pairing_adapter is None:
+            raise TelevisionPairingError(
+                "Start pairing again before entering the code."
+            )
+        adapter = self._pairing_adapter
+        self._pairing_adapter = None
+        credentials = adapter.finish_pairing(code)
+        self.secure_settings.set(adapter.SECURE_SETTINGS_KEY, credentials)
+        return True
+
+    def cancel_pairing(self):
+        if self._pairing_adapter is not None:
+            self._pairing_adapter.cancel_pairing()
+            self._pairing_adapter = None
 
     def observe(self):
         try:
             adapter = self.configured()
             if adapter is None:
                 return None
-            key = self.secure_settings.get(
-                SecureSettingsStore.LG_WEBOS_CLIENT_KEY
-            )
+            key = self.secure_settings.get(adapter.SECURE_SETTINGS_KEY)
             return adapter.status(key).as_dict()
         except (
             TelevisionConfigurationError,

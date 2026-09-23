@@ -1520,9 +1520,23 @@ class OrionRuntime:
             daemon=True,
         ).start()
 
+        # self.api is a real OrionAPIServer at runtime, but some tests
+        # substitute a lighter stand-in without this method - fall back
+        # to the safe, localhost-only default description rather than
+        # assuming its shape.
+        bind_host = (
+            self.api._bind_host()
+            if hasattr(self.api, "_bind_host")
+            else "127.0.0.1"
+        )
         print(
             "✓ StreamGaffer API listening on "
-            "http://127.0.0.1:8765"
+            f"http://{bind_host}:8765"
+            + (
+                " (reachable from other devices on this network)"
+                if bind_host == "0.0.0.0"
+                else ""
+            )
         )
         print()
 

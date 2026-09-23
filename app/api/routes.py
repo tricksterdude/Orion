@@ -68,6 +68,7 @@ from app.media_server_identity import saved_address_notes
 from app.media_manager import MediaManager
 from app.media.title import friendly_media_title
 from app.mpc_hc_controller import MpcHcController
+from app.network_address import local_network_address
 from app.nuvio_controller import NuvioController
 from app.nuvio_bridge import nuvio_aiostreams_bridge
 from app.onboarding import OnboardingAssistant, OnboardingError
@@ -1456,6 +1457,7 @@ def setup_route():
             profile=profile,
             profile_error=profile_error,
             onboarding=onboarding,
+            local_network_address=local_network_address(),
             detected_display=detected_display,
             available_displays=available_displays,
             unavailable_saved_displays=(
@@ -1471,6 +1473,9 @@ def setup_route():
             receiver_adapters=ReceiverManager.options(),
             television_adapters=TelevisionManager.options(),
             television_paired=_television_paired(),
+            television_pairing_code_pending=(
+                result_status == "pairing_code"
+            ),
             spatial_audio_setup=spatial_audio_controller.status(),
             spatial_audio_tools_folders=(
                 spatial_audio_controller.tools.folder_paths()
@@ -1744,6 +1749,12 @@ def setup_save_route():
                         )
                         == "on"
                     ),
+                    "network_access_enabled": (
+                        request.form.get(
+                            "network_access_enabled"
+                        )
+                        == "on"
+                    ),
                     "nuvio_audio_keepalive_enabled": (
                         request.form.get(
                             "nuvio_audio_keepalive_enabled"
@@ -1935,13 +1946,56 @@ def television_pair_route():
         abort(403)
 
     try:
-        television_manager.pair()
+        if television_manager.pairing_requires_code():
+            name, _mac = television_manager.start_pairing()
+            status = "pairing_code"
+            message = (
+                "Watch the television screen for a 6-digit code, then "
+                "enter it below to finish pairing "
+                f"{name or 'the television'}."
+            )
+        else:
+            television_manager.pair()
+            status = "updated"
+            message = (
+                "The LG television approved StreamGaffer's read-only "
+                "monitor. StreamGaffer cannot change its power, input "
+                "or picture settings."
+            )
+    except (TelevisionPairingError, SecureSettingsError) as error:
+        status = "failed"
+        message = str(error)
+
+    return redirect(
+        url_for(
+            "home.setup_route",
+            setup_status=status,
+            setup_message=message,
+        )
+    )
+
+
+@home.post("/setup/television/pair/code")
+def television_pair_code_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    try:
+        television_manager.finish_pairing(
+            request.form.get("code", "")
+        )
         status = "updated"
         message = (
-            "The LG television approved StreamGaffer's read-only monitor. "
-            "StreamGaffer cannot change its power, input or picture settings."
+            "The Android TV approved StreamGaffer's read-only monitor. "
+            "StreamGaffer cannot change its power, input or picture "
+            "settings."
         )
     except (TelevisionPairingError, SecureSettingsError) as error:
+        television_manager.cancel_pairing()
         status = "failed"
         message = str(error)
 

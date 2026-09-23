@@ -56,6 +56,7 @@ PROFILE = {
         "playback": {
             "player": "Stremio",
             "restore_desktop_after_playback": True,
+            "network_access_enabled": False,
             "nuvio_audio_keepalive_enabled": False,
             "state_healing_enabled": True,
             "jellyfin_host": "",
@@ -162,6 +163,7 @@ with TemporaryDirectory() as directory:
     legacy["media"]["audio"].pop("receiver_unmute_control")
     legacy["media"]["playback"].pop("state_healing_enabled")
     legacy["media"]["playback"].pop("nuvio_audio_keepalive_enabled")
+    legacy["media"]["playback"].pop("network_access_enabled")
     legacy["media"]["display"].pop("television_adapter")
     legacy["media"]["display"].pop("television_host")
     legacy.pop("provider_failover")
@@ -177,6 +179,7 @@ with TemporaryDirectory() as directory:
     assert migrated["media"]["audio"]["receiver_unmute_control"] is False
     assert migrated["media"]["playback"]["state_healing_enabled"] is False
     assert migrated["media"]["playback"]["nuvio_audio_keepalive_enabled"] is False
+    assert migrated["media"]["playback"]["network_access_enabled"] is False
     assert migrated["media"]["display"]["television_adapter"] == "none"
     assert migrated["media"]["display"]["television_host"] == ""
     assert migrated["media"]["display_profiles"] == []
@@ -522,6 +525,34 @@ with TemporaryDirectory() as directory:
         assert "switches" in str(error).casefold()
 
     print("✓ Bounded self-healing requires an explicit boolean opt-in")
+
+    invalid_network_access = json.loads(json.dumps(PROFILE))
+    invalid_network_access["media"]["playback"][
+        "network_access_enabled"
+    ] = "yes"
+
+    try:
+        manager.validate(invalid_network_access)
+        raise AssertionError(
+            "A non-boolean network access opt-in was accepted"
+        )
+    except SetupProfileError as error:
+        assert "switches" in str(error).casefold()
+
+    enabled_network_access = json.loads(json.dumps(PROFILE))
+    enabled_network_access["media"]["playback"][
+        "network_access_enabled"
+    ] = True
+    kept_network_access = manager.validate(enabled_network_access)[
+        "media"
+    ]["playback"]["network_access_enabled"]
+
+    assert kept_network_access is True
+
+    print(
+        "✓ Network access is off by default and requires an explicit "
+        "boolean opt-in"
+    )
 
     invalid_coordination = json.loads(json.dumps(PROFILE))
     invalid_coordination["media"]["audio"]["receiver_control"] = "forced"
