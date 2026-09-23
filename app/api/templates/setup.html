@@ -1476,6 +1476,58 @@
                             {% endif %}
                         </div>
                         <div class="field-full">
+                            <label for="vlc-host">
+                                VLC address
+                            </label>
+                            <input
+                                id="vlc-host"
+                                name="vlc_host"
+                                type="text"
+                                placeholder="192.168.1.70:8080"
+                                value="{{ profile.media.playback.vlc_host }}"
+                            >
+                            <p class="hint">
+                                Needed only if VLC is selected above. Must
+                                be on your local network and VLC must be
+                                started with its web interface turned on:
+                                Tools &rarr; Preferences &rarr; Show
+                                settings: All &rarr; Interface &rarr; Main
+                                interfaces, tick "Web", then set a password
+                                under Interface &rarr; Main interfaces
+                                &rarr; Lua &rarr; Lua HTTP. Save that same
+                                password on the Settings page. Like Kodi,
+                                VLC is a single-user local player, not a
+                                shared server - there is no other device's
+                                session to accidentally pick up. VLC has no
+                                setting of its own for refresh-rate
+                                switching, so StreamGaffer always switches
+                                the display for VLC.
+                            </p>
+                            <p class="hint">
+                                <strong>Known limitation:</strong> VLC's
+                                own interface never tells StreamGaffer
+                                which audio track is currently playing, so
+                                switching tracks mid-file (for example
+                                Dolby to DTS) is invisible to it - the
+                                display/audio report keeps showing the
+                                file's own default track, and the
+                                automatic sound reconnect after a format
+                                change will not fire. For an accurate
+                                report, leave the file on its own default
+                                audio track rather than switching during
+                                playback.
+                            </p>
+                            {% if playback_connections.vlc.configured %}
+                                <button
+                                    class="remove"
+                                    type="submit"
+                                    form="forget-connection-vlc"
+                                >
+                                    Delete
+                                </button>
+                            {% endif %}
+                        </div>
+                        <div class="field-full">
                             <label for="mpc-hc-port">
                                 MPC-HC web-interface port
                             </label>

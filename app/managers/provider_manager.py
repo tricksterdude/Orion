@@ -32,6 +32,9 @@ from app.providers.playback.plex import (
 from app.providers.playback.kodi import (
     KodiPlaybackProvider,
 )
+from app.providers.playback.vlc import (
+    VlcPlaybackProvider,
+)
 from app.providers.playback.mpc_hc import (
     MpcHcPlaybackProvider,
 )
@@ -52,6 +55,7 @@ class ProviderManager:
         "Emby": EmbyPlaybackProvider,
         "Plex": PlexPlaybackProvider,
         "Kodi": KodiPlaybackProvider,
+        "VLC": VlcPlaybackProvider,
         "MPC-HC": MpcHcPlaybackProvider,
     }
 

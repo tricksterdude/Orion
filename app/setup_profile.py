@@ -22,6 +22,10 @@ from app.kodi_controller import (
     KodiConfigurationError,
     KodiController,
 )
+from app.vlc_controller import (
+    VlcConfigurationError,
+    VlcController,
+)
 from app.mpc_hc_controller import (
     MpcHcConfigurationError,
     MpcHcController,
@@ -54,6 +58,7 @@ class SetupProfileManager:
         "Emby",
         "Plex",
         "Kodi",
+        "VLC",
         "MPC-HC",
     )
     CONTAINER_PATTERN = re.compile(
@@ -384,6 +389,13 @@ class SetupProfileManager:
             raise SetupProfileError(str(error))
 
         try:
+            vlc_host = VlcController.validate_host(
+                playback.get("vlc_host")
+            )
+        except VlcConfigurationError as error:
+            raise SetupProfileError(str(error))
+
+        try:
             mpc_hc_port = MpcHcController.validate_port(
                 playback.get("mpc_hc_port")
             )
@@ -634,6 +646,7 @@ class SetupProfileManager:
                 "plex_device_name": plex_device_name,
                 "kodi_host": kodi_host,
                 "kodi_username": kodi_username,
+                "vlc_host": vlc_host,
                 "mpc_hc_port": mpc_hc_port,
                 "mpc_hc_display_refresh_managed": (
                     mpc_hc_display_refresh_managed

@@ -66,6 +66,7 @@ PROFILE = {
             "plex_device_name": "",
             "kodi_host": "",
             "kodi_username": "",
+            "vlc_host": "",
             "mpc_hc_port": 13579,
             "mpc_hc_display_refresh_managed": False,
             "mpc_hc_audio_passthrough": False,

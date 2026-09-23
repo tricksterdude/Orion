@@ -1,0 +1,111 @@
+import json
+
+import app.technical.vlc_probe as vlc_probe_module
+from app.technical.vlc_probe import VlcProbe
+
+
+print("=" * 60)
+print("VLC PROBE TEST")
+print("=" * 60)
+print()
+
+
+class FakeCompletedProcess:
+
+    def __init__(self, returncode=0, stdout="", stderr=""):
+
+        self.returncode = returncode
+        self.stdout = stdout
+        self.stderr = stderr
+
+
+ATMOS_DOCUMENT = {
+    "streams": [
+        {
+            "codec_type": "video",
+            "codec_name": "hevc",
+            "width": 3840,
+            "height": 2160,
+            "avg_frame_rate": "24000/1001",
+            "color_transfer": "smpte2084",
+            "color_primaries": "bt2020",
+            "pix_fmt": "yuv420p10le",
+        },
+        {
+            "codec_type": "audio",
+            "codec_name": "truehd",
+            "profile": "Dolby TrueHD + Dolby Atmos",
+            "channel_layout": "7.1",
+            "sample_rate": "48000",
+            "disposition": {"default": 1},
+        },
+    ],
+    "format": {"bit_rate": "44278403"},
+}
+
+
+original_run = vlc_probe_module.subprocess.run
+
+
+def fake_subprocess_run(args, **kwargs):
+
+    fake_subprocess_run.calls.append(args)
+
+    return FakeCompletedProcess(
+        returncode=fake_subprocess_run.returncode,
+        stdout=json.dumps(fake_subprocess_run.document),
+        stderr=fake_subprocess_run.stderr,
+    )
+
+
+fake_subprocess_run.calls = []
+fake_subprocess_run.returncode = 0
+fake_subprocess_run.stderr = ""
+fake_subprocess_run.document = ATMOS_DOCUMENT
+
+vlc_probe_module.subprocess.run = fake_subprocess_run
+
+try:
+    probe = VlcProbe()
+    result = probe.analyse("C:\\Media\\Movies\\a-movie.mkv")
+
+    assert fake_subprocess_run.calls[0][-1] == (
+        "C:\\Media\\Movies\\a-movie.mkv"
+    )
+    assert result["fps"] == 23.976
+    assert result["hdr"] is True
+    assert result["audio_codec"] == "Dolby TrueHD"
+    assert result["immersive_audio"] == "Dolby Atmos"
+    assert result["audio_channels"] == "7.1"
+
+    print(
+        "✓ A real Atmos REMUX's ffprobe document is converted into "
+        "confirmed cinema metadata, mirroring Kodi's own analysis"
+    )
+
+    fake_subprocess_run.returncode = 1
+    fake_subprocess_run.stderr = "No such file or directory"
+
+    try:
+        probe.analyse("C:\\Media\\Movies\\missing.mkv")
+        raise AssertionError("A failed ffprobe run was accepted")
+    except RuntimeError as error:
+        assert "No such file" in str(error)
+
+    print(
+        "✓ A failed ffprobe run raises, letting the caller fall back "
+        "to VLC's own reported stream properties"
+    )
+
+finally:
+    vlc_probe_module.subprocess.run = original_run
+
+print()
+print(
+    "Note: unlike Kodi, VLC's status.json does not indicate which "
+    "audio track is currently selected when a file has more than "
+    "one - VlcProbe always analyses the file's default track. This "
+    "is a documented limitation, not a bug."
+)
+print()
+print("✓ VLC probe test passed")

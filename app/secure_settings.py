@@ -22,6 +22,7 @@ class SecureSettingsStore:
     EMBY_API_KEY = "emby.api_key"
     PLEX_TOKEN = "plex.token"
     KODI_PASSWORD = "kodi.password"
+    VLC_PASSWORD = "vlc.password"
     TMDB_KEY_PATTERN = re.compile(
         r"^[0-9a-f]{32}$",
         re.IGNORECASE,
@@ -46,6 +47,9 @@ class SecureSettingsStore:
     # no published format - only reject empty values and stray control
     # characters, not specific character sets.
     KODI_PASSWORD_PATTERN = re.compile(r"^[\x20-\x7E]{1,256}$")
+    # VLC's web interface password is likewise an arbitrary user-chosen
+    # string with no published format.
+    VLC_PASSWORD_PATTERN = re.compile(r"^[\x20-\x7E]{1,256}$")
     ALLOWED_KEYS = {
         TMDB_API_KEY,
         LG_WEBOS_CLIENT_KEY,
@@ -53,6 +57,7 @@ class SecureSettingsStore:
         EMBY_API_KEY,
         PLEX_TOKEN,
         KODI_PASSWORD,
+        VLC_PASSWORD,
     }
 
     def __init__(self, path=None, protector=None):
@@ -122,6 +127,14 @@ class SecureSettingsStore:
         ):
             raise SecureSettingsError(
                 "Enter a valid Kodi webserver password."
+            )
+
+        if (
+            key == cls.VLC_PASSWORD
+            and not cls.VLC_PASSWORD_PATTERN.fullmatch(value)
+        ):
+            raise SecureSettingsError(
+                "Enter a valid VLC web interface password."
             )
 
         return value

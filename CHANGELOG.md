@@ -12,6 +12,23 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- A first version of VLC playback detection, mirroring the Kodi pattern:
+  VLC's official web interface (`--extraintf http`) reports state and
+  per-stream Type/Codec/Resolution, and StreamGaffer fills in HDR, frame
+  rate and Atmos/DTS:X presence by running FFprobe on VLC's own reported
+  local file, falling back to VLC's reported stream properties for a
+  non-file source. Setup and Settings gained a VLC address field and an
+  encrypted web-interface password, matching Kodi's layout. Live-tested on
+  23 September 2026: detection, display switch and receiver switch passed
+  on a real title. A real bug found live was fixed before that pass - VLC
+  names the currently playing playlist item `currentplid`, not `id`.
+  **Known limitation, confirmed live and documented rather than worked
+  around:** unlike Kodi and MPC-HC, VLC's API never says which audio track
+  is currently selected, so the file's default track is always analysed
+  and a mid-file track switch (e.g. Dolby to DTS) does not update the
+  report or trigger the automatic HDMI audio reconnect; see `docs/vlc.md`
+  and `docs/audio.md`.
+
 - The first-run wizard now actively asks about Dolby Atmos/DTS:X switching
   (step 4), steering toward **Automatic** as the recommended choice, with
   **Guided** as the fallback for anyone who would rather not install the two

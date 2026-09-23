@@ -124,6 +124,7 @@ PLAYBACK_MONITOR_LABELS = {
     "Emby": "Emby server — direct Sessions API",
     "Plex": "Plex server — direct sessions API",
     "Kodi": "Kodi player — direct JSON-RPC API",
+    "VLC": "VLC player — direct web interface API",
     "MPC-HC": "MPC-HC player — local web interface",
 }
 
@@ -484,6 +485,24 @@ def _kodi_setting_status():
         return {
             "configured": secure_settings_store.configured(
                 SecureSettingsStore.KODI_PASSWORD
+            ),
+            "available": True,
+            "message": None,
+        }
+    except SecureSettingsError as error:
+        return {
+            "configured": False,
+            "available": False,
+            "message": str(error),
+        }
+
+
+def _vlc_setting_status():
+
+    try:
+        return {
+            "configured": secure_settings_store.configured(
+                SecureSettingsStore.VLC_PASSWORD
             ),
             "available": True,
             "message": None,
@@ -924,6 +943,7 @@ def settings_route():
             emby_setting=_emby_setting_status(),
             plex_setting=_plex_setting_status(),
             kodi_setting=_kodi_setting_status(),
+            vlc_setting=_vlc_setting_status(),
             setup_profile=_setup_profile_status(),
             settings_management_token=(
                 settings_management_token
@@ -1172,6 +1192,7 @@ def first_run_finish_route():
         "plex_device_name",
         "kodi_host",
         "kodi_username",
+        "vlc_host",
         "mpc_hc_port",
     ):
         value = request.form.get(field)
@@ -1775,6 +1796,10 @@ def setup_save_route():
                         "kodi_username",
                         "",
                     ),
+                    "vlc_host": request.form.get(
+                        "vlc_host",
+                        "",
+                    ),
                     "mpc_hc_port": request.form.get(
                         "mpc_hc_port",
                         "13579",
@@ -2214,6 +2239,53 @@ def kodi_settings_route():
             status = "updated"
             message = (
                 "The Kodi password was encrypted and saved "
+                "for this Windows account."
+            )
+        else:
+            abort(400)
+    except SecureSettingsError as error:
+        status = "failed"
+        message = str(error)
+
+    return redirect(
+        url_for(
+            "home.settings_route",
+            settings_status=status,
+            settings_message=message,
+        )
+    )
+
+
+@home.post("/settings/vlc")
+def vlc_settings_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    action = request.form.get("action", "save")
+
+    try:
+        if action == "remove":
+            removed = secure_settings_store.delete(
+                SecureSettingsStore.VLC_PASSWORD
+            )
+            status = "updated"
+            message = (
+                "The VLC password was removed."
+                if removed
+                else "No VLC password was stored."
+            )
+        elif action == "save":
+            secure_settings_store.set(
+                SecureSettingsStore.VLC_PASSWORD,
+                request.form.get("api_key", ""),
+            )
+            status = "updated"
+            message = (
+                "The VLC password was encrypted and saved "
                 "for this Windows account."
             )
         else:
