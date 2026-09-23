@@ -99,6 +99,18 @@ passthrough, or Jellyfin's own desktop player - since Windows' setting plays
 no part in those cases, the same ownership check Automatic mode already uses
 before switching anything.
 
+The first-run wizard asks this question directly (step 4, alongside the
+optional television/receiver fields) and steers a new user toward Automatic
+as the recommended choice, since that is StreamGaffer's central value: it
+switches Windows itself rather than asking the user to. Guided remains the
+fallback for anyone who would rather not install the two NirSoft tools. The
+wizard shows a live found/not-found check for both tools with a "Check
+again" button, and will not finish with Automatic selected while either
+tool is missing - the same rule Setup enforces when saving outside the
+wizard (`SetupProfileManager.save`). A profile that has already been
+completed keeps whatever it was explicitly set to on a wizard re-run,
+rather than being pushed back to Automatic each time.
+
 The separate cinema state monitor also checks that the default
 Windows endpoint remains the one observed at session start. When automatic
 spatial audio confirmed a target GUID, it observes that format too. For the

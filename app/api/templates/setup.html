@@ -776,6 +776,13 @@
                             checkpointed automatic action twice per component.
                             Later or unfamiliar changes are treated as manual.
                         </p>
+                        <p class="hint">
+                            Without a television address, StreamGaffer still
+                            switches your display's refresh rate and HDR for
+                            each film - that never needs the television's
+                            address. Adding it only lets StreamGaffer read the
+                            television's own status.
+                        </p>
                         <details
                             class="advanced"
                             {% if profile.media.display.television_adapter != 'none' %}open{% endif %}
@@ -897,6 +904,15 @@
                                 value="{{ profile.media.audio.receiver }}"
                             >
                         </div>
+                        <p class="hint">
+                            Without a receiver address, StreamGaffer still
+                            switches Dolby Atmos/DTS:X in Windows for you (see
+                            Windows spatial-audio switching below) - that never
+                            needs the receiver's address. Adding it lets
+                            StreamGaffer read the receiver's status, and, once
+                            turned on below, have the receiver power on, pick
+                            the right input and unmute itself.
+                        </p>
                         <details
                             class="advanced"
                             {% if profile.media.audio.receiver_adapter != 'none' %}open{% endif %}
@@ -1126,17 +1142,20 @@
                                 To actually hear Dolby Atmos or DTS:X, Windows
                                 needs the matching app installed first - both
                                 free, from the Microsoft Store:
+                            </p>
+                            <p class="hint">
                                 <a
                                     href="https://apps.microsoft.com/detail/9n0866fs04w8"
                                     target="_blank"
                                     rel="noopener"
                                 >Dolby Access</a>
-                                and
+                            </p>
+                            <p class="hint">
                                 <a
                                     href="https://apps.microsoft.com/detail/9pj0nkl8mcsj"
                                     target="_blank"
                                     rel="noopener"
-                                >DTS Sound Unbound</a>.
+                                >DTS Sound Unbound</a>
                             </p>
                             <p class="hint">
                                 Guided mode watches for an immersive
@@ -1153,17 +1172,20 @@
                                 instead, verifying every change, using two
                                 free NirSoft helpers - not bundled with
                                 StreamGaffer:
+                            </p>
+                            <p class="hint">
                                 <a
                                     href="https://www.nirsoft.net/utils/sound_volume_view.html"
                                     target="_blank"
                                     rel="noopener"
                                 >SoundVolumeView</a>
-                                and
+                            </p>
+                            <p class="hint">
                                 <a
                                     href="https://www.nirsoft.net/utils/sound_volume_command_line.html"
                                     target="_blank"
                                     rel="noopener"
-                                >SoundVolumeCommandLine</a>.
+                                >SoundVolumeCommandLine</a>
                             </p>
                             <p class="hint">
                                 Create the following folders on this
@@ -1172,7 +1194,8 @@
                             </p>
                             <p class="hint">
                                 <code>{{ spatial_audio_tools_folders.view }}</code>
-                                <br>
+                            </p>
+                            <p class="hint">
                                 <code>{{ spatial_audio_tools_folders.command }}</code>
                             </p>
                             <button

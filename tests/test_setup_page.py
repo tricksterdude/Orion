@@ -811,13 +811,18 @@ try:
 
     class FakeTools:
 
-        def __init__(self, result=None):
+        def __init__(self, available=True, open_result=None):
 
             self.opened = 0
-            self.result = result or {
+            self._available = available
+            self.result = open_result or {
                 "ok": True,
                 "message": "Tools folder opened.",
             }
+
+        def available(self):
+
+            return self._available
 
         def open_tools_folder(self):
 
@@ -828,9 +833,28 @@ try:
 
             return {"view": "C:\\fake\\view", "command": "C:\\fake\\command"}
 
-        def available(self):
+    original_tools = routes.spatial_audio_controller.tools
 
-            return True
+    try:
+
+        routes.spatial_audio_controller.tools = FakeTools(available=True)
+        detected = client.get("/setup/spatial-audio/tools-status")
+        assert detected.status_code == 200
+        assert detected.get_json() == {"available": True}
+        assert detected.headers["Cache-Control"] == "no-store"
+
+        routes.spatial_audio_controller.tools = FakeTools(available=False)
+        missing = client.get("/setup/spatial-audio/tools-status")
+        assert missing.get_json() == {"available": False}
+
+    finally:
+
+        routes.spatial_audio_controller.tools = original_tools
+
+    print(
+        "✓ The spatial-audio tools status can be re-checked live, "
+        "with no token needed for this read-only check"
+    )
 
     original_tools = routes.spatial_audio_controller.tools
     fake_tools = FakeTools()

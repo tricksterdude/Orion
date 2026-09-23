@@ -26,6 +26,7 @@ from app.local_configuration import (
     LocalConfiguration,
     LocalConfigurationError,
 )
+from app.audio.spatial_control import SoundVolumeTools
 from app.receivers.base import ReceiverConfigurationError
 from app.playback.grace import STOP_GRACE_FIELDS
 from app.receivers.manager import ReceiverManager
@@ -70,10 +71,14 @@ class SetupProfileManager:
         self,
         configuration=None,
         backup_root=None,
+        spatial_audio_tools=None,
     ):
 
         self.configuration = (
             configuration or LocalConfiguration()
+        )
+        self.spatial_audio_tools = (
+            spatial_audio_tools or SoundVolumeTools()
         )
         self.backup_root = Path(
             backup_root
@@ -917,6 +922,23 @@ class SetupProfileManager:
     def save(self, profile, mark_complete=True):
 
         validated = self.validate(profile)
+
+        # Checked here, not inside validate()/_media(): validate() also
+        # runs on every read (snapshot()), and an already-saved Automatic
+        # profile must still display and load normally even if its tools
+        # are later removed. Only a new save is refused.
+        if (
+            validated["media"]["audio"]["spatial_control"]
+            == "automatic"
+            and not self.spatial_audio_tools.available()
+        ):
+
+            raise SetupProfileError(
+                "Automatic spatial-audio switching needs SoundVolumeView "
+                "and SoundVolumeCommandLine installed first. Install them, "
+                "or choose Guided instead."
+            )
+
         backup = self._backup()
         originals = {}
 

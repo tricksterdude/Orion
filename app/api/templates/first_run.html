@@ -127,6 +127,13 @@
             line-height: 1.5;
         }
 
+        .hint code {
+            font-family: Consolas, "Courier New", monospace;
+            font-size: 1em;
+        }
+
+        .hint + .hint { margin-top: 10px; }
+
         .panel-body { padding: 28px 30px 32px; }
 
         .field-full { grid-column: 1 / -1; }
@@ -570,6 +577,15 @@
                         <p>Both are optional and skippable. LG pairing is read-only monitoring - StreamGaffer cannot change the television's power, input or picture settings.</p>
                     </header>
                     <div class="panel-body">
+                        <p class="hint">
+                            Without these addresses, StreamGaffer still switches your display's
+                            refresh rate and HDR, and switches Dolby Atmos/DTS:X in Windows for
+                            you — none of that needs your TV's or receiver's address. What you
+                            get by adding them is StreamGaffer talking to that equipment
+                            directly: reading the television's status, and, if you turn it on
+                            later in Setup, having the receiver power on, pick the right input
+                            and unmute itself for you.
+                        </p>
                         <label for="television-adapter">Television</label>
                         <select id="television-adapter" name="television_adapter">
                             <option value="none">Not configured</option>
@@ -605,9 +621,84 @@
                         >
                         <p class="hint">
                             StreamGaffer will try to pair the television and connect to the
-                            receiver as soon as you finish. Automatic AVR actions such as
+                            receiver as soon as you finish. If a television is selected above,
+                            it will show its own on-screen prompt asking you to approve
+                            StreamGaffer - accept it there. Automatic AVR actions such as
                             power or input control stay off by default and can be turned on
                             later from Setup.
+                        </p>
+
+                        <label for="spatial-control">Dolby Atmos / DTS:X switching</label>
+                        <select id="spatial-control" name="spatial_control">
+                            <option
+                                value="automatic"
+                                {% if not profile_completed or profile.media.audio.spatial_control != 'guided' %}selected{% endif %}
+                            >Automatic (recommended) — StreamGaffer switches it for you</option>
+                            <option
+                                value="guided"
+                                {% if profile_completed and profile.media.audio.spatial_control == 'guided' %}selected{% endif %}
+                            >Guided — StreamGaffer tells me, I switch it myself</option>
+                        </select>
+
+                        <div id="spatial-automatic-details">
+                            <p class="hint">
+                                StreamGaffer will switch Windows to the right Dolby Atmos or
+                                DTS:X setting for each film and switch it back afterwards.
+                                This needs two free helper tools, not bundled with
+                                StreamGaffer:
+                            </p>
+                            <p class="hint">
+                                <a href="https://www.nirsoft.net/utils/sound_volume_view.html" target="_blank" rel="noopener">SoundVolumeView</a>
+                            </p>
+                            <p class="hint">
+                                <a href="https://www.nirsoft.net/utils/sound_volume_command_line.html" target="_blank" rel="noopener">SoundVolumeCommandLine</a>
+                            </p>
+                            <p class="hint">
+                                To actually hear Dolby Atmos or DTS:X, Windows also needs the
+                                matching app installed - both free, from the Microsoft Store:
+                            </p>
+                            <p class="hint">
+                                <a href="https://apps.microsoft.com/detail/9n0866fs04w8" target="_blank" rel="noopener">Dolby Access</a>
+                            </p>
+                            <p class="hint">
+                                <a href="https://apps.microsoft.com/detail/9pj0nkl8mcsj" target="_blank" rel="noopener">DTS Sound Unbound</a>
+                            </p>
+                            <p class="hint">
+                                Extract each one into its own folder:
+                            </p>
+                            <p class="hint">
+                                <code>{{ spatial_audio_tools_folders.view }}</code>
+                            </p>
+                            <p class="hint">
+                                <code>{{ spatial_audio_tools_folders.command }}</code>
+                            </p>
+                            <p
+                                class="hint"
+                                id="spatial-tools-status"
+                                data-available="{{ 'true' if spatial_audio_setup.helpers_available else 'false' }}"
+                            >
+                                {% if spatial_audio_setup.helpers_available %}
+                                    Both helpers are detected on this computer.
+                                {% else %}
+                                    Not detected yet - extract them into the folders
+                                    above, then check again.
+                                {% endif %}
+                            </p>
+                            <button type="button" class="button-secondary button" id="spatial-tools-recheck">
+                                Check again
+                            </button>
+                        </div>
+
+                        <p class="hint" id="spatial-guided-note" hidden>
+                            StreamGaffer will tell you which Windows Sound setting to pick
+                            for each film - as a message on the homepage and, with the
+                            tray icon running, a Windows notification. You switch it
+                            yourself in Windows Sound settings.
+                        </p>
+
+                        <p class="hint" id="spatial-tools-required-warning" hidden>
+                            Extract both tools into the folders above, then check again,
+                            or choose Guided instead.
                         </p>
 
                         <div class="actions">
@@ -661,6 +752,79 @@
             });
 
             render();
+        </script>
+
+        <script>
+            (() => {
+                const spatialControl = document.getElementById("spatial-control");
+                const automaticDetails = document.getElementById("spatial-automatic-details");
+                const guidedNote = document.getElementById("spatial-guided-note");
+                const toolsStatus = document.getElementById("spatial-tools-status");
+                const recheckButton = document.getElementById("spatial-tools-recheck");
+                const toolsWarning = document.getElementById("spatial-tools-required-warning");
+                const wizardForm = document.getElementById("wizard-form");
+
+                if (!spatialControl) return;
+
+                const toolsAvailable = () => toolsStatus.dataset.available === "true";
+
+                const renderSpatialMode = () => {
+                    const automatic = spatialControl.value === "automatic";
+                    automaticDetails.hidden = !automatic;
+                    guidedNote.hidden = automatic;
+                    // The warning only appears as a direct result of a
+                    // blocked "Finish setup" click (see the submit handler
+                    // below) - showing it proactively here made clicking
+                    // Finish look like it did nothing, since the warning
+                    // was already on screen before the click.
+                    toolsWarning.hidden = true;
+                };
+
+                spatialControl.addEventListener("change", renderSpatialMode);
+
+                if (recheckButton) {
+                    recheckButton.addEventListener("click", async () => {
+                        recheckButton.disabled = true;
+                        recheckButton.textContent = "Checking…";
+
+                        try {
+                            const response = await fetch(
+                                "{{ url_for('home.spatial_audio_tools_status_route') }}",
+                                { cache: "no-store" }
+                            );
+                            const data = await response.json();
+
+                            toolsStatus.dataset.available = data.available ? "true" : "false";
+                            toolsStatus.textContent = data.available
+                                ? "Both helpers are detected on this computer."
+                                : "Not detected yet - extract them into the folders above, then check again.";
+                        } catch (error) {
+                            // A failed check must never block the wizard.
+                        }
+
+                        recheckButton.disabled = false;
+                        recheckButton.textContent = "Check again";
+                        renderSpatialMode();
+                    });
+                }
+
+                if (wizardForm) {
+                    wizardForm.addEventListener("submit", (event) => {
+                        if (
+                            spatialControl.value === "automatic"
+                            && !toolsAvailable()
+                        ) {
+                            event.preventDefault();
+                            current = 4;
+                            render();
+                            renderSpatialMode();
+                            toolsWarning.hidden = false;
+                        }
+                    });
+                }
+
+                renderSpatialMode();
+            })();
         </script>
     {% endif %}
 </body>
