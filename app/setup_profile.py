@@ -307,12 +307,17 @@ class SetupProfileManager:
             "nuvio_audio_keepalive_enabled",
             False,
         )
+        network_access_enabled = playback.get(
+            "network_access_enabled",
+            False,
+        )
         if not all(
             isinstance(value, bool)
             for value in (
                 restore,
                 state_healing,
                 nuvio_audio_keepalive,
+                network_access_enabled,
             )
         ):
             raise SetupProfileError(
@@ -649,6 +654,7 @@ class SetupProfileManager:
                 "restore_desktop_after_playback": restore,
                 "nuvio_audio_keepalive_enabled": nuvio_audio_keepalive,
                 "state_healing_enabled": state_healing,
+                "network_access_enabled": network_access_enabled,
                 **grace_settings,
                 "jellyfin_host": jellyfin_host,
                 "jellyfin_device_name": jellyfin_device_name,
