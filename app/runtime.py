@@ -1164,8 +1164,11 @@ class OrionRuntime:
 
             current = cinema_result.get("current")
             target = cinema_result.get("target")
+            audio_format_changed = (
+                audio_control.get("changed") is True
+            )
             if (
-                nuvio_request
+                (nuvio_request or audio_format_changed)
                 and current is not None
                 and current == target
             ):
@@ -1176,6 +1179,8 @@ class OrionRuntime:
                 )
 
                 use_keepalive = (
+                    nuvio_request
+                    and
                     keepalive_ready
                     and audio_control.get("status") != "failed"
                     and audio_control.get("changed") is not True
