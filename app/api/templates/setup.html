@@ -1262,7 +1262,7 @@
                                     type="submit"
                                     form="forget-connection-jellyfin"
                                 >
-                                    Remove Jellyfin from StreamGaffer
+                                    Delete
                                 </button>
                             {% endif %}
                         </div>
@@ -1330,7 +1330,7 @@
                                     type="submit"
                                     form="forget-connection-emby"
                                 >
-                                    Remove Emby from StreamGaffer
+                                    Delete
                                 </button>
                             {% endif %}
                         </div>
@@ -1381,7 +1381,7 @@
                                     type="submit"
                                     form="forget-connection-plex"
                                 >
-                                    Remove Plex from StreamGaffer
+                                    Delete
                                 </button>
                             {% endif %}
                         </div>
@@ -1439,7 +1439,7 @@
                                     type="submit"
                                     form="forget-connection-kodi"
                                 >
-                                    Remove Kodi from StreamGaffer
+                                    Delete
                                 </button>
                             {% endif %}
                         </div>
@@ -1513,7 +1513,7 @@
                                         type="submit"
                                         form="forget-service-{{ service_slug(service.name) }}"
                                     >
-                                        Remove {{ service.name }} from StreamGaffer
+                                        Delete
                                     </button>
                                 </div>
                             {% else %}
@@ -1593,7 +1593,7 @@
                             id="forget-connection-{{ connection.id }}"
                             method="post"
                             action="{{ url_for('home.playback_connection_remove_route', connection_id=connection.id) }}"
-                            onsubmit="return confirm('Remove {{ connection.label }} from StreamGaffer? StreamGaffer will back up its configuration first.');"
+                            onsubmit="return confirm('Delete {{ connection.label }}?');"
                         >
                             <input type="hidden" name="token" value="{{ monitored_service_token }}">
                             <input type="hidden" name="return_to" value="setup">
@@ -1605,7 +1605,7 @@
                         id="forget-service-{{ service_slug(service.name) }}"
                         method="post"
                         action="{{ url_for('home.monitored_service_remove_route', service_slug=service_slug(service.name)) }}"
-                        onsubmit="return confirm('Remove {{ service.name }} from StreamGaffer? StreamGaffer will back up its configuration first.');"
+                        onsubmit="return confirm('Delete {{ service.name }}?');"
                     >
                         <input type="hidden" name="token" value="{{ monitored_service_token }}">
                         <input type="hidden" name="return_to" value="setup">

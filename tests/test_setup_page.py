@@ -401,7 +401,7 @@ try:
     assert 'name="preferred_provider"' in page
     assert 'name="backup_provider"' in page
     assert routes.settings_management_token in page
-    assert "Remove AIOStreams from StreamGaffer" in page
+    assert "Delete AIOStreams?" in page
     assert 'action="/services/aiostreams/forget"' in page
     assert routes.monitored_service_token in page
     playback = manager.profile["media"]["playback"]
@@ -420,12 +420,11 @@ try:
     playback["plex_host"] = original_plex_host
     playback["plex_device_name"] = original_plex_device
     manager.profile["providers"] = original_providers
-    assert "Remove Plex from StreamGaffer" in plex_page
+    assert "Delete Plex?" in plex_page
     assert 'form="forget-connection-plex"' in plex_page
     assert 'id="forget-connection-plex"' in plex_page
     assert (
-        "Remove Plex from StreamGaffer? "
-        "StreamGaffer will back up its configuration first."
+        "Delete Plex?"
     ) in plex_page
     assert "no-store" in response.headers["Cache-Control"]
 

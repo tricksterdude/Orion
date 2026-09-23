@@ -493,10 +493,10 @@ with TemporaryDirectory() as directory:
         settings_page = client.get("/settings").get_data(
             as_text=True
         )
-        assert "Remove Plex from StreamGaffer" in settings_page
-        assert "Remove Jellyfin from StreamGaffer" in settings_page
-        assert "Remove Emby from StreamGaffer" in settings_page
-        assert "Remove Kodi from StreamGaffer" in settings_page
+        assert "Delete Plex?" in settings_page
+        assert "Delete Jellyfin?" in settings_page
+        assert "Delete Emby?" in settings_page
+        assert "Delete Kodi?" in settings_page
         assert 'class="remove"' in settings_page
         assert routes.monitored_service_token in settings_page
         assert 'action="/connections/plex/forget"' in settings_page

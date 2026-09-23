@@ -524,12 +524,12 @@
                     <form
                         method="post"
                         action="{{ url_for('home.playback_connection_remove_route', connection_id='jellyfin') }}"
-                        onsubmit="return confirm('Remove Jellyfin from StreamGaffer? StreamGaffer will back up its configuration first.');"
+                        onsubmit="return confirm('Delete Jellyfin?');"
                     >
                         <input type="hidden" name="token" value="{{ monitored_service_token }}">
                         <input type="hidden" name="return_to" value="settings">
                         <button class="remove" type="submit">
-                            Remove Jellyfin from StreamGaffer
+                            Delete
                         </button>
                     </form>
                 {% endif %}
@@ -655,12 +655,12 @@
                     <form
                         method="post"
                         action="{{ url_for('home.playback_connection_remove_route', connection_id='emby') }}"
-                        onsubmit="return confirm('Remove Emby from StreamGaffer? StreamGaffer will back up its configuration first.');"
+                        onsubmit="return confirm('Delete Emby?');"
                     >
                         <input type="hidden" name="token" value="{{ monitored_service_token }}">
                         <input type="hidden" name="return_to" value="settings">
                         <button class="remove" type="submit">
-                            Remove Emby from StreamGaffer
+                            Delete
                         </button>
                     </form>
                 {% endif %}
@@ -786,12 +786,12 @@
                     <form
                         method="post"
                         action="{{ url_for('home.playback_connection_remove_route', connection_id='plex') }}"
-                        onsubmit="return confirm('Remove Plex from StreamGaffer? StreamGaffer will back up its configuration first.');"
+                        onsubmit="return confirm('Delete Plex?');"
                     >
                         <input type="hidden" name="token" value="{{ monitored_service_token }}">
                         <input type="hidden" name="return_to" value="settings">
                         <button class="remove" type="submit">
-                            Remove Plex from StreamGaffer
+                            Delete
                         </button>
                     </form>
                 {% endif %}
@@ -910,12 +910,12 @@
                     <form
                         method="post"
                         action="{{ url_for('home.playback_connection_remove_route', connection_id='kodi') }}"
-                        onsubmit="return confirm('Remove Kodi from StreamGaffer? StreamGaffer will back up its configuration first.');"
+                        onsubmit="return confirm('Delete Kodi?');"
                     >
                         <input type="hidden" name="token" value="{{ monitored_service_token }}">
                         <input type="hidden" name="return_to" value="settings">
                         <button class="remove" type="submit">
-                            Remove Kodi from StreamGaffer
+                            Delete
                         </button>
                     </form>
                 {% endif %}

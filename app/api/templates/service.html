@@ -704,7 +704,7 @@
                     class="forget-service"
                     method="post"
                     action="{{ url_for('home.monitored_service_remove_route', service_slug=service.slug) }}"
-                    onsubmit="return confirm('Remove {{ service.name }} from StreamGaffer? StreamGaffer will back up its configuration first.');"
+                    onsubmit="return confirm('Delete {{ service.name }}?');"
                 >
                     <input
                         type="hidden"
@@ -717,7 +717,7 @@
                         value="operations"
                     >
                     <button class="remove" type="submit">
-                        Remove {{ service.name }} from StreamGaffer
+                        Delete
                     </button>
                 </form>
             </div>

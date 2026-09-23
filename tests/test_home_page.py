@@ -330,14 +330,9 @@ try:
     assert "No response" in operations_page
     assert "Remove NZBHydra2" in operations_page
     assert routes.optional_service_token in operations_page
-    assert "Remove AIOStreams from StreamGaffer" in operations_page
-    assert "Remove NZBDAV from StreamGaffer" in operations_page
-    assert "Remove NZBHydra2 from StreamGaffer" in operations_page
+    assert ">Delete</button>" in operations_page
     assert 'action="/services/nzbdav/forget"' in operations_page
-    assert (
-        "Remove NZBHydra2 from StreamGaffer? "
-        "StreamGaffer will back up its configuration first."
-    ) in operations_page
+    assert "Delete NZBHydra2?" in operations_page
     assert routes.monitored_service_token in operations_page
     assert 'action="/services/nzbhydra2/remove"' in operations_page
     assert "example/service:latest" in operations_page

@@ -363,10 +363,10 @@
                                 </form>
                             {% endif %}
                         {% endfor %}
-                        <form method="post" action="{{ url_for('home.monitored_service_remove_route', service_slug=service.slug) }}" onsubmit="return confirm('Remove {{ service.name }} from StreamGaffer? StreamGaffer will back up its configuration first.');">
+                        <form method="post" action="{{ url_for('home.monitored_service_remove_route', service_slug=service.slug) }}" onsubmit="return confirm('Delete {{ service.name }}?');">
                             <input type="hidden" name="token" value="{{ monitored_service_token }}">
                             <input type="hidden" name="return_to" value="operations">
-                            <button class="remove" type="submit">Remove {{ service.name }} from StreamGaffer</button>
+                            <button class="remove" type="submit">Delete</button>
                         </form>
                     </article>
                 {% endfor %}
