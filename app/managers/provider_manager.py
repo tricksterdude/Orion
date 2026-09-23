@@ -41,7 +41,6 @@ from app.providers.playback.vlc import (
 from app.providers.playback.mpc_hc import (
     MpcHcPlaybackProvider,
 )
-)
 
 
 class ProviderManager:

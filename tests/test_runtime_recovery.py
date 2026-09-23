@@ -223,7 +223,7 @@ class FakeResumeSpatialAudio:
 
         return True
 
-    def transition(self, request):
+    def transition(self, request, release_plain=False):
 
         return {
             "status": "current",

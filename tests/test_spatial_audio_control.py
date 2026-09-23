@@ -120,6 +120,23 @@ with TemporaryDirectory() as directory:
     print("✓ Spatial format retained safely across a title handover")
     print("✓ Spatial format checkpointed, switched, verified and restored")
 
+    plain_tools = FakeTools(DTS)
+    plain_controller = SpatialAudioController(
+        configuration=FakeConfiguration(),
+        tools=plain_tools,
+        checkpoint_path=checkpoint,
+    )
+    assert plain_controller.begin(atmos)["changed"] is True
+    released = plain_controller.transition(
+        SimpleNamespace(immersive_audio=None, audio_codec="ac3"),
+        release_plain=True,
+    )
+    assert released["status"] == "restored"
+    assert released["changed"] is True
+    assert plain_tools.current_guid == DTS
+    assert not checkpoint.exists()
+    print("✓ A plain track in the same film restores the saved sound format")
+
     current_tools = FakeTools(DOLBY)
     current_controller = SpatialAudioController(
         configuration=FakeConfiguration(),
