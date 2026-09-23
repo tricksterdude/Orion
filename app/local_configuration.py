@@ -73,6 +73,7 @@ class LocalConfiguration:
                     "plex_device_name": "",
                     "kodi_host": "",
                     "kodi_username": "",
+                    "mpv_ipc": "",
                 },
             },
         },

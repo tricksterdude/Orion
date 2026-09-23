@@ -18,6 +18,10 @@ from app.plex_controller import (
     PlexConfigurationError,
     PlexController,
 )
+from app.mpv_controller import (
+    MpvConfigurationError,
+    MpvController,
+)
 from app.kodi_controller import (
     KodiConfigurationError,
     KodiController,
@@ -50,6 +54,7 @@ class SetupProfileManager:
         "Emby",
         "Plex",
         "Kodi",
+        "mpv",
     )
     CONTAINER_PATTERN = re.compile(
         r"^[A-Za-z0-9][A-Za-z0-9_.-]*$"
@@ -379,6 +384,13 @@ class SetupProfileManager:
             raise SetupProfileError(str(error))
 
         try:
+            mpv_ipc = MpvController.validate_pipe(
+                playback.get("mpv_ipc")
+            )
+        except MpvConfigurationError as error:
+            raise SetupProfileError(str(error))
+
+        try:
 
             receiver_adapter, receiver_host = (
                 ReceiverManager.validate_configuration(
@@ -602,6 +614,7 @@ class SetupProfileManager:
                 "plex_device_name": plex_device_name,
                 "kodi_host": kodi_host,
                 "kodi_username": kodi_username,
+                "mpv_ipc": mpv_ipc,
             },
         }
 

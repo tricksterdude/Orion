@@ -518,6 +518,12 @@
                             placeholder="kodi"
                             value="{{ profile.media.playback.kodi_username if profile else '' }}"
                         >
+                        <label for="mpv-ipc">mpv pipe name (optional)</label>
+                        <input
+                            id="mpv-ipc" name="mpv_ipc" type="text"
+                            placeholder="\\.\pipe\mpv"
+                            value="{{ profile.media.playback.mpv_ipc if profile else '' }}"
+                        >
                         <p class="hint">
                             Jellyfin, Emby, Plex and Kodi are shared servers - other devices could be
                             playing through them too. StreamGaffer always recognises this PC's

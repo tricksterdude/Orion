@@ -1475,7 +1475,25 @@
                                 </button>
                             {% endif %}
                         </div>
-                        <div class="field-full">
+                                                <div class="field-full">
+                            <label for="mpv-ipc">mpv pipe name</label>
+                            <input
+                                id="mpv-ipc"
+                                name="mpv_ipc"
+                                type="text"
+                                placeholder="\\.\pipe\mpv"
+                                value="{{ profile.media.playback.mpv_ipc }}"
+                            >
+                            <p class="hint">
+                                Needed only if mpv is selected above.
+                                Start mpv with
+                                <code>--input-ipc-server=\\.\pipe\mpv</code>,
+                                or type the pipe name you already use.
+                                StreamGaffer reads the file mpv is playing.
+                                It does not change mpv's own picture settings.
+                            </p>
+                        </div>
+<div class="field-full">
                             <label class="choice">
                                 <input
                                     type="checkbox"

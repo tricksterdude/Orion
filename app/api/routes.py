@@ -123,6 +123,7 @@ PLAYBACK_MONITOR_LABELS = {
     "Emby": "Emby server — direct Sessions API",
     "Plex": "Plex server — direct sessions API",
     "Kodi": "Kodi player — direct JSON-RPC API",
+    "mpv": "mpv player — JSON IPC pipe",
 }
 
 controller = PlaybackController()
@@ -1162,6 +1163,7 @@ def first_run_finish_route():
         "plex_device_name",
         "kodi_host",
         "kodi_username",
+        "mpv_ipc",
     ):
         value = request.form.get(field)
 
@@ -1749,6 +1751,10 @@ def setup_save_route():
                     ),
                     "kodi_username": request.form.get(
                         "kodi_username",
+                        "",
+                    ),
+                    "mpv_ipc": request.form.get(
+                        "mpv_ipc",
                         "",
                     ),
                 },
