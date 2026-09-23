@@ -31,3 +31,23 @@ Pausing keeps the cinema session. Stopping, or mpv going idle, ends it.
 A network URL that this PC cannot open as a file still switches from the
 details mpv reports. StreamGaffer does not treat mpv as a player that owns
 Windows refresh-rate switching.
+
+## Known limitation - receiver labels
+
+Live-tested on 23 September 2026. StreamGaffer sees the selected audio
+track, keeps the film's frame rate when only the track changes, and resets
+the HDMI sound link when the Windows sound format changes. A plain
+surround track in the same film puts the saved Windows sound format back
+and resets that link too.
+
+mpv, as normally started, decodes the soundtrack and sends ordinary sound
+through Windows. The receiver then often shows Dolby Surround for both a
+6-channel Dolby Digital track and a Dolby Atmos track. That label means
+the receiver is processing ordinary sound. It does not mean the Dolby
+Digital or Atmos track arrived unchanged. A DTS-HD Master Audio track can
+still show as DTS:X MA, because StreamGaffer selects the Windows DTS:X
+setting for that track.
+
+StreamGaffer does not turn on mpv bitstream passthrough. Doing that is an
+mpv setting, and it would mean StreamGaffer must leave the Windows sound
+format alone, the same way it does when Kodi sends the soundtrack itself.
