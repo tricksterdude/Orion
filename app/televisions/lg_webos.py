@@ -15,12 +15,14 @@ from app.televisions.models import (
     TelevisionCapabilities,
     TelevisionStatus,
 )
+from app.secure_settings import SecureSettingsStore
 
 
 class LGWebOSTelevision(TelevisionAdapter):
 
     adapter_id = "lg_webos"
     adapter_name = "LG OLED / webOS"
+    SECURE_SETTINGS_KEY = SecureSettingsStore.LG_WEBOS_CLIENT_KEY
     HOST_PATTERN = re.compile(
         r"^(?=.{1,253}$)(?!-)(?:[A-Za-z0-9-]{1,63}\.)*"
         r"[A-Za-z0-9][A-Za-z0-9-]{0,62}$"

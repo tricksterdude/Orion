@@ -12,6 +12,28 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- Read-only Android TV / Google TV monitoring, the same read-only shape as
+  the existing LG webOS integration: power state, model and foreground app,
+  via Google's real Android TV Remote protocol v2 (the `androidtvremote2`
+  library, the same one Home Assistant's official integration depends on).
+  Pairing needs a typed 6-digit code (unlike LG's one-tap on-screen
+  approval), so Setup gained a real two-step pairing flow instead of a
+  one-off external command. Active power control was tried and live-tested
+  first, then deliberately dropped after a real `SLEEP` command didn't
+  visibly turn the TV off - this is read-only only, matching LG.
+  Live-tested three times against a real TCL Android TV set (23 September
+  2026): pairing through Setup, status reads, and actual film playback with
+  display switching and episode handovers all confirmed working. Two real
+  bugs were found and fixed during that testing - a repeated
+  TLS-reconnect-during-playback bug that was measurably disrupting
+  audio/video sync, and a receiver settle-window timing-order bug - both
+  covered by new/extended tests. A residual sync drift noticed right after
+  those fixes turned out, on investigation, to be an unrelated saved
+  display-profile mismatch on the real install, not a bug in this branch;
+  a clean re-test with the correct profile confirmed everything working. No
+  open issues remain; see `docs/android-tv-remote.md` for the full trail,
+  including a separate, unrelated Denon Pure Mode finding and a
+  flagged-but-not-built phone-friendly pairing UX improvement.
 - A new, off-by-default **Network access** switch in Setup lets
   StreamGaffer's Setup and dashboard be reached from another device
   on the same network (a phone or tablet), instead of only this PC.
