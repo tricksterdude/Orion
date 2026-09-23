@@ -202,7 +202,7 @@
 
         .service-link {
             display: block;
-            padding: 24px 28px;
+            padding: 24px 28px 0;
             color: inherit;
             text-decoration: none;
             transition: background 150ms ease;
@@ -226,9 +226,32 @@
             white-space: nowrap;
         }
 
-        .service-item .remove {
-            width: calc(100% - 56px);
-            margin: 0 28px 24px;
+        .service-status {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 0 28px 24px;
+        }
+
+        .service-status form {
+            margin: 0;
+            flex: 0 0 auto;
+        }
+
+        .service-status .pill {
+            line-height: 1;
+        }
+
+        .service-item .service-status .remove {
+            width: auto;
+            margin: 0;
+            padding: 6px 11px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 900;
+            line-height: 1;
+            white-space: nowrap;
         }
 
         .item-meta {
@@ -352,8 +375,15 @@
                                 <span class="open-details">Open details →</span>
                             </strong>
                             <span class="item-meta">localhost:{{ service.port }}{% if service.response_time is not none %} · HTTP {{ service.status_code }} · {{ service.response_time }} ms{% else %} · No response{% endif %}</span>
-                            <span class="pill {% if service.healthy %}green{% else %}red{% endif %}">{{ "Healthy" if service.healthy else "Offline" }}</span>
                         </a>
+                        <div class="service-status">
+                            <span class="pill {% if service.healthy %}green{% else %}red{% endif %}">{{ "Healthy" if service.healthy else "Offline" }}</span>
+                            <form method="post" action="{{ url_for('home.monitored_service_remove_route', service_slug=service.slug) }}" onsubmit="return confirm('Delete {{ service.name }}?');">
+                                <input type="hidden" name="token" value="{{ monitored_service_token }}">
+                                <input type="hidden" name="return_to" value="operations">
+                                <button class="remove" type="submit">Delete</button>
+                            </form>
+                        </div>
 
                         {% for optional in optional_services %}
                             {% if optional.container == service.container %}
@@ -363,11 +393,6 @@
                                 </form>
                             {% endif %}
                         {% endfor %}
-                        <form method="post" action="{{ url_for('home.monitored_service_remove_route', service_slug=service.slug) }}" onsubmit="return confirm('Delete {{ service.name }}?');">
-                            <input type="hidden" name="token" value="{{ monitored_service_token }}">
-                            <input type="hidden" name="return_to" value="operations">
-                            <button class="remove" type="submit">Delete</button>
-                        </form>
                     </article>
                 {% endfor %}
             </div>
