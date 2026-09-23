@@ -1,4 +1,5 @@
 import json
+import time
 
 from androidtvremote2 import InvalidAuth
 
@@ -20,6 +21,7 @@ print()
 class FakeAndroidTVRemote:
 
     VALID_CODE = "7CB34E"
+    connect_calls = 0
 
     def __init__(self, client_name, certfile, keyfile, host, **_kwargs):
         self.client_name = client_name
@@ -47,6 +49,7 @@ class FakeAndroidTVRemote:
         return None
 
     async def async_connect(self):
+        FakeAndroidTVRemote.connect_calls += 1
         return None
 
     def disconnect(self):
@@ -111,6 +114,45 @@ try:
     assert "host" not in status
 
     print("✓ Status is useful, privacy-safe and never claims control")
+
+    connects_before_cache_check = FakeAndroidTVRemote.connect_calls
+    cached_status = AndroidTVTelevision(
+        "192.168.1.185", timeout=2.0
+    ).status(credentials).as_dict()
+    assert cached_status["model"] == "Smart TV Pro"
+    assert (
+        FakeAndroidTVRemote.connect_calls == connects_before_cache_check
+    )
+
+    print(
+        "✓ A repeat status check within the cache window reuses the last "
+        "result instead of reconnecting to the television"
+    )
+
+    with AndroidTVTelevision._status_cache_lock:
+        stale_status, _fetched = AndroidTVTelevision._status_cache[
+            ("192.168.1.185", credentials)
+        ]
+        AndroidTVTelevision._status_cache[
+            ("192.168.1.185", credentials)
+        ] = (
+            stale_status,
+            time.monotonic()
+            - AndroidTVTelevision.STATUS_CACHE_SECONDS
+            - 1.0,
+        )
+
+    AndroidTVTelevision(
+        "192.168.1.185", timeout=2.0
+    ).status(credentials)
+    assert (
+        FakeAndroidTVRemote.connect_calls == connects_before_cache_check + 1
+    )
+
+    print(
+        "✓ Once the cache window has passed, the next check reconnects "
+        "for real rather than serving stale data forever"
+    )
 
     try:
         AndroidTVTelevision("192.168.1.185").status("")

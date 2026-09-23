@@ -6,6 +6,7 @@ import queue
 import re
 import tempfile
 import threading
+import time
 
 from androidtvremote2 import (
     AndroidTVRemote,
@@ -40,6 +41,21 @@ class AndroidTVTelevision(TelevisionAdapter):
         foreground_app=True,
         control=False,
     )
+
+    # Unlike LG's plain socket status check, every real status() call here
+    # opens and tears down a fresh mutual-TLS connection to the TV - live
+    # confirmed (23 September 2026) to visibly disrupt audio/video sync on
+    # a real TCL Android TV set when CinemaStateMonitor's normal 5-second
+    # poll ran that handshake nonstop for the whole length of a film. A
+    # short cache keeps that background monitoring loop from re-connecting
+    # on every tick without needing to change its generic, shared polling
+    # logic (which the cheaper LG/receiver/display checks still rely on
+    # running every 5 seconds). Class-level, not instance-level, because
+    # TelevisionManager.configured() builds a fresh adapter instance on
+    # every call.
+    STATUS_CACHE_SECONDS = 20.0
+    _status_cache = {}
+    _status_cache_lock = threading.Lock()
     HOST_PATTERN = re.compile(
         r"^(?=.{1,253}$)(?!-)(?:[A-Za-z0-9-]{1,63}\.)*"
         r"[A-Za-z0-9][A-Za-z0-9-]{0,62}$"
@@ -293,11 +309,36 @@ class AndroidTVTelevision(TelevisionAdapter):
         self._pairing_code_queue = None
         self._pairing_result = None
 
+    def _cached_status(self, client_key):
+        with self._status_cache_lock:
+            entry = self._status_cache.get((self.host, client_key))
+
+        if entry is None:
+            return None
+
+        status, fetched_monotonic = entry
+
+        if time.monotonic() - fetched_monotonic > self.STATUS_CACHE_SECONDS:
+            return None
+
+        return status
+
+    def _store_cached_status(self, client_key, status):
+        with self._status_cache_lock:
+            self._status_cache[(self.host, client_key)] = (
+                status,
+                time.monotonic(),
+            )
+
     def status(self, client_key):
         if not str(client_key or "").strip():
             raise TelevisionUnavailableError(
                 "Pair the Android TV from Setup before monitoring it."
             )
+
+        cached = self._cached_status(client_key)
+        if cached is not None:
+            return cached
 
         try:
             credentials = json.loads(client_key)
@@ -311,7 +352,7 @@ class AndroidTVTelevision(TelevisionAdapter):
 
         certfile, keyfile = self._write_temp_credentials(cert_pem, key_pem)
         try:
-            return asyncio.run(self._async_status(certfile, keyfile))
+            status = asyncio.run(self._async_status(certfile, keyfile))
         except TelevisionUnavailableError:
             raise
         except Exception as error:
@@ -321,6 +362,11 @@ class AndroidTVTelevision(TelevisionAdapter):
             ) from error
         finally:
             self._remove_temp_credentials(certfile, keyfile)
+
+        # Only a genuinely successful read is cached - a failure retries
+        # at full speed next time rather than repeating a stale error.
+        self._store_cached_status(client_key, status)
+        return status
 
     async def _async_status(self, certfile, keyfile):
         remote = AndroidTVRemote(

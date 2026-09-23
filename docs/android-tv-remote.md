@@ -2,13 +2,15 @@
 
 ## Status
 
-**Implemented and fully live-tested through the real Setup page against
-Richard's real TV (2026-09-23) - pairing, status, and a refresh-rate
-regression check all passed. Not merged: Richard asked for this to sit on
-the branch for Codex/Cursor to review, and separately flagged a Nuvio
-audio-switching miss observed during this session that needs chasing - see
-"Final live test session (2026-09-23)" below for both.** This is read-only
-monitoring, not active control.
+**Implemented and live-tested twice against Richard's real TV (2026-09-23):
+pairing, status, display switching and actual film playback all confirmed
+working, with two real bugs found and fixed along the way (a TLS-reconnect
+bug that was disrupting audio/video sync, and a receiver-timing-order bug).
+One genuine open item remains: a residual audio/video sync drift, improved
+but not fully resolved, not proven to be a StreamGaffer bug - see "Still
+open" in the "Follow-up live test session" section further below. Not
+merged: Richard asked for this to sit on the branch for Codex/Cursor to
+review.** This is read-only monitoring, not active control.
 Richard originally asked for active power control (see "Design decision" and
 the sections below for that now-superseded plan and research). After
 live-testing pairing and a `SLEEP` command against his real TV (2026-09-23,
@@ -522,8 +524,187 @@ results" for why they were dropped.
      churn beforehand to determine if it's a real, separate regression -
      see "Final live test session" above for full detail. This is the thing
      Codex/Cursor should look at; it is not part of what this PR changes.
-- Next concrete action: Richard has asked for this to stay open on the
-  branch/PR for Codex and Cursor to review - do NOT merge, and do NOT alter
-  his real `C:\Projects\Orion` checkout. The Android TV monitoring feature
-  itself is complete and live-verified; the open item is the unrelated
-  Nuvio audio question above.
+- Next concrete action: see "Follow-up live test session (23 September
+  2026, evening)" below - two real bugs found and fixed since the section
+  above was written, one open item remains genuinely unresolved.
+
+## Follow-up live test session (23 September 2026, evening)
+
+A second Claude session picked this branch back up the same day, at
+Richard's request, to actually test playback end-to-end (the section above
+only covers Setup/pairing, not a real film with the TV configured as the
+active display). Ran the branch's full `OrionRuntime` (not a stripped-down
+harness) from this worktree, temporarily on port 8765 in place of Richard's
+real instance (his explicit go-ahead each time, restored exactly afterward
+- see "Safe live-test pattern used" below).
+
+### AIOStreams needed re-linking
+
+Nuvio returned "playback isn't available on current setup" for every title
+at first. Not a bug in this branch - Setup's `/services/aiostreams` page
+showed **NOT LINKED**. The one-time AIOStreams template link done earlier
+in this same worktree's data during implementation apparently didn't carry
+over to a fresh process. Richard re-linked with his own credentials (the
+UUID/password fields need his input, not something the session should
+fill in) and Nuvio started finding streams again. Worth knowing for anyone
+else picking this branch up: **re-check `/services/aiostreams` is linked
+before assuming Nuvio playback is broken.**
+
+### Bug found and fixed: repeated TLS reconnects during playback
+
+`CinemaStateMonitor` polls every component - display, audio, receiver,
+television - every 5 seconds while a session is active, for its bounded
+self-healing feature. For LG that's a cheap plain socket call. For Android
+TV, **every single status check opens a fresh mutual-TLS connection to the
+TV and tears it down again** (`AndroidTVTelevision.status()` →
+`asyncio.run(self._async_status(...))` → `remote.async_connect()` ...
+`remote.disconnect()`). Confirmed live: playing a film with Android TV
+configured produced a full loss of audio/video sync for the whole file
+(black screen with no sound at the start, then desynced audio throughout,
+not fixed by pausing) - not reproducible on the LG TV under the same
+Denon/PC setup.
+
+Fix: [`app/televisions/android_tv.py`](../app/televisions/android_tv.py)
+gained a short (20-second), class-level status cache keyed by
+`(host, client_key)`. `TelevisionManager.configured()` builds a fresh
+adapter instance on every call, so the cache has to live at the class
+level, not on `self`, to survive across calls. Only successful reads are
+cached - a failure still retries at full speed next time rather than
+repeating a stale error. This does not change LG's behaviour at all (its
+own `status()` is untouched) and does not change `CinemaStateMonitor`'s
+generic 5-second loop, which the cheaper checks still rely on. Tested in
+`tests/test_android_tv_television.py`: a repeat call within the cache
+window doesn't reconnect; a call after the window expires does.
+
+This fix measurably improved the symptom (full desync → "a wee bit" off,
+Richard's words) but did not fully resolve it - see "Still open" below.
+
+### Bug found and fixed: TV status check could delay the receiver's settle-window clock
+
+While investigating the sync issue, found a second, real bug in
+[`app/playback/history.py`](../app/playback/history.py)'s
+`attach_metadata()`: `self._receiver_attached_monotonic = time.monotonic()`
+- the anchor timestamp for the receiver's audio-format settle window - was
+recorded **after** `self.television_manager.observe()`, not before. Any
+slow television check (the first, uncached Android TV one especially)
+pushed that timestamp later than it should have been, silently borrowing
+from the receiver's own settle window.
+
+This is the more likely explanation for a separate symptom Richard hit
+mid-session: a movie playing with "no depth", not sounding like real Atmos.
+(That turned out to have a second, unrelated cause too - see below - but
+this timing bug was real and worth fixing regardless of how much it
+actually contributed that one time.)
+
+Fix: moved the `_receiver_request`/`_receiver_attached_monotonic`/
+`_receiver_settled` assignment to immediately after the playback record is
+set, before the video-signal and television checks, so neither of those
+(both of which can take real time) can delay when the receiver's settle
+clock starts. Confirmed `tests/test_playback_history.py`,
+`tests/test_runtime_recovery.py` and `tests/test_receiver_coordinator.py`
+all still pass with the reordering.
+
+This directly supersedes item 7 in the "Remaining risks" list further
+above (the previously-flagged, ruled-out-too-quickly Nuvio audio-format
+question from the first live test session) - the 0.16-second measurement
+taken then was real, but was measured under lighter load than an actual
+evening of concurrent testing/tooling running on the same PC, and didn't
+account for the *first*, uncached, slower TLS handshake specifically
+landing at the worst possible moment.
+
+### Not a StreamGaffer issue: "no depth" Atmos audio
+
+Separately from the timing bug above, Richard found the real cause of one
+specific "audio has no depth, doesn't sound like Atmos" instance: the
+Denon's own **Pure Mode was set to Auto** rather than **Direct**. Switching
+it fixed the sound quality immediately. Windows' own Sound settings were
+already correctly showing "Dolby Atmos for Home Theater" as both the
+output format and spatial-sound setting throughout - confirmed via a
+screenshot of Windows Settings → System → Sound → Properties. Nothing in
+this branch, or in StreamGaffer's audio-handling code generally, was
+responsible for this one. Noted here only so a future session doesn't
+re-investigate it as a code bug.
+
+### Still open: residual audio/video sync drift
+
+After both fixes above, Richard reported sync was "still out a wee bit" -
+clearly improved from full desync, not resolved. Both plausible code-side
+causes in this branch's own reach have now been fixed. What's left is
+either a smaller residual timing effect neither fix fully addressed, or -
+more likely given the LG-vs-Android-TV comparison Richard did earlier in
+the session ("on the LG TV... flawless") - a genuine difference in how
+this specific Android TV set's own HDMI stack handles a refresh-rate mode
+change compared to the LG. **Not proven either way.** A clean isolation
+test (play a file whose frame rate matches the desktop's current refresh
+rate, so no display mode switch happens at all, and see if sync holds)
+would settle it, but nearly all real content arrives at ~23.976 fps, so
+that test isn't practical to arrange on demand - noted for whoever picks
+this up next rather than attempted here.
+
+### UX finding: pairing is hard to do alone
+
+Richard flagged that entering the TV's on-screen pairing code is awkward
+in practice: the code only appears on the TV itself, but Setup (where you
+type it) is normally viewed on the same screen the TV is using, so a
+solo user is effectively blind while typing. Confirmed a working fix
+tonight: StreamGaffer's dashboard is already reachable from any device on
+the same local network (nothing new to build) - Setup's pairing form
+worked correctly when opened from Richard's phone browser
+(`http://<LAN IP>:8765/setup`) while he watched the TV. That is **not**
+how the real app behaves by default: `app/api/server.py`'s
+`OrionAPIServer.start()` deliberately binds to `127.0.0.1` only, and nothing
+in this branch changes that - the phone worked only because tonight's test
+harness (`dev_full_runtime.py`, not part of the branch or the PR) was
+temporarily bound to `0.0.0.0` for this one testing session, with Richard's
+explicit permission each time, and was never applied to his real
+`C:\Projects\Orion` instance.
+
+**Suggested follow-up, not built tonight:** a QR code on the pairing screen
+linking straight to the phone-friendly code-entry page would make this the
+default experience instead of something you have to already know to try -
+the standard pattern most smart TVs/streaming apps already use for this
+exact problem. Doing this for real would also need its own, deliberate
+decision about whether/how Setup should ever listen beyond `127.0.0.1` -
+not something to default to without thinking through the security
+implications of exposing Setup (currently token-protected for POSTs, not
+authenticated for general access) to the LAN.
+
+### Safe live-test pattern used
+
+Same pattern as the MPC-BE PR's live test: ran this branch's own
+`OrionRuntime` (via a throwaway `dev_full_runtime.py`, not committed) from
+this worktree, using this worktree's own isolated data (already paired
+with Richard's TV from the implementation session). Reused port 8765 only
+after Richard's explicit go-ahead each time, having first confirmed his
+real instance was fully and cleanly stopped (a genuine, unrelated launcher
+problem surfaced and was fixed along the way - stray/duplicate processes
+from an unrelated Codex session momentarily holding port 8765 under a
+`.venv` path that actually resolves through a junction to Codex's own
+Python; nothing to do with this branch). Restored Richard's real instance
+on 8765 at the end of the session - see the commit history for exactly
+which code changes are real fixes on this branch versus throwaway test
+harness files that were never committed.
+
+### Updated handoff for this follow-up session
+
+- Live-tested again, more thoroughly, against Richard's real TCL Smart TV
+  Pro + Denon AVR-X1700H + Nuvio, this time including actual film playback
+  with the TV as the active configured display (the first session's live
+  test covered Setup/pairing only).
+- Two real bugs found and fixed: the TLS-reconnect-during-playback bug in
+  `android_tv.py`, and the receiver-settle-timestamp ordering bug in
+  `history.py` (the second one also applies, in principle, to any slow
+  television check generally, not only Android TV's - but Android TV is
+  the only adapter slow enough in practice to have surfaced it).
+- Full local regression suite (100 tests, including the two new caching
+  assertions in `tests/test_android_tv_television.py`) passes after both
+  fixes.
+- Remaining open item: the residual sync drift described above. Real,
+  live-confirmed, not resolved, not proven to be a StreamGaffer code issue
+  at this point - the best next step is the matched-frame-rate isolation
+  test described above, whenever a practical opportunity arises.
+- UX follow-up suggested (QR-code pairing entry) but not built - flagged
+  for a future session, not this one.
+- Richard's instructions remain unchanged: do not merge, do not alter his
+  real `C:\Projects\Orion` checkout without asking every time. This PR
+  stays open for Codex and Cursor's review.
