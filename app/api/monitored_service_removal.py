@@ -42,6 +42,17 @@ PLAYBACK_SERVERS = (
         "identity_field": "kodi_username",
         "secure_key": SecureSettingsStore.KODI_PASSWORD,
     },
+    {
+        "id": "vlc",
+        "label": "VLC",
+        "provider": "VLC",
+        # VLC's web interface has no username - the host field is
+        # reused here so the shared configured/clear logic below still
+        # works without a second, meaningless field.
+        "host_field": "vlc_host",
+        "identity_field": "vlc_host",
+        "secure_key": SecureSettingsStore.VLC_PASSWORD,
+    },
 )
 
 # Monitored-service markers for providers that can sit on either side of
@@ -54,6 +65,7 @@ SERVICE_PROVIDERS = (
     ("Emby", ("emby",)),
     ("Plex", ("plex",)),
     ("Kodi", ("kodi",)),
+    ("VLC", ("vlc",)),
 )
 
 _PLAYBACK_BY_ID = {

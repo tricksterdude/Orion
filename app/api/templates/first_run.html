@@ -524,6 +524,19 @@
                             own app safely on its own; only fill in a device/username field if
                             you also want a browser on this PC to trigger cinema switching.
                         </p>
+                        <label for="vlc-host">VLC address (optional)</label>
+                        <input
+                            id="vlc-host" name="vlc_host" type="text"
+                            placeholder="192.168.1.70:8080"
+                            value="{{ profile.media.playback.vlc_host if profile else '' }}"
+                        >
+                        <p class="hint">
+                            Like Kodi, VLC is a single-user local player, not a shared
+                            server. Start VLC with its web interface turned on and a
+                            password set (Tools &rarr; Preferences &rarr; Interface,
+                            "Web"), then save the matching password on the Settings
+                            page after finishing setup.
+                        </p>
 
                         <div class="actions">
                             <button type="button" class="button-secondary button" data-back>Back</button>

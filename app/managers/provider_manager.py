@@ -32,6 +32,9 @@ from app.providers.playback.plex import (
 from app.providers.playback.kodi import (
     KodiPlaybackProvider,
 )
+from app.providers.playback.vlc import (
+    VlcPlaybackProvider,
+)
 
 
 class ProviderManager:
@@ -49,6 +52,7 @@ class ProviderManager:
         "Emby": EmbyPlaybackProvider,
         "Plex": PlexPlaybackProvider,
         "Kodi": KodiPlaybackProvider,
+        "VLC": VlcPlaybackProvider,
     }
 
     def __init__(

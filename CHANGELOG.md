@@ -12,6 +12,17 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- A first version of VLC playback detection, mirroring the Kodi pattern:
+  VLC's official web interface (`--extraintf http`) reports state and
+  per-stream Type/Codec/Resolution, and StreamGaffer fills in HDR, frame
+  rate and Atmos/DTS:X presence by running FFprobe on VLC's own reported
+  local file, falling back to VLC's reported stream properties for a
+  non-file source. Unlike Kodi, VLC's API does not say which audio track
+  is currently selected when a file has more than one, so the file's
+  default track is always analysed - a documented limitation, not a
+  guess (see `docs/audio.md`). Setup and Settings gained a VLC address
+  field and an encrypted web-interface password, matching Kodi's layout.
+
 - The first-run wizard now actively asks about Dolby Atmos/DTS:X switching
   (step 4), steering toward **Automatic** as the recommended choice, with
   **Guided** as the fallback for anyone who would rather not install the two

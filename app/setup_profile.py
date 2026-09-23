@@ -22,6 +22,10 @@ from app.kodi_controller import (
     KodiConfigurationError,
     KodiController,
 )
+from app.vlc_controller import (
+    VlcConfigurationError,
+    VlcController,
+)
 from app.local_configuration import (
     LocalConfiguration,
     LocalConfigurationError,
@@ -50,6 +54,7 @@ class SetupProfileManager:
         "Emby",
         "Plex",
         "Kodi",
+        "VLC",
     )
     CONTAINER_PATTERN = re.compile(
         r"^[A-Za-z0-9][A-Za-z0-9_.-]*$"
@@ -379,6 +384,13 @@ class SetupProfileManager:
             raise SetupProfileError(str(error))
 
         try:
+            vlc_host = VlcController.validate_host(
+                playback.get("vlc_host")
+            )
+        except VlcConfigurationError as error:
+            raise SetupProfileError(str(error))
+
+        try:
 
             receiver_adapter, receiver_host = (
                 ReceiverManager.validate_configuration(
@@ -602,6 +614,7 @@ class SetupProfileManager:
                 "plex_device_name": plex_device_name,
                 "kodi_host": kodi_host,
                 "kodi_username": kodi_username,
+                "vlc_host": vlc_host,
             },
         }
 

@@ -931,6 +931,130 @@
         <section class="panel">
             <header class="panel-header">
                 <div>
+                    <h2>VLC</h2>
+                    <p>
+                        Lets StreamGaffer detect VLC playback and switch the
+                        display automatically, the same way it already
+                        does for Stremio, Nuvio, Jellyfin, Emby, Plex and
+                        Kodi. Set VLC's address in Setup, under Playback
+                        monitoring.
+                    </p>
+                </div>
+
+                <span
+                    class="status{% if vlc_setting.configured %} status-configured{% endif %}"
+                >
+                    {% if vlc_setting.configured %}
+                        Configured
+                    {% elif not vlc_setting.available %}
+                        Needs attention
+                    {% else %}
+                        Not required
+                    {% endif %}
+                </span>
+            </header>
+
+            <div class="form-body">
+                {% if not vlc_setting.available %}
+                    <div class="result result-failed" role="alert">
+                        {{ vlc_setting.message }}
+                    </div>
+                {% endif %}
+
+                <form method="post" action="{{ url_for('home.vlc_settings_route') }}">
+                    <input
+                        type="hidden"
+                        name="token"
+                        value="{{ settings_management_token }}"
+                    >
+                    <input type="hidden" name="action" value="save">
+
+                    <label for="vlc-api-key">
+                        {% if vlc_setting.configured %}
+                            Replacement password
+                        {% else %}
+                            Web interface password
+                        {% endif %}
+                    </label>
+                    <input
+                        id="vlc-api-key"
+                        name="api_key"
+                        type="password"
+                        autocomplete="new-password"
+                        spellcheck="false"
+                        placeholder="VLC web interface password"
+                    >
+
+                    <p class="hint">
+                        VLC's web interface (Tools &rarr; Preferences &rarr;
+                        Interface &rarr; Main interfaces, "Web") always
+                        requires a password - there is no way to turn
+                        authentication off. Set that same password under
+                        Interface &rarr; Main interfaces &rarr; Lua &rarr;
+                        Lua HTTP, then save it here. StreamGaffer never
+                        sends the saved password back to this page or
+                        includes it in diagnostic reports.
+                    </p>
+
+                    <div class="actions">
+                        <button class="button" type="submit">
+                            {% if vlc_setting.configured %}
+                                Replace securely
+                            {% else %}
+                                Save securely
+                            {% endif %}
+                        </button>
+                    </div>
+                </form>
+
+                {% if vlc_setting.configured %}
+                    <form
+                        method="post"
+                        action="{{ url_for('home.vlc_settings_route') }}"
+                        onsubmit="return confirm('Remove the saved VLC password?');"
+                    >
+                        <input
+                            type="hidden"
+                            name="token"
+                            value="{{ settings_management_token }}"
+                        >
+                        <input type="hidden" name="action" value="remove">
+                        <div class="actions">
+                            <button
+                                class="button button-remove"
+                                type="submit"
+                            >
+                                Remove saved password
+                            </button>
+                        </div>
+                    </form>
+                {% endif %}
+
+                {% if playback_connections.vlc.configured %}
+                    <form
+                        method="post"
+                        action="{{ url_for('home.playback_connection_remove_route', connection_id='vlc') }}"
+                        onsubmit="return confirm('Delete VLC?');"
+                    >
+                        <input type="hidden" name="token" value="{{ monitored_service_token }}">
+                        <input type="hidden" name="return_to" value="settings">
+                        <button class="remove" type="submit">
+                            Delete
+                        </button>
+                    </form>
+                {% endif %}
+
+                <p class="privacy">
+                    The encrypted settings file works only for the
+                    Windows account that created it and is excluded
+                    from Git.
+                </p>
+            </div>
+        </section>
+
+        <section class="panel">
+            <header class="panel-header">
+                <div>
                     <h2>System profile</h2>
                     <p>
                         Keep display, playback and Docker service

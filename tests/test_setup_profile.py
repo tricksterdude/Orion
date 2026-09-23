@@ -66,6 +66,7 @@ PROFILE = {
             "plex_device_name": "",
             "kodi_host": "",
             "kodi_username": "",
+            "vlc_host": "",
         },
     },
     "services": [

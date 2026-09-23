@@ -97,7 +97,23 @@ guess rather than confirmed stream data. It stays silent when the current
 player already sends the format straight to the receiver itself - Kodi
 passthrough, or Jellyfin's own desktop player - since Windows' setting plays
 no part in those cases, the same ownership check Automatic mode already uses
-before switching anything.
+before switching anything. VLC has no equivalent ownership signal Orion can
+read, so its guidance is never suppressed for VLC playback.
+
+VLC's own status.json (its official web interface, enabled with
+`--extraintf http`) reports playback state, position/length, and a
+per-stream list of Type/Codec/Resolution, but - like Kodi - never reports
+HDR, Dolby Vision, Atmos/DTS:X presence or frame rate; Orion fills those in
+by running FFprobe on the real local file VLC reports playing, falling back
+to VLC's own reported stream properties only when the file can't be probed
+(a network stream or optical/disc source rather than a genuine local file).
+Unlike Kodi's JSON-RPC API, VLC's status.json does not say which audio
+track is currently selected when a file holds more than one - its "Stream
+N" entries just list every track present in the file. There is no reliable
+way to match a "currently playing" index the way Kodi's probe does, so
+Orion always analyses the file's default audio track for VLC and does not
+claim to know which track VLC is actually outputting when a title has
+several.
 
 The first-run wizard asks this question directly (step 4, alongside the
 optional television/receiver fields) and steers a new user toward Automatic
