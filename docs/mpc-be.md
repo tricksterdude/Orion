@@ -2,134 +2,190 @@
 
 ## Status
 
-**Research complete, implementation not started.** Richard asked to build MPC-BE
-support and confirmed to proceed after seeing the research below. This is a
-handoff for whichever session picks up the actual implementation next -
-do not assume MPC-BE behaves like MPC-HC without re-reading this first.
+A first version of MPC-BE support is implemented and passing the full
+Windows safe regression suite locally (`test_mpc_be_controller.py`,
+`test_mpc_be_playback.py`, and the updated setup/wizard/profile tests). It
+has **not** been live-tested yet - MPC-BE is not installed anywhere. This
+document records the source-level research the build was based on and will
+be updated with real results once Richard runs the controlled cinema-PC
+test described below.
 
-## Why this needed its own research
+Although MPC-BE and MPC-HC share history and similar names, this
+implementation does not assume MPC-BE behaves like MPC-HC. Everything below
+was confirmed by reading MPC-BE's own C++ source
+(`Aleksoid1978/MPC-BE` on GitHub, `src/apps/mplayerc/WebClient.cpp` and
+`src/apps/mplayerc/res/web/variables.html`), not by assumption.
 
-The roadmap (`docs/standout-roadmap.md` section 1) explicitly warns not to
-assume MPC-BE's web interface matches MPC-HC's just because the two players
-are related. That warning turned out to be correct: MPC-BE's web interface
-is a meaningfully different, and in one real way *weaker*, data source than
-MPC-HC's. This was confirmed by reading MPC-BE's actual C++ source
-(`Aleksoid1978/MPC-BE` on GitHub, files `src/apps/mplayerc/WebClient.cpp` and
-`src/apps/mplayerc/res/web/variables.html`), not by assumption or by testing
-against a running copy (nobody has installed MPC-BE for this yet).
+## Safe connection
 
-## What MPC-BE's web interface actually offers
+MPC-BE has no JSON status endpoint - `/status.json` does not exist. The
+machine-readable page is `/variables.html`, a fixed HTML template with
+`[token]` placeholders the C++ web server (`CWebClientSocket::OnVariables`)
+substitutes with real values before sending. StreamGaffer parses this HTML
+with a small, narrow pattern matching only the known `<p id="...">value</p>`
+fields the template always contains - the same safe, template-specific
+technique already used elsewhere in StreamGaffer, not general HTML parsing.
 
-Enabled via View → Options → Webinterface → "Listen on Port" (default
-**13579** - the same default as MPC-HC; document that running both on the
-same PC needs different ports, the same warning `docs/emby.md` gives for
-Jellyfin/Emby sharing port 8096). No password/authentication exists in the
-web server code at all - same as MPC-HC, always localhost-only by design.
+Enabled via **View → Options → Webinterface → "Listen on Port"** (default
+**13579** - the same default MPC-HC uses). There is no password/authentication
+in the web server code at all, the same as MPC-HC, and it is always
+localhost-only by design; StreamGaffer connects only through
+`http://127.0.0.1:<port>/variables.html` on this PC.
 
-There is **no JSON status endpoint**. `/status.json` does not exist. The
-machine-readable page is `/variables.html`, an HTML template
-(`res/web/variables.html`) with `[token]` placeholders the C++ server
-(`CWebClientSocket::OnVariables` in `WebClient.cpp`) substitutes with real
-values before sending. StreamGaffer would need to parse this HTML (a small,
-fixed, known template - reading the documented machine-readable page the
-feature provides, not scraping arbitrary UI) rather than call `response.json()`
-the way Kodi/VLC/MPC-HC's controllers do.
+In MPC-BE:
 
-Confirmed fields and their real source, from `OnVariables`:
+1. Open **View → Options → Webinterface**.
+2. Turn on **Listen on Port**.
+3. If MPC-HC also runs on this PC, give MPC-BE a **different port** -
+   both default to 13579, the same clash Jellyfin/Emby sharing port 8096
+   already warns about.
+4. Enter the same port in StreamGaffer Setup.
 
-| Field | Source / meaning |
-|---|---|
-| `file` | filename only |
-| `filepath` | full local path - usable as FFprobe's input, same role as Kodi/VLC/MPC-HC's `file`/`path` |
-| `filedir` | folder only |
-| `state` | integer: DirectShow's standard `OAFilterState` - `0` = Stopped, `1` = Paused, `2` = Running. Same values MPC-HC uses. |
-| `statestring` | localised text version of `state` - do not parse this, use the integer |
-| `position` / `duration` | integer **milliseconds** (`GetPos()/10000`, `GetPos()` is 100ns units) |
-| `volumelevel` / `muted` | not needed for playback detection |
-| `size` | **human-formatted string** (e.g. "4.2 GB"), not raw bytes - not machine-usable, do not parse it |
-| `hdr` | one of `"HDR"`, `"HDR(HLG)"`, `"SDR"`, or `"n/a"` - read live from the connected video renderer's pin format, a real (if coarse) signal, not a filename guess. Useful only as a fallback fact if FFprobe can't read the file. |
-| `version` | MPC-BE's own version string |
+## What StreamGaffer reads
 
-**The real gap, confirmed in source, not guessed:** `variables.html` carries
-**no audio-track information whatsoever** - no track list, no selected
-index, no codec name. MPC-HC's `status.json` has an `audio.tracks`/`audio.active`
-structure that lets StreamGaffer know which track is selected (and catch a
-mid-file Dolby→DTS switch, same as mpv). VLC lacks the *selected* index but
-at least lists every track's Type/Codec in the file. **MPC-BE reports
-neither** - it is a step below VLC here, not level with MPC-HC. There is a
-separate, unused `OnStatus` handler in the same source file returning a
-JS-callback string (`OnStatus('title', 'status', pos, ...)`), not JSON, and
-it carries strictly less information than `variables.html` (no audio, no HDR) -
-not worth using.
+`variables.html` supplies the current file (`file`/`filepath`), Playing/
+Paused/Stopped state (the same DirectShow `OAFilterState` integers MPC-HC
+uses: 0/1/2), and a coarse `hdr` string read live from the connected video
+renderer's pin format: `"HDR"`, `"HDR(HLG)"`, `"SDR"`, or `"n/a"`. A Paused
+file remains one active cinema session; MPC-BE can keep reporting the
+last-loaded path after Stop, so StreamGaffer requires the live Playing/
+Paused state as well as a non-empty path. `size` is a human-formatted
+string (e.g. "4.2 GB"), not raw bytes, and is not used for anything.
 
-## Planned approach (not yet built)
+For a normal local file, StreamGaffer analyses the actual file with
+FFprobe, the same as MPC-HC and Kodi - that is the source of frame rate,
+colour/HDR information and audio properties. If the file cannot be
+analysed, StreamGaffer falls back to `variables.html`'s own `hdr` string as
+the only real technical fact available; frame rate, exact codec and
+Atmos/DTS:X presence stay genuinely unknown in that case, the same posture
+as VLC's fallback path. `"HDR"` and `"HDR(HLG)"` are both reported as a
+generic HDR fact (never a specific HDR10/HDR10+/Dolby Vision claim, since
+the renderer's pin format cannot tell those apart); `"SDR"` is reported as
+SDR; `"n/a"` stays unknown rather than being guessed as SDR.
 
-Mirror the **VLC** pattern more closely than the MPC-HC pattern, since the
-capability gap (no track selection) is the same shape as VLC's:
+## Known limitation - no audio-track information at all
 
-1. `app/mpc_be_controller.py`, `MpcBeController` - reads `/variables.html`
-   with a small `re`-based parser pulling each `<p id="...">value</p>`
-   (same technique already proven safe for a small, fixed HTML template -
-   no general HTML parsing library needed). Config field: `mpc_be_port`
-   only (no host field - always `127.0.0.1`, matching MPC-HC's
-   localhost-only design, not VLC's networked one). No `SecureSettingsStore`
-   key needed - no password exists to store.
-2. Reuse **`app/technical/kodi_probe.py`'s `KodiProbe`** directly, the same
-   way `MpcHcPlaybackProvider` already does - call `probe.analyse(file_path)`
-   with no `audio_index`/`audio_codec` (both default `None`), since MPC-BE
-   has no selected-track signal to pass in. Do not write a new probe class;
-   `KodiProbe.analyse` already supports this call shape.
-3. `app/providers/playback/mpc_be.py`, `MpcBePlaybackProvider` - poll loop
-   keyed on `filepath` alone (not a `(path, audio_index)` tuple like
-   MPC-HC's, since there is no audio index). On the properties-fallback path
-   (file can't be probed), use `variables.html`'s `hdr` string as the only
-   real technical fact available; everything else (frame rate, exact codec,
-   Atmos/DTS:X) stays genuinely unknown, same posture as VLC's fallback path.
-4. Two ownership toggles, same reasoning and wording as MPC-HC's (MPC-BE is
-   also commonly paired with madVR per the roadmap): `mpc_be_display_refresh_managed`,
-   `mpc_be_audio_passthrough`.
-5. Registration: `ProviderManager.PROVIDERS["MPC-BE"]`,
-   `SetupProfileManager.SUPPORTED_PROVIDERS`, `PLAYBACK_MONITOR_LABELS`,
-   Setup/Settings fields (port only, no address/password fields - matches
-   MPC-HC's layout, not VLC's/Kodi's).
-6. Tests mirroring `tests/test_mpc_hc_controller.py` and
-   `tests/test_mpc_hc_playback.py`, adjusted for the HTML-parsing controller
-   and the no-audio-index provider key.
-7. Document the no-audio-track-info limitation as plainly as VLC's was
-   documented in `docs/vlc.md` and `docs/audio.md` - do not imply MPC-BE can
-   do what MPC-HC/mpv/Kodi can here.
+This is the real, confirmed gap, and it is **worse than VLC, not level with
+MPC-HC**:
 
-## What Richard already knows and approved
+- **MPC-HC**'s `status.json` has an `audio.tracks`/`audio.active` structure
+  that tells StreamGaffer which track is currently selected, so it notices
+  a manual mid-file track switch (e.g. Dolby → DTS) and reconnects HDMI
+  audio after a same-rate format change.
+- **VLC**'s `status.json` does not say which track is *currently* selected,
+  but it does list every track's Type/Codec in the file.
+- **MPC-BE**'s `variables.html` carries no audio-track information
+  whatsoever - no track list, no selected index, no codec name. (A separate,
+  unused `OnStatus` handler in the same source file returns a JS-callback
+  string with strictly less information - no audio, no HDR - and is not
+  used for anything.)
 
-He was told, before approving this build: MPC-BE has no JSON API, uses an
-HTML status page instead, and - the real limitation - reports nothing about
-which audio track is playing, worse than VLC on that specific point. He said
-to build it anyway, with Codex and another Claude session reviewing the
-result once it exists.
+Consequences, following directly from the source (not yet confirmed live):
 
-## Handoff
+- StreamGaffer always analyses the file's own default audio track with
+  FFprobe; there is no selected-track index to pass in, unlike MPC-HC.
+- Switching tracks mid-playback is invisible to StreamGaffer in the same
+  way it is for VLC: the file path hasn't changed, so no new
+  `PlaybackRequest` fires, and the automatic same-rate HDMI reconnect never
+  triggers.
+
+This is documented in StreamGaffer's Setup and Settings pages next to the
+MPC-BE fields, not just here.
+
+## Display and audio ownership
+
+`variables.html` does not report whether MPC-BE or madVR is configured to
+switch refresh rate, and it does not report whether the active audio filter
+is bitstreaming - the same gap MPC-HC's status page has. Setup therefore
+keeps the same two separate, off-by-default choices used for MPC-HC:
+
+- **MPC-BE or madVR changes the display refresh rate** - StreamGaffer
+  observes playback and receiver/television state but makes no competing
+  display switch.
+- **MPC-BE sends compressed audio directly to the receiver** - StreamGaffer
+  leaves the Windows spatial-audio setting unchanged.
+
+## What was built
+
+- [`app/mpc_be_controller.py`](../app/mpc_be_controller.py),
+  `MpcBeController` - reads `/variables.html` with a small `re`-based
+  parser, matching each `<p id="...">value</p>` field. Config field:
+  `mpc_be_port` only (always `127.0.0.1`, no host field - matching MPC-HC's
+  localhost-only design, not VLC's networked one). No `SecureSettingsStore`
+  key - no password exists to store. A response is only accepted as a
+  genuine MPC-BE `variables.html` page when it carries all of
+  `file`/`filepath`/`state`/`hdr`/`version` and `state` parses as an
+  integer - the same defensive posture MPC-HC's version/shape check uses to
+  reject an unrelated local web service.
+- [`app/providers/playback/mpc_be.py`](../app/providers/playback/mpc_be.py),
+  `MpcBePlaybackProvider` - reuses `app/technical/kodi_probe.py`'s
+  `KodiProbe` directly (the same class `MpcHcPlaybackProvider` already
+  uses), calling `probe.analyse(file_path)` with no `audio_index`/
+  `audio_codec`, since there is nothing to pass. Poll loop keyed on
+  `filepath` alone (not a `(path, audio_index)` tuple like MPC-HC's).
+- Registration: `ProviderManager.PROVIDERS["MPC-BE"]`,
+  `SetupProfileManager.SUPPORTED_PROVIDERS`, `PLAYBACK_MONITOR_LABELS`, and
+  matching Setup/first-run wizard fields (port plus the two ownership
+  checkboxes, same layout as MPC-HC's).
+- MPC-BE has **no** installed-player detection or launch button, unlike
+  Stremio/Nuvio/MPC-HC - that capability is out of scope for this
+  integration; it was not part of the approved plan and is a separate,
+  optional future addition if wanted.
+- Tests: `tests/test_mpc_be_controller.py` and
+  `tests/test_mpc_be_playback.py`, mirroring the MPC-HC test files, adjusted
+  for HTML parsing and the absence of any audio-index concept. Both are
+  part of the Windows safe regression suite
+  (`.github/workflows/windows-tests.yml`).
+
+## Live-test gate
+
+Before calling MPC-BE support complete:
+
+1. Confirm MPC-BE is detected through its localhost-only `variables.html`
+   page, with MPC-HC (if also installed) on a different port.
+2. Play a known local title and confirm StreamGaffer records the selected
+   file. There is no selected-audio-track fact to confirm - only that the
+   file's own default track is analysed correctly.
+3. With MPC-BE/madVR display switching off, confirm StreamGaffer requests
+   the expected mode and restores the original desktop mode after Stop.
+4. Exercise the saved direct-audio choice that matches the actual LAV Audio
+   configuration, the same way MPC-HC's live test did. Confirm audible
+   sound and record exactly what the receiver displays without treating
+   that label as source proof.
+5. Confirm switching MPC-BE's audio track mid-file is invisible to
+   StreamGaffer (the expected, documented limitation) rather than causing
+   an error.
+6. Confirm the normal Windows sound and desktop mode are usable after the
+   test, and review Playback History for display, audio and receiver
+   recovery.
+
+No installer build is part of this milestone.
+
+## Implementation handoff
 
 - Branch: `claude/mpc-be-player-support`
 - Baseline: `18dbd0c` (`main` after PR #130/mpv merged) - already includes
   VLC (#129) and MPC-HC.
-- Source consulted: `Aleksoid1978/MPC-BE` on GitHub, specifically
-  `src/apps/mplayerc/WebClient.cpp` (`OnVariables`, `OnStatus`),
-  `src/apps/mplayerc/res/web/variables.html`, `src/apps/mplayerc/AppSettings.h`
-  (`APP_WEBSRVPORT_DEF 13579`). No MPC-BE installation has been tested
-  against live yet - this is source-code research only.
-- Automated tests: none written yet.
-- Live test: not started. MPC-BE is not installed on the cinema PC or
+- Research commit: `a709ddd` (`Research MPC-BE's web interface and record
+  an implementation handoff`) - read MPC-BE's actual C++ source
+  (`Aleksoid1978/MPC-BE`, `WebClient.cpp`'s `OnVariables`/`OnStatus`,
+  `res/web/variables.html`, `AppSettings.h`'s `APP_WEBSRVPORT_DEF 13579`),
+  not assumption or live testing.
+- New modules: `app/mpc_be_controller.py`,
+  `app/providers/playback/mpc_be.py`.
+- Final automated result: full Windows safe regression suite (compilation
+  plus every script in `.github/workflows/windows-tests.yml`, including the
+  two new MPC-BE test files) passing locally.
+- Live result: **not started.** MPC-BE is not installed on the cinema PC or
   anywhere else yet.
-- Working tree: clean, no implementation files created yet as of this
-  handoff.
-- Remaining risks: the HTML-template parsing approach needs to handle a
-  missing/empty file path (idle state) the same careful way MPC-HC's
-  `-1`/`N/A` idle case was handled live; `size` being a formatted string
-  rather than raw bytes means it should not be used for anything; running
-  MPC-BE and MPC-HC on the same PC needs distinct ports (both default to
-  13579) - Setup should probably warn about this the way Jellyfin/Emby's
-  shared-port warning already works.
-- Next concrete action: implement the controller/probe-reuse/provider
-  described above, write tests mirroring MPC-HC's, run the full regression
-  suite, open a PR (one branch, one PR, standard rules from `AGENTS.md`),
-  and only then arrange a live test - do not merge on CI passing alone.
+- Remaining risks: no live confirmation yet that MPC-BE's idle state (no
+  file ever loaded) matches the assumed shape - the controller treats any
+  state outside Paused/Running, or an empty file path, as no playback,
+  which should cover an idle instance safely either way, but this is
+  unverified against a real running copy; the exact HTML whitespace/casing
+  of a real `variables.html` response has not been checked against the
+  parser; running MPC-BE and MPC-HC on the same PC needs distinct ports
+  (both default to 13579) - not yet tested together live.
+- Next action: get Richard's explicit go-ahead to merge after CI passes;
+  this PR does not merge on CI passing alone. Arrange the controlled live
+  test described above once he can supervise it.

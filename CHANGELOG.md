@@ -12,6 +12,19 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- A first version of MPC-BE playback detection, built from a source-level
+  read of MPC-BE's own C++ web-interface code (`Aleksoid1978/MPC-BE`), not
+  assumed from MPC-HC. MPC-BE has no JSON status endpoint - StreamGaffer
+  parses its `variables.html` page instead, narrowly matching only its
+  known fields. Setup gained an MPC-BE port field and the same two
+  off-by-default display/audio ownership choices MPC-HC has.
+  **Known limitation:** MPC-BE's web interface reports no audio-track
+  information whatsoever - worse than VLC (which at least lists every
+  track) and MPC-HC (which reports the selected one) - so StreamGaffer
+  always analyses the file's default audio track, and a mid-file track
+  switch is invisible to it, the same documented gap as VLC's; see
+  `docs/mpc-be.md`. Implemented and passing the full automated suite; not
+  yet live-tested.
 - mpv can be monitored through its JSON IPC pipe. Turn it on in Setup
   and start mpv with `--input-ipc-server=\\.\pipe\mpv`. StreamGaffer
   reads the playing file, including the audio track mpv has selected, and
