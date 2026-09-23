@@ -2,8 +2,13 @@
 
 ## Status
 
-**Implemented and live-tested, awaiting Richard's own live check and
-go-ahead before merging.** This is read-only monitoring, not active control.
+**Implemented and fully live-tested through the real Setup page against
+Richard's real TV (2026-09-23) - pairing, status, and a refresh-rate
+regression check all passed. Not merged: Richard asked for this to sit on
+the branch for Codex/Cursor to review, and separately flagged a Nuvio
+audio-switching miss observed during this session that needs chasing - see
+"Final live test session (2026-09-23)" below for both.** This is read-only
+monitoring, not active control.
 Richard originally asked for active power control (see "Design decision" and
 the sections below for that now-superseded plan and research). After
 live-testing pairing and a `SLEEP` command against his real TV (2026-09-23,
@@ -78,6 +83,103 @@ credentials from the pairing test above:
   used the standalone script's own pairing call, not the new two-step
   adapter methods. Richard's own live check (see "Status" at the top) should
   include pairing through Setup itself, not just the status read.
+
+## Final live test session (2026-09-23)
+
+After the implementation section below was built, ran a full live test
+through the actual Setup page (not a throwaway script) against Richard's
+real TCL "Smart TV Pro" and Denon receiver setup.
+
+**Pairing through Setup: confirmed working.** Two real findings from this
+pass, both about the TV itself, not the code:
+
+- The TV's own Android TV Remote Service **rate-limits rapid repeated
+  pairing attempts** - after a few tries in quick succession it showed "too
+  many attempts, wait 25 seconds" and rejected even a correctly-typed fresh
+  code until the cooldown passed. This looked exactly like a code-rejection
+  bug at first (see the autofocus/Enter-key fix below, which was a real fix
+  for a real problem, just not the whole story) - it was the TV's own
+  brute-force protection, not `android_tv.py`. Worth remembering if this
+  comes up again: space out pairing attempts, or check for a TV-side rate
+  limit message before assuming the client is broken.
+- The on-screen pairing code field needed **`autofocus` plus a keydown
+  handler that submits on Enter** (`app/api/templates/setup.html`) - Richard
+  is watching the TV screen, not the browser, while typing the code
+  (`git log` for the exact commit: "Autofocus the Android TV pairing code
+  field and make Enter submit it"). Without it, the page reload after
+  clicking "Pair" dropped focus and blind typing went nowhere. This is a
+  real, load-bearing UX fix, not cosmetic.
+
+**Refresh-rate switching: confirmed working**, no regression - the same
+behavior as before this branch.
+
+**Audio format switching: Richard reported the receiver's audio format did
+not switch to match a movie played through Nuvio.** Investigated the
+obvious hypothesis - that `AndroidTVTelevision.status()` being slower than
+"no TV configured" could delay `app/playback/history.py`'s
+`attach_metadata()`, which calls `television_manager.observe()`
+immediately before recording the timestamp used for the receiver's settle
+window - and **ruled it out**: measured `TelevisionManager.observe()`
+directly against the real TV at `0.16` seconds, far too fast to explain a
+missed switch. The saved profile had `spatial_control: "automatic"` and
+`receiver_control: "automatic"` correctly configured. Nothing in this
+branch's diff touches `app/audio/`, `app/receivers/`, or the receiver
+decision logic at all.
+
+What's genuinely unresolved: this specific playback attempt happened during
+a chaotic stretch where the backend process was killed and restarted
+several times in quick succession (see "Session chaos" below) while fixing
+an unrelated launcher problem, which could plausibly have left the Denon
+connection or in-memory receiver state stale for that one run. It was not
+retested cleanly before Richard asked to stop and hand this off. **This
+needs a clean re-test** (play the same or a similar film with immersive
+audio, on a freshly-started instance with no process churn beforehand)
+before concluding whether it's a real, separate regression or was purely
+environmental noise from this session. See
+`C:\SharedFolder\nuvio-audio-keepalive-probe-handoff.md` for unrelated,
+already-known Nuvio audio limitations (specifically about episode-transition
+handovers, which this was not - this was a single movie, no handover
+involved, so that known issue doesn't directly explain this).
+
+**Session chaos, for context on why this session's process history looks
+messy if anyone reviews shell history or logs:** getting a real end-to-end
+live test running required launching this branch's own copy of the app
+outongside Richard's already-running real instance, without disturbing it.
+That went wrong a few times before landing correctly:
+
+1. First attempt used a stripped-down Flask-only launcher
+   (`OrionAPIServer()` constructed directly, bypassing `main.py`/
+   `background.py`/`OrionRuntime`) alongside Richard's running instance, on
+   port 8766. Fine for testing Setup and pairing, but missing the full
+   runtime meant no `service_status` population, so attempting to play a
+   film through it 404'd on `/services/aiostreams/stremio/launch` - a
+   limitation of the throwaway test harness, not a real bug.
+2. Attempting to have Richard `git checkout` this branch in his main
+   `C:\Projects\Orion` checkout failed - the branch was already checked out
+   in this worktree, and git refuses the same branch in two working trees
+   at once. Richard accidentally launched `background.py` from this
+   worktree's own copy while looking for a way to start the app, which grabbed
+   the real production port `8765` using the system's global Python
+   instead of a proper venv - realized and cleaned up.
+3. Several rounds of stopping stray/duplicate processes (mixed interpreter
+   paths, a stale `orion-tray.ps1` still holding the tray icon from an
+   earlier attempt, a cached/stale native window showing old content after
+   the backend behind it had already changed) before landing on a clean
+   single instance running this worktree's code correctly on `8765` for the
+   actual test.
+4. Once Richard was done, the worktree's instance and all test processes
+   were stopped and **Richard's original `C:\Projects\Orion` instance was
+   restarted cleanly** - confirmed serving `8765` from
+   `C:\Projects\Orion\background.py` again before ending the session, per
+   his explicit instruction not to leave his real install altered or
+   unusable.
+
+**Richard's explicit instructions at the end of this session:** do not
+merge this branch, do not modify his real `C:\Projects\Orion` checkout, and
+make this work available on the branch/PR for Codex and Cursor to review.
+This document and the branch are that handoff. See also
+`C:\SharedFolder\android-tv-monitoring-handoff-2026-09-23.md` for the
+condensed cross-tool summary.
 
 ## Design decision (superseded by the scope change above - kept for context)
 
@@ -386,17 +488,17 @@ results" for why they were dropped.
   - The real `AndroidTVTelevision.status()` - confirmed correct `model` and
     `power`, with `foreground_app` coming back empty (a real but non-blocking
     gap, noted above).
-  - **Not yet live-tested: pairing through the actual Setup web page** (the
-    new two-step `start_pairing()`/`finish_pairing()` flow, exercised so far
-    only against a fake device in the automated tests). This is the one
-    piece of what's shipping on this branch that hasn't been proven against
-    real hardware, and should be the first thing Richard tries.
+  - **Pairing through the actual Setup web page - confirmed working**
+    (2026-09-23, second live session) - see "Final live test session" above
+    for the two real findings from that pass (TV-side pairing-attempt rate
+    limiting, and the autofocus/Enter-key fix that made blind code entry
+    possible).
 - Automated tests: `tests/test_android_tv_television.py` (new),
   `tests/test_television_routes.py` and `tests/test_secure_settings.py`
   (both extended), added to `.github/workflows/windows-tests.yml`. Full
   local regression suite (100 tests) passes.
-- Working tree: implementation complete, not yet pushed as of writing this
-  line - see the commit history for what landed.
+- Working tree: implementation complete and pushed - see the commit history
+  and PR #132 for what landed.
 - Remaining risks / open questions:
   1. ~~Confirm with Richard why the LG integration is explicitly read-only~~
      - resolved 2026-09-23, see "Design decision" above.
@@ -406,13 +508,22 @@ results" for why they were dropped.
      no, read-only only. See "Live test results" above.
   4. ~~Decide the pairing UX (in-Setup two-step vs. one-off command)~~ -
      resolved 2026-09-23, see "Pairing UX decision" above: built into Setup.
-  5. Live-test pairing through Setup itself against Richard's real TV (see
-     above) before merging.
+  5. ~~Live-test pairing through Setup itself~~ - resolved 2026-09-23,
+     confirmed working, see "Final live test session" above.
   6. `foreground_app` often comes back empty on this hardware (see "Live
      test results") - not a blocker, but worth deciding whether to leave it
      as best-effort (matches LG's own foreground-app read, which isn't
      guaranteed either) or to investigate the IME timing further, if it
      turns out to matter to Richard once he's using it.
-- Next concrete action: open the PR, wait for CI, then Richard live-tests
-  pairing through Setup and gives the go-ahead to merge - per standing
-  project rules, this branch does not get merged on CI passing alone.
+  7. **Open, not caused by this branch but surfaced during its live test:**
+     a Nuvio movie's audio format did not switch to match the content. Ruled
+     out this branch's TV status check as the cause (measured at 0.16s,
+     confirmed unrelated code paths). Needs a clean re-test with no process
+     churn beforehand to determine if it's a real, separate regression -
+     see "Final live test session" above for full detail. This is the thing
+     Codex/Cursor should look at; it is not part of what this PR changes.
+- Next concrete action: Richard has asked for this to stay open on the
+  branch/PR for Codex and Cursor to review - do NOT merge, and do NOT alter
+  his real `C:\Projects\Orion` checkout. The Android TV monitoring feature
+  itself is complete and live-verified; the open item is the unrelated
+  Nuvio audio question above.
