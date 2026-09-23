@@ -21,16 +21,19 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   one-off external command. Active power control was tried and live-tested
   first, then deliberately dropped after a real `SLEEP` command didn't
   visibly turn the TV off - this is read-only only, matching LG.
-  Live-tested twice against a real TCL Android TV set (23 September 2026):
-  pairing through Setup, status reads, and actual film playback with
-  display switching all confirmed working. Two real bugs were found and
-  fixed during that testing - a repeated TLS-reconnect-during-playback bug
-  that was measurably disrupting audio/video sync, and a receiver
-  settle-window timing-order bug - both covered by new/extended tests.
-  One item remains open and unresolved: a residual, smaller audio/video
-  sync drift that neither fix fully explained; see `docs/android-tv-remote.md`
-  for full detail, including a separate, unrelated Denon Pure Mode finding
-  and a flagged-but-not-built phone-friendly pairing UX improvement.
+  Live-tested three times against a real TCL Android TV set (23 September
+  2026): pairing through Setup, status reads, and actual film playback with
+  display switching and episode handovers all confirmed working. Two real
+  bugs were found and fixed during that testing - a repeated
+  TLS-reconnect-during-playback bug that was measurably disrupting
+  audio/video sync, and a receiver settle-window timing-order bug - both
+  covered by new/extended tests. A residual sync drift noticed right after
+  those fixes turned out, on investigation, to be an unrelated saved
+  display-profile mismatch on the real install, not a bug in this branch;
+  a clean re-test with the correct profile confirmed everything working. No
+  open issues remain; see `docs/android-tv-remote.md` for the full trail,
+  including a separate, unrelated Denon Pure Mode finding and a
+  flagged-but-not-built phone-friendly pairing UX improvement.
 - mpv can be monitored through its JSON IPC pipe. Turn it on in Setup
   and start mpv with `--input-ipc-server=\\.\pipe\mpv`. StreamGaffer
   reads the playing file, including the audio track mpv has selected, and

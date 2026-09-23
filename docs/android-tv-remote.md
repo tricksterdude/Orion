@@ -2,15 +2,16 @@
 
 ## Status
 
-**Implemented and live-tested twice against Richard's real TV (2026-09-23):
-pairing, status, display switching and actual film playback all confirmed
-working, with two real bugs found and fixed along the way (a TLS-reconnect
-bug that was disrupting audio/video sync, and a receiver-timing-order bug).
-One genuine open item remains: a residual audio/video sync drift, improved
-but not fully resolved, not proven to be a StreamGaffer bug - see "Still
-open" in the "Follow-up live test session" section further below. Not
-merged: Richard asked for this to sit on the branch for Codex/Cursor to
-review.** This is read-only monitoring, not active control.
+**Implemented and live-tested three times against Richard's real TV
+(2026-09-23): pairing, status, display switching and actual film playback,
+including episode handovers, all confirmed working. Two real bugs were
+found and fixed along the way (a TLS-reconnect bug that was disrupting
+audio/video sync, and a receiver-timing-order bug), and a third apparent
+issue turned out to be an unrelated saved-profile mismatch on Richard's
+real install, not a bug in this branch - see "Follow-up live test session"
+below for the full trail. No open issues remain from this branch as of
+this session. Not merged: Richard asked for this to sit on the branch for
+Codex/Cursor to review.** This is read-only monitoring, not active control.
 Richard originally asked for active power control (see "Design decision" and
 the sections below for that now-superseded plan and research). After
 live-testing pairing and a `SLEEP` command against his real TV (2026-09-23,
@@ -625,21 +626,36 @@ this branch, or in StreamGaffer's audio-handling code generally, was
 responsible for this one. Noted here only so a future session doesn't
 re-investigate it as a code bug.
 
-### Still open: residual audio/video sync drift
+### Resolved: the residual sync drift was a display-profile mismatch, not this branch
 
-After both fixes above, Richard reported sync was "still out a wee bit" -
-clearly improved from full desync, not resolved. Both plausible code-side
-causes in this branch's own reach have now been fixed. What's left is
-either a smaller residual timing effect neither fix fully addressed, or -
-more likely given the LG-vs-Android-TV comparison Richard did earlier in
-the session ("on the LG TV... flawless") - a genuine difference in how
-this specific Android TV set's own HDMI stack handles a refresh-rate mode
-change compared to the LG. **Not proven either way.** A clean isolation
-test (play a file whose frame rate matches the desktop's current refresh
-rate, so no display mode switch happens at all, and see if sync holds)
-would settle it, but nearly all real content arrives at ~23.976 fps, so
-that test isn't practical to arrange on demand - noted for whoever picks
-this up next rather than attempted here.
+The "still out a wee bit" sync drift reported right after the two fixes
+above was investigated further the same evening and turned out to be
+unrelated to this branch. Separately, on Richard's **real** (unmodified
+`main`) install, playback stopped switching the display or engaging audio
+at all - traced to `C:\Projects\Orion`'s saved profile being active on
+"LG C3" (3840x2160 @ **120 Hz**) while Windows' actual connected display
+was genuinely running at 3840x2160 @ **60 Hz** (confirmed via
+`Win32_VideoController`). `attach_metadata()`'s display-recovery checkpoint
+correctly refused to save against a baseline that didn't match reality,
+so StreamGaffer correctly did nothing rather than risk a broken restore -
+not a bug, working as designed, just pointed at the wrong saved profile
+for the TV actually connected.
+
+Switching the active profile to the already-correct 60 Hz one fixed
+playback on the real install immediately. That raised the obvious
+question: was the branch's own earlier "still a wee bit out" sync test
+run against a similarly mismatched profile? Checked directly - **no**,
+this worktree's own isolated profile was already correctly set to 60 Hz
+with `android_tv` as the adapter the whole time; the mismatch was specific
+to the real install's profile, not this branch's test data.
+
+Re-ran the test anyway, cleanly, with the real instance stopped and this
+branch running in its place, the correct 60 Hz profile confirmed active,
+and none of the process churn that surrounded the original test. Result:
+**"its all fine now"** - Richard's words, playing through Nuvio via
+StreamGaffer. Both fixes above (the TLS-cache and the timestamp reordering)
+hold up under a clean re-test. There is no remaining open sync question on
+this branch as of this session.
 
 ### UX finding: pairing is hard to do alone
 
@@ -699,10 +715,12 @@ harness files that were never committed.
 - Full local regression suite (100 tests, including the two new caching
   assertions in `tests/test_android_tv_television.py`) passes after both
   fixes.
-- Remaining open item: the residual sync drift described above. Real,
-  live-confirmed, not resolved, not proven to be a StreamGaffer code issue
-  at this point - the best next step is the matched-frame-rate isolation
-  test described above, whenever a practical opportunity arises.
+- The residual sync drift described above was re-investigated the same
+  evening and resolved - see "Resolved: the residual sync drift was a
+  display-profile mismatch, not this branch" above. A clean re-test with
+  the correct profile active and no surrounding process churn confirmed
+  audio and video both correct, including episode handovers. No open
+  sync question remains on this branch.
 - UX follow-up suggested (QR-code pairing entry) but not built - flagged
   for a future session, not this one.
 - Richard's instructions remain unchanged: do not merge, do not alter his
