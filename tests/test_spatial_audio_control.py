@@ -535,5 +535,65 @@ with TemporaryDirectory() as directory:
 
     print("✓ NirSoft inventory is parsed and commands use exact endpoint IDs")
 
+    assert tools.folder_paths() == {
+        "view": str(view.parent),
+        "command": str(command.parent),
+    }
+    assert "your_username" not in str(tools.folder_paths())
+
+    print("✓ The real per-user tools folders are exposed, not a placeholder")
+
+    opened = []
+
+    def fake_opener(path):
+
+        opened.append(path)
+        # Prove the folder genuinely exists by now, not just the path
+        # string - a fresh install has never created it yet.
+        assert Path(path).is_dir()
+
+    # A fully separate, self-contained location inside the same
+    # TemporaryDirectory - never touches the real system temp folder.
+    unwritten_root = root / "unwritten" / "tools"
+    fresh_view = (
+        unwritten_root / "SoundVolumeView" / "SoundVolumeView.exe"
+    )
+    fresh_command = (
+        unwritten_root / "SoundVolumeCommandLine" / "svcl.exe"
+    )
+    fresh_tools = SoundVolumeTools(
+        view_path=fresh_view,
+        command_path=fresh_command,
+    )
+
+    assert not unwritten_root.exists()
+
+    opened_result = fresh_tools.open_tools_folder(opener=fake_opener)
+
+    assert opened_result == {
+        "ok": True,
+        "message": "Tools folder opened.",
+    }
+    assert opened == [str(unwritten_root)]
+    assert unwritten_root.is_dir()
+
+    print(
+        "✓ Opening the tools folder creates it first if this is a fresh "
+        "install"
+    )
+
+    def failing_opener(path):
+
+        raise OSError("no shell available")
+
+    failed_result = fresh_tools.open_tools_folder(opener=failing_opener)
+
+    assert failed_result == {
+        "ok": False,
+        "message": "StreamGaffer could not open the tools folder.",
+    }
+
+    print("✓ A failed folder-open is reported plainly, not raised")
+
 print()
 print("✓ Spatial audio control test passed")

@@ -388,6 +388,16 @@ try:
     assert "with the tray icon running, a Windows" in page
     assert "sending the format" in page
     assert "straight to the receiver itself" in page
+    assert "your_username" not in page
+    real_folders = (
+        routes.spatial_audio_controller.tools.folder_paths()
+    )
+    assert real_folders["view"] in page
+    assert real_folders["command"] in page
+    assert "Open tools folder" in page
+    assert (
+        'formaction="/setup/tools-folder/open"' in page
+    )
     assert 'name="receiver_control"' in page
     assert "Automatic — prepare and restore safely" in page
     assert 'name="receiver_input"' in page
@@ -801,25 +811,39 @@ try:
 
     class FakeTools:
 
-        def __init__(self, result):
+        def __init__(self, available=True, open_result=None):
 
-            self.result = result
+            self.opened = 0
+            self._available = available
+            self.result = open_result or {
+                "ok": True,
+                "message": "Tools folder opened.",
+            }
 
         def available(self):
 
+            return self._available
+
+        def open_tools_folder(self):
+
+            self.opened += 1
             return self.result
+
+        def folder_paths(self):
+
+            return {"view": "C:\\fake\\view", "command": "C:\\fake\\command"}
 
     original_tools = routes.spatial_audio_controller.tools
 
     try:
 
-        routes.spatial_audio_controller.tools = FakeTools(True)
+        routes.spatial_audio_controller.tools = FakeTools(available=True)
         detected = client.get("/setup/spatial-audio/tools-status")
         assert detected.status_code == 200
         assert detected.get_json() == {"available": True}
         assert detected.headers["Cache-Control"] == "no-store"
 
-        routes.spatial_audio_controller.tools = FakeTools(False)
+        routes.spatial_audio_controller.tools = FakeTools(available=False)
         missing = client.get("/setup/spatial-audio/tools-status")
         assert missing.get_json() == {"available": False}
 
@@ -830,6 +854,52 @@ try:
     print(
         "✓ The spatial-audio tools status can be re-checked live, "
         "with no token needed for this read-only check"
+    )
+
+    original_tools = routes.spatial_audio_controller.tools
+    fake_tools = FakeTools()
+
+    try:
+
+        routes.spatial_audio_controller.tools = fake_tools
+
+        denied = client.post(
+            "/setup/tools-folder/open",
+            data={"token": "wrong"},
+        )
+        assert denied.status_code == 403
+        assert fake_tools.opened == 0
+
+        opened = client.post(
+            "/setup/tools-folder/open",
+            data={"token": routes.settings_management_token},
+        )
+        assert opened.status_code == 302
+        assert fake_tools.opened == 1
+        assert "setup_status=opened" in opened.location
+
+        opened_page = client.get(opened.location)
+        opened_page_html = opened_page.get_data(as_text=True)
+        assert "Tools folder opened." in opened_page_html
+        assert 'id="restart-orion-button"' not in opened_page_html
+
+        fake_tools.result = {
+            "ok": False,
+            "message": "StreamGaffer could not open the tools folder.",
+        }
+        failed = client.post(
+            "/setup/tools-folder/open",
+            data={"token": routes.settings_management_token},
+        )
+        assert "setup_status=failed" in failed.location
+
+    finally:
+
+        routes.spatial_audio_controller.tools = original_tools
+
+    print(
+        "✓ Opening the tools folder requires the settings token and "
+        "reports success or failure plainly"
     )
 
 finally:
