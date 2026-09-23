@@ -1430,6 +1430,14 @@ def setup_route():
             television_adapters=TelevisionManager.options(),
             television_paired=_television_paired(),
             spatial_audio_setup=spatial_audio_controller.status(),
+            spatial_audio_tools_folders={
+                "view": str(
+                    spatial_audio_controller.tools.view_path.parent
+                ),
+                "command": str(
+                    spatial_audio_controller.tools.command_path.parent
+                ),
+            },
             settings_management_token=(
                 settings_management_token
             ),
