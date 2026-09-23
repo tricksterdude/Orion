@@ -87,7 +87,7 @@ class FakeSpatialAudio:
             "changed": False,
         }
 
-    def transition(self, request):
+    def transition(self, request, release_plain=False):
         self.active_during_transition = self.keepalive.active
         return dict(self.transition_result)
 

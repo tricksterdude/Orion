@@ -18,6 +18,10 @@ from app.plex_controller import (
     PlexConfigurationError,
     PlexController,
 )
+from app.mpv_controller import (
+    MpvConfigurationError,
+    MpvController,
+)
 from app.kodi_controller import (
     KodiConfigurationError,
     KodiController,
@@ -58,6 +62,7 @@ class SetupProfileManager:
         "Emby",
         "Plex",
         "Kodi",
+        "mpv",
         "VLC",
         "MPC-HC",
     )
@@ -389,6 +394,13 @@ class SetupProfileManager:
             raise SetupProfileError(str(error))
 
         try:
+            mpv_ipc = MpvController.validate_pipe(
+                playback.get("mpv_ipc")
+            )
+        except MpvConfigurationError as error:
+            raise SetupProfileError(str(error))
+
+        try:
             vlc_host = VlcController.validate_host(
                 playback.get("vlc_host")
             )
@@ -646,6 +658,7 @@ class SetupProfileManager:
                 "plex_device_name": plex_device_name,
                 "kodi_host": kodi_host,
                 "kodi_username": kodi_username,
+                "mpv_ipc": mpv_ipc,
                 "vlc_host": vlc_host,
                 "mpc_hc_port": mpc_hc_port,
                 "mpc_hc_display_refresh_managed": (

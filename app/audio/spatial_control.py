@@ -916,7 +916,7 @@ class SpatialAudioController:
                     ),
                 }
 
-    def transition(self, request):
+    def transition(self, request, release_plain=False):
 
         if not self.checkpoint_path.exists():
             return self.begin(request)
@@ -930,10 +930,26 @@ class SpatialAudioController:
                 "message": "Automatic spatial-audio switching is disabled.",
             }
 
-        # Keep the current format for ordinary surround content. Resetting the
-        # endpoint during an episode handover can detach a player that is
-        # already rendering the next video.
+        # A later episode that is ordinary surround keeps the current
+        # format, so the handover does not detach a player already
+        # showing the next video. A plain track in the same film is
+        # different: put the saved Windows format back so the receiver
+        # can lock onto that track.
         if target is None:
+            if release_plain and self.checkpoint_path.exists():
+                restored = self.restore()
+                return {
+                    "status": "restored" if restored else "failed",
+                    "changed": bool(restored),
+                    "message": (
+                        "The saved Windows sound format was restored "
+                        "for a plain audio track in the same film."
+                        if restored
+                        else
+                        "The saved Windows sound format could not be "
+                        "restored for this plain audio track."
+                    ),
+                }
             return {
                 "status": "retained",
                 "changed": False,

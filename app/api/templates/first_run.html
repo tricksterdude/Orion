@@ -524,6 +524,19 @@
                             safely matches this PC's own session. Kodi is a
                             single-player connection protected by its own login.
                         </p>
+                        <label for="mpv-ipc">mpv pipe name (optional)</label>
+                        <input
+                            id="mpv-ipc" name="mpv_ipc" type="text"
+                            placeholder="\\.\pipe\mpv"
+                            value="{{ profile.media.playback.mpv_ipc if profile else '' }}"
+                        >
+                        <p class="hint">
+                            In the mpv folder inside Windows' Roaming AppData
+                            folder, put
+                            <code>input-ipc-server=\\.\pipe\mpv</code>
+                            in a file named <code>mpv.conf</code>, then quit
+                            mpv and open it again.
+                        </p>
                         <label for="vlc-host">VLC address (optional)</label>
                         <input
                             id="vlc-host" name="vlc_host" type="text"

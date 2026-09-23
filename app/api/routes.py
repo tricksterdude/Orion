@@ -124,6 +124,7 @@ PLAYBACK_MONITOR_LABELS = {
     "Emby": "Emby server — direct Sessions API",
     "Plex": "Plex server — direct sessions API",
     "Kodi": "Kodi player — direct JSON-RPC API",
+    "mpv": "mpv player — JSON IPC pipe",
     "VLC": "VLC player — direct web interface API",
     "MPC-HC": "MPC-HC player — local web interface",
 }
@@ -1192,6 +1193,7 @@ def first_run_finish_route():
         "plex_device_name",
         "kodi_host",
         "kodi_username",
+        "mpv_ipc",
         "vlc_host",
         "mpc_hc_port",
     ):
@@ -1794,6 +1796,10 @@ def setup_save_route():
                     ),
                     "kodi_username": request.form.get(
                         "kodi_username",
+                        "",
+                    ),
+                    "mpv_ipc": request.form.get(
+                        "mpv_ipc",
                         "",
                     ),
                     "vlc_host": request.form.get(
