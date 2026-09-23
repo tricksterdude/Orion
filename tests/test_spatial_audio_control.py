@@ -337,6 +337,54 @@ with TemporaryDirectory() as directory:
         "✓ Explicitly decoded Kodi audio retains normal automatic control"
     )
 
+    mpc_tools = FakeTools(DTS)
+    mpc_controller = SpatialAudioController(
+        configuration=FakeConfiguration(),
+        tools=mpc_tools,
+        checkpoint_path=checkpoint,
+    )
+    mpc_passthrough = SimpleNamespace(
+        immersive_audio="Dolby Atmos",
+        source="MPC-HC",
+        playback_client="MPC-HC",
+        audio_passthrough=True,
+    )
+    mpc_unknown = SimpleNamespace(
+        immersive_audio="Dolby Atmos",
+        source="MPC-HC",
+        playback_client="MPC-HC",
+        audio_passthrough=None,
+    )
+    mpc_decoded = SimpleNamespace(
+        immersive_audio="Dolby Atmos",
+        source="MPC-HC",
+        playback_client="MPC-HC",
+        audio_passthrough=False,
+    )
+
+    assert mpc_controller.begin(mpc_passthrough)["status"] == (
+        "player_passthrough"
+    )
+    assert mpc_controller.begin(mpc_unknown)["status"] == (
+        "player_audio_unknown"
+    )
+    assert mpc_tools.changes == []
+    assert not checkpoint.exists()
+
+    assert mpc_controller.begin(mpc_decoded)["status"] == "switched"
+    assert mpc_tools.current_guid == DOLBY
+    assert checkpoint.is_file()
+    assert mpc_controller.transition(mpc_passthrough)["status"] == (
+        "player_passthrough"
+    )
+    assert mpc_tools.current_guid == DOLBY
+    assert mpc_controller.restore() is True
+
+    print(
+        "✓ MPC-HC bitstreaming and decoded audio remain separate, "
+        "explicit Windows-audio choices"
+    )
+
     # guided_recommendation(): the proactive Guided-mode message.
     guided_recommendation_tools = FakeTools(DTS)
     guided_recommendation_controller = SpatialAudioController(

@@ -1,0 +1,186 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from app.mpc_hc_controller import (
+    MpcHcConfigurationError,
+    MpcHcController,
+)
+
+
+print("=" * 60)
+print("MPC-HC CONTROLLER TEST")
+print("=" * 60)
+print()
+
+
+class FakeConfiguration:
+
+    def __init__(
+        self,
+        port=24680,
+        display_managed=True,
+        audio_passthrough=True,
+    ):
+
+        self.playback = {
+            "mpc_hc_port": port,
+            "mpc_hc_display_refresh_managed": display_managed,
+            "mpc_hc_audio_passthrough": audio_passthrough,
+        }
+
+    def read(self, kind):
+
+        assert kind == "media"
+        return {"playback": dict(self.playback)}
+
+
+class FakeResponse:
+
+    def __init__(self, status_code=200, payload=None):
+
+        self.status_code = status_code
+        self.payload = payload
+
+    def json(self):
+
+        if isinstance(self.payload, Exception):
+            raise self.payload
+
+        return self.payload
+
+
+class FakeSession:
+
+    def __init__(self, response=None, error=None):
+
+        self.response = response
+        self.error = error
+        self.calls = []
+
+    def get(self, url, timeout=None, headers=None):
+
+        self.calls.append(
+            {
+                "url": url,
+                "timeout": timeout,
+                "headers": headers,
+            }
+        )
+
+        if self.error is not None:
+            raise self.error
+
+        return self.response
+
+
+PLAYING = {
+    "file": "Film.mkv",
+    "path": r"C:\Media\Film.mkv",
+    "state": 2,
+    "stateString": "Playing",
+    "position": 1000,
+    "duration": 2000,
+    "volume": 100,
+    "muted": False,
+    "rate": 1.0,
+    "size": "3840x2160",
+    "version": "2.8.2.0",
+    "audio": {
+        "active": 1,
+        "tracks": [
+            {"id": 1, "name": "English AC3 5.1"},
+            {"id": 2, "name": "English DTS-HD MA 7.1"},
+        ],
+    },
+    "subtitle": {"active": -1, "tracks": []},
+}
+
+session = FakeSession(FakeResponse(payload=PLAYING))
+controller = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=session,
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+)
+
+assert controller.is_configured() is True
+assert controller.is_reachable() is True
+playing = controller.now_playing()
+
+assert session.calls[0]["url"] == (
+    "http://127.0.0.1:24680/status.json"
+)
+assert session.calls[0]["headers"] == {
+    "Accept": "application/json"
+}
+assert playing["path"] == r"C:\Media\Film.mkv"
+assert playing["selected_audio_index"] == 1
+assert playing["selected_audio_name"] == "English DTS-HD MA 7.1"
+assert playing["display_refresh_managed"] is True
+assert playing["audio_passthrough"] is True
+
+print(
+    "✓ Playback is read only from MPC-HC's loopback JSON feed, with "
+    "the selected audio track and separate ownership choices"
+)
+
+stopped = dict(PLAYING, state=0)
+stopped_controller = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(FakeResponse(payload=stopped)),
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+)
+assert stopped_controller.now_playing() is None
+
+print("✓ MPC-HC's retained path after Stop is not mistaken for playback")
+
+for payload in (
+    dict(PLAYING, version="2.8.1.0"),
+    dict(PLAYING, state=True),
+    {"version": "2.8.2.0", "state": 2},
+    "not a status document",
+):
+    invalid = MpcHcController(
+        configuration=FakeConfiguration(),
+        session=FakeSession(FakeResponse(payload=payload)),
+        process_iter=lambda _fields: [],
+        executable=Path("missing.exe"),
+    )
+    assert invalid.is_reachable() is False
+
+print(
+    "✓ Older or unrelated local web services are never accepted as "
+    "MPC-HC 2.8.2"
+)
+
+for invalid_port in (0, 65536, -1, "2.5", "bad", True):
+    try:
+        MpcHcController.validate_port(invalid_port)
+        raise AssertionError(invalid_port)
+    except MpcHcConfigurationError:
+        pass
+
+assert MpcHcController.validate_port("") == 13579
+assert MpcHcController.validate_port("13579") == 13579
+
+print("✓ The local web-interface port is bounded and defaults to 13579")
+
+with TemporaryDirectory() as directory:
+    executable = Path(directory) / "mpc-hc64.exe"
+    executable.write_bytes(b"test")
+    unavailable = MpcHcController(
+        configuration=FakeConfiguration(),
+        session=FakeSession(error=OSError("not listening")),
+        process_iter=lambda _fields: [],
+        executable=executable,
+    )
+    status = unavailable.status()
+    assert status["installed"] is True
+    assert status["state"] == "setup_required"
+    assert "localhost" in status["message"]
+
+print("✓ An installed player with its web interface off gets safe setup help")
+
+print()
+print("✓ MPC-HC controller test passed")

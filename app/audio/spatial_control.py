@@ -352,6 +352,28 @@ class SpatialAudioController:
             else "unknown"
         )
 
+    @staticmethod
+    def _configured_player_audio_ownership(request):
+
+        source = str(
+            getattr(request, "source", None) or ""
+        ).strip().casefold()
+
+        if source != "mpc-hc":
+            return None
+
+        passthrough = getattr(
+            request,
+            "audio_passthrough",
+            None,
+        )
+
+        return (
+            passthrough
+            if isinstance(passthrough, bool)
+            else "unknown"
+        )
+
     def __init__(
         self,
         configuration=None,
@@ -415,6 +437,13 @@ class SpatialAudioController:
             # and misleading at worst. An unconfirmed ownership state
             # gets the same cautious silence Automatic mode already
             # gives it.
+            return None
+
+        player_ownership = (
+            self._configured_player_audio_ownership(request)
+        )
+
+        if player_ownership in (True, "unknown"):
             return None
 
         if self._player_manages_immersive_audio(request):
@@ -572,6 +601,32 @@ class SpatialAudioController:
                 "changed": False,
                 "message": (
                     "Kodi's audio ownership could not be confirmed; "
+                    "the Windows spatial format was left unchanged."
+                ),
+            }
+
+        player_ownership = (
+            self._configured_player_audio_ownership(request)
+        )
+
+        if player_ownership is True:
+
+            return {
+                "status": "player_passthrough",
+                "changed": False,
+                "message": (
+                    "MPC-HC is configured for direct HDMI audio; the "
+                    "Windows spatial format was left unchanged."
+                ),
+            }
+
+        if player_ownership == "unknown":
+
+            return {
+                "status": "player_audio_unknown",
+                "changed": False,
+                "message": (
+                    "MPC-HC's audio ownership could not be confirmed; "
                     "the Windows spatial format was left unchanged."
                 ),
             }
@@ -864,6 +919,32 @@ class SpatialAudioController:
                 "changed": False,
                 "message": (
                     "Kodi's audio ownership could not be confirmed; "
+                    "the Windows spatial format was retained."
+                ),
+            }
+
+        player_ownership = (
+            self._configured_player_audio_ownership(request)
+        )
+
+        if player_ownership is True:
+
+            return {
+                "status": "player_passthrough",
+                "changed": False,
+                "message": (
+                    "MPC-HC is configured for direct HDMI audio; the "
+                    "Windows spatial format was retained."
+                ),
+            }
+
+        if player_ownership == "unknown":
+
+            return {
+                "status": "player_audio_unknown",
+                "changed": False,
+                "message": (
+                    "MPC-HC's audio ownership could not be confirmed; "
                     "the Windows spatial format was retained."
                 ),
             }

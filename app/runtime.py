@@ -553,25 +553,21 @@ class OrionRuntime:
         source = str(
             getattr(request, "source", None) or ""
         ).strip().casefold()
-
-        if source != "kodi":
-            return False
-
         managed = getattr(
             request,
             "display_refresh_managed",
             None,
         )
 
-        # StreamGaffer stands aside only when Kodi has been read as
-        # switching the display itself (its "Adjust display refresh rate"
-        # is on), so the two never compete. When that setting is off (Kodi's
-        # default) or cannot be read, StreamGaffer keeps switching
-        # automatically, as before. Audio passthrough is deliberately not
-        # part of this decision: it only stops StreamGaffer changing the
-        # Windows spatial-audio format, and Kodi passthrough with a
-        # StreamGaffer refresh switch played cleanly on the tester PC.
-        return managed is True
+        # A provider may report a setting it read directly (Kodi) or an
+        # explicit user choice (MPC-HC/madVR). StreamGaffer stands aside
+        # only for a definite True, so an off or unreadable setting never
+        # silently disables its normal switching. Audio ownership remains
+        # a separate decision.
+        return (
+            source in {"kodi", "mpc-hc"}
+            and managed is True
+        )
 
     def _release_display_to_player(self):
 
@@ -820,7 +816,8 @@ class OrionRuntime:
                 "player_managed",
             )
             print(
-                "✓ Kodi retained ownership of display refresh switching"
+                f"✓ {request.source or 'The player'} retained ownership "
+                "of display refresh switching"
             )
 
         elif request.fps is None:
@@ -975,11 +972,13 @@ class OrionRuntime:
 
             if released:
                 print(
-                    "✓ Kodi owns display refresh switching for this session"
+                    f"✓ {request.source or 'The player'} owns display "
+                    "refresh switching for this session"
                 )
             else:
                 print(
-                    "✗ Kodi owns display refresh switching, but the local "
+                    f"✗ {request.source or 'The player'} owns display "
+                    "refresh switching, but the local "
                     "display checkpoint could not be released"
                 )
 

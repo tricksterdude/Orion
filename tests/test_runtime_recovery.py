@@ -396,6 +396,21 @@ try:
                 )
             ) is False
 
+    # MPC-HC/madVR ownership is an explicit saved choice because its
+    # local status feed cannot read that player setting directly.
+    assert manages(
+        SimpleNamespace(
+            source="MPC-HC",
+            display_refresh_managed=True,
+        )
+    ) is True
+    assert manages(
+        SimpleNamespace(
+            source="MPC-HC",
+            display_refresh_managed=False,
+        )
+    ) is False
+
     # Other players never hand the display over.
     assert manages(
         SimpleNamespace(
@@ -406,8 +421,8 @@ try:
     ) is False
 
     print(
-        "✓ StreamGaffer stands aside only when Kodi's own refresh "
-        "switching is on"
+        "✓ StreamGaffer stands aside only for confirmed Kodi or "
+        "configured MPC-HC/madVR refresh switching"
     )
 
     kodi_switch_runtime = OrionRuntime.__new__(

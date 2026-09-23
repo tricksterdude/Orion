@@ -183,6 +183,10 @@ version numbers.
   so this reads confirmed data straight from the file, not a guess. Falls
   back to Kodi's own reported stream properties only if the file can't be
   probed (e.g. an unreachable network share)
+- 🧪 Add an MPC-HC 2.8.2 playback provider (`docs/mpc-hc.md`) using the
+  player's localhost-only JSON status feed and the real selected file. Display
+  switching and direct HDMI audio are separate, explicit ownership choices;
+  controlled cinema-PC proof is still pending
 - ✅ Detect installed media players through one capability registry that drives
   setup, homepage and tray launch choices without hard-coded menus
 - ✅ Add optional health-aware provider failover, allowing a user-selected

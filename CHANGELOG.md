@@ -12,6 +12,12 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- MPC-HC 2.8.2 playback support through its built-in localhost JSON status
+  feed. StreamGaffer reads the real selected file and audio track, analyses
+  local media with FFprobe, and keeps MPC-HC/madVR display ownership separate
+  from direct HDMI audio ownership. Both ownership choices are off by default.
+  The implementation is awaiting its controlled cinema-PC playback, display,
+  audio and receiver test before being called live-proven.
 - An optional, off-by-default Nuvio audio handover helper can keep the HDMI
   sound path active across a same-rate next-episode transition without the
   usual display reconnect. It falls back to the previous reconnect when the

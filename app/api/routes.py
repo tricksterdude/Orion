@@ -63,6 +63,7 @@ from app.lifecycle import (
 from app.media_server_identity import saved_address_notes
 from app.media_manager import MediaManager
 from app.media.title import friendly_media_title
+from app.mpc_hc_controller import MpcHcController
 from app.nuvio_controller import NuvioController
 from app.nuvio_bridge import nuvio_aiostreams_bridge
 from app.onboarding import OnboardingAssistant, OnboardingError
@@ -119,6 +120,7 @@ PLAYBACK_MONITOR_LABELS = {
     "Emby": "Emby server — direct Sessions API",
     "Plex": "Plex server — direct sessions API",
     "Kodi": "Kodi player — direct JSON-RPC API",
+    "MPC-HC": "MPC-HC player — local web interface",
 }
 
 controller = PlaybackController()
@@ -139,6 +141,7 @@ service_registry = ServiceRegistry()
 service_controller = ServiceController()
 stremio_controller = StremioController()
 nuvio_controller = NuvioController()
+mpc_hc_controller = MpcHcController()
 nuvio_bridge = nuvio_aiostreams_bridge
 aiostreams_template_updates = (
     AIOStreamsTemplateUpdates()
@@ -293,13 +296,20 @@ def _launch_nuvio():
     return result
 
 
+def _launch_mpc_hc():
+
+    return mpc_hc_controller.launch()
+
+
 player_capability_registry = (
     PlayerCapabilityRegistry.for_controllers(
         stremio=lambda: stremio_controller,
         nuvio=lambda: nuvio_controller,
+        mpc_hc=lambda: mpc_hc_controller,
         launchers={
             "stremio": _launch_stremio,
             "nuvio": _launch_nuvio,
+            "mpc-hc": _launch_mpc_hc,
         },
     )
 )
@@ -1099,11 +1109,25 @@ def first_run_finish_route():
         "plex_device_name",
         "kodi_host",
         "kodi_username",
+        "mpc_hc_port",
     ):
         value = request.form.get(field)
 
         if value is not None:
             current["media"]["playback"][field] = value
+
+    current["media"]["playback"][
+        "mpc_hc_display_refresh_managed"
+    ] = (
+        request.form.get("mpc_hc_display_refresh_managed")
+        == "on"
+    )
+    current["media"]["playback"][
+        "mpc_hc_audio_passthrough"
+    ] = (
+        request.form.get("mpc_hc_audio_passthrough")
+        == "on"
+    )
 
     monitor_id = request.form.get("monitor_id", "").strip()
 
@@ -1654,6 +1678,22 @@ def setup_save_route():
                     "kodi_username": request.form.get(
                         "kodi_username",
                         "",
+                    ),
+                    "mpc_hc_port": request.form.get(
+                        "mpc_hc_port",
+                        "13579",
+                    ),
+                    "mpc_hc_display_refresh_managed": (
+                        request.form.get(
+                            "mpc_hc_display_refresh_managed"
+                        )
+                        == "on"
+                    ),
+                    "mpc_hc_audio_passthrough": (
+                        request.form.get(
+                            "mpc_hc_audio_passthrough"
+                        )
+                        == "on"
                     ),
                 },
             },
@@ -2688,6 +2728,36 @@ def nuvio_launch_route():
 
     _clear_scene_selection()
     result = _launch_nuvio()
+
+    return redirect(
+        url_for(
+            "home.home_route",
+            update_status=(
+                "updated"
+                if result["ok"]
+                else "failed"
+            ),
+            update_message=result["message"],
+        )
+    )
+
+
+@home.post("/players/mpc-hc/launch")
+def mpc_hc_launch_route():
+
+    submitted_token = request.form.get(
+        "token",
+        "",
+    )
+
+    if not hmac.compare_digest(
+        submitted_token,
+        service_control_token,
+    ):
+        abort(403)
+
+    _clear_scene_selection()
+    result = mpc_hc_controller.launch()
 
     return redirect(
         url_for(

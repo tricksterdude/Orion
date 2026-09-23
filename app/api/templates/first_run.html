@@ -425,8 +425,8 @@
                     <header class="panel-header">
                         <h2>Choose and connect players</h2>
                         <p>
-                            Installed players below were genuinely detected. Jellyfin, Emby,
-                            Plex and Kodi are shared servers, so connect them manually.
+                            Installed desktop players below were genuinely detected.
+                            Jellyfin, Emby, Plex and Kodi connections are entered manually.
                         </p>
                     </header>
                     <div class="panel-body">
@@ -512,11 +512,44 @@
                             value="{{ profile.media.playback.kodi_username if profile else '' }}"
                         >
                         <p class="hint">
-                            Jellyfin, Emby, Plex and Kodi are shared servers - other devices could be
-                            playing through them too. StreamGaffer always recognises this PC's
-                            own app safely on its own; only fill in a device/username field if
-                            you also want a browser on this PC to trigger cinema switching.
+                            Jellyfin, Emby and Plex are shared servers, so other
+                            devices could be playing through them too. StreamGaffer
+                            safely matches this PC's own session. Kodi is a
+                            single-player connection protected by its own login.
                         </p>
+                        <label for="mpc-hc-port">MPC-HC web-interface port</label>
+                        <input
+                            id="mpc-hc-port" name="mpc_hc_port" type="number"
+                            min="1" max="65535"
+                            value="{{ profile.media.playback.mpc_hc_port if profile else 13579 }}"
+                        >
+                        <p class="hint">
+                            For MPC-HC, enable Options &rarr; Player &rarr;
+                            Web Interface and restrict it to localhost. Keep
+                            port 13579 unless you changed it in MPC-HC.
+                        </p>
+                        <label class="tile">
+                            <span class="tile-copy">
+                                <strong>MPC-HC owns display switching</strong>
+                                <span>Use only when MPC-HC or madVR already changes refresh rate.</span>
+                            </span>
+                            <input
+                                type="checkbox"
+                                name="mpc_hc_display_refresh_managed"
+                                {% if profile and profile.media.playback.mpc_hc_display_refresh_managed %}checked{% endif %}
+                            >
+                        </label>
+                        <label class="tile">
+                            <span class="tile-copy">
+                                <strong>MPC-HC sends audio directly to the receiver</strong>
+                                <span>Use only when its audio filter is set to HDMI bitstreaming.</span>
+                            </span>
+                            <input
+                                type="checkbox"
+                                name="mpc_hc_audio_passthrough"
+                                {% if profile and profile.media.playback.mpc_hc_audio_passthrough %}checked{% endif %}
+                            >
+                        </label>
 
                         <div class="actions">
                             <button type="button" class="button-secondary button" data-back>Back</button>

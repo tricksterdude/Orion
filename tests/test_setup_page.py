@@ -70,6 +70,7 @@ class FakeProfileManager:
         "Emby",
         "Plex",
         "Kodi",
+        "MPC-HC",
     )
 
     def __init__(self):
@@ -370,6 +371,13 @@ try:
     assert "Require authentication" in page
     assert "non-blank" in page
     assert "Leave both blank only when" in page
+    assert "MPC-HC player — local web interface" in page
+    assert 'name="mpc_hc_port"' in page
+    assert "restricts it to localhost" in page
+    assert 'name="mpc_hc_display_refresh_managed"' in page
+    assert "MPC-HC or madVR changes" in page
+    assert 'name="mpc_hc_audio_passthrough"' in page
+    assert "compressed audio directly to the receiver" in page
     assert "Playback providers" not in page
     assert "local bridge manifest" in page
     assert 'list="playback-applications"' in page
@@ -472,6 +480,9 @@ try:
         "emby_device_name": "Chrome",
         "plex_host": "192.168.1.55:32400",
         "kodi_host": "192.168.1.55:8080",
+        "mpc_hc_port": "24680",
+        "mpc_hc_display_refresh_managed": "on",
+        "mpc_hc_audio_passthrough": "on",
         "providers": [
             "AIOStreams",
             "UsenetStreamer",
@@ -536,6 +547,15 @@ try:
     assert manager.saved["media"]["playback"][
         "kodi_host"
     ] == "192.168.1.55:8080"
+    assert manager.saved["media"]["playback"][
+        "mpc_hc_port"
+    ] == "24680"
+    assert manager.saved["media"]["playback"][
+        "mpc_hc_display_refresh_managed"
+    ] is True
+    assert manager.saved["media"]["playback"][
+        "mpc_hc_audio_passthrough"
+    ] is True
     assert manager.saved["media"]["audio"][
         "preferred_format"
     ] == "Automatic"

@@ -29,6 +29,7 @@ class PlayerCapabilityRegistry:
         cls,
         stremio,
         nuvio,
+        mpc_hc=None,
         launchers=None,
     ):
 
@@ -76,9 +77,8 @@ class PlayerCapabilityRegistry:
 
             return resolved.launch
 
-        return cls(
-            (
-                PlayerCapability(
+        players = [
+            PlayerCapability(
                     identifier="stremio",
                     name="Stremio",
                     profile_name="Stremio",
@@ -89,7 +89,7 @@ class PlayerCapabilityRegistry:
                     status=status_for(stremio, "Stremio"),
                     launch=launch_for("stremio", stremio),
                 ),
-                PlayerCapability(
+            PlayerCapability(
                     identifier="nuvio",
                     name="Nuvio",
                     profile_name="Nuvio Desktop",
@@ -98,8 +98,22 @@ class PlayerCapabilityRegistry:
                     status=status_for(nuvio, "Nuvio"),
                     launch=launch_for("nuvio", nuvio),
                 ),
+        ]
+
+        if mpc_hc is not None:
+            players.append(
+                PlayerCapability(
+                    identifier="mpc-hc",
+                    name="MPC-HC",
+                    profile_name="MPC-HC",
+                    provider="MPC-HC",
+                    launch_endpoint="home.mpc_hc_launch_route",
+                    status=status_for(mpc_hc, "MPC-HC"),
+                    launch=launch_for("mpc-hc", mpc_hc),
+                )
             )
-        )
+
+        return cls(players)
 
     @staticmethod
     def _normalise(player, status):

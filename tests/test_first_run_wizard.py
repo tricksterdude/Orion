@@ -47,6 +47,9 @@ BASE_PROFILE = {
             "plex_device_name": "",
             "kodi_host": "",
             "kodi_username": "",
+            "mpc_hc_port": 13579,
+            "mpc_hc_display_refresh_managed": False,
+            "mpc_hc_audio_passthrough": False,
         },
     },
     "services": [],
@@ -82,6 +85,18 @@ PLAYERS = [
         "running": False,
         "available": False,
         "can_open": False,
+    },
+    {
+        "id": "mpc-hc",
+        "name": "MPC-HC",
+        "profile_name": "MPC-HC",
+        "provider": "MPC-HC",
+        "launch_endpoint": "home.mpc_hc_launch_route",
+        "state": "setup_required",
+        "installed": True,
+        "running": False,
+        "available": True,
+        "can_open": True,
     },
 ]
 
@@ -224,6 +239,11 @@ try:
     assert 'data-step="4"' in page
     assert 'value="Stremio"' in page
     assert 'value="Nuvio Desktop"' in page
+    assert 'value="MPC-HC"' in page
+    assert 'name="mpc_hc_port"' in page
+    assert "restrict it to localhost" in page
+    assert 'name="mpc_hc_display_refresh_managed"' in page
+    assert 'name="mpc_hc_audio_passthrough"' in page
     assert "Living room OLED" in page
     assert routes.settings_management_token in page
     print("✓ The wizard renders all four steps with detected players and displays")
