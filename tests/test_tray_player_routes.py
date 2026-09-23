@@ -55,14 +55,17 @@ class Receiver:
 
 original_stremio = routes.stremio_controller
 original_nuvio = routes.nuvio_controller
+original_mpc_hc = routes.mpc_hc_controller
 original_receiver = routes.receiver_coordinator
 
 try:
     stremio = Player("Stremio")
     nuvio = Player("Nuvio")
+    mpc_hc = Player("MPC-HC")
     receiver = Receiver()
     routes.stremio_controller = stremio
     routes.nuvio_controller = nuvio
+    routes.mpc_hc_controller = mpc_hc
     routes.receiver_coordinator = receiver
     client = OrionAPIServer().app.test_client()
 
@@ -84,6 +87,10 @@ try:
         },
         {
             "id": "nuvio", "name": "Nuvio",
+            "available": True, "can_open": True,
+        },
+        {
+            "id": "mpc-hc", "name": "MPC-HC",
             "available": True, "can_open": True,
         },
     ]
@@ -114,7 +121,14 @@ try:
     assert nuvio.launches == 1
     assert "cinema switching" in launched.get_json()["message"]
 
-    print("✓ Tray launches Stremio and Nuvio through Orion safely")
+    launched = client.post(
+        "/tray/players/mpc-hc/launch",
+        data={"token": routes.service_control_token},
+    )
+    assert launched.status_code == 200
+    assert mpc_hc.launches == 1
+
+    print("✓ Tray launches Stremio, Nuvio and MPC-HC safely")
 
     unknown = client.post(
         "/tray/players/plex/launch",
@@ -126,6 +140,7 @@ try:
 finally:
     routes.stremio_controller = original_stremio
     routes.nuvio_controller = original_nuvio
+    routes.mpc_hc_controller = original_mpc_hc
     routes.receiver_coordinator = original_receiver
 
 print()

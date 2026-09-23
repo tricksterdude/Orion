@@ -68,6 +68,32 @@ assert registry.replacement_profile("Stremio") == (
 
 print("✓ Setup choices and installed-player fallback share one catalog")
 
+mpc_hc = Player(
+    {
+        "state": "setup_required",
+        "installed": True,
+        "running": False,
+        "can_launch": True,
+    },
+    "MPC-HC launched.",
+)
+expanded_registry = PlayerCapabilityRegistry.for_controllers(
+    stremio=stremio,
+    nuvio=nuvio,
+    mpc_hc=mpc_hc,
+)
+mpc_snapshot = expanded_registry.snapshot()[2]
+
+assert mpc_snapshot["id"] == "mpc-hc"
+assert mpc_snapshot["profile_name"] == "MPC-HC"
+assert mpc_snapshot["provider"] == "MPC-HC"
+assert mpc_snapshot["launch_endpoint"] == (
+    "home.mpc_hc_launch_route"
+)
+assert expanded_registry.launch("mpc-hc")["ok"] is True
+
+print("✓ MPC-HC uses the shared setup, homepage and launch catalogue")
+
 catalog = registry.public_catalog()
 assert catalog == [
     {

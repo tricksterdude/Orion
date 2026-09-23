@@ -22,6 +22,10 @@ from app.kodi_controller import (
     KodiConfigurationError,
     KodiController,
 )
+from app.mpc_hc_controller import (
+    MpcHcConfigurationError,
+    MpcHcController,
+)
 from app.local_configuration import (
     LocalConfiguration,
     LocalConfigurationError,
@@ -50,6 +54,7 @@ class SetupProfileManager:
         "Emby",
         "Plex",
         "Kodi",
+        "MPC-HC",
     )
     CONTAINER_PATTERN = re.compile(
         r"^[A-Za-z0-9][A-Za-z0-9_.-]*$"
@@ -379,6 +384,33 @@ class SetupProfileManager:
             raise SetupProfileError(str(error))
 
         try:
+            mpc_hc_port = MpcHcController.validate_port(
+                playback.get("mpc_hc_port")
+            )
+        except MpcHcConfigurationError as error:
+            raise SetupProfileError(str(error))
+
+        mpc_hc_display_refresh_managed = playback.get(
+            "mpc_hc_display_refresh_managed",
+            False,
+        )
+        mpc_hc_audio_passthrough = playback.get(
+            "mpc_hc_audio_passthrough",
+            False,
+        )
+
+        if not all(
+            isinstance(value, bool)
+            for value in (
+                mpc_hc_display_refresh_managed,
+                mpc_hc_audio_passthrough,
+            )
+        ):
+            raise SetupProfileError(
+                "The MPC-HC ownership switches are invalid."
+            )
+
+        try:
 
             receiver_adapter, receiver_host = (
                 ReceiverManager.validate_configuration(
@@ -602,6 +634,13 @@ class SetupProfileManager:
                 "plex_device_name": plex_device_name,
                 "kodi_host": kodi_host,
                 "kodi_username": kodi_username,
+                "mpc_hc_port": mpc_hc_port,
+                "mpc_hc_display_refresh_managed": (
+                    mpc_hc_display_refresh_managed
+                ),
+                "mpc_hc_audio_passthrough": (
+                    mpc_hc_audio_passthrough
+                ),
             },
         }
 

@@ -30,6 +30,14 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   NirSoft tools instead of a `C:\Users\your_username\...` placeholder, and
   a genuine "Open tools folder" button that opens Explorer there directly
   (creating the folder first if this is a fresh install).
+- MPC-HC 2.8.2 playback support through its built-in localhost JSON status
+  feed. StreamGaffer reads the real selected file and audio track, analyses
+  local media with FFprobe, and keeps MPC-HC/madVR display ownership separate
+  from direct HDMI audio ownership. Both ownership choices are off by default.
+  Controlled cinema-PC playback, audio-track changes, display/audio recovery
+  and receiver observation passed on 23 September 2026. A live-discovered
+  same-rate HDMI reconnect now restores sound after Windows changes spatial
+  format while MPC-HC remains on the same title.
 - An optional, off-by-default Nuvio audio handover helper can keep the HDMI
   sound path active across a same-rate next-episode transition without the
   usual display reconnect. It falls back to the previous reconnect when the
