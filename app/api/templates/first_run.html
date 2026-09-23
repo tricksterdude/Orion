@@ -531,8 +531,11 @@
                             value="{{ profile.media.playback.mpv_ipc if profile else '' }}"
                         >
                         <p class="hint">
-                            Start mpv with <code>--input-ipc-server=\\.\pipe\mpv</code>.
-                            StreamGaffer only reads the file and the selected audio track.
+                            In the mpv folder inside Windows' Roaming AppData
+                            folder, put
+                            <code>input-ipc-server=\\.\pipe\mpv</code>
+                            in a file named <code>mpv.conf</code>, then quit
+                            mpv and open it again.
                         </p>
                         <label for="vlc-host">VLC address (optional)</label>
                         <input
