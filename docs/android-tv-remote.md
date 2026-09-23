@@ -2,22 +2,29 @@
 
 ## Status
 
-**Scope changed after a live test - this is now read-only monitoring, not
-active control.** Richard originally asked for active power control (see
-"Design decision" and the sections below for that now-superseded plan and
-research). After live-testing pairing and a `SLEEP` command against his real
-TV (2026-09-23, see "Live test results"), he decided against active control:
-`SLEEP` didn't visibly turn the screen off, and he doesn't want power control
-badly enough to chase that further right now. His instruction: "let's just
-set it up the same way as the LG for now" - i.e. build this the same
-read-only way `app/televisions/lg_webos.py` monitors the LG TV, with no
-`set_power`/control path wired up.
+**Implemented and live-tested, awaiting Richard's own live check and
+go-ahead before merging.** This is read-only monitoring, not active control.
+Richard originally asked for active power control (see "Design decision" and
+the sections below for that now-superseded plan and research). After
+live-testing pairing and a `SLEEP` command against his real TV (2026-09-23,
+see "Live test results"), he decided against active control: `SLEEP` didn't
+visibly turn the screen off, and he doesn't want power control badly enough
+to chase that further right now. His instruction: "let's just set it up the
+same way as the LG for now" - i.e. build this the same read-only way
+`app/televisions/lg_webos.py` monitors the LG TV, with no `set_power`/control
+path wired up.
+
+Richard separately asked for the pairing code entry to be a real part of
+Setup rather than a one-off terminal command (see "Pairing UX decision"
+below), since the Android TV Remote protocol needs a typed code where LG's
+pairing is a single on-screen approval. `app/televisions/android_tv.py`,
+`app/televisions/manager.py`, and the Setup route/page were built and
+live-tested against Richard's real TV - see "Implementation" and "Live test
+results" below.
 
 The design-decision and protocol-research sections below are kept for
 context (the library and pairing flow are still exactly what gets used, just
-for `status()` only), but the "concrete next implementation steps" list
-under "Design decision" no longer applies as written - see "Live test
-results" and the bottom of this document for the current plan.
+for `status()` only).
 
 ## Live test results (2026-09-23)
 
@@ -46,6 +53,31 @@ directly (not part of the Orion app).
   screen and it did not turn off. Not re-tested with `WAKEUP` or the plain
   `POWER` toggle, since the decision was made to drop active control before
   further live testing.
+
+**Second pass (same day): the real `app/televisions/android_tv.py`
+adapter**, not the throwaway script, tested against the same TV using the
+credentials from the pairing test above:
+
+- `AndroidTVTelevision.status()` correctly reported `model: "Smart TV Pro"`
+  and `power: "on"`, matching ground truth (the TV was on at the time).
+  `capabilities.control` was `False` as expected.
+- `foreground_app` came back `null` rather than the actual foreground app.
+  `current_app` in the underlying library is only populated by a
+  `remote_ime_key_inject` push from the device, which doesn't necessarily
+  arrive within a single `async_connect()` call the way `remote_start` does
+  - the status check may need to wait slightly longer or trigger IME
+    explicitly to reliably capture it. Not a blocker (LG's foreground-app
+    read isn't guaranteed either, and Setup already treats this as
+    best-effort), but worth knowing this field is often empty on this
+    hardware rather than assuming something is broken.
+- The two-step Setup pairing flow (`start_pairing()`/`finish_pairing()`,
+  wired through new Setup routes and a conditional code-entry field) was
+  exercised with a fake device in `tests/test_android_tv_television.py` and
+  `tests/test_television_routes.py`, but **not yet re-tested against the
+  real TV through the actual Setup web page** - the live pairing test above
+  used the standalone script's own pairing call, not the new two-step
+  adapter methods. Richard's own live check (see "Status" at the top) should
+  include pairing through Setup itself, not just the status read.
 
 ## Design decision (superseded by the scope change above - kept for context)
 
@@ -263,45 +295,80 @@ asked (2026-09-23) about the read-only-by-design boundary and the
 architecture choice; he deferred both to implementer judgment - see "Design
 decision" above for what was decided and why.
 
-## Current plan (after the 2026-09-23 scope change to read-only)
+## Pairing UX decision (2026-09-23)
 
-Build `app/televisions/android_tv.py` as a **read-only** adapter, matching
-`lg_webos.py`'s shape and `docs/televisions.md`'s existing contract:
+LG's pairing is a single on-screen Yes/No approval - `pair()` is one call,
+no typing. The Android TV Remote protocol needs a human to read a 6-digit
+code off the TV and type it in, which doesn't fit that one-shot shape.
+Asked Richard whether to build a real two-step "start pairing, then enter
+the code" flow into Setup, or have him link the TV once via a one-off
+command outside the app (closer to "the same way as LG" literally, less new
+code). He chose the in-Setup flow. That's what got built - see
+"Implementation" below for how the two-step handshake stays alive across
+the two separate HTTP requests that a web form needs for this.
 
-1. `TelevisionAdapter.status()`/`.pair()` stay exactly as they are - no new
-   abstract or non-abstract method added to the base class, unlike the
-   original (now dropped) plan.
-2. `AndroidTVTelevision.pair()` bridges into `androidtvremote2`'s async
-   pairing flow (`async_generate_cert_if_missing`, `async_get_name_and_mac`,
-   `async_start_pairing`, `async_finish_pairing`) via `asyncio.run(...)` per
-   call, returning whatever the client cert/key material is for
-   `TelevisionManager` to hand to `SecureSettingsStore` - store the PEM cert
-   and key as two encrypted strings (matches `SecureSettingsStore`'s
-   existing one-secret-in, one-secret-out model) and materialize them to a
-   temp file for each connection, since the library's API takes file paths.
-   Clean the temp files up after each call rather than leaving key material
-   on disk between requests.
-3. `AndroidTVTelevision.status(client_key)` connects, waits briefly for the
-   pushed `remote_start`/device-info state, reads `is_on`/`device_info`/
-   `current_app`, then disconnects - same request shape as LG's status
-   check, just over this protocol instead of the webOS one.
-4. `CAPABILITIES` sets `control=False`, same as LG - the flag already
-   existed in `TelevisionCapabilities` for exactly this "not implemented"
-   case.
-5. Register `AndroidTVTelevision` in `TelevisionManager.ADAPTERS` alongside
-   `LGWebOSTelevision`. Setup's existing television configuration UI (family
-   picker + host field + pair button) should need no new fields, since
-   nothing beyond `status()`/`pair()` is involved.
-6. Tests: mirror whatever test coverage exists for `lg_webos.py` (check for
-   a `tests/televisions/` or similar directory before writing new test
-   scaffolding), covering host validation, pairing success/failure, and
-   status parsing against a fake/mocked connection - no real network calls
-   in the automated suite.
+## Implementation
 
-Dropped from the original plan: `set_power()`, the `TelevisionControlError`
-exception, and the Setup power-control checkbox - see "Design decision"
-above for why they were planned and "Live test results" for why they were
-dropped.
+Built as planned, with the two-step pairing addition above:
+
+1. `TelevisionAdapter` (`app/televisions/base.py`) gained a
+   `PAIRING_REQUIRES_CODE` class flag (`False` by default, so LG needed no
+   changes) and non-abstract `start_pairing()`/`finish_pairing(code)`/
+   `cancel_pairing()` methods that raise by default - same "optional
+   capability, raises unless overridden" pattern `ReceiverAdapter` already
+   established, just without a `set_power()` for this adapter since
+   `control` stays `False`.
+2. `app/televisions/android_tv.py`'s `AndroidTVTelevision`:
+   - `status(client_key)` parses the stored `{"cert": ..., "key": ...}` JSON,
+     writes both PEM blocks to temp files, runs `androidtvremote2`'s async
+     `async_connect()` via `asyncio.run(...)`, reads `is_on`/`device_info`/
+     `current_app`, disconnects, and always deletes the temp files
+     afterward - no key material left on disk between requests.
+   - `pair()` is intentionally unusable (raises `TelevisionPairingError`
+     pointing at the two-step methods) - `TelevisionManager` never calls it
+     for this adapter, since `PAIRING_REQUIRES_CODE` is `True`.
+   - `start_pairing()`/`finish_pairing(code)` run the real handshake
+     (`async_get_name_and_mac`, `async_start_pairing`, then a wait, then
+     `async_finish_pairing`) on a background thread with its own event loop,
+     bridged to the calling (Flask request) thread via two `queue.Queue`s -
+     one carries the typed code in, the other carries the outcome back. The
+     background thread self-terminates via `queue.get(timeout=...)` if
+     nobody ever finishes pairing, so an abandoned attempt doesn't leak a
+     thread forever. `TelevisionManager.start_pairing()` cancels any prior
+     in-progress attempt before starting a new one, for the same reason.
+   - `CAPABILITIES` sets `control=False`.
+3. `SecureSettingsStore` gained `ANDROID_TV_CLIENT_CREDENTIALS`, storing the
+   cert/key pair as one JSON string (each PEM block pattern-checked) rather
+   than the single-token shape `LG_WEBOS_CLIENT_KEY` uses - a deliberate
+   choice over materializing persistent PEM files on disk (see the original
+   "certificate storage shape" question this resolves).
+4. `TelevisionManager` no longer hardcodes `LG_WEBOS_CLIENT_KEY` - it reads
+   `adapter.SECURE_SETTINGS_KEY`, so each adapter owns its own storage key.
+   Gained `pairing_requires_code()`, `start_pairing()`, `finish_pairing()`,
+   and `cancel_pairing()`, routing to the in-progress adapter instance it
+   holds between the two HTTP requests.
+5. Two Setup routes in `app/api/routes.py`: the existing
+   `/setup/television/pair` now branches on `pairing_requires_code()` -
+   unchanged one-shot behavior for LG, or `start_pairing()` plus a redirect
+   carrying a new `pairing_code` status for Android TV. A new
+   `/setup/television/pair/code` route finishes pairing and cancels the
+   attempt (freeing the background thread) if the code is rejected.
+6. `setup.html` shows a code-entry field and "Finish pairing" button only
+   when `television_pairing_code_pending` is set (derived from the
+   `pairing_code` status), inside the same form LG's pairing button already
+   lives in.
+7. Tests: `tests/test_android_tv_television.py` (mirrors
+   `test_lg_television.py`'s style, with a fake `AndroidTVRemote` swapped in
+   at the module level since the real library has no dependency-injection
+   point for its network layer), plus new cases in
+   `tests/test_television_routes.py` (the two-step HTTP flow) and
+   `tests/test_secure_settings.py` (the new credentials key's validation).
+   Added to `.github/workflows/windows-tests.yml`'s regression list.
+
+Dropped from the original active-control plan: `set_power()`, the
+`TelevisionControlError` exception, and the Setup power-control checkbox -
+see "Design decision" above for why they were planned and "Live test
+results" for why they were dropped.
 
 ## Handoff
 
@@ -310,34 +377,42 @@ dropped.
   PR #131/MPC-BE is still open, not merged, so this branch does not include
   it)
 - Research consulted: cloned `tronikos/androidtvremote2` v0.3.2 and read its
-  actual source (`androidtv_remote.py`, `pairing.py`, `remote.py`, `base.py`,
-  `exceptions.py`, `model.py`, `remotemessage.proto`, `demo.py`) - see "What
-  the library's real source shows" above.
-- Live test (2026-09-23): pairing confirmed working against Richard's real
-  TCL Android TV at `192.168.1.185`; `SLEEP` sent successfully at the
-  protocol level but did not visibly turn the screen off - see "Live test
-  results" above. This is why active control was dropped; read-only status
-  (is the TV on, what's the device info) was not yet separately verified
-  live and should be, once `android_tv.py` exists, before calling this done.
-- Automated tests: none written yet.
-- Working tree: clean as of this commit; implementation not yet written.
-- Remaining risks / open questions for the next session, in priority order:
+  actual source - see "What the library's real source shows" above.
+- Live tests against Richard's real TCL "Smart TV Pro" at `192.168.1.185`
+  (2026-09-23, see "Live test results" above for detail):
+  - Pairing and a `SLEEP` command, via a throwaway script - confirmed the
+    protocol works on his hardware and that `SLEEP` doesn't visibly turn
+    the screen off (why active control was dropped).
+  - The real `AndroidTVTelevision.status()` - confirmed correct `model` and
+    `power`, with `foreground_app` coming back empty (a real but non-blocking
+    gap, noted above).
+  - **Not yet live-tested: pairing through the actual Setup web page** (the
+    new two-step `start_pairing()`/`finish_pairing()` flow, exercised so far
+    only against a fake device in the automated tests). This is the one
+    piece of what's shipping on this branch that hasn't been proven against
+    real hardware, and should be the first thing Richard tries.
+- Automated tests: `tests/test_android_tv_television.py` (new),
+  `tests/test_television_routes.py` and `tests/test_secure_settings.py`
+  (both extended), added to `.github/workflows/windows-tests.yml`. Full
+  local regression suite (100 tests) passes.
+- Working tree: implementation complete, not yet pushed as of writing this
+  line - see the commit history for what landed.
+- Remaining risks / open questions:
   1. ~~Confirm with Richard why the LG integration is explicitly read-only~~
      - resolved 2026-09-23, see "Design decision" above.
   2. ~~Read `tronikos/androidtvremote2`'s actual source~~ - resolved
      2026-09-23, see "What the library's real source shows" above.
   3. ~~Decide whether to build active power control~~ - resolved 2026-09-23:
-     no, read-only only. See "Live test results" and "Current plan" above.
-  4. Write `android_tv.py` per "Current plan" above, then live-test
-     `status()` specifically (is-on state, device info, foreground app)
-     against Richard's real TV before calling this done - the live test so
-     far only exercised pairing and one control command, not the read path
-     this branch now actually ships.
-  5. Confirm the certificate storage approach (PEM-as-encrypted-strings
-     materialized to temp files) actually works end to end once written -
-     it's a reasonable plan from reading the library's source, but hasn't
-     been tried yet.
-- Next concrete action: write `app/televisions/android_tv.py` and wire it
-  into `TelevisionManager`, matching the LG adapter's shape, then live-test
-  `status()` against Richard's TV before running the full regression suite
-  and opening the PR.
+     no, read-only only. See "Live test results" above.
+  4. ~~Decide the pairing UX (in-Setup two-step vs. one-off command)~~ -
+     resolved 2026-09-23, see "Pairing UX decision" above: built into Setup.
+  5. Live-test pairing through Setup itself against Richard's real TV (see
+     above) before merging.
+  6. `foreground_app` often comes back empty on this hardware (see "Live
+     test results") - not a blocker, but worth deciding whether to leave it
+     as best-effort (matches LG's own foreground-app read, which isn't
+     guaranteed either) or to investigate the IME timing further, if it
+     turns out to matter to Richard once he's using it.
+- Next concrete action: open the PR, wait for CI, then Richard live-tests
+  pairing through Setup and gives the go-ahead to merge - per standing
+  project rules, this branch does not get merged on CI passing alone.

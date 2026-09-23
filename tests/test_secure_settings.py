@@ -69,6 +69,54 @@ with TemporaryDirectory() as directory:
 
     print("✓ LG approval keys use the same Windows-protected storage")
 
+    android_tv_credentials = json.dumps(
+        {
+            "cert": (
+                "-----BEGIN CERTIFICATE-----\n"
+                "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwJ2mvXm3\n"
+                "-----END CERTIFICATE-----\n"
+            ),
+            "key": (
+                "-----BEGIN RSA PRIVATE KEY-----\n"
+                "MIIEpAIBAAKCAQEAwJ2mvXm3exampleexampleexampleexample\n"
+                "-----END RSA PRIVATE KEY-----\n"
+            ),
+        }
+    )
+    store.set(
+        store.ANDROID_TV_CLIENT_CREDENTIALS,
+        android_tv_credentials,
+    )
+    assert (
+        store.get(store.ANDROID_TV_CLIENT_CREDENTIALS)
+        == android_tv_credentials
+    )
+    assert "BEGIN CERTIFICATE" not in private_file.read_text(
+        encoding="utf-8"
+    )
+
+    try:
+        store.set(
+            store.ANDROID_TV_CLIENT_CREDENTIALS,
+            json.dumps({"cert": "not a cert", "key": "not a key"}),
+        )
+        raise AssertionError(
+            "Malformed Android TV pairing credentials were accepted"
+        )
+    except SecureSettingsError as error:
+        assert "Android TV" in str(error)
+
+    try:
+        store.set(store.ANDROID_TV_CLIENT_CREDENTIALS, "not json")
+        raise AssertionError("Non-JSON Android TV credentials were accepted")
+    except SecureSettingsError as error:
+        assert "Android TV" in str(error)
+
+    print(
+        "✓ Android TV pairing credentials use the same "
+        "Windows-protected storage"
+    )
+
     jellyfin_key = "fedcba9876543210fedcba9876543210"
     store.set(store.JELLYFIN_API_KEY, jellyfin_key)
     assert store.get(store.JELLYFIN_API_KEY) == jellyfin_key
@@ -137,6 +185,8 @@ with TemporaryDirectory() as directory:
     assert store.delete(store.TMDB_API_KEY)
     assert private_file.exists()
     assert store.delete(store.LG_WEBOS_CLIENT_KEY)
+    assert private_file.exists()
+    assert store.delete(store.ANDROID_TV_CLIENT_CREDENTIALS)
     assert private_file.exists()
     assert store.delete(store.JELLYFIN_API_KEY)
     assert private_file.exists()

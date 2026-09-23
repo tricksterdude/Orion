@@ -1471,6 +1471,9 @@ def setup_route():
             receiver_adapters=ReceiverManager.options(),
             television_adapters=TelevisionManager.options(),
             television_paired=_television_paired(),
+            television_pairing_code_pending=(
+                result_status == "pairing_code"
+            ),
             spatial_audio_setup=spatial_audio_controller.status(),
             spatial_audio_tools_folders=(
                 spatial_audio_controller.tools.folder_paths()
@@ -1935,13 +1938,56 @@ def television_pair_route():
         abort(403)
 
     try:
-        television_manager.pair()
+        if television_manager.pairing_requires_code():
+            name, _mac = television_manager.start_pairing()
+            status = "pairing_code"
+            message = (
+                "Watch the television screen for a 6-digit code, then "
+                "enter it below to finish pairing "
+                f"{name or 'the television'}."
+            )
+        else:
+            television_manager.pair()
+            status = "updated"
+            message = (
+                "The LG television approved StreamGaffer's read-only "
+                "monitor. StreamGaffer cannot change its power, input "
+                "or picture settings."
+            )
+    except (TelevisionPairingError, SecureSettingsError) as error:
+        status = "failed"
+        message = str(error)
+
+    return redirect(
+        url_for(
+            "home.setup_route",
+            setup_status=status,
+            setup_message=message,
+        )
+    )
+
+
+@home.post("/setup/television/pair/code")
+def television_pair_code_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    try:
+        television_manager.finish_pairing(
+            request.form.get("code", "")
+        )
         status = "updated"
         message = (
-            "The LG television approved StreamGaffer's read-only monitor. "
-            "StreamGaffer cannot change its power, input or picture settings."
+            "The Android TV approved StreamGaffer's read-only monitor. "
+            "StreamGaffer cannot change its power, input or picture "
+            "settings."
         )
     except (TelevisionPairingError, SecureSettingsError) as error:
+        television_manager.cancel_pairing()
         status = "failed"
         message = str(error)
 

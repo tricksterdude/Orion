@@ -74,6 +74,7 @@ jobs:
             "tests/test_receiver_discovery.py",
             "tests/test_receiver_coordinator.py",
             "tests/test_lg_television.py",
+            "tests/test_android_tv_television.py",
             "tests/test_television_routes.py",
             "tests/test_single_instance.py",
             "tests/test_desktop_window.py",
