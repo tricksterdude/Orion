@@ -155,10 +155,64 @@ same author whose integration Home Assistant ships officially for Android TV
 control. Unlike MPC-HC/MPC-BE/VLC (custom local web protocols with no
 trustworthy existing Python client), a real, widely-relied-on library already
 exists here - reuse it for the TLS/protobuf/pairing plumbing rather than
-reimplementing that by hand. Read its actual source/README before writing an
-adapter against it, the same discipline used for MPC-BE's C++ source read -
-this document summarizes public search/fetch results, not a full source
-audit.
+reimplementing that by hand.
+
+## What the library's real source shows (read, not just the README)
+
+Cloned `tronikos/androidtvremote2` (v0.3.2) and read the actual
+implementation - `androidtv_remote.py`, `pairing.py`, `remote.py`, `base.py`,
+`exceptions.py`, `model.py`, and `remotemessage.proto` - not just the README
+and `TvKeys.txt` the earlier research pass used. Three things that change the
+implementation plan:
+
+1. **The `POWER` toggle-vs-distinct-state question is answered.**
+   `remotemessage.proto` defines `KEYCODE_SLEEP` (223) and `KEYCODE_WAKEUP`
+   (224) separately from `KEYCODE_POWER` (26), with explicit comments:
+   `KEYCODE_SLEEP` "has no effect if the device is already asleep" and
+   `KEYCODE_WAKEUP` "has no effect if the device is already awake" - i.e.
+   idempotent, unlike the plain toggle `KEYCODE_POWER`. `set_power(on: bool)`
+   should send `KEYCODE_WAKEUP` for on and `KEYCODE_SLEEP` for off, not the
+   ambiguous toggle key. Still needs a live check for whether the TV actually
+   implements these two meaningfully versus just acting like `POWER` - some
+   devices only honor the toggle - and whether either can wake the panel from
+   a genuinely hard-off state rather than just network standby (the known,
+   protocol-general limitation flagged in the original research still
+   applies and needs its own live check regardless of which key is used).
+
+2. **The library is fully `asyncio`-based**, not a synchronous socket client
+   like `websocket-client` (which the LG adapter uses). `AndroidTVRemote`
+   requires a running event loop for its whole lifecycle - pairing and the
+   remote session are both `asyncio.Protocol` subclasses driven by
+   `asyncio.Future`s and a background idle-disconnect task, not simple
+   blocking `send`/`recv` calls. To fit Orion's synchronous adapter pattern
+   (`TelevisionAdapter.status()`/`.pair()` are plain sync methods, called
+   from Flask's sync request handlers), the new adapter needs to wrap each
+   call in its own `asyncio.run(...)`, opening a connection, doing the one
+   thing it needs, and tearing the loop down again - there's no ambient loop
+   to reuse in Orion's request-handling threads, so this is safe, just
+   different in shape from the LG adapter's plain socket code.
+
+3. **The client certificate and key are files on disk, not an in-memory
+   blob.** `AndroidTVRemote.__init__` takes `certfile`/`keyfile` paths and
+   `async_generate_cert_if_missing()` writes a self-signed PEM cert/key pair
+   to those paths if they don't exist yet; the pairing handshake and every
+   later connection read from those files. `SecureSettingsStore` (used for
+   the LG client key) stores a single encrypted string, not a pair of PEM
+   files, so this needs an explicit choice: store the PEM contents as two
+   encrypted strings and materialize them to a temp file per call (matches
+   `SecureSettingsStore`'s existing model, costs a small amount of temp-file
+   plumbing per connection), or keep the PEM files themselves under Orion's
+   local `data/` directory the way the library expects natively (matches the
+   library's own model, but is a new storage shape for Orion to protect and
+   clean up). Pick this before writing `android_tv.py`, not while writing it.
+
+Also confirmed from the demo script (`src/demo.py`): the CLI's own pairing
+flow prompts "this will turn on the Android TV" before starting pairing -
+i.e. even starting a fresh pairing handshake appears to wake the display,
+which is useful context for what to expect live. Runtime dependencies are
+just `aiofiles`, `cryptography`, and `protobuf` (`zeroconf` is a demo-only
+extra for the CLI's mDNS scan; Richard will enter the TV's IP directly, the
+same as the LG flow, so mDNS discovery isn't needed).
 
 ## What Richard already knows and approved
 
@@ -175,12 +229,12 @@ decision" above for what was decided and why.
 - Baseline: `18dbd0c` (`main`, same baseline the MPC-BE work started from;
   PR #131/MPC-BE is still open, not merged, so this branch does not include
   it)
-- Research consulted: web search plus fetched pages for
-  `tronikos/androidtvremote2` (GitHub README and `TvKeys.txt`) - confirms
-  protocol shape, ports, pairing flow and the available common key codes.
-  No live Android TV has been tested against yet this session, and the
-  library's actual source has not been read line-by-line the way MPC-BE's
-  C++ source was - do that before implementing.
+- Research consulted: cloned `tronikos/androidtvremote2` v0.3.2 and read its
+  actual source (`androidtv_remote.py`, `pairing.py`, `remote.py`, `base.py`,
+  `exceptions.py`, `model.py`, `remotemessage.proto`, `demo.py`) - see "What
+  the library's real source shows" above for what changed versus the
+  earlier README-only pass. No live Android TV has been tested against yet
+  this session.
 - Automated tests: none written yet.
 - Live test: not started.
 - Working tree: clean, no implementation files created yet as of this
@@ -188,24 +242,23 @@ decision" above for what was decided and why.
 - Remaining risks / open questions for the next session, in priority order:
   1. ~~Confirm with Richard why the LG integration is explicitly read-only~~
      - resolved 2026-09-23, see "Design decision" above.
-  2. Read `tronikos/androidtvremote2`'s actual source (not just README/
-     TvKeys.txt) to confirm the real Python API surface, TLS certificate
-     storage/lifecycle, and error handling before depending on it.
-  3. Confirm live whether `POWER` is a toggle or distinguishes on/off, and
-     whether the TV can be woken from a fully-off state at all over this
-     protocol (many Android TV sets only respond once already in a low-power
-     "quick start"/standby state, not from a hard power-off - this is a real,
-     common limitation of TV network-remote protocols generally, not
-     specific to this library, and needs live confirmation either way).
+  2. ~~Read `tronikos/androidtvremote2`'s actual source~~ - resolved
+     2026-09-23, see "What the library's real source shows" above.
+  3. Confirm live whether `KEYCODE_WAKEUP`/`KEYCODE_SLEEP` behave as
+     documented (idempotent) versus just acting like the `POWER` toggle on
+     this specific TV, and whether the TV can be woken from a fully-off
+     state at all over this protocol (many Android TV sets only respond
+     once already in a low-power "quick start"/standby state, not from a
+     hard power-off - this is a real, common limitation of TV network-remote
+     protocols generally, not specific to this library, and needs live
+     confirmation either way).
   4. Confirm HDMI input switching is genuinely unnecessary for Richard's
      setup (one Denon HDMI feed) rather than assuming it from this doc.
-  5. Decide the pairing/config UX: almost certainly mirror the existing LG
-     webOS pairing flow in Setup (`docs/televisions.md`'s pattern) for
-     consistency, but confirm the certificate storage story fits
-     `SecureSettingsStore`'s existing model before assuming it drops in
-     unchanged.
-- Next concrete action: read `androidtvremote2`'s real source, then prototype
-  pairing + a single `POWER` command against Richard's real TV before
-  building the full StreamGaffer integration around it - confirm the
-  protocol works for his actual hardware first, the same order MPC-BE's
-  research-before-build approach followed.
+  5. Decide the certificate storage shape (PEM strings in
+     `SecureSettingsStore` materialized to a temp file per call, vs. PEM
+     files kept directly under `data/`) - see point 3 under "What the
+     library's real source shows" - before writing `android_tv.py`.
+- Next concrete action: prototype pairing + a single power command against
+  Richard's real TV before building the full StreamGaffer integration around
+  it - confirm the protocol works for his actual hardware first, the same
+  order MPC-BE's research-before-build approach followed.
