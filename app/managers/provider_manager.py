@@ -38,6 +38,9 @@ from app.providers.playback.vlc import (
 from app.providers.playback.mpc_hc import (
     MpcHcPlaybackProvider,
 )
+from app.providers.playback.potplayer import (
+    PotPlayerPlaybackProvider,
+)
 
 
 class ProviderManager:
@@ -57,6 +60,7 @@ class ProviderManager:
         "Kodi": KodiPlaybackProvider,
         "VLC": VlcPlaybackProvider,
         "MPC-HC": MpcHcPlaybackProvider,
+        "PotPlayer": PotPlayerPlaybackProvider,
     }
 
     def __init__(

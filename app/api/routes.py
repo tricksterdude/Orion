@@ -126,6 +126,7 @@ PLAYBACK_MONITOR_LABELS = {
     "Kodi": "Kodi player — direct JSON-RPC API",
     "VLC": "VLC player — direct web interface API",
     "MPC-HC": "MPC-HC player — local web interface",
+    "PotPlayer": "PotPlayer — local getter-only Windows messages",
 }
 
 controller = PlaybackController()
@@ -1212,6 +1213,18 @@ def first_run_finish_route():
         request.form.get("mpc_hc_audio_passthrough")
         == "on"
     )
+    current["media"]["playback"][
+        "potplayer_display_refresh_managed"
+    ] = (
+        request.form.get("potplayer_display_refresh_managed")
+        == "on"
+    )
+    current["media"]["playback"][
+        "potplayer_audio_passthrough"
+    ] = (
+        request.form.get("potplayer_audio_passthrough")
+        == "on"
+    )
 
     monitor_id = request.form.get("monitor_id", "").strip()
 
@@ -1813,6 +1826,18 @@ def setup_save_route():
                     "mpc_hc_audio_passthrough": (
                         request.form.get(
                             "mpc_hc_audio_passthrough"
+                        )
+                        == "on"
+                    ),
+                    "potplayer_display_refresh_managed": (
+                        request.form.get(
+                            "potplayer_display_refresh_managed"
+                        )
+                        == "on"
+                    ),
+                    "potplayer_audio_passthrough": (
+                        request.form.get(
+                            "potplayer_audio_passthrough"
                         )
                         == "on"
                     ),

@@ -1583,6 +1583,55 @@
                             </p>
                         </div>
                         <div class="field-full">
+                            <p class="hint">
+                                <strong>PotPlayer (Windows only, experimental):</strong>
+                                select the PotPlayer monitor above only for PotPlayer
+                                26.08.19 / runtime 1.7.23122.0. StreamGaffer reads
+                                its unofficial local getter messages and never sends
+                                playback controls. Keep exactly one non-elevated
+                                PotPlayer instance open in the same signed-in session.
+                                Unknown builds, multiple instances, elevation
+                                mismatches, timeouts and invalid file paths all fail
+                                closed.
+                            </p>
+                            <p class="hint">
+                                <strong>Known limitation:</strong> PotPlayer does not
+                                expose the selected audio track through this getter
+                                protocol. StreamGaffer reports the file's default
+                                audio track, so changing tracks mid-file is invisible.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="potplayer_display_refresh_managed"
+                                    {% if profile.media.playback.potplayer_display_refresh_managed %}checked{% endif %}
+                                >
+                                PotPlayer changes the display refresh rate
+                            </label>
+                            <p class="hint">
+                                Leave this off unless PotPlayer already switches
+                                refresh rate. When on, StreamGaffer observes without
+                                making a competing display change.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="potplayer_audio_passthrough"
+                                    {% if profile.media.playback.potplayer_audio_passthrough %}checked{% endif %}
+                                >
+                                PotPlayer sends compressed audio directly to the receiver
+                            </label>
+                            <p class="hint">
+                                Turn this on only when PotPlayer is configured for
+                                HDMI bitstreaming. StreamGaffer then leaves Windows
+                                spatial audio alone.
+                            </p>
+                        </div>
+                        <div class="field-full">
                             <label class="choice">
                                 <input
                                     type="checkbox"
