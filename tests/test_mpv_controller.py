@@ -77,6 +77,15 @@ playing = {
         "video": {"codec": "hevc", "dolby-vision-profile": None},
         "audio": {"codec": "truehd", "demux-channel-count": 8},
     },
+    "track-list": [
+        {
+            "id": 1,
+            "type": "audio",
+            "codec": "truehd",
+            "selected": True,
+            "ff-index": 1,
+        }
+    ],
 }
 configured = MpvController(
     configuration=MemoryConfiguration(r"\\.\pipe\mpv"),
@@ -87,6 +96,7 @@ assert snapshot["path"].endswith("a-movie.mkv")
 assert snapshot["title"] == "A Movie"
 assert snapshot["fps"] == 23.976
 assert snapshot["video"]["gamma"] == "pq"
+assert snapshot["track_list"][0]["codec"] == "truehd"
 
 idle = MpvController(
     configuration=MemoryConfiguration(r"\\.\pipe\mpv"),

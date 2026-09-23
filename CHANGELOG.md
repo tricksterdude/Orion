@@ -14,7 +14,8 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 - mpv can be monitored through its JSON IPC pipe. Turn it on in Setup
   and start mpv with `--input-ipc-server=\\.\pipe\mpv`. StreamGaffer
-  reads the playing file and does not change mpv's picture settings.
+  reads the playing file, including the audio track mpv has selected, and
+  does not change mpv's picture settings.
 - The first-run wizard now actively asks about Dolby Atmos/DTS:X switching
   (step 4), steering toward **Automatic** as the recommended choice, with
   **Guided** as the fallback for anyone who would rather not install the two

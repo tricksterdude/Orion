@@ -123,6 +123,13 @@ class MpvController:
             ["get_property", "current-tracks"]
         )
 
+        try:
+            track_list = client.request(
+                ["get_property", "track-list"]
+            )
+        except Exception:
+            track_list = []
+
         return {
             "path": str(path),
             "title": title or filename or path,
@@ -130,6 +137,9 @@ class MpvController:
             "fps": fps,
             "video": video if isinstance(video, dict) else {},
             "tracks": tracks if isinstance(tracks, dict) else {},
+            "track_list": (
+                track_list if isinstance(track_list, list) else []
+            ),
         }
 
 

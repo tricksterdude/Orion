@@ -20,10 +20,13 @@ input-ipc-server=\\.\pipe\mpv
 ```
 
 While a file is playing, StreamGaffer reads its path and, when the file is
-on this PC, inspects it for frame rate, HDR and audio. If the file cannot
-be read directly, StreamGaffer uses the frame rate and picture details mpv
-itself reports. Pausing keeps the cinema session. Stopping, or mpv going
-idle, ends it.
+on this PC, inspects the audio track mpv has selected, along with the frame
+rate and HDR. Changing that track during the film starts a new reading, so
+a switch such as Dolby to DTS is visible. An extra audio file loaded beside
+the video is not one of the film's own tracks, so StreamGaffer uses the
+details mpv reports for that instead. If the film itself cannot be read
+directly, StreamGaffer uses the frame rate and picture details mpv reports.
+Pausing keeps the cinema session. Stopping, or mpv going idle, ends it.
 
 A network URL that this PC cannot open as a file still switches from the
 details mpv reports. StreamGaffer does not treat mpv as a player that owns

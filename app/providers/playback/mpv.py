@@ -40,7 +40,7 @@ class MpvPlaybackProvider(PlaybackProvider):
         )
         self._thread = None
         self._stop_event = threading.Event()
-        self._playing_path = None
+        self._playing_key = None
 
     def is_available(self):
 
@@ -76,7 +76,7 @@ class MpvPlaybackProvider(PlaybackProvider):
 
     def reset(self):
 
-        self._playing_path = None
+        self._playing_key = None
 
     def _wait(self):
 
@@ -91,25 +91,18 @@ class MpvPlaybackProvider(PlaybackProvider):
             except Exception:
                 payload = None
 
-            current_path = (
-                (payload or {}).get("path")
-                if payload
-                else None
-            )
+            key = self._playback_key(payload)
 
-            if current_path is None and self._playing_path is not None:
+            if key is None and self._playing_key is not None:
 
-                self._playing_path = None
+                self._playing_key = None
 
                 if self.on_stopped is not None:
                     self.on_stopped()
 
-            elif (
-                current_path is not None
-                and current_path != self._playing_path
-            ):
+            elif key is not None and key != self._playing_key:
 
-                self._playing_path = current_path
+                self._playing_key = key
 
                 try:
                     request = self._request_from_payload(payload)
@@ -121,17 +114,100 @@ class MpvPlaybackProvider(PlaybackProvider):
 
             self._wait()
 
+    @classmethod
+    def _playback_key(cls, payload):
+
+        if not payload:
+            return None
+
+        path = str(payload.get("path") or "").strip()
+
+        if not path:
+            return None
+
+        audio, index = cls._selected_audio(payload)
+        identity = audio.get("id")
+
+        if identity is None:
+            identity = index
+
+        return (path, identity, bool(audio.get("external")))
+
+    @staticmethod
+    def _selected_audio(payload):
+
+        current = (payload.get("tracks") or {}).get("audio") or {}
+
+        if not isinstance(current, dict):
+            current = {}
+
+        if current.get("external"):
+            return current, None
+
+        file_audio = []
+        listed = payload.get("track_list")
+
+        if isinstance(listed, list):
+            for track in listed:
+                if (
+                    isinstance(track, dict)
+                    and track.get("type") == "audio"
+                    and not track.get("external")
+                ):
+                    file_audio.append(track)
+
+        file_audio.sort(key=MpvPlaybackProvider._ff_index)
+        selected = next(
+            (
+                track
+                for track in file_audio
+                if track.get("selected")
+            ),
+            None,
+        )
+
+        if selected is None and current:
+            selected = next(
+                (
+                    track
+                    for track in file_audio
+                    if track.get("id") == current.get("id")
+                ),
+                current,
+            )
+
+        if not isinstance(selected, dict):
+            return {}, None
+
+        if selected in file_audio:
+            return selected, file_audio.index(selected)
+
+        return selected, None
+
+    @staticmethod
+    def _ff_index(track):
+
+        value = track.get("ff-index")
+
+        if isinstance(value, bool) or not isinstance(value, int):
+            return 10**9
+
+        return value
+
     def _request_from_payload(self, payload):
 
         path = payload["path"]
         title = payload.get("title") or payload.get("filename")
-        audio = (payload.get("tracks") or {}).get("audio") or {}
-        audio_codec = audio.get("codec")
+        audio, audio_index = self._selected_audio(payload)
+
+        if audio.get("external"):
+            return self._request_from_properties(payload)
 
         try:
             technical = self.probe.analyse(
                 path,
-                audio_codec=audio_codec,
+                audio_index=audio_index,
+                audio_codec=audio.get("codec"),
             )
         except Exception:
             technical = None
@@ -185,7 +261,7 @@ class MpvPlaybackProvider(PlaybackProvider):
     def _request_from_properties(cls, payload):
 
         video = payload.get("video") or {}
-        audio = (payload.get("tracks") or {}).get("audio") or {}
+        audio, _audio_index = cls._selected_audio(payload)
         video_track = (payload.get("tracks") or {}).get("video") or {}
         width = video.get("w") or video.get("dw")
         height = video.get("h") or video.get("dh")

@@ -39,7 +39,7 @@ class FakeProbe:
 
     def analyse(self, filename, audio_index=None, audio_codec=None):
 
-        self.calls.append((filename, audio_codec))
+        self.calls.append((filename, audio_index, audio_codec))
         return self.result
 
 
@@ -89,7 +89,23 @@ controller.payload = {
     "filename": "a-movie.mkv",
     "fps": 23.976,
     "video": {},
-    "tracks": {"audio": {"codec": "truehd"}},
+    "tracks": {"audio": {"id": 2, "codec": "truehd"}},
+    "track_list": [
+        {
+            "id": 1,
+            "type": "audio",
+            "codec": "ac3",
+            "selected": False,
+            "ff-index": 1,
+        },
+        {
+            "id": 2,
+            "type": "audio",
+            "codec": "truehd",
+            "selected": True,
+            "ff-index": 2,
+        },
+    ],
 }
 assert wait_for(lambda: started)
 request = started[0]
@@ -99,7 +115,14 @@ assert request.title == "A Movie"
 assert request.fps == 23.976
 assert request.hdr is True
 assert request.immersive_audio == "Dolby Atmos"
-assert probe.calls == [(MOVIE, "truehd")]
+assert probe.calls == [(MOVIE, 1, "truehd")]
+
+controller.payload["track_list"][0]["selected"] = True
+controller.payload["track_list"][1]["selected"] = False
+controller.payload["tracks"] = {"audio": {"id": 1, "codec": "ac3"}}
+assert wait_for(lambda: len(started) == 2)
+assert probe.calls[1] == (MOVIE, 0, "ac3")
+assert stopped == []
 
 controller.payload = None
 assert wait_for(lambda: stopped)
