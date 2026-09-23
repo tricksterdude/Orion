@@ -23,8 +23,13 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   track) and MPC-HC (which reports the selected one) - so StreamGaffer
   always analyses the file's default audio track, and a mid-file track
   switch is invisible to it, the same documented gap as VLC's; see
-  `docs/mpc-be.md`. Implemented and passing the full automated suite; not
-  yet live-tested.
+  `docs/mpc-be.md`. Implemented, passing the full automated suite, and
+  live-tested on 23 September 2026 against a real MPC-BE 1.9.1.0 install:
+  detection, FFprobe analysis, the display switch (120Hz→23Hz) and restore
+  on Stop, and the documented audio-track limitation were all confirmed for
+  real. The direct-audio-passthrough choice and AVR coordination were not
+  yet exercised. PR open, awaiting Codex's and another Claude session's
+  review before merge.
 - mpv can be monitored through its JSON IPC pipe. Turn it on in Setup
   and start mpv with `--input-ipc-server=\\.\pipe\mpv`. StreamGaffer
   reads the playing file, including the audio track mpv has selected, and
