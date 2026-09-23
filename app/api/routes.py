@@ -68,6 +68,7 @@ from app.media_server_identity import saved_address_notes
 from app.media_manager import MediaManager
 from app.media.title import friendly_media_title
 from app.mpc_hc_controller import MpcHcController
+from app.network_address import local_network_address
 from app.nuvio_controller import NuvioController
 from app.nuvio_bridge import nuvio_aiostreams_bridge
 from app.onboarding import OnboardingAssistant, OnboardingError
@@ -1456,6 +1457,7 @@ def setup_route():
             profile=profile,
             profile_error=profile_error,
             onboarding=onboarding,
+            local_network_address=local_network_address(),
             detected_display=detected_display,
             available_displays=available_displays,
             unavailable_saved_displays=(

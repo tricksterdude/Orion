@@ -556,11 +556,30 @@
                             can open Setup and Settings, including saved
                             connection passwords and receiver details -
                             only turn this on for a network you trust,
-                            such as a private home WiFi. Find this PC's own address
-                            under Windows' network settings; StreamGaffer
-                            does not display it here. Takes effect after
+                            such as a private home WiFi. Takes effect after
                             StreamGaffer restarts.
                         </p>
+                        {% if local_network_address %}
+                            <p class="hint field-full">
+                                Once turned on and restarted, reach this from
+                                another device on the same network at
+                                <code>http://{{ local_network_address }}:8765/setup</code>.
+                                This is StreamGaffer's best guess at this PC's
+                                own address right now - if this PC has more
+                                than one network connection, or its address
+                                changes later, check Windows' own network
+                                settings instead.
+                            </p>
+                        {% else %}
+                            <p class="hint field-full">
+                                StreamGaffer could not detect this PC's own
+                                network address just now. Once turned on and
+                                restarted, find it under Windows' network
+                                settings and reach Setup at
+                                <code>http://&lt;that address&gt;:8765/setup</code>
+                                from another device on the same network.
+                            </p>
+                        {% endif %}
                     </div>
                 </section>
 

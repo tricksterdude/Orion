@@ -418,6 +418,15 @@ try:
     assert 'name="network_access_enabled"' in page
     assert "Allow Setup and the dashboard from other devices" in page
     assert "only turn this on for a network you trust" in page
+    detected_address = routes.local_network_address()
+    if detected_address:
+        assert (
+            f"http://{detected_address}:8765/setup" in page
+        )
+    else:
+        assert (
+            "could not detect this PC's own" in page
+        )
     assert 'name="provider_failover_enabled"' in page
     assert "Enable automatic monitoring fallback" in page
     assert 'name="preferred_provider"' in page
