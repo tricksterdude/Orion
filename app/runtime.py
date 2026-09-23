@@ -560,12 +560,13 @@ class OrionRuntime:
         )
 
         # A provider may report a setting it read directly (Kodi) or an
-        # explicit user choice (MPC-HC/madVR). StreamGaffer stands aside
+        # explicit user choice (MPC-HC/madVR or PotPlayer).
+        # StreamGaffer stands aside
         # only for a definite True, so an off or unreadable setting never
         # silently disables its normal switching. Audio ownership remains
         # a separate decision.
         return (
-            source in {"kodi", "mpc-hc"}
+            source in {"kodi", "mpc-hc", "potplayer"}
             and managed is True
         )
 

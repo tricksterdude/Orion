@@ -410,6 +410,20 @@ try:
             display_refresh_managed=False,
         )
     ) is False
+    # PotPlayer uses the same explicit saved ownership choice; its
+    # unofficial getter protocol cannot read the player setting.
+    assert manages(
+        SimpleNamespace(
+            source="PotPlayer",
+            display_refresh_managed=True,
+        )
+    ) is True
+    assert manages(
+        SimpleNamespace(
+            source="PotPlayer",
+            display_refresh_managed=False,
+        )
+    ) is False
 
     # Other players never hand the display over.
     assert manages(
@@ -422,7 +436,7 @@ try:
 
     print(
         "✓ StreamGaffer stands aside only for confirmed Kodi or "
-        "configured MPC-HC/madVR refresh switching"
+        "configured MPC-HC/madVR or PotPlayer refresh switching"
     )
 
     kodi_switch_runtime = OrionRuntime.__new__(

@@ -123,6 +123,13 @@ Observed on PotPlayer x64 `26.08.19.0`, runtime `1.7.23122.0`, class
   which was fixed with a unique private class per poll and covered by a
   regression test.
 
+- the production playback provider was then exercised end to end against a
+  visible PotPlayer instance and a silent 60-second local fixture. It emitted
+  one `PlaybackRequest` with the exact file, 320x180, 24 fps, H.264 and AAC,
+  with both ownership switches off by default, then emitted exactly one stop
+  callback after the validation harness stopped playback. This follow-up found
+  and fixed a runtime integration gap so PotPlayer's explicit display and HDMI
+  audio ownership switches now use the established MPC-HC safety paths.
 The one-off Play/Pause/Stop controls used to create live states belonged only to
 the controlled validation harness. They are not present in StreamGaffer's
 controller or provider.
@@ -134,13 +141,14 @@ controller or provider.
 - Research checkpoint: `b7cc435`
 - Provider: Windows-only, opt-in, getter-only, exact-version gated
 - Automated verification: protocol, controller, provider, setup/profile and
-  existing provider-selection regressions pass
+  existing provider-selection, display-ownership and spatial-audio regressions
+  pass
 - Live verification: getter protocol passed Running, Paused, natural completion,
-  explicit Stop, Unicode path and ambiguity checks; production repeated idle
-  polling passed after the callback-class fix
+  explicit Stop, Unicode path and ambiguity checks; the production provider
+  emitted verified media metadata and exactly one stop callback
 - Installer/service changes: none
 - Remaining risks: unofficial protocol compatibility, unsupported x86/ARM64 and
   future PotPlayer builds, no selected-audio identity, and normal Windows UIPI
   restrictions
-- Next action: review the diff, rerun the full Windows regression suite, then
-  commit the implementation; do not merge or publish from this task
+- Next action: review the committed feature branch; do not merge or publish
+  from this task
