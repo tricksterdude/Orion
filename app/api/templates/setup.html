@@ -867,6 +867,7 @@
                                             type="text"
                                             inputmode="text"
                                             autocomplete="off"
+                                            autofocus
                                             maxlength="6"
                                             placeholder="For example: 7CB34E"
                                         >
@@ -874,6 +875,7 @@
                                 </div>
                                 <div class="actions">
                                     <button
+                                        id="television-pairing-code-submit"
                                         class="secondary"
                                         type="submit"
                                         formmethod="post"
@@ -2069,6 +2071,33 @@
             });
         }
     </script>
+<script>
+    (function () {
+        // The pairing code is typed while watching the television, not
+        // the screen - the field needs focus the instant the page loads
+        // (the `autofocus` attribute is a first line of defense; this
+        // covers browsers where a redirect suppresses it) and Enter needs
+        // to submit specifically the pairing-code form, not whichever
+        // button this large shared form would otherwise treat as default.
+        const codeField = document.getElementById(
+            "television-pairing-code"
+        );
+        const finishButton = document.getElementById(
+            "television-pairing-code-submit"
+        );
+
+        if (codeField && finishButton) {
+            codeField.focus();
+
+            codeField.addEventListener("keydown", (event) => {
+                if (event.key === "Enter") {
+                    event.preventDefault();
+                    finishButton.click();
+                }
+            });
+        }
+    })();
+</script>
 <script>
     (function () {
         // Asks StreamGaffer which server really answers at each saved
