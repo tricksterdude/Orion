@@ -32,6 +32,10 @@ from app.api.models import PlaybackRequest
 from app.api.optional_services import (
     OptionalServiceManager,
 )
+from app.api.monitored_service_removal import (
+    MonitoredServiceRemoval,
+    connection_states,
+)
 from app.api.service_discovery import (
     ContainerServiceDiscovery,
 )
@@ -152,6 +156,11 @@ system_diagnostics = SystemDiagnostics(
     television_manager=television_manager,
 )
 setup_profile_manager = SetupProfileManager()
+monitored_service_removal = MonitoredServiceRemoval(
+    registry=service_registry,
+    setup_profile=setup_profile_manager,
+    secure_settings=secure_settings_store,
+)
 display_registry = DisplayRegistry()
 windows_sound_settings = WindowsSoundSettings()
 spatial_audio_controller = SpatialAudioController()
@@ -198,6 +207,10 @@ optional_service_token = (
 )
 
 service_registration_token = (
+    secrets.token_urlsafe(32)
+)
+
+monitored_service_token = (
     secrets.token_urlsafe(32)
 )
 
@@ -481,6 +494,20 @@ def _television_paired():
         return False
 
 
+def _playback_connection_states(profile=None):
+
+    if profile is None:
+        try:
+            profile = setup_profile_manager.snapshot()
+        except SetupProfileError:
+            profile = None
+
+    return connection_states(
+        profile,
+        secure_settings_store,
+    )
+
+
 def _setup_profile_status():
 
     try:
@@ -691,6 +718,9 @@ def _dashboard_context():
         "service_registration_token": (
             service_registration_token
         ),
+        "monitored_service_token": (
+            monitored_service_token
+        ),
         "update_result": update_result,
         "recovery_status": (
             display_recovery_status.get()
@@ -860,6 +890,12 @@ def settings_route():
             setup_profile=_setup_profile_status(),
             settings_management_token=(
                 settings_management_token
+            ),
+            monitored_service_token=(
+                monitored_service_token
+            ),
+            playback_connections=(
+                _playback_connection_states()
             ),
             result=result,
         )
@@ -1362,6 +1398,13 @@ def setup_route():
             settings_management_token=(
                 settings_management_token
             ),
+            monitored_service_token=(
+                monitored_service_token
+            ),
+            playback_connections=(
+                _playback_connection_states(profile)
+            ),
+            service_slug=service_slug,
             result=result,
         )
     )
@@ -2403,6 +2446,103 @@ def optional_service_remove_route(service_slug):
     )
 
 
+def _monitored_service_redirect(result):
+
+    status = result["status"]
+
+    if status == "removed":
+        page_status = "updated"
+    elif status == "missing":
+        page_status = "current"
+    else:
+        page_status = "failed"
+
+    destination = request.form.get(
+        "return_to",
+        "operations",
+    )
+    message = result["message"]
+
+    # Setup and Settings only style "updated" as success. Forgetting
+    # something that is already gone is still a successful no-op.
+    if destination in {"setup", "settings"} and page_status == "current":
+        page_status = "updated"
+
+    if destination == "setup":
+        return redirect(
+            url_for(
+                "home.setup_route",
+                setup_status=page_status,
+                setup_message=message,
+            )
+        )
+
+    if destination == "settings":
+        return redirect(
+            url_for(
+                "home.settings_route",
+                settings_status=page_status,
+                settings_message=message,
+            )
+        )
+
+    return redirect(
+        url_for(
+            "home.operations_route",
+            update_status=page_status,
+            update_message=message,
+        )
+    )
+
+
+@home.post("/services/<service_slug>/forget")
+def monitored_service_remove_route(service_slug):
+
+    submitted_token = request.form.get(
+        "token",
+        "",
+    )
+
+    if not hmac.compare_digest(
+        submitted_token,
+        monitored_service_token,
+    ):
+        abort(403)
+
+    result = monitored_service_removal.forget_service(
+        service_slug
+    )
+
+    if result["status"] == "removed":
+        service_status.reload()
+
+    return _monitored_service_redirect(result)
+
+
+@home.post("/connections/<connection_id>/forget")
+def playback_connection_remove_route(connection_id):
+
+    submitted_token = request.form.get(
+        "token",
+        "",
+    )
+
+    if not hmac.compare_digest(
+        submitted_token,
+        monitored_service_token,
+    ):
+        abort(403)
+
+    result = monitored_service_removal.forget_connection(
+        connection_id
+    )
+
+    if result["status"] == "removed":
+        service_status.reload()
+
+    return _monitored_service_redirect(result)
+
+
 @home.get("/services/<service_slug>")
 def service_view_route(service_slug):
 
@@ -2467,6 +2607,7 @@ def service_view_route(service_slug):
             template_update_token
         ),
         nuvio_bridge_status=nuvio_bridge_status,
+        monitored_service_token=monitored_service_token,
     )
 
 

@@ -452,6 +452,26 @@
             background: rgba(255, 111, 125, 0.18);
         }
 
+        .forget-service {
+            flex: 1 0 100%;
+        }
+
+        .remove {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            margin-top: 18px;
+            padding: 11px 17px;
+            border: 1px solid rgba(255, 112, 133, .45);
+            border-radius: 999px;
+            background: rgba(255, 112, 133, .08);
+            color: var(--red);
+            cursor: pointer;
+            font: inherit;
+            font-weight: 850;
+        }
+
         @media (max-width: 760px) {
             main {
                 width: min(100% - 28px, 1180px);
@@ -679,6 +699,27 @@
                         </form>
                     {% endif %}
                 </div>
+
+                <form
+                    class="forget-service"
+                    method="post"
+                    action="{{ url_for('home.monitored_service_remove_route', service_slug=service.slug) }}"
+                    onsubmit="return confirm('Delete {{ service.name }}?');"
+                >
+                    <input
+                        type="hidden"
+                        name="token"
+                        value="{{ monitored_service_token }}"
+                    >
+                    <input
+                        type="hidden"
+                        name="return_to"
+                        value="operations"
+                    >
+                    <button class="remove" type="submit">
+                        Delete
+                    </button>
+                </form>
             </div>
         </section>
 

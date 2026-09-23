@@ -389,6 +389,25 @@
             font-weight: 850;
         }
 
+        .service { flex-wrap: wrap; }
+
+        .remove {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            flex: 1 0 100%;
+            margin-top: 18px;
+            padding: 11px 17px;
+            border: 1px solid rgba(255, 112, 133, .45);
+            border-radius: 999px;
+            background: rgba(255, 112, 133, .08);
+            color: var(--red);
+            cursor: pointer;
+            font: inherit;
+            font-weight: 850;
+        }
+
         .secondary {
             color: var(--cyan);
             font-weight: 750;
@@ -1237,6 +1256,15 @@
                                 otherwise; a phone or tablet elsewhere in the
                                 house is never picked up by mistake.
                             </p>
+                            {% if playback_connections.jellyfin.configured %}
+                                <button
+                                    class="remove"
+                                    type="submit"
+                                    form="forget-connection-jellyfin"
+                                >
+                                    Delete
+                                </button>
+                            {% endif %}
                         </div>
                         <div class="field-full">
                             <label for="emby-host">
@@ -1296,6 +1324,15 @@
                                 tablet elsewhere in the house is never
                                 picked up by mistake.
                             </p>
+                            {% if playback_connections.emby.configured %}
+                                <button
+                                    class="remove"
+                                    type="submit"
+                                    form="forget-connection-emby"
+                                >
+                                    Delete
+                                </button>
+                            {% endif %}
                         </div>
                         <div class="field-full">
                             <label for="plex-host">
@@ -1338,6 +1375,15 @@
                                 otherwise; a phone or tablet elsewhere in the
                                 house is never picked up by mistake.
                             </p>
+                            {% if playback_connections.plex.configured %}
+                                <button
+                                    class="remove"
+                                    type="submit"
+                                    form="forget-connection-plex"
+                                >
+                                    Delete
+                                </button>
+                            {% endif %}
                         </div>
                         <div class="field-full">
                             <label for="kodi-host">
@@ -1387,6 +1433,15 @@
                                 is no other device's session to
                                 accidentally pick up.
                             </p>
+                            {% if playback_connections.kodi.configured %}
+                                <button
+                                    class="remove"
+                                    type="submit"
+                                    form="forget-connection-kodi"
+                                >
+                                    Delete
+                                </button>
+                            {% endif %}
                         </div>
                         <div class="field-full">
                             <label class="choice">
@@ -1453,6 +1508,13 @@
                                         {{ service.container }} ·
                                         {{ service.url }}
                                     </span>
+                                    <button
+                                        class="remove"
+                                        type="submit"
+                                        form="forget-service-{{ service_slug(service.name) }}"
+                                    >
+                                        Delete
+                                    </button>
                                 </div>
                             {% else %}
                                 <p class="hint">
@@ -1524,6 +1586,32 @@
                     </span>
                 </div>
             </form>
+            {% if profile %}
+                {% for connection in playback_connections.values() %}
+                    {% if connection.configured %}
+                        <form
+                            id="forget-connection-{{ connection.id }}"
+                            method="post"
+                            action="{{ url_for('home.playback_connection_remove_route', connection_id=connection.id) }}"
+                            onsubmit="return confirm('Delete {{ connection.label }}?');"
+                        >
+                            <input type="hidden" name="token" value="{{ monitored_service_token }}">
+                            <input type="hidden" name="return_to" value="setup">
+                        </form>
+                    {% endif %}
+                {% endfor %}
+                {% for service in profile.services %}
+                    <form
+                        id="forget-service-{{ service_slug(service.name) }}"
+                        method="post"
+                        action="{{ url_for('home.monitored_service_remove_route', service_slug=service_slug(service.name)) }}"
+                        onsubmit="return confirm('Delete {{ service.name }}?');"
+                    >
+                        <input type="hidden" name="token" value="{{ monitored_service_token }}">
+                        <input type="hidden" name="return_to" value="setup">
+                    </form>
+                {% endfor %}
+            {% endif %}
         {% endif %}
     </main>
     <script>
