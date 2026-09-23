@@ -72,6 +72,9 @@ PROFILE = {
             "mpc_hc_port": 13579,
             "mpc_hc_display_refresh_managed": False,
             "mpc_hc_audio_passthrough": False,
+            "mpc_be_port": 13579,
+            "mpc_be_display_refresh_managed": False,
+            "mpc_be_audio_passthrough": False,
         },
     },
     "services": [
@@ -265,6 +268,45 @@ with TemporaryDirectory() as directory:
     assert "MPC-HC" in SetupProfileManager.SUPPORTED_PROVIDERS
 
     print("✓ MPC-HC's local port and ownership choices are saved safely")
+
+    before_mpc_be = json.loads(json.dumps(PROFILE))
+    before_mpc_be["media"]["playback"].pop("mpc_be_port")
+    before_mpc_be["media"]["playback"].pop(
+        "mpc_be_display_refresh_managed"
+    )
+    before_mpc_be["media"]["playback"].pop(
+        "mpc_be_audio_passthrough"
+    )
+    migrated_mpc_be = manager.validate(before_mpc_be)[
+        "media"
+    ]["playback"]
+
+    assert migrated_mpc_be["mpc_be_port"] == 13579
+    assert migrated_mpc_be[
+        "mpc_be_display_refresh_managed"
+    ] is False
+    assert migrated_mpc_be["mpc_be_audio_passthrough"] is False
+
+    configured_mpc_be = json.loads(json.dumps(PROFILE))
+    configured_mpc_be["media"]["playback"].update(
+        {
+            "mpc_be_port": 24681,
+            "mpc_be_display_refresh_managed": True,
+            "mpc_be_audio_passthrough": True,
+        }
+    )
+    kept_mpc_be = manager.validate(configured_mpc_be)[
+        "media"
+    ]["playback"]
+
+    assert kept_mpc_be["mpc_be_port"] == 24681
+    assert kept_mpc_be[
+        "mpc_be_display_refresh_managed"
+    ] is True
+    assert kept_mpc_be["mpc_be_audio_passthrough"] is True
+    assert "MPC-BE" in SetupProfileManager.SUPPORTED_PROVIDERS
+
+    print("✓ MPC-BE's local port and ownership choices are saved safely")
 
     enabled_failover = json.loads(json.dumps(PROFILE))
     enabled_failover["providers"] = [

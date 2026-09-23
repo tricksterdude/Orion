@@ -128,6 +128,7 @@ PLAYBACK_MONITOR_LABELS = {
     "mpv": "mpv player — JSON IPC pipe",
     "VLC": "VLC player — direct web interface API",
     "MPC-HC": "MPC-HC player — local web interface",
+    "MPC-BE": "MPC-BE player — local web interface",
 }
 
 controller = PlaybackController()
@@ -1197,6 +1198,7 @@ def first_run_finish_route():
         "mpv_ipc",
         "vlc_host",
         "mpc_hc_port",
+        "mpc_be_port",
     ):
         value = request.form.get(field)
 
@@ -1213,6 +1215,18 @@ def first_run_finish_route():
         "mpc_hc_audio_passthrough"
     ] = (
         request.form.get("mpc_hc_audio_passthrough")
+        == "on"
+    )
+    current["media"]["playback"][
+        "mpc_be_display_refresh_managed"
+    ] = (
+        request.form.get("mpc_be_display_refresh_managed")
+        == "on"
+    )
+    current["media"]["playback"][
+        "mpc_be_audio_passthrough"
+    ] = (
+        request.form.get("mpc_be_audio_passthrough")
         == "on"
     )
 
@@ -1830,6 +1844,22 @@ def setup_save_route():
                     "mpc_hc_audio_passthrough": (
                         request.form.get(
                             "mpc_hc_audio_passthrough"
+                        )
+                        == "on"
+                    ),
+                    "mpc_be_port": request.form.get(
+                        "mpc_be_port",
+                        "13579",
+                    ),
+                    "mpc_be_display_refresh_managed": (
+                        request.form.get(
+                            "mpc_be_display_refresh_managed"
+                        )
+                        == "on"
+                    ),
+                    "mpc_be_audio_passthrough": (
+                        request.form.get(
+                            "mpc_be_audio_passthrough"
                         )
                         == "on"
                     ),
