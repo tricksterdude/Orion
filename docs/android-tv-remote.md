@@ -2,13 +2,69 @@
 
 ## Status
 
-**Research complete, implementation not started.** Richard asked for StreamGaffer
-to actively control his Android TV (not just monitor it) and confirmed his real
-setup below. This is a handoff for whichever session picks up the actual
-implementation next - do not assume this is a small extension of the existing
-LG webOS integration without reading this first. It is not: the existing
-television integration is explicitly **read-only by design**, and this task is
-the project's first request for real TV control.
+**Design decided, implementation starting.** Richard asked for StreamGaffer to
+actively control his Android TV (not just monitor it) and confirmed his real
+setup below. The design question below has been resolved - see "Design
+decision" - so this is no longer blocking implementation.
+
+## Design decision
+
+Asked Richard directly (2026-09-23) why the LG integration was made
+read-only. His answer: he doesn't remember and it doesn't matter now - decide
+based on what fits the codebase. Asked him to also pick between the two
+architecture options below; he deferred that too ("pick whichever fits
+better").
+
+Decision: **Android TV control extends `TelevisionAdapter`**, not a
+receiver-style separate module. Reasoning, from reading the actual code
+(not just the docs) before deciding:
+
+- `app/televisions/models.py`'s `TelevisionCapabilities` dataclass already
+  has a `control: bool = False` field, unused by the LG adapter (which
+  always sets it `False`) but clearly anticipating a control-capable
+  adapter arriving later. That is a stronger signal than the docs, which
+  only describe the LG adapter's own limits.
+- `app/receivers/base.py`'s `ReceiverAdapter` already shows the exact
+  pattern needed to add optional control to an ABC without breaking
+  existing adapters: `status()` stays `@abstractmethod`, and `set_power()` /
+  `select_input()` / `set_muted()` are ordinary (non-abstract) methods that
+  raise a `*ControlError` by default. Adding an equivalent non-abstract
+  `set_power()` to `TelevisionAdapter` costs the LG adapter nothing - it
+  inherits the "not supported" behavior automatically, no LG code changes
+  needed, and its read-only contract stays intact and enforced by default
+  rather than by convention.
+- The Android TV *is* conceptually a television with its own pairing UX
+  (mDNS discovery, on-screen code, remembered client cert) that closely
+  mirrors the LG pairing flow already built in `TelevisionManager.pair()` -
+  same shape of problem, same module makes more sense than inventing a
+  parallel one.
+
+Still following the receiver module's safety precedent though: control
+should be **off by default with an explicit Setup toggle**, the same as
+`receiver_power_control` in `app/setup_profile.py`'s `_display`/`_media`
+validation, gated on the adapter's own `CAPABILITIES.control` flag (see how
+`_media` already zeroes out `receiver_power_control` when
+`adapter_capabilities.power` is `False` - the television side should gate
+the same way off `TelevisionCapabilities.control`).
+
+Concretely, next implementation steps:
+
+1. Add non-abstract `set_power(self, on: bool)` to `TelevisionAdapter`
+   (`app/televisions/base.py`) raising a new `TelevisionControlError` by
+   default, parallel to `ReceiverControlError`.
+2. New `app/televisions/android_tv.py` adapter implementing `status()`,
+   `pair()`, and `set_power()` against the Android TV Remote protocol v2,
+   with `CAPABILITIES.control = True`.
+3. Register it in `TelevisionManager.ADAPTERS` alongside LG.
+4. Add an off-by-default `television_power_control` checkbox to Setup,
+   validated in `app/setup_profile.py`, gated on `CAPABILITIES.control`
+   exactly like the receiver checkboxes are gated on the receiver's own
+   capability flags.
+
+## Why this needed its own research and its own design decision (historical)
+
+This section is kept for context on why the question was raised at all;
+see "Design decision" above for the resolution.
 
 ## Richard's confirmed setup
 
@@ -108,10 +164,10 @@ audit.
 
 He confirmed: the Android TV is the smart TV itself (not a separate box), the
 PC's video path runs PC → Denon X1700H → TV, and he wants active control
-(starting with power), not just the existing read-only monitoring. He has not
-yet been told about the read-only-by-design boundary in the current TV
-integration or the open design question above - raise both explicitly before
-writing an adapter, since the answer changes where the code should live.
+(starting with power), not just the existing read-only monitoring. He was
+asked (2026-09-23) about the read-only-by-design boundary and the
+architecture choice; he deferred both to implementer judgment - see "Design
+decision" above for what was decided and why.
 
 ## Handoff
 
@@ -130,10 +186,8 @@ writing an adapter, since the answer changes where the code should live.
 - Working tree: clean, no implementation files created yet as of this
   handoff - this commit is the research doc only.
 - Remaining risks / open questions for the next session, in priority order:
-  1. Confirm with Richard why the LG integration is explicitly read-only,
-     and get an explicit decision on where active TV control should live
-     (new `TelevisionAdapter` capability vs. a receiver-style separate
-     control path) before writing code.
+  1. ~~Confirm with Richard why the LG integration is explicitly read-only~~
+     - resolved 2026-09-23, see "Design decision" above.
   2. Read `tronikos/androidtvremote2`'s actual source (not just README/
      TvKeys.txt) to confirm the real Python API surface, TLS certificate
      storage/lifecycle, and error handling before depending on it.
@@ -150,8 +204,8 @@ writing an adapter, since the answer changes where the code should live.
      consistency, but confirm the certificate storage story fits
      `SecureSettingsStore`'s existing model before assuming it drops in
      unchanged.
-- Next concrete action: get Richard's answer on the design question above,
-  read `androidtvremote2`'s real source, then prototype pairing + a single
-  `POWER` command against his real TV before building any StreamGaffer
-  integration around it - confirm the protocol works for his actual hardware
-  first, the same order MPC-BE's research-before-build approach followed.
+- Next concrete action: read `androidtvremote2`'s real source, then prototype
+  pairing + a single `POWER` command against Richard's real TV before
+  building the full StreamGaffer integration around it - confirm the
+  protocol works for his actual hardware first, the same order MPC-BE's
+  research-before-build approach followed.
