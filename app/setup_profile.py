@@ -18,6 +18,10 @@ from app.plex_controller import (
     PlexConfigurationError,
     PlexController,
 )
+from app.mpv_controller import (
+    MpvConfigurationError,
+    MpvController,
+)
 from app.kodi_controller import (
     KodiConfigurationError,
     KodiController,
@@ -58,6 +62,7 @@ class SetupProfileManager:
         "Emby",
         "Plex",
         "Kodi",
+        "mpv",
         "VLC",
         "MPC-HC",
         "PotPlayer",
@@ -303,12 +308,17 @@ class SetupProfileManager:
             "nuvio_audio_keepalive_enabled",
             False,
         )
+        network_access_enabled = playback.get(
+            "network_access_enabled",
+            False,
+        )
         if not all(
             isinstance(value, bool)
             for value in (
                 restore,
                 state_healing,
                 nuvio_audio_keepalive,
+                network_access_enabled,
             )
         ):
             raise SetupProfileError(
@@ -387,6 +397,13 @@ class SetupProfileManager:
                 )
             )
         except KodiConfigurationError as error:
+            raise SetupProfileError(str(error))
+
+        try:
+            mpv_ipc = MpvController.validate_pipe(
+                playback.get("mpv_ipc")
+            )
+        except MpvConfigurationError as error:
             raise SetupProfileError(str(error))
 
         try:
@@ -655,6 +672,7 @@ class SetupProfileManager:
                 "restore_desktop_after_playback": restore,
                 "nuvio_audio_keepalive_enabled": nuvio_audio_keepalive,
                 "state_healing_enabled": state_healing,
+                "network_access_enabled": network_access_enabled,
                 **grace_settings,
                 "jellyfin_host": jellyfin_host,
                 "jellyfin_device_name": jellyfin_device_name,
@@ -664,6 +682,7 @@ class SetupProfileManager:
                 "plex_device_name": plex_device_name,
                 "kodi_host": kodi_host,
                 "kodi_username": kodi_username,
+                "mpv_ipc": mpv_ipc,
                 "vlc_host": vlc_host,
                 "mpc_hc_port": mpc_hc_port,
                 "mpc_hc_display_refresh_managed": (

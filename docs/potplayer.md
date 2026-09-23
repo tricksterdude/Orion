@@ -145,18 +145,21 @@ controller or provider.
 ## Handoff
 
 - Branch: `codex/potplayer-integration`
-- Baseline: `0fbaa45` from `origin/main`
+- Current-main integration: merged through `51a7920` on 23 September 2026
 - Research checkpoint: `b7cc435`
 - Provider: Windows-only, opt-in, getter-only, exact-version gated
-- Automated verification: protocol, controller, provider, setup/profile and
-  existing provider-selection, display-ownership and spatial-audio regressions
-  pass
+- Automated verification: all 105 safe Windows CI scripts pass on the merged
+  tree, including PotPlayer, Android TV, network access and mpv coverage
 - Live verification: getter protocol passed Running, Paused, natural completion,
   explicit Stop, Unicode path and ambiguity checks; the production provider
-  emitted verified media metadata and exactly one stop callback
+  emitted verified media metadata and exactly one stop callback. A visible,
+  silent 1280x720 23.976 fps test pattern then passed replay, five-second pause,
+  resume and Stop with no duplicate or false callbacks and no unexpected HDMI
+  blackout. Refresh switching and audible receiver output were not exercised by
+  that standalone-provider test.
 - Installer/service changes: none
 - Remaining risks: unofficial protocol compatibility, unsupported x86/ARM64 and
   future PotPlayer builds, no selected-audio identity, and normal Windows UIPI
   restrictions
-- Next action: review the committed feature branch; do not merge or publish
-  from this task
+- Next action: run the full-runtime refresh-switching and low-volume audio
+  physical tests; do not merge or publish from this task

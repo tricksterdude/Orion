@@ -486,6 +486,17 @@ class PlaybackHistory:
         )
         self._record_playback_source(request)
 
+        # Recorded before the video-signal/television checks below, not
+        # after: those can each take real time (a television status read
+        # in particular can involve a live network round-trip), and this
+        # timestamp anchors the receiver's settle window. Capturing it
+        # late let a slow television check silently borrow from that
+        # window - confirmed live (23 September 2026) to correlate with a
+        # receiver audio-format switch not landing correctly.
+        self._receiver_request = request
+        self._receiver_attached_monotonic = time.monotonic()
+        self._receiver_settled = False
+
         try:
             self.current["video_signal"] = (
                 self.video_signal.assess(request)
@@ -502,10 +513,6 @@ class PlaybackHistory:
                 "available": False,
                 "error": "Television status was not available.",
             }
-
-        self._receiver_request = request
-        self._receiver_attached_monotonic = time.monotonic()
-        self._receiver_settled = False
 
         try:
 

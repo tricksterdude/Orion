@@ -21,6 +21,7 @@ class TelevisionAdapter(ABC):
 
     adapter_id = "unknown"
     adapter_name = "Unknown television"
+    PAIRING_REQUIRES_CODE = False
 
     @abstractmethod
     def status(self, client_key):
@@ -29,4 +30,17 @@ class TelevisionAdapter(ABC):
     @abstractmethod
     def pair(self):
         raise NotImplementedError
+
+    def start_pairing(self):
+        raise TelevisionPairingError(
+            "This television adapter does not use a two-step pairing code."
+        )
+
+    def finish_pairing(self, code):
+        raise TelevisionPairingError(
+            "This television adapter does not use a two-step pairing code."
+        )
+
+    def cancel_pairing(self):
+        pass
 

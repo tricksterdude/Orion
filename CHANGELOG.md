@@ -24,6 +24,45 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   No installer, service or scheduled-task behavior changes; see
   `docs/potplayer.md`.
 
+- Read-only Android TV / Google TV monitoring, the same read-only shape as
+  the existing LG webOS integration: power state, model and foreground app,
+  via Google's real Android TV Remote protocol v2 (the `androidtvremote2`
+  library, the same one Home Assistant's official integration depends on).
+  Pairing needs a typed 6-digit code (unlike LG's one-tap on-screen
+  approval), so Setup gained a real two-step pairing flow instead of a
+  one-off external command. Active power control was tried and live-tested
+  first, then deliberately dropped after a real `SLEEP` command didn't
+  visibly turn the TV off - this is read-only only, matching LG.
+  Live-tested three times against a real TCL Android TV set (23 September
+  2026): pairing through Setup, status reads, and actual film playback with
+  display switching and episode handovers all confirmed working. Two real
+  bugs were found and fixed during that testing - a repeated
+  TLS-reconnect-during-playback bug that was measurably disrupting
+  audio/video sync, and a receiver settle-window timing-order bug - both
+  covered by new/extended tests. A residual sync drift noticed right after
+  those fixes turned out, on investigation, to be an unrelated saved
+  display-profile mismatch on the real install, not a bug in this branch;
+  a clean re-test with the correct profile confirmed everything working. No
+  open issues remain; see `docs/android-tv-remote.md` for the full trail,
+  including a separate, unrelated Denon Pure Mode finding and a
+  flagged-but-not-built phone-friendly pairing UX improvement.
+- A new, off-by-default **Network access** switch in Setup lets
+  StreamGaffer's Setup and dashboard be reached from another device
+  on the same network (a phone or tablet), instead of only this PC.
+  Useful for pairing a television that shows an on-screen code - the
+  code and the entry field no longer have to be on the same screen -
+  or for doing the whole setup from a tablet. Off by default:
+  StreamGaffer still only listens on `127.0.0.1` unless this is turned
+  on, and any failure reading the saved choice also falls back to
+  localhost-only, never the other way. Setup explains the real
+  tradeoff plainly: anyone on that network who can reach this PC can
+  then open Setup and Settings, including saved connection passwords
+  and receiver details - only meant for a trusted network such as a
+  private home WiFi. Takes effect after StreamGaffer restarts.
+- mpv can be monitored through its JSON IPC pipe. Turn it on in Setup
+  and start mpv with `--input-ipc-server=\\.\pipe\mpv`. StreamGaffer
+  reads the playing file, including the audio track mpv has selected, and
+  does not change mpv's picture settings.
 - A first version of VLC playback detection, mirroring the Kodi pattern:
   VLC's official web interface (`--extraintf http`) reports state and
   per-stream Type/Codec/Resolution, and StreamGaffer fills in HDR, frame

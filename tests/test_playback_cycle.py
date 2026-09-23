@@ -147,7 +147,7 @@ class FakeSpatialAudio:
 
         return True
 
-    def transition(self, request):
+    def transition(self, request, release_plain=False):
 
         events.append(
             f"audio-transition:{request.immersive_audio}"

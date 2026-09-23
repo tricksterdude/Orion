@@ -463,7 +463,7 @@
 
         {% if result %}
             <div
-                class="notice {% if result.status in ('updated', 'opened') %}notice-success{% else %}notice-error{% endif %}"
+                class="notice {% if result.status in ('updated', 'opened', 'pairing_code') %}notice-success{% else %}notice-error{% endif %}"
                 role="status"
             >
                 <span id="setup-result-message">{{ result.message }}</span>
@@ -530,6 +530,58 @@
                     name="token"
                     value="{{ settings_management_token }}"
                 >
+
+                <section class="panel">
+                    <header class="panel-header">
+                        <h2>Network access</h2>
+                        <p>
+                            Off by default. StreamGaffer only listens on this
+                            PC unless you turn this on.
+                        </p>
+                    </header>
+                    <div class="panel-body">
+                        <label class="choice">
+                            <input
+                                type="checkbox"
+                                name="network_access_enabled"
+                                {% if profile.media.playback.network_access_enabled %}checked{% endif %}
+                            >
+                            Allow Setup and the dashboard from other devices on this network
+                        </label>
+                        <p class="hint field-full">
+                            Useful for pairing a TV (read the code off the
+                            screen, type it on your phone) or doing the whole
+                            setup from a tablet instead of this PC. When on,
+                            anyone on your home network who can reach this PC
+                            can open Setup and Settings, including saved
+                            connection passwords and receiver details -
+                            only turn this on for a network you trust,
+                            such as a private home WiFi. Takes effect after
+                            StreamGaffer restarts.
+                        </p>
+                        {% if local_network_address %}
+                            <p class="hint field-full">
+                                Once turned on and restarted, reach this from
+                                another device on the same network at
+                                <code>http://{{ local_network_address }}:8765/setup</code>.
+                                This is StreamGaffer's best guess at this PC's
+                                own address right now - if this PC has more
+                                than one network connection, or its address
+                                changes later, check Windows' own network
+                                settings instead.
+                            </p>
+                        {% else %}
+                            <p class="hint field-full">
+                                StreamGaffer could not detect this PC's own
+                                network address just now. Once turned on and
+                                restarted, find it under Windows' network
+                                settings and reach Setup at
+                                <code>http://&lt;that address&gt;:8765/setup</code>
+                                from another device on the same network.
+                            </p>
+                        {% endif %}
+                    </div>
+                </section>
 
                 <section class="panel">
                     <header class="panel-header">
@@ -829,7 +881,9 @@
                             </div>
                             <p class="hint">
                                 Save the profile first, then pair once while the
-                                LG television is on. The approval key is kept in
+                                television is on. LG televisions ask you to approve
+                                StreamGaffer on screen; Android TV shows a 6-digit
+                                code to enter below. The approval key is kept in
                                 Windows-protected storage. StreamGaffer can only ask for
                                 status; it cannot change power, inputs or picture
                                 settings.
@@ -849,9 +903,55 @@
                                     {% endif %}
                                 </button>
                                 <span class="hint">
-                                    The TV will ask you to approve StreamGaffer on screen.
+                                    LG: approve on the TV screen. Android TV: a code will
+                                    appear below to enter.
                                 </span>
+                                <p class="hint field-full">
+                                    Pairing a television that shows a code to
+                                    type in can be awkward alone, since the
+                                    code is on the TV screen and this page is
+                                    normally on the same one. Turn on
+                                    <strong>Network access</strong> near the
+                                    top of this page, restart StreamGaffer,
+                                    then open Setup from a phone or tablet on
+                                    the same network so you can watch the TV
+                                    and type the code at the same time.
+                                </p>
                             </div>
+                            {% if television_pairing_code_pending %}
+                                <div class="grid">
+                                    <div>
+                                        <label for="television-pairing-code">
+                                            Code shown on the television
+                                        </label>
+                                        <input
+                                            id="television-pairing-code"
+                                            name="code"
+                                            type="text"
+                                            inputmode="text"
+                                            autocomplete="off"
+                                            autofocus
+                                            maxlength="6"
+                                            placeholder="For example: 7CB34E"
+                                        >
+                                    </div>
+                                </div>
+                                <div class="actions">
+                                    <button
+                                        id="television-pairing-code-submit"
+                                        class="secondary"
+                                        type="submit"
+                                        formmethod="post"
+                                        formaction="{{ url_for('home.television_pair_code_route') }}"
+                                    >
+                                        Finish pairing
+                                    </button>
+                                    <span class="hint">
+                                        The code expires quickly - enter it as soon as
+                                        you can read it off the screen.
+                                    </span>
+                                </div>
+                            {% endif %}
                         </details>
                     </div>
                 </section>
@@ -1476,6 +1576,30 @@
                             {% endif %}
                         </div>
                         <div class="field-full">
+                            <label for="mpv-ipc">mpv pipe name</label>
+                            <input
+                                id="mpv-ipc"
+                                name="mpv_ipc"
+                                type="text"
+                                placeholder="\\.\pipe\mpv"
+                                value="{{ profile.media.playback.mpv_ipc }}"
+                            >
+                            <p class="hint">
+                                Needed only if mpv is selected above.
+                                In File Explorer, open the
+                                <code>mpv</code> folder inside Windows'
+                                Roaming AppData folder. Create a file named
+                                <code>mpv.conf</code> if it is not there,
+                                and put this line in it:
+                                <code>input-ipc-server=\\.\pipe\mpv</code>.
+                                Quit mpv fully, then open it again. The
+                                pipe name below must match that line.
+                                StreamGaffer reads the file mpv is playing,
+                                including the audio track mpv has selected.
+                                It does not change mpv's own picture settings.
+                            </p>
+                        </div>
+                        <div class="field-full">
                             <label for="vlc-host">
                                 VLC address
                             </label>
@@ -2059,6 +2183,33 @@
             });
         }
     </script>
+<script>
+    (function () {
+        // The pairing code is typed while watching the television, not
+        // the screen - the field needs focus the instant the page loads
+        // (the `autofocus` attribute is a first line of defense; this
+        // covers browsers where a redirect suppresses it) and Enter needs
+        // to submit specifically the pairing-code form, not whichever
+        // button this large shared form would otherwise treat as default.
+        const codeField = document.getElementById(
+            "television-pairing-code"
+        );
+        const finishButton = document.getElementById(
+            "television-pairing-code-submit"
+        );
+
+        if (codeField && finishButton) {
+            codeField.focus();
+
+            codeField.addEventListener("keydown", (event) => {
+                if (event.key === "Enter") {
+                    event.preventDefault();
+                    finishButton.click();
+                }
+            });
+        }
+    })();
+</script>
 <script>
     (function () {
         // Asks StreamGaffer which server really answers at each saved

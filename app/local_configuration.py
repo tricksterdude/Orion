@@ -59,6 +59,7 @@ class LocalConfiguration:
                 },
                 "playback": {
                     "player": "Stremio",
+                    "network_access_enabled": False,
                     "restore_desktop_after_playback": True,
                     "nuvio_audio_keepalive_enabled": False,
                     "state_healing_enabled": False,
@@ -73,6 +74,7 @@ class LocalConfiguration:
                     "plex_device_name": "",
                     "kodi_host": "",
                     "kodi_username": "",
+                    "mpv_ipc": "",
                     "vlc_host": "",
                     "mpc_hc_port": 13579,
                     "mpc_hc_display_refresh_managed": False,

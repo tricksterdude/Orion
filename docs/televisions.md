@@ -1,13 +1,20 @@
 # Read-only television monitoring
 
-Orion can optionally monitor an LG OLED or other compatible LG webOS TV on the
-same local network. The first tested model is the LG C3.
+Orion can optionally monitor an LG OLED or other compatible LG webOS TV, or
+an Android TV / Google TV set, on the same local network. The first tested
+models are the LG C3 and a TCL Android TV.
 
 ## Setup
 
-In **Setup**, open **Read-only television monitoring**, choose **LG OLED / webOS**
-and enter the TV's local IP address or host name. Save the profile, then choose
-**Pair read-only monitor** while the TV is on and approve Orion on the TV.
+In **Setup**, open **Read-only television monitoring**, choose the
+television's family and enter its local IP address or host name. Save the
+profile, then choose **Pair read-only monitor**:
+
+- **LG OLED / webOS**: approve Orion directly on the TV while it's on - a
+  single on-screen Yes/No prompt, nothing to type.
+- **Android TV / Google TV**: the TV shows a 6-digit code. Setup will show a
+  field for it right after you start pairing - enter the code there as soon
+  as you can read it off the screen, since it expires quickly.
 
 The approval key is encrypted for the current Windows account. The address is
 kept only in Orion's ignored local profile. Neither appears in the safe
@@ -16,12 +23,13 @@ diagnostic report or playback history.
 ## What Orion reads
 
 - Power state
-- LG model information
-- Foreground TV app or input identifier
-- Current picture preset when that webOS version exposes it
+- Model information
+- Foreground TV app or input identifier (LG only; Android TV may not always
+  report this)
+- Current picture preset when that webOS version exposes it (LG only)
 
-The network adapter contains no television control methods and refuses any
-request outside those four status endpoints. Orion does not turn the TV on or
+Neither adapter has any television control method, and both refuse any
+request outside their own status read. Orion does not turn the TV on or
 off, change inputs, open apps, adjust volume or write picture settings.
 
 ## 120 Hz, QMS and output verification

@@ -865,6 +865,30 @@ class OrionRuntime:
             or player_managed_display
         )
 
+    def _plain_track_in_same_film(self, request):
+
+        previous = getattr(self, "session_request", None)
+
+        if previous is None:
+            return False
+
+        previous_name = str(
+            getattr(previous, "filename", None) or ""
+        ).strip()
+        current_name = str(
+            getattr(request, "filename", None) or ""
+        ).strip()
+
+        if not previous_name or previous_name != current_name:
+            return False
+
+        return (
+            str(getattr(previous, "audio_codec", None) or "")
+            != str(getattr(request, "audio_codec", None) or "")
+            or str(getattr(previous, "immersive_audio", None) or "")
+            != str(getattr(request, "immersive_audio", None) or "")
+        )
+
     def recover_display_if_needed(self):
 
         result = self.restore.recover_pending()
@@ -954,6 +978,8 @@ class OrionRuntime:
         if spatial_audio is not None:
 
             audio_control = spatial_audio.begin(request)
+
+        self.session_request = request
 
         if self._player_manages_display_refresh(request):
 
@@ -1139,10 +1165,16 @@ class OrionRuntime:
                 None,
             )
             audio_control = (
-                transition(request)
+                transition(
+                    request,
+                    release_plain=self._plain_track_in_same_film(
+                        request
+                    ),
+                )
                 if callable(transition)
                 else spatial_audio.begin(request)
             )
+        self.session_request = request
 
         cinema_result = None
         player_managed_display = (
@@ -1489,9 +1521,23 @@ class OrionRuntime:
             daemon=True,
         ).start()
 
+        # self.api is a real OrionAPIServer at runtime, but some tests
+        # substitute a lighter stand-in without this method - fall back
+        # to the safe, localhost-only default description rather than
+        # assuming its shape.
+        bind_host = (
+            self.api._bind_host()
+            if hasattr(self.api, "_bind_host")
+            else "127.0.0.1"
+        )
         print(
             "✓ StreamGaffer API listening on "
-            "http://127.0.0.1:8765"
+            f"http://{bind_host}:8765"
+            + (
+                " (reachable from other devices on this network)"
+                if bind_host == "0.0.0.0"
+                else ""
+            )
         )
         print()
 
