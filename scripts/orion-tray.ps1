@@ -221,6 +221,56 @@ function Resolve-TrayIcon {
     return [System.Drawing.SystemIcons]::Application
 }
 
+function Test-OrionPortOpen {
+    # A raw TCP connect, not an HTTP request - deliberately, after this
+    # exact readiness check kept reporting "not ready" live tonight even
+    # though a plain, separate check against the same URL succeeded at
+    # the same moment. Invoke-WebRequest carries real extra machinery
+    # or a slow-starting instance (proxy auto-detection, response
+    # parsing, TLS/IE-engine dependencies depending on the host's own
+    # PowerShell/.NET configuration) that a bare socket connect has none
+    # of. Werkzeug (Flask's dev server, threaded=True) binds and starts
+    # accepting connections before app.run() returns, and the API
+    # thread starts before providers do in OrionRuntime.run() - so "the
+    # port accepts a connection" is already a genuine readiness signal
+    # for this app, not just a weaker proxy for one.
+    param(
+        [string]$ComputerName = "127.0.0.1",
+        [int]$Port = 8765,
+        [int]$TimeoutMilliseconds = 500
+    )
+
+    $client = $null
+
+    try {
+        $client = [System.Net.Sockets.TcpClient]::new()
+        $connectResult = $client.BeginConnect(
+            $ComputerName,
+            $Port,
+            $null,
+            $null
+        )
+        $connected = $connectResult.AsyncWaitHandle.WaitOne(
+            $TimeoutMilliseconds
+        )
+
+        if ($connected -and $client.Connected) {
+            $client.EndConnect($connectResult)
+            return $true
+        }
+
+        return $false
+    }
+    catch {
+        return $false
+    }
+    finally {
+        if ($null -ne $client) {
+            $client.Close()
+        }
+    }
+}
+
 function Wait-OrionDashboard {
     # Was 20 - same real-world slow-start problem as Wait-OrionRuntime's
     # default above.
@@ -229,17 +279,10 @@ function Wait-OrionDashboard {
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
 
     while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
-        try {
-            Invoke-WebRequest `
-                -Uri "$($script:OrionUrl)/tray/players" `
-                -UseBasicParsing `
-                -TimeoutSec 2 |
-                Out-Null
+        if (Test-OrionPortOpen) {
             return $true
         }
-        catch {
-            Start-Sleep -Milliseconds 250
-        }
+        Start-Sleep -Milliseconds 250
     }
 
     Write-TrayLog "Dashboard did not answer within $TimeoutSeconds seconds."
