@@ -158,6 +158,7 @@ class KodiPlaybackProvider(PlaybackProvider):
             return self._request_from_technical(
                 title,
                 technical,
+                content_type=item.get("type"),
                 audio_passthrough=payload.get(
                     "audio_passthrough"
                 ),
@@ -170,6 +171,7 @@ class KodiPlaybackProvider(PlaybackProvider):
             title,
             file_path,
             payload.get("properties") or {},
+            content_type=item.get("type"),
             audio_passthrough=payload.get(
                 "audio_passthrough"
             ),
@@ -182,6 +184,7 @@ class KodiPlaybackProvider(PlaybackProvider):
     def _request_from_technical(
         title,
         technical,
+        content_type=None,
         audio_passthrough=None,
         display_refresh_managed=None,
     ):
@@ -195,6 +198,11 @@ class KodiPlaybackProvider(PlaybackProvider):
 
         return PlaybackRequest(
             title=title,
+            content_type=(
+                content_type
+                if content_type in {"movie", "episode"}
+                else None
+            ),
             filename=technical.get("filename"),
             resolution=resolution,
             fps=technical.get("fps"),
@@ -232,6 +240,7 @@ class KodiPlaybackProvider(PlaybackProvider):
         title,
         file_path,
         properties,
+        content_type=None,
         audio_passthrough=None,
         display_refresh_managed=None,
     ):
@@ -244,6 +253,11 @@ class KodiPlaybackProvider(PlaybackProvider):
 
         return PlaybackRequest(
             title=title,
+            content_type=(
+                content_type
+                if content_type in {"movie", "episode"}
+                else None
+            ),
             filename=file_path,
             resolution=(
                 f"{width}x{height}" if width and height else None

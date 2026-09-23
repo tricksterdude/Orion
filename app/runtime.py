@@ -4,6 +4,7 @@ from threading import Event, Thread
 
 from app.api.server import OrionAPIServer
 from app.audio.guidance_status import audio_guidance_status
+from app.audio.nuvio_keepalive import NuvioAudioKeepalive
 from app.audio.spatial_control import SpatialAudioController
 from app.cinema.engine import CinemaEngine
 from app.cinema.session import CinemaSession
@@ -92,6 +93,7 @@ class OrionRuntime:
         )
         self.history = PlaybackHistory()
         self.spatial_audio = SpatialAudioController()
+        self.nuvio_audio_keepalive = NuvioAudioKeepalive()
         self.receiver_coordinator = ReceiverCoordinator()
         self.state_monitor = cinema_state_monitor
         configure_healing = getattr(
@@ -127,6 +129,9 @@ class OrionRuntime:
 
         self.playback_requests = Queue()
         self.provider_stop_event = Event()
+        self.pending_stop_deadline = None
+        self.current_content_type = None
+        self.last_request_received_at = None
 
         self.api = OrionAPIServer(
             self.playback_received
@@ -156,9 +161,115 @@ class OrionRuntime:
 
         self.provider_stop_event.set()
 
+    @staticmethod
+    def _is_nuvio_request(request):
+
+        source = str(
+            getattr(request, "source", "") or ""
+        )
+        return source.startswith("Nuvio")
+
+    def _nuvio_keepalive_enabled(self):
+
+        enabled = getattr(
+            getattr(self, "media_manager", None),
+            "nuvio_audio_keepalive_enabled",
+            None,
+        )
+
+        try:
+            return callable(enabled) and enabled() is True
+        except Exception:
+            return False
+
+    def _nuvio_keepalive_active(self):
+
+        keepalive = getattr(
+            self,
+            "nuvio_audio_keepalive",
+            None,
+        )
+
+        try:
+            return bool(
+                keepalive is not None
+                and getattr(keepalive, "active", False)
+            )
+        except Exception:
+            return False
+
+    def _start_nuvio_keepalive(self, request):
+
+        if (
+            not self._is_nuvio_request(request)
+            or not self._nuvio_keepalive_enabled()
+        ):
+            return False
+
+        keepalive = getattr(
+            self,
+            "nuvio_audio_keepalive",
+            None,
+        )
+        start = getattr(keepalive, "start", None)
+
+        try:
+            started = callable(start) and start() is True
+            if started:
+                self._nuvio_keepalive_audio_format = str(
+                    getattr(request, "immersive_audio", None) or ""
+                ).strip()
+            return started
+        except Exception:
+            return False
+
+    def _stop_nuvio_keepalive(self):
+
+        keepalive = getattr(
+            self,
+            "nuvio_audio_keepalive",
+            None,
+        )
+        stop = getattr(keepalive, "stop", None)
+
+        try:
+            stopped = not callable(stop) or stop() is True
+            if stopped:
+                self._nuvio_keepalive_audio_format = None
+            return stopped
+        except Exception:
+            return False
+
+    def _restart_nuvio_keepalive(self, request):
+
+        if (
+            not self._is_nuvio_request(request)
+            or not self._nuvio_keepalive_enabled()
+        ):
+            self._stop_nuvio_keepalive()
+            return False
+
+        keepalive = getattr(
+            self,
+            "nuvio_audio_keepalive",
+            None,
+        )
+        restart = getattr(keepalive, "restart", None)
+
+        try:
+            restarted = callable(restart) and restart() is True
+            if restarted:
+                self._nuvio_keepalive_audio_format = str(
+                    getattr(request, "immersive_audio", None) or ""
+                ).strip()
+            return restarted
+        except Exception:
+            return False
+
     def next_playback_request(self):
 
         latest = None
+        received_at_latest = None
         now = time.monotonic()
 
         try:
@@ -175,10 +286,121 @@ class OrionRuntime:
                 ):
 
                     latest = request
+                    received_at_latest = received_at
 
         except Empty:
 
+            if latest is not None:
+                self.last_request_received_at = received_at_latest
             return latest
+
+    def _stop_grace_seconds(self):
+
+        manager = getattr(self, "media_manager", None)
+        if manager is not None:
+            return manager.stop_grace_seconds(
+                getattr(self, "current_content_type", None)
+            )
+
+        # Older test doubles may construct a runtime without its manager.
+        from app.playback.grace import STOP_GRACE_FIELDS
+
+        field = {
+            "episode": "episode_stop_grace_seconds",
+            "movie": "movie_stop_grace_seconds",
+        }.get(
+            getattr(self, "current_content_type", None),
+            "unknown_stop_grace_seconds",
+        )
+        return STOP_GRACE_FIELDS[field][1]
+
+    def _advance_playback(
+        self,
+        playback,
+        provider_stopped,
+        request,
+        session_active,
+        cinema_active,
+        now,
+    ):
+
+        deadline = getattr(self, "pending_stop_deadline", None)
+        request_received_at = getattr(
+            self, "last_request_received_at", None
+        )
+
+        # A request that arrived after the deadline starts a fresh
+        # session. One received before it retains all recovery points,
+        # even if the one-second loop processes it a little later.
+        if (
+            session_active
+            and deadline is not None
+            and now >= deadline
+            and (
+                request is None
+                or request_received_at is None
+                or request_received_at > deadline
+            )
+        ):
+            self.stop_playback_session()
+            session_active = False
+            cinema_active = False
+            self.current_content_type = None
+            self.pending_stop_deadline = None
+            deadline = None
+
+        if request is not None:
+            self.pending_stop_deadline = None
+
+            if not session_active:
+                self.start_playback_session()
+                session_active = True
+                cinema_active = False
+
+            if cinema_active:
+                cinema_active = self.continue_cinema_session(request)
+            else:
+                cinema_active = self.begin_cinema_session(request)
+
+            content_type = getattr(request, "content_type", None)
+            self.current_content_type = (
+                content_type
+                if content_type in {"episode", "movie"}
+                else None
+            )
+            return session_active, cinema_active
+
+        if playback["started"] and deadline is not None:
+            self.pending_stop_deadline = None
+            return session_active, cinema_active
+
+        if session_active and (playback["stopped"] or provider_stopped):
+            if deadline is None:
+                deadline = now + self._stop_grace_seconds()
+                self.pending_stop_deadline = deadline
+                print(
+                    "Playback stop reported; waiting "
+                    f"{self._stop_grace_seconds()} seconds for a "
+                    "resume or next title."
+                )
+
+        elif playback["started"] and not session_active:
+            self.start_playback_session()
+            session_active = True
+            cinema_active = False
+
+        if (
+            session_active
+            and deadline is not None
+            and now >= deadline
+        ):
+            self.stop_playback_session()
+            session_active = False
+            cinema_active = False
+            self.current_content_type = None
+            self.pending_stop_deadline = None
+
+        return session_active, cinema_active
 
     def clear_playback_requests(self):
 
@@ -581,6 +803,8 @@ class OrionRuntime:
                 request.fps
             )
 
+            self._start_nuvio_keepalive(request)
+
         elif retained_status == "failed":
 
             print(
@@ -820,6 +1044,8 @@ class OrionRuntime:
             request.fps
         )
 
+        self._start_nuvio_keepalive(request)
+
         self.history.attach_metadata(
             request,
             result,
@@ -850,6 +1076,25 @@ class OrionRuntime:
 
         print("✓ Continuing directly to the next title")
         print("Display and recovery checkpoints retained")
+
+        nuvio_request = self._is_nuvio_request(request)
+        keepalive_ready = (
+            nuvio_request
+            and self._nuvio_keepalive_enabled()
+            and self._nuvio_keepalive_active()
+        )
+
+        # A different audio requirement may reset the Windows endpoint. Let
+        # that transition finish before opening a fresh silent stream.
+        if keepalive_ready and (
+            getattr(self, "_nuvio_keepalive_audio_format", None)
+            != str(getattr(request, "immersive_audio", None) or "").strip()
+        ):
+            self._stop_nuvio_keepalive()
+            keepalive_ready = False
+
+        if not nuvio_request:
+            self._stop_nuvio_keepalive()
 
         self.history.finish(
             None,
@@ -920,12 +1165,8 @@ class OrionRuntime:
 
             current = cinema_result.get("current")
             target = cinema_result.get("target")
-            source = str(
-                getattr(request, "source", "") or ""
-            )
-
             if (
-                source.startswith("Nuvio")
+                nuvio_request
                 and current is not None
                 and current == target
             ):
@@ -935,12 +1176,29 @@ class OrionRuntime:
                     None,
                 )
 
-                if callable(reconnect) and reconnect():
+                use_keepalive = (
+                    keepalive_ready
+                    and audio_control.get("status") != "failed"
+                    and audio_control.get("changed") is not True
+                )
+
+                if use_keepalive:
+                    cinema_result["audio_keepalive"] = True
+                    print(
+                        "✓ Nuvio audio kept active without changing the screen"
+                    )
+                elif callable(reconnect) and reconnect():
                     cinema_result["audio_reconnected"] = True
                     print("✓ HDMI audio link refreshed for the next title")
                 else:
                     cinema_result["audio_reconnected"] = False
                     print("✗ HDMI audio link could not be refreshed")
+
+            if nuvio_request and self._nuvio_keepalive_enabled():
+                if audio_control.get("changed") is True:
+                    self._restart_nuvio_keepalive(request)
+                elif not keepalive_ready:
+                    self._start_nuvio_keepalive(request)
 
         self.history.attach_metadata(
             request,
@@ -985,6 +1243,7 @@ class OrionRuntime:
     def stop_playback_session(self, reason="player"):
 
         print("✓ Playback stopped")
+        self._stop_nuvio_keepalive()
         self._stop_state_monitoring()
         self._record_history(
             "record_playback_stopped",
@@ -1006,22 +1265,44 @@ class OrionRuntime:
             )
         )
 
-        if checkpoint_was_pending:
+        display_intentionally_retained = False
 
+        restore_preference = getattr(
+            getattr(self, "media_manager", None),
+            "restore_desktop_enabled",
+            None,
+        )
+        keep_display = (
+            reason == "player"
+            and callable(restore_preference)
+            and restore_preference() is False
+        )
+
+        if checkpoint_was_pending and keep_display:
+            # Release only after normal playback. If clearing the
+            # checkpoint fails, restore instead so startup recovery
+            # never mistakes an intentional retained mode for a crash.
+            display_intentionally_retained = self.restore.release()
+            restored = (
+                True if display_intentionally_retained
+                else self.restore.restore()
+            )
+        elif checkpoint_was_pending:
             restored = self.restore.restore()
-
         else:
-
             restored = True
 
         self.display_checkpoint_ready = False
         self.player_managed_display = False
 
-        self._record_history(
-            "attach_display_restoration",
-            restored,
-            checkpoint_was_pending,
-        )
+        if display_intentionally_retained:
+            self._record_history("attach_display_retained")
+        else:
+            self._record_history(
+                "attach_display_restoration",
+                restored,
+                checkpoint_was_pending,
+            )
 
         audio_restored = True
         spatial_audio = getattr(
@@ -1063,7 +1344,11 @@ class OrionRuntime:
                 "The AVR recovery checkpoint was retained for the next StreamGaffer startup."
             )
 
-        if restored and checkpoint_was_pending:
+        if display_intentionally_retained:
+
+            print("✓ Playback display mode retained by Setup preference")
+
+        elif restored and checkpoint_was_pending:
 
             print(
                 "✓ Desktop display mode restored"
@@ -1119,7 +1404,9 @@ class OrionRuntime:
                 receiver_restored
             )
 
-        self.history.finish(restored)
+        self.history.finish(
+            None if display_intentionally_retained else restored
+        )
         self.engine.playback_stopped()
 
         self.clear_playback_requests()
@@ -1214,6 +1501,9 @@ class OrionRuntime:
 
         if startup_recovery["status"] == "active":
 
+            self.current_content_type = getattr(
+                startup_recovery["request"], "content_type", None
+            )
             cinema_active = self.resume_playback_session(
                 startup_recovery["request"]
             )
@@ -1241,55 +1531,15 @@ class OrionRuntime:
 
                     self.provider_stop_event.clear()
 
-                if (
-                    (
-                        playback["stopped"]
-                        or provider_stopped
-                    )
-                    and session_active
-                ):
-
-                    self.stop_playback_session()
-
-                    session_active = False
-                    cinema_active = False
-
-                elif (
-                    playback["started"]
-                    and not session_active
-                ):
-
-                    self.start_playback_session()
-
-                    session_active = True
-                    cinema_active = False
-
                 request = self.next_playback_request()
-
-                if request is not None:
-
-                    if not session_active:
-
-                        self.start_playback_session()
-
-                        session_active = True
-                        cinema_active = False
-
-                    if cinema_active:
-
-                        cinema_active = (
-                            self.continue_cinema_session(
-                                request
-                            )
-                        )
-
-                    else:
-
-                        cinema_active = (
-                            self.begin_cinema_session(
-                                request
-                            )
-                        )
+                session_active, cinema_active = self._advance_playback(
+                    playback,
+                    provider_stopped,
+                    request,
+                    session_active,
+                    cinema_active,
+                    time.monotonic(),
+                )
 
                 if session_active:
 
@@ -1325,6 +1575,8 @@ class OrionRuntime:
                 self.stop_playback_session(
                     reason="shutdown"
                 )
+
+            self._stop_nuvio_keepalive()
 
             self.clear_playback_requests()
             self.providers.reset()

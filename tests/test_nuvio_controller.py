@@ -140,6 +140,7 @@ with TemporaryDirectory() as directory:
         "1.1.22",
         "1.1.23",
         "1.1.24",
+        "1.1.25",
     }.issubset(NuvioController.SUPPORTED_TELEMETRY_VERSIONS)
 
     result = controller.launch()
@@ -187,6 +188,17 @@ with TemporaryDirectory() as directory:
     )
 
     print("✓ Existing Nuvio sessions are not duplicated")
+
+    configuration.write_text(
+        "java-options=-Djpackage.app-version=1.1.25\n",
+        encoding="utf-8",
+    )
+    tested_update = NuvioController(
+        executable=executable,
+        process_iter=lambda fields: [],
+    )
+    assert tested_update.status()["version"] == "1.1.25"
+    assert tested_update.status()["playback_detection"] is True
 
     configuration.write_text(
         "java-options=-Djpackage.app-version=9.9.9\n",

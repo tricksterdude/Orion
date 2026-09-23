@@ -372,5 +372,83 @@ with tempfile.TemporaryDirectory() as directory:
     print("✓ Original configuration restored after failure")
 
 
+with tempfile.TemporaryDirectory() as directory:
+
+    root = Path(directory)
+    services_path = root / "config" / "services.json"
+    backup_root = root / "backups"
+    plex = {
+        "name": "Plex",
+        "container": "plex",
+        "port": 32400,
+        "url": "http://localhost:32400",
+    }
+    radarr = {
+        "name": "Radarr",
+        "container": "radarr",
+        "port": 7878,
+        "url": "http://localhost:7878",
+    }
+    write_services(services_path, [plex, radarr])
+    registry = ServiceRegistry(
+        services_config=services_path,
+        backup_root=backup_root,
+    )
+
+    removed = registry.remove("plex")
+
+    assert removed["status"] == "removed"
+    assert removed["service"]["name"] == "Plex"
+    saved = json.loads(
+        services_path.read_text(encoding="utf-8")
+    )
+    assert saved["services"] == [radarr]
+
+    with zipfile.ZipFile(removed["backup"]) as archive:
+        backed_up = json.loads(
+            archive.read("orion/services.json").decode("utf-8")
+        )
+
+    assert backed_up["services"] == [plex, radarr]
+    assert registry.remove("plex")["status"] == "missing"
+    assert json.loads(
+        services_path.read_text(encoding="utf-8")
+    )["services"] == [radarr]
+
+    print("✓ Monitored service removed without touching the others")
+
+    original_text = services_path.read_text(encoding="utf-8")
+    real_write_atomic = registry._write_atomic
+    attempts = {"count": 0}
+
+    def fail_remove_write(path, text):
+
+        attempts["count"] += 1
+
+        if attempts["count"] == 1:
+
+            path.write_text(
+                "corrupt",
+                encoding="utf-8",
+            )
+            raise OSError(
+                "Simulated remove failure"
+            )
+
+        return real_write_atomic(path, text)
+
+    registry._write_atomic = fail_remove_write
+    failed = registry.remove("Radarr")
+    registry._write_atomic = real_write_atomic
+
+    assert failed["status"] == "failed"
+    assert (
+        services_path.read_text(encoding="utf-8")
+        == original_text
+    )
+
+    print("✓ Failed removal restores the service configuration")
+
+
 print()
 print("✓ Service registry test passed")

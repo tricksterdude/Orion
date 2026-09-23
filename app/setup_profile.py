@@ -28,6 +28,7 @@ from app.local_configuration import (
 )
 from app.audio.spatial_control import SoundVolumeTools
 from app.receivers.base import ReceiverConfigurationError
+from app.playback.grace import STOP_GRACE_FIELDS
 from app.receivers.manager import ReceiverManager
 from app.televisions.base import TelevisionConfigurationError
 from app.televisions.manager import TelevisionManager
@@ -287,13 +288,47 @@ class SetupProfileManager:
             "state_healing_enabled",
             False,
         )
+        nuvio_audio_keepalive = playback.get(
+            "nuvio_audio_keepalive_enabled",
+            False,
+        )
         if not all(
             isinstance(value, bool)
-            for value in (restore, state_healing)
+            for value in (
+                restore,
+                state_healing,
+                nuvio_audio_keepalive,
+            )
         ):
             raise SetupProfileError(
                 "The media profile contains invalid switches."
             )
+        grace_settings = {}
+        for field, (label, _default, maximum) in STOP_GRACE_FIELDS.items():
+            if field not in playback:
+                continue
+
+            value = playback[field]
+            if isinstance(value, bool):
+                raise SetupProfileError(
+                    f"{label} must be a whole number of seconds."
+                )
+            try:
+                parsed = int(value)
+            except (TypeError, ValueError, OverflowError):
+                raise SetupProfileError(
+                    f"{label} must be a whole number of seconds."
+                )
+            if str(value).strip() != str(parsed):
+                raise SetupProfileError(
+                    f"{label} must be a whole number of seconds."
+                )
+            if not 1 <= parsed <= maximum:
+                raise SetupProfileError(
+                    f"{label} must be between 1 and {maximum} seconds."
+                )
+            grace_settings[field] = parsed
+
 
         try:
             jellyfin_host = JellyfinController.validate_host(
@@ -556,7 +591,9 @@ class SetupProfileManager:
                     "Playback application",
                 ),
                 "restore_desktop_after_playback": restore,
+                "nuvio_audio_keepalive_enabled": nuvio_audio_keepalive,
                 "state_healing_enabled": state_healing,
+                **grace_settings,
                 "jellyfin_host": jellyfin_host,
                 "jellyfin_device_name": jellyfin_device_name,
                 "emby_host": emby_host,

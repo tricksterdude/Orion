@@ -107,6 +107,7 @@ def session_of(streams, item_id="item-1", **extra):
         "NowPlayingItem": {
             "Id": item_id,
             "Name": "A Movie",
+            "Type": "Movie",
             "Path": "/media/movies/a-movie.mkv",
             "MediaStreams": streams,
         },
@@ -178,6 +179,10 @@ request = requests[0]
 assert request.source == "Emby"
 assert request.playback_client == "Emby Theater"
 assert request.title == "A Movie"
+assert request.content_type == "movie"
+episode_session = session_of([video(), audio()])
+episode_session["NowPlayingItem"]["Type"] = "Episode"
+assert request_of(episode_session).content_type == "episode"
 assert request.filename == "/media/movies/a-movie.mkv"
 assert request.resolution == "3840x2160"
 assert request.fps == 23.976

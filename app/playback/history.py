@@ -405,6 +405,20 @@ class PlaybackHistory:
                 ),
             )
 
+        elif result.get("audio_keepalive") is True:
+
+            self._add_timeline_event(
+                "audio",
+                "success",
+                "Nuvio handover helper was active",
+                (
+                    "StreamGaffer's silent Windows sound helper was already "
+                    "active, so it left the display unchanged during the "
+                    "Nuvio handover. Audible sound still requires a real "
+                    "playback check."
+                ),
+            )
+
         elif result.get("audio_reconnected") is False:
 
             self._add_timeline_event(
@@ -575,6 +589,9 @@ class PlaybackHistory:
             ),
             "audio_reconnected": cinema_result.get(
                 "audio_reconnected"
+            ),
+            "audio_keepalive": cinema_result.get(
+                "audio_keepalive"
             ),
             "native_rate": cinema_result.get(
                 "native_rate"
@@ -919,6 +936,22 @@ class PlaybackHistory:
                     "AVR restoration not needed",
                     "StreamGaffer had not made a reversible AVR change.",
                 )
+
+    def attach_display_retained(self):
+
+        if self.current is None:
+            return
+
+        self._display_restoration_recorded = True
+        self._add_timeline_event(
+            "restoration",
+            "skipped",
+            "Playback display mode retained",
+            (
+                "Setup is configured to keep the playback display mode "
+                "after a normal stop. The recovery point was cleared."
+            ),
+        )
 
     def attach_display_restoration(self, restored, required):
 

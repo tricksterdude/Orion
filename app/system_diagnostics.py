@@ -1121,9 +1121,12 @@ class SystemDiagnostics:
             return self._check(
                 "services",
                 "Configured services",
-                "warning",
-                "No Docker services are configured in StreamGaffer.",
-                "Add the services StreamGaffer should monitor from the homepage.",
+                "healthy",
+                "Nothing is being monitored.",
+                (
+                    "Add a service from Operations when "
+                    "StreamGaffer should watch one."
+                ),
             )
 
         if healthy != total:

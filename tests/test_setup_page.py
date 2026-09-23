@@ -37,6 +37,7 @@ PROFILE = {
         "playback": {
             "player": "Stremio",
             "restore_desktop_after_playback": True,
+            "nuvio_audio_keepalive_enabled": False,
             "state_healing_enabled": True,
         },
     },
@@ -322,6 +323,11 @@ try:
     assert "120 Hz" in page
     assert "Native — derived from stream FPS" in page
     assert 'id="display-refresh-guidance"' in page
+    assert 'name="episode_stop_grace_seconds"' in page
+    assert 'name="movie_stop_grace_seconds"' in page
+    assert 'name="unknown_stop_grace_seconds"' in page
+    assert 'name="nuvio_audio_keepalive_enabled"' in page
+    assert "Try flicker-free Nuvio episode changes" in page
     assert page.count(
         'class="desktop-refresh-guidance-value">120</span>'
     ) == 2
@@ -395,6 +401,31 @@ try:
     assert 'name="preferred_provider"' in page
     assert 'name="backup_provider"' in page
     assert routes.settings_management_token in page
+    assert "Delete AIOStreams?" in page
+    assert 'action="/services/aiostreams/forget"' in page
+    assert routes.monitored_service_token in page
+    playback = manager.profile["media"]["playback"]
+    original_plex_host = playback.get("plex_host", "")
+    original_plex_device = playback.get(
+        "plex_device_name",
+        "",
+    )
+    original_providers = list(manager.profile["providers"])
+    playback["plex_host"] = "192.168.1.43:32400"
+    playback["plex_device_name"] = "Chrome"
+    manager.profile["providers"] = (
+        original_providers + ["Plex"]
+    )
+    plex_page = client.get("/setup").get_data(as_text=True)
+    playback["plex_host"] = original_plex_host
+    playback["plex_device_name"] = original_plex_device
+    manager.profile["providers"] = original_providers
+    assert "Delete Plex?" in plex_page
+    assert 'form="forget-connection-plex"' in plex_page
+    assert 'id="forget-connection-plex"' in plex_page
+    assert (
+        "Delete Plex?"
+    ) in plex_page
     assert "no-store" in response.headers["Cache-Control"]
 
     print("✓ Setup page shows current and detected configuration")
@@ -445,6 +476,10 @@ try:
         "desktop_refresh_rate": "120",
         "hdr": "on",
         "restore_desktop": "on",
+        "nuvio_audio_keepalive_enabled": "on",
+        "episode_stop_grace_seconds": "45",
+        "movie_stop_grace_seconds": "7",
+        "unknown_stop_grace_seconds": "20",
         "state_healing_enabled": "on",
         "player": "Stremio",
         "receiver": "AVR",
@@ -495,6 +530,12 @@ try:
     assert manager.saved["media"]["display"][
         "desktop_refresh_rate"
     ] == "120"
+    assert manager.saved["media"]["playback"]["episode_stop_grace_seconds"] == "45"
+    assert manager.saved["media"]["playback"]["movie_stop_grace_seconds"] == "7"
+    assert manager.saved["media"]["playback"]["unknown_stop_grace_seconds"] == "20"
+    assert manager.saved["media"]["playback"][
+        "nuvio_audio_keepalive_enabled"
+    ] is True
     first_profile_id = manager.saved["media"][
         "active_display_profile_id"
     ]

@@ -110,8 +110,10 @@ version numbers.
   listening-mode label when network monitoring is configured
 - ✅ Show live mismatch guidance and open the supported Windows sound
   settings page from a protected StreamGaffer action
-- ✅ Offer opt-in Atmos/DTS:X switching through separately installed NirSoft
-  helpers, with exact-GUID verification and crash-safe restoration
+- ✅ Offer opt-in automatic Atmos/DTS-family Windows output switching through
+  separately installed NirSoft helpers, with exact-GUID verification and
+  crash-safe restoration; selected DTS and DTS-HD tracks use the DTS:X Windows
+  setting without being mislabelled as DTS:X source content
 - Keep guided mode as the portable default because Microsoft does not publish
   a supported application setter for the endpoint spatial format
 

@@ -26,6 +26,12 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 - Diagnostics shows an **Automatic spatial-audio switching** row only when
   Automatic mode is actually turned on, confirming its tools are installed
   or naming them if missing. Guided mode adds no row.
+- An optional, off-by-default Nuvio audio handover helper can keep the HDMI
+  sound path active across a same-rate next-episode transition without the
+  usual display reconnect. It falls back to the previous reconnect when the
+  helper is unavailable or the audio format changes. A live Nuvio episode
+  handover had uninterrupted picture and sound; final stop restored the
+  desktop and ordinary audio.
 - Guided spatial-audio mode is now proactive instead of silent. As soon as
   StreamGaffer can name a title's immersive format, it recommends the
   matching Windows Sound setting up front: a homepage line (with the
@@ -42,6 +48,15 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Changed
 
+- Automatic spatial-audio switching now selects Windows DTS:X for a selected
+  DTS codec, including DTS-HD Master Audio, not only tracks labelled DTS:X.
+  The same-file Nuvio test confirmed audible DTS-HD MA and plain DTS tracks
+  with the Denon showing DTS:X Master Audio; both restored the prior Atmos
+  setting and 120 Hz desktop afterward. This does not prove untouched
+  bitstream passthrough or DTS:X objects in the source.
+- Nuvio Desktop 1.1.25 is included in the verified playback-event allowlist.
+- Configurable playback-stop grace periods keep brief Nuvio episode gaps from
+  ending the cinema session, while confirmed stops still restore the desktop.
 - Settings' Plex token hint links Plex's own "Finding an authentication
   token" support article, the same way the TMDb key field already links
   TMDb's key page. (TMDb, Jellyfin, Emby and Kodi already explained what

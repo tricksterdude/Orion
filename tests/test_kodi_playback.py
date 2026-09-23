@@ -66,6 +66,7 @@ ATMOS_FILE = "C:\\Media\\Movies\\a-movie.mkv"
 DIRECT_PAYLOAD = {
     "item": {
         "title": "A Movie",
+        "type": "movie",
         "file": ATMOS_FILE,
     },
     "properties": {
@@ -145,6 +146,10 @@ assert probe.calls == [ATMOS_FILE]
 assert request.source == "Kodi"
 assert request.playback_client == "Kodi"
 assert request.title == "A Movie"
+assert request.content_type == "movie"
+assert KodiPlaybackProvider._request_from_technical(
+    "Episode", ATMOS_TECHNICAL, content_type="episode"
+).content_type == "episode"
 assert request.filename == ATMOS_FILE
 assert request.resolution == "3840x2160"
 assert request.fps == 23.976

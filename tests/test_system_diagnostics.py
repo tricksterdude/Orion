@@ -706,6 +706,25 @@ try:
 
     print("✓ Offline configured services produce a warning")
 
+    empty_snapshot = diagnostics.run(
+        services=[],
+        force=True,
+    )
+    empty_check = next(
+        check
+        for check in empty_snapshot["checks"]
+        if check["id"] == "services"
+    )
+
+    assert empty_check["status"] == "healthy"
+    assert empty_check["summary"] == (
+        "Nothing is being monitored."
+    )
+    assert "warning" != empty_check["status"]
+    assert "action_required" != empty_check["status"]
+
+    print("✓ An empty service list is not reported as a failure")
+
     broken_stremio = build_diagnostics(
         root,
         stremio=FakeStremio(

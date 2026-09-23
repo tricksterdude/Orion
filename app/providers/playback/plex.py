@@ -246,6 +246,11 @@ class PlexPlaybackProvider(PlaybackProvider):
 
         return PlaybackRequest(
             title=session.get("title"),
+            content_type=(
+                session.get("type")
+                if session.get("type") in {"movie", "episode"}
+                else None
+            ),
             filename=part.get("file"),
             resolution=resolution,
             # Confirmed live: Media.videoFrameRate is a coarse text

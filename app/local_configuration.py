@@ -60,7 +60,11 @@ class LocalConfiguration:
                 "playback": {
                     "player": "Stremio",
                     "restore_desktop_after_playback": True,
+                    "nuvio_audio_keepalive_enabled": False,
                     "state_healing_enabled": False,
+                    "episode_stop_grace_seconds": 30,
+                    "movie_stop_grace_seconds": 5,
+                    "unknown_stop_grace_seconds": 8,
                     "jellyfin_host": "",
                     "jellyfin_device_name": "",
                     "emby_host": "",

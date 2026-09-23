@@ -44,6 +44,7 @@ def wait_for(predicate, timeout=2):
 
 DIRECT_SESSION = {
     "title": "A Movie",
+    "type": "movie",
     "sessionKey": "1",
     "Player": {"product": "Plex Web", "device": "Chrome"},
     "Media": [
@@ -115,6 +116,10 @@ request = requests[0]
 assert request.source == "Plex"
 assert request.playback_client == "Plex Web"
 assert request.title == "A Movie"
+assert request.content_type == "movie"
+assert PlexPlaybackProvider._request_from_session({
+    **DIRECT_SESSION, "type": "episode"
+}).content_type == "episode"
 assert request.resolution == "3840x2160"
 assert request.fps == 23.976
 assert request.hdr is True

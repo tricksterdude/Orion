@@ -692,5 +692,47 @@ with TemporaryDirectory() as directory:
 
     print("✓ Corrupt saved results fail closed")
 
+with TemporaryDirectory() as directory:
+
+    from app.system_diagnostics import SystemDiagnostics
+
+    class EmptyServiceDiagnostics:
+
+        def run(self, services=None, force=False):
+
+            diagnostics = object.__new__(SystemDiagnostics)
+            check = SystemDiagnostics._service_check(
+                diagnostics,
+                [] if services is None else services,
+            )
+            return {"checks": [check]}
+
+    empty_profile = FakeProfile()
+    empty_profile.profile["services"] = []
+    empty_checkup = CinemaCheckup(
+        diagnostics=EmptyServiceDiagnostics(),
+        setup_profile=empty_profile,
+        display=FakeDisplay(),
+        display_recovery=FakeDisplayRecovery(),
+        spatial_audio=FakeSpatialAudio(),
+        history=FakeHistory(),
+        nuvio=FakeNuvio(),
+        path=Path(directory) / "cinema_checkup.json",
+    )
+    empty_result = empty_checkup.run(services=[])
+    empty_services = find_check(empty_result, "services")
+
+    assert empty_services["status"] == "healthy"
+    assert empty_services["summary"] == (
+        "Nothing is being monitored."
+    )
+    assert not any(
+        check["id"] == "services"
+        and check["status"] in {"warning", "action_required"}
+        for check in empty_result["checks"]
+    )
+
+    print("✓ Cinema Checkup does not alert when nothing is monitored")
+
 print()
 print("✓ Cinema Checkup test passed")
