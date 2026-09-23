@@ -261,7 +261,12 @@ class VlcController:
             # a genuine video stream is ever treated as cinema playback.
             return None
 
-        item = self._current_playlist_item(status.get("id"))
+        # VLC's status.json names the currently playing playlist item
+        # "currentplid", not "id" - confirmed against a real running
+        # VLC 3.0.23 instance.
+        item = self._current_playlist_item(
+            status.get("currentplid")
+        )
 
         if item is None:
             return None

@@ -401,7 +401,7 @@ class PlaybackHistory:
                 "HDMI audio link refreshed",
                 (
                     "StreamGaffer refreshed the display audio link during the "
-                    "Nuvio handover."
+                    "playback handover."
                 ),
             )
 
@@ -427,7 +427,7 @@ class PlaybackHistory:
                 "HDMI audio refresh was not confirmed",
                 (
                     "StreamGaffer could not confirm the display audio refresh "
-                    "during the Nuvio handover."
+                    "during the playback handover."
                 ),
             )
 

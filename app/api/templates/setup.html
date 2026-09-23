@@ -1503,6 +1503,20 @@
                                 switching, so StreamGaffer always switches
                                 the display for VLC.
                             </p>
+                            <p class="hint">
+                                <strong>Known limitation:</strong> VLC's
+                                own interface never tells StreamGaffer
+                                which audio track is currently playing, so
+                                switching tracks mid-file (for example
+                                Dolby to DTS) is invisible to it - the
+                                display/audio report keeps showing the
+                                file's own default track, and the
+                                automatic sound reconnect after a format
+                                change will not fire. For an accurate
+                                report, leave the file on its own default
+                                audio track rather than switching during
+                                playback.
+                            </p>
                             {% if playback_connections.vlc.configured %}
                                 <button
                                     class="remove"
@@ -1512,6 +1526,61 @@
                                     Delete
                                 </button>
                             {% endif %}
+                        </div>
+                        <div class="field-full">
+                            <label for="mpc-hc-port">
+                                MPC-HC web-interface port
+                            </label>
+                            <input
+                                id="mpc-hc-port"
+                                name="mpc_hc_port"
+                                type="number"
+                                min="1"
+                                max="65535"
+                                value="{{ profile.media.playback.mpc_hc_port }}"
+                            >
+                            <p class="hint">
+                                Needed only if MPC-HC is selected above.
+                                In MPC-HC, open Options &rarr; Player &rarr;
+                                Web Interface, turn on its web interface,
+                                keep the same port (normally 13579), and turn
+                                on the option that restricts it to localhost.
+                                StreamGaffer connects only through this PC;
+                                no network address or password is used.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="mpc_hc_display_refresh_managed"
+                                    {% if profile.media.playback.mpc_hc_display_refresh_managed %}checked{% endif %}
+                                >
+                                MPC-HC or madVR changes the display refresh rate
+                            </label>
+                            <p class="hint">
+                                Leave this off unless MPC-HC or madVR is
+                                already configured to switch refresh rate.
+                                When on, StreamGaffer observes playback but
+                                does not make a competing display change.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="mpc_hc_audio_passthrough"
+                                    {% if profile.media.playback.mpc_hc_audio_passthrough %}checked{% endif %}
+                                >
+                                MPC-HC sends compressed audio directly to the receiver
+                            </label>
+                            <p class="hint">
+                                Turn this on only when LAV Audio or another
+                                MPC-HC audio filter is configured for HDMI
+                                bitstreaming. StreamGaffer then leaves the
+                                Windows spatial-audio setting alone. This is
+                                separate from display switching.
+                            </p>
                         </div>
                         <div class="field-full">
                             <label class="choice">

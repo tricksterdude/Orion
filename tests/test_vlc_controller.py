@@ -163,7 +163,7 @@ audio_only_session = FakeSession(
             200,
             {
                 "state": "playing",
-                "id": 3,
+                "currentplid": 3,
                 "information": {
                     "category": {
                         "meta": {"title": "A Song"},
@@ -191,7 +191,7 @@ video_status = FakeResponse(
     200,
     {
         "state": "playing",
-        "id": 7,
+        "currentplid": 7,
         "information": {
             "category": {
                 "meta": {"title": "A Movie"},
@@ -248,7 +248,7 @@ network_status = FakeResponse(
     200,
     {
         "state": "playing",
-        "id": 9,
+        "currentplid": 9,
         "information": {
             "category": {
                 "meta": {"title": "A Stream"},
