@@ -39,10 +39,16 @@ class MpcBeController:
         self,
         configuration=None,
         session=None,
+        slave_session=None,
     ):
 
         self.configuration = configuration or local_configuration
         self.session = session or requests
+        # Optional: a connected MpcBeSlaveSession (see
+        # app/mpc_be_slave_client.py) supplies the selected audio track
+        # variables.html has never had. None here means "no slave session"
+        # - now_playing() behaves exactly as it always has.
+        self.slave_session = slave_session
 
     @classmethod
     def validate_port(cls, value):
@@ -173,13 +179,27 @@ class MpcBeController:
 
         settings = self._playback_settings()
 
+        # variables.html itself has no selected-audio-track field
+        # (confirmed in source, see docs/mpc-be.md). A connected slave
+        # session (app/mpc_be_slave_client.py) is a separate, optional
+        # channel that can supply it; without one, this stays None/None,
+        # the same as before this existed.
+        audio_index, audio_name = None, None
+
+        if self.slave_session is not None and self.slave_session.is_connected():
+            try:
+                audio_index, audio_name = (
+                    self.slave_session.selected_audio_track()
+                )
+            except Exception:
+                audio_index, audio_name = None, None
+
         return {
             "file": fields.get("file") or None,
             "path": path,
-            # MPC-BE has no selected-audio-track field at all (confirmed in
-            # source, see docs/mpc-be.md) - unlike MPC-HC/mpv, there is no
-            # index or name to report here.
             "hdr": fields.get("hdr"),
+            "selected_audio_index": audio_index,
+            "selected_audio_name": audio_name,
             "display_refresh_managed": settings[
                 "display_refresh_managed"
             ],

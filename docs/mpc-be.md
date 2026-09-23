@@ -95,6 +95,11 @@ Consequences, following directly from the source (not yet confirmed live):
 This is documented in StreamGaffer's Setup and Settings pages next to the
 MPC-BE fields, not just here.
 
+**Update, 23 September 2026 (later the same night):** this gap turned out to
+be closeable, not permanent - see "A second interface: the WM_COPYDATA
+audio-track getter" near the end of this document. The summary above stays
+correct for `variables.html` itself; it is no longer the whole picture.
+
 ## Display and audio ownership
 
 `variables.html` does not report whether MPC-BE or madVR is configured to
@@ -250,3 +255,113 @@ No installer build is part of this milestone.
   Codex's/another Claude session's review - this PR does not merge on CI
   passing alone, and stays open for that review regardless of this live
   result.
+
+## A second interface: the WM_COPYDATA audio-track getter
+
+Richard asked whether the "no audio-track information whatsoever" limitation
+above was really unsolvable, or whether it deserved the same kind of second
+look Codex gave PotPlayer (which turned out to have an unofficial local
+getter channel beyond its obvious HTTP-ish surface). It was worth a second
+look, and this time the answer is genuinely better than PotPlayer's: MPC-BE
+has one.
+
+**What it is.** MPC-BE ships its own unofficial remote-control API,
+`src/apps/mplayerc/mpcapi.h` in `Aleksoid1978/MPC-BE` (read directly from
+that source, the same discipline as everything else in this document) - a
+`WM_COPYDATA`-based Windows message protocol, separate from `variables.html`
+and the web server entirely. It includes `CMD_GETAUDIOTRACKS`, which MPC-BE
+answers with `CMD_LISTAUDIOTRACKS`: every audio track's name, plus which one
+is currently active. That is a genuine getter for exactly the fact
+`variables.html` has never had.
+
+**The catch, and it's a real one.** This channel is not "poll an
+already-running MPC-BE" the way `variables.html` is. Per `mpcapi.h`'s own
+documentation, MPC-BE must be *launched* with `/slave <hwnd>` on its command
+line, where `<hwnd>` is a window handle a host process already owns; MPC-BE
+then sends that window a `CMD_CONNECT` handshake with its own handle, and
+only after that will it answer `CMD_GETAUDIOTRACKS`. There is no way to
+attach this channel to an MPC-BE window that's already open - the community
+`unifiedremote/MPC-BE-Remote` project, for comparison, does not use this API
+at all; it sends plain `WM_COMMAND` menu-shortcut codes to whatever MPC-BE
+window it finds, which is control-only and was never going to answer a
+"what's selected" question either way.
+
+So this closes the audio-track gap only for an MPC-BE process StreamGaffer
+itself starts in slave mode - not for an MPC-BE window Richard opens the
+ordinary way (double-clicking a file, a shortcut, Kodi's external-player
+hand-off, etc.). Those keep exactly today's behaviour: `variables.html`
+detection, no selected-track information, nothing about this branch changes
+that path at all.
+
+**What this branch adds**, on top of PR #131's already-merged-ready work
+(merged into this branch's history, not into #131 itself):
+
+- `app/mpc_be_slave_client.py` - the protocol constants (read from
+  `mpcapi.h`), pure payload parsing (`parse_audio_tracks`,
+  `selected_audio_track`), and `MpcBeSlaveSession`, a Win32
+  message-only-window client built with `ctypes` (the same convention
+  `app/nuvio_controller.py` already uses, no new dependency). It launches
+  MPC-BE with `/slave <hwnd>`, waits for the `CMD_CONNECT` handshake, and can
+  then ask `CMD_GETAUDIOTRACKS` and parse the reply.
+- `MpcBeController` gained an optional `slave_session` constructor argument.
+  With none supplied (the default, and every existing call site), behaviour
+  is completely unchanged. When a connected session is supplied,
+  `now_playing()` folds in `selected_audio_index`/`selected_audio_name`.
+- `MpcBePlaybackProvider` now mirrors `MpcHcPlaybackProvider` exactly: it
+  keys on `(path, selected_audio_index)` instead of `path` alone, adds the
+  same free-text `_audio_codec_hint()` matcher, and passes
+  `audio_index`/`audio_codec` into `KodiProbe.analyse()`. A mid-file track
+  switch is now detectable the same way MPC-HC's already is - but only for a
+  slave-launched instance.
+- `tests/test_mpc_be_slave_client.py` - full coverage of the protocol
+  constants and payload parsing (the part that's genuinely verifiable
+  without a live Windows message loop): normal track lists, the `-1`/`-2`
+  no-tracks/no-file sentinels, an out-of-range or malformed active index,
+  and the default MPC-BE x64/x86 install-path lookup.
+- `tests/test_mpc_be_controller.py` / `tests/test_mpc_be_playback.py` -
+  extended with a connected slave session, a not-yet-connected one, and one
+  that raises, confirming ordinary playback detection never breaks because
+  of this.
+
+**What is deliberately not built yet:** a Setup/UI "launch MPC-BE" button
+(mirroring MPC-HC's) that would actually start a slave-mode session in
+normal use. PR #131 documented that MPC-BE has no launch button at all,
+by design, out of scope for that PR - wiring one up is real additional
+surface (routes, `player_capabilities.py`, templates) better done once the
+core WM_COPYDATA mechanism is proven to actually work at all.
+
+## What is NOT yet verified about the WM_COPYDATA piece
+
+Unlike everything else in this document, this part has **not** been tested
+against a real MPC-BE process - it was built and reasoned through late at
+night while Richard was going to bed, deliberately without claiming it
+works. Everything below still needs a real, controlled test before this is
+anything more than "should work, built from the documented protocol":
+
+1. Does `MpcBeSlaveSession.connect()` actually receive MPC-BE's `CMD_CONNECT`
+   handshake after launching it with `/slave <hwnd>`? This depends on
+   Windows delivering `WM_COPYDATA` correctly to a message-only
+   (`HWND_MESSAGE`) window pumped from a background thread - a standard
+   pattern, but unverified here specifically.
+2. Does `CMD_GETAUDIOTRACKS` / `CMD_LISTAUDIOTRACKS` round-trip correctly
+   against a real file with multiple audio tracks, and does the active index
+   MPC-BE reports actually match the track that's really selected?
+3. Does switching MPC-BE's audio track mid-file (the same live test already
+   done for MPC-HC and confirmed absent for MPC-BE's `variables.html`) now
+   get picked up and trigger the same-rate HDMI audio reconnect?
+4. Does a slave-launched MPC-BE process behave normally in every other way -
+   does `/slave` change anything about playback, the UI, or its own
+   `variables.html` web interface, which StreamGaffer's already-proven
+   detection path also still needs to work?
+5. What happens if MPC-BE is already running normally (not slave-launched)
+   when this is tried - does `connect()` fail cleanly (it should refuse to
+   launch a second instance, or simply time out waiting for a handshake that
+   will never come), or does something worse happen?
+6. Elevation/UIPI: if MPC-BE ever runs elevated and StreamGaffer does not (or
+   vice versa), Windows blocks cross-privilege `WM_COPYDATA` silently. Not
+   yet checked either way.
+
+None of this has been exercised on real hardware. Until it has, treat this
+section as a documented, tested-as-far-as-possible-without-a-Windows-GUI
+research result, not a finished feature - the same bar this project has held
+every other player integration to before calling it live-verified.

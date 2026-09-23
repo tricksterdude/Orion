@@ -36,9 +36,9 @@ class FakeProbe:
         self.error = error
         self.calls = []
 
-    def analyse(self, filename):
+    def analyse(self, filename, audio_index=None, audio_codec=None):
 
-        self.calls.append(filename)
+        self.calls.append((filename, audio_index, audio_codec))
 
         if self.error is not None:
             raise self.error
@@ -90,6 +90,8 @@ PLAYING = {
     "file": "Film.mkv",
     "path": FILE,
     "hdr": "HDR",
+    "selected_audio_index": None,
+    "selected_audio_name": None,
     "display_refresh_managed": True,
     "audio_passthrough": True,
 }
@@ -114,7 +116,7 @@ controller.payload = dict(PLAYING)
 assert wait_for(lambda: len(requests) == 1)
 request = requests[0]
 
-assert probe.calls == [FILE]
+assert probe.calls == [(FILE, None, None)]
 assert request.source == "MPC-BE"
 assert request.playback_client == "MPC-BE"
 assert request.title == "Film.mkv"
@@ -129,14 +131,27 @@ assert request.display_refresh_managed is True
 assert request.audio_passthrough is True
 
 print(
-    "✓ MPC-BE's real file is analysed with FFprobe; there is no "
-    "selected-audio-track hint to pass in, unlike MPC-HC"
+    "✓ MPC-BE's real file is analysed with FFprobe; with no slave "
+    "session connected there is no selected-audio-track hint to pass in"
 )
 
 time.sleep(0.05)
 assert len(requests) == 1
 
 print("✓ An unchanged file path does not refresh the metadata again")
+
+controller.payload = {
+    **PLAYING,
+    "selected_audio_index": 1,
+    "selected_audio_name": "TrueHD Atmos 7.1",
+}
+assert wait_for(lambda: len(requests) == 2)
+assert probe.calls[-1] == (FILE, 1, "truehd")
+
+print(
+    "✓ A slave session reporting a changed selected audio track refreshes "
+    "the metadata, the same as MPC-HC already does"
+)
 
 controller.payload = None
 assert wait_for(lambda: stops == [True])

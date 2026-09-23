@@ -1,3 +1,4 @@
+import re
 import threading
 
 from app.api.models import PlaybackRequest
@@ -27,10 +28,11 @@ class MpcBePlaybackProvider(PlaybackProvider):
         self.controller = controller or MpcBeController()
         # MPC-BE, like MPC-HC, hands StreamGaffer the genuine local file
         # path, so the same local-file probe supplies frame rate, colour
-        # metadata and codec details. Unlike MPC-HC, there is no selected
-        # audio-track index to pass in - variables.html has no audio-track
-        # field at all (see docs/mpc-be.md) - so KodiProbe always analyses
-        # the file's own default audio track here.
+        # metadata and codec details. A selected audio-track index/name is
+        # only available when the controller has a connected slave session
+        # (see app/mpc_be_slave_client.py); without one this stays
+        # None/None and KodiProbe analyses the file's own default track,
+        # exactly as before that existed.
         self.probe = probe or KodiProbe()
         self.poll_seconds = (
             self.POLL_SECONDS
@@ -39,7 +41,7 @@ class MpcBePlaybackProvider(PlaybackProvider):
         )
         self._thread = None
         self._stop_event = threading.Event()
-        self._playing_path = None
+        self._playing_key = None
 
     def is_available(self):
 
@@ -72,7 +74,7 @@ class MpcBePlaybackProvider(PlaybackProvider):
 
     def reset(self):
 
-        self._playing_path = None
+        self._playing_key = None
 
     def _wait(self):
 
@@ -86,16 +88,23 @@ class MpcBePlaybackProvider(PlaybackProvider):
             except Exception:
                 payload = None
 
-            path = payload.get("path") if payload else None
+            key = (
+                (
+                    payload.get("path"),
+                    payload.get("selected_audio_index"),
+                )
+                if payload
+                else None
+            )
 
-            if path is None and self._playing_path is not None:
-                self._playing_path = None
+            if key is None and self._playing_key is not None:
+                self._playing_key = None
 
                 if self.on_stopped is not None:
                     self.on_stopped()
 
-            elif path is not None and path != self._playing_path:
-                self._playing_path = path
+            elif key is not None and key != self._playing_key:
+                self._playing_key = key
 
                 try:
                     request = self._request_from_payload(payload)
@@ -126,13 +135,45 @@ class MpcBePlaybackProvider(PlaybackProvider):
 
         return False, None
 
+    @staticmethod
+    def _audio_codec_hint(label):
+
+        # Mirrors MpcHcPlaybackProvider's own hint - MPC-BE's slave-session
+        # track names are free-text labels MPC-BE builds itself, not a
+        # fixed enum, the same shape MPC-HC's JSON status already returns.
+        text = str(label or "").casefold()
+        patterns = (
+            (r"\b(?:dts|dca)\b", "dts"),
+            (r"\b(?:truehd|true hd)\b", "truehd"),
+            (r"\b(?:e-?ac-?3|dd\+)\b", "eac3"),
+            (r"\b(?:ac-?3|dolby digital)\b", "ac3"),
+            (r"\baac\b", "aac"),
+            (r"\bflac\b", "flac"),
+            (r"\bopus\b", "opus"),
+            (r"\bvorbis\b", "vorbis"),
+            (r"\bmp3\b", "mp3"),
+            (r"\bpcm\b", "pcm"),
+        )
+
+        for pattern, codec in patterns:
+            if re.search(pattern, text):
+                return codec
+
+        return None
+
     def _request_from_payload(self, payload):
 
         path = payload.get("path")
         title = payload.get("file") or path
 
         try:
-            technical = self.probe.analyse(path)
+            technical = self.probe.analyse(
+                path,
+                audio_index=payload.get("selected_audio_index"),
+                audio_codec=self._audio_codec_hint(
+                    payload.get("selected_audio_name")
+                ),
+            )
         except Exception:
             technical = None
 
