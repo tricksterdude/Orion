@@ -78,6 +78,11 @@ Select **PotPlayer** under playback monitoring in Setup. Keep exactly one
 non-elevated PotPlayer x64 instance open in the same signed-in Windows session
 as StreamGaffer.
 
+When PotPlayer is selected, Diagnostics shows whether getter-only monitoring is
+ready. An unverified build, ambiguous process/window, privilege mismatch or
+unavailable instance is reported as action required without exposing media
+paths. No PotPlayer row appears when the provider is not selected.
+
 The two ownership switches are independent and off by default:
 
 - enable **PotPlayer changes the display refresh rate** only if PotPlayer
@@ -130,6 +135,9 @@ Observed on PotPlayer x64 `26.08.19.0`, runtime `1.7.23122.0`, class
   callback after the validation harness stopped playback. This follow-up found
   and fixed a runtime integration gap so PotPlayer's explicit display and HDMI
   audio ownership switches now use the established MPC-HC safety paths.
+- with PotPlayer selected, the production Diagnostics integration reported
+  Healthy through the real getter protocol without exposing the media path.
+
 The one-off Play/Pause/Stop controls used to create live states belonged only to
 the controlled validation harness. They are not present in StreamGaffer's
 controller or provider.

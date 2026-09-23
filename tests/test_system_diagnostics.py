@@ -49,6 +49,33 @@ class FakeStremio:
         }
 
 
+class FakePotPlayer:
+
+    def __init__(self, **status):
+
+        self.status_value = status
+        self.status_calls = 0
+
+    def status(self):
+
+        self.status_calls += 1
+        return self.status_value
+
+
+class FakeConfiguration:
+
+    def __init__(self, providers=None):
+
+        self.providers = list(providers or [])
+
+    def read(self, kind):
+
+        assert kind == "providers"
+        return {
+            "providers": list(self.providers),
+        }
+
+
 class FakeDisplay:
 
     def current_mode(self):
@@ -264,6 +291,8 @@ def build_diagnostics(
     command_runner=None,
     processes=None,
     stremio=None,
+    potplayer=None,
+    configuration=None,
     audio_output=None,
     receiver_manager=None,
     television_manager=None,
@@ -308,6 +337,12 @@ def build_diagnostics(
         ),
         stremio_controller=(
             stremio or FakeStremio()
+        ),
+        potplayer_controller=(
+            potplayer or FakePotPlayer(ready=False)
+        ),
+        configuration=(
+            configuration or FakeConfiguration()
         ),
         clock=clock,
     )
@@ -744,6 +779,72 @@ try:
     )
 
     print("✓ Stremio opened without detection is identified")
+
+    disabled_potplayer = FakePotPlayer(ready=True)
+    disabled_potplayer_snapshot = build_diagnostics(
+        root,
+        potplayer=disabled_potplayer,
+    ).run(services=services)
+
+    assert disabled_potplayer.status_calls == 0
+    assert not any(
+        check["id"] == "potplayer"
+        for check in disabled_potplayer_snapshot["checks"]
+    )
+
+    print("✓ PotPlayer diagnostics stay hidden when not selected")
+
+    ready_potplayer = FakePotPlayer(
+        ready=True,
+        message="PotPlayer getter-only monitoring is ready.",
+    )
+    ready_potplayer_snapshot = build_diagnostics(
+        root,
+        potplayer=ready_potplayer,
+        configuration=FakeConfiguration(["PotPlayer"]),
+    ).run(services=services)
+    ready_potplayer_check = next(
+        check
+        for check in ready_potplayer_snapshot["checks"]
+        if check["id"] == "potplayer"
+    )
+
+    assert ready_potplayer.status_calls == 1
+    assert ready_potplayer_check["status"] == "healthy"
+    assert ready_potplayer_check["summary"] == (
+        "PotPlayer getter-only playback monitoring is ready."
+    )
+
+    unavailable_potplayer = FakePotPlayer(
+        ready=False,
+        message=(
+            "This PotPlayer build has not been verified "
+            "for safe monitoring."
+        ),
+    )
+    unavailable_potplayer_snapshot = build_diagnostics(
+        root,
+        potplayer=unavailable_potplayer,
+        configuration=FakeConfiguration(["PotPlayer"]),
+    ).run(services=services)
+    unavailable_potplayer_check = next(
+        check
+        for check in unavailable_potplayer_snapshot["checks"]
+        if check["id"] == "potplayer"
+    )
+
+    assert unavailable_potplayer.status_calls == 1
+    assert (
+        unavailable_potplayer_check["status"]
+        == "action_required"
+    )
+    assert (
+        unavailable_potplayer_check["summary"]
+        == "This PotPlayer build has not been verified for safe monitoring."
+    )
+    assert unavailable_potplayer_snapshot["status"] == "action_required"
+
+    print("✓ Selected PotPlayer readiness is surfaced fail-closed")
 
     now = [100.0]
     cache_runner = CommandRunner()
