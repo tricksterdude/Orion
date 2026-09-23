@@ -215,6 +215,14 @@
             justify-content: flex-end;
             flex-wrap: wrap;
             gap: 12px;
+            /* Its own children (.open-button etc.) already refuse to
+               shrink (flex: 0 0 auto), but without this the container
+               itself could still be squeezed narrower than they need by
+               .actions' space-between layout, pushing a button visually
+               outside its own container and on top of .actions-note's
+               text instead of wrapping onto its own line - confirmed
+               live on /services/aiostreams at desktop width. */
+            flex-shrink: 0;
         }
 
         .service-control-form {
