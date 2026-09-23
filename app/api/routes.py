@@ -1395,6 +1395,9 @@ def setup_route():
             television_adapters=TelevisionManager.options(),
             television_paired=_television_paired(),
             spatial_audio_setup=spatial_audio_controller.status(),
+            spatial_audio_tools_folders=(
+                spatial_audio_controller.tools.folder_paths()
+            ),
             settings_management_token=(
                 settings_management_token
             ),
@@ -1413,6 +1416,26 @@ def setup_route():
     )
 
     return response
+
+
+@home.post("/setup/tools-folder/open")
+def setup_tools_folder_open_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    result = spatial_audio_controller.tools.open_tools_folder()
+
+    return redirect(
+        url_for(
+            "home.setup_route",
+            setup_status="opened" if result["ok"] else "failed",
+            setup_message=result["message"],
+        )
+    )
 
 
 @home.post("/setup/save")

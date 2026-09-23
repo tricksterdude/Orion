@@ -12,6 +12,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- Setup shows the real, resolved per-user folders for the two optional
+  NirSoft tools instead of a `C:\Users\your_username\...` placeholder, and
+  a genuine "Open tools folder" button that opens Explorer there directly
+  (creating the folder first if this is a fresh install).
 - An optional, off-by-default Nuvio audio handover helper can keep the HDMI
   sound path active across a same-rate next-episode transition without the
   usual display reconnect. It falls back to the previous reconnect when the
