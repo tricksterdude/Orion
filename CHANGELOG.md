@@ -12,6 +12,19 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- A new, off-by-default **Network access** switch in Setup lets
+  StreamGaffer's Setup and dashboard be reached from another device
+  on the same network (a phone or tablet), instead of only this PC.
+  Useful for pairing a television that shows an on-screen code - the
+  code and the entry field no longer have to be on the same screen -
+  or for doing the whole setup from a tablet. Off by default:
+  StreamGaffer still only listens on `127.0.0.1` unless this is turned
+  on, and any failure reading the saved choice also falls back to
+  localhost-only, never the other way. Setup explains the real
+  tradeoff plainly: anyone on that network who can reach this PC can
+  then open Setup and Settings, including saved connection passwords
+  and receiver details - only meant for a trusted network such as a
+  private home WiFi. Takes effect after StreamGaffer restarts.
 - mpv can be monitored through its JSON IPC pipe. Turn it on in Setup
   and start mpv with `--input-ipc-server=\\.\pipe\mpv`. StreamGaffer
   reads the playing file, including the audio track mpv has selected, and

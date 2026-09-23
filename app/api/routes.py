@@ -1744,6 +1744,12 @@ def setup_save_route():
                         )
                         == "on"
                     ),
+                    "network_access_enabled": (
+                        request.form.get(
+                            "network_access_enabled"
+                        )
+                        == "on"
+                    ),
                     "nuvio_audio_keepalive_enabled": (
                         request.form.get(
                             "nuvio_audio_keepalive_enabled"
