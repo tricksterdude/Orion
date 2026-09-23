@@ -86,7 +86,12 @@ function Test-OrionRuntime {
 function Wait-OrionRuntime {
     param(
         [bool]$Expected,
-        [int]$TimeoutSeconds = 15
+        # Was 15 - too short under real machine load (other apps running,
+        # first-time provider startup). A slow-but-genuine start was being
+        # abandoned before the runtime ever finished, so Open-OrionDashboard
+        # never got as far as opening a window at all - confirmed live,
+        # 23 September 2026.
+        [int]$TimeoutSeconds = 45
     )
 
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
@@ -120,7 +125,7 @@ function Start-OrionRuntime {
         }
         Write-TrayLog $(
             if ($started) { "StreamGaffer started." }
-            else { "StreamGaffer did not start within 15 seconds." }
+            else { "StreamGaffer did not start within 45 seconds." }
         )
         return $started
     }
@@ -142,7 +147,7 @@ function Start-OrionRuntime {
     }
     Write-TrayLog $(
         if ($started) { "StreamGaffer started." }
-        else { "StreamGaffer did not start within 15 seconds." }
+        else { "StreamGaffer did not start within 45 seconds." }
     )
     return $started
 }
@@ -175,7 +180,7 @@ function Stop-OrionRuntime {
     $stopped = Wait-OrionRuntime -Expected $false
     Write-TrayLog $(
         if ($stopped) { "StreamGaffer stopped safely." }
-        else { "StreamGaffer is still completing recovery after 15 seconds." }
+        else { "StreamGaffer is still completing recovery after 45 seconds." }
     )
     return $stopped
 }
@@ -217,7 +222,9 @@ function Resolve-TrayIcon {
 }
 
 function Wait-OrionDashboard {
-    param([int]$TimeoutSeconds = 20)
+    # Was 20 - same real-world slow-start problem as Wait-OrionRuntime's
+    # default above.
+    param([int]$TimeoutSeconds = 45)
 
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
 
