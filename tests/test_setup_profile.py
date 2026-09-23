@@ -67,6 +67,10 @@ PROFILE = {
             "kodi_host": "",
             "kodi_username": "",
             "mpv_ipc": "",
+            "vlc_host": "",
+            "mpc_hc_port": 13579,
+            "mpc_hc_display_refresh_managed": False,
+            "mpc_hc_audio_passthrough": False,
         },
     },
     "services": [
@@ -219,6 +223,45 @@ with TemporaryDirectory() as directory:
     assert "Emby" in SetupProfileManager.SUPPORTED_PROVIDERS
 
     print("✓ The Emby address is saved, checked and optional")
+
+    before_mpc_hc = json.loads(json.dumps(PROFILE))
+    before_mpc_hc["media"]["playback"].pop("mpc_hc_port")
+    before_mpc_hc["media"]["playback"].pop(
+        "mpc_hc_display_refresh_managed"
+    )
+    before_mpc_hc["media"]["playback"].pop(
+        "mpc_hc_audio_passthrough"
+    )
+    migrated_mpc_hc = manager.validate(before_mpc_hc)[
+        "media"
+    ]["playback"]
+
+    assert migrated_mpc_hc["mpc_hc_port"] == 13579
+    assert migrated_mpc_hc[
+        "mpc_hc_display_refresh_managed"
+    ] is False
+    assert migrated_mpc_hc["mpc_hc_audio_passthrough"] is False
+
+    configured_mpc_hc = json.loads(json.dumps(PROFILE))
+    configured_mpc_hc["media"]["playback"].update(
+        {
+            "mpc_hc_port": 24680,
+            "mpc_hc_display_refresh_managed": True,
+            "mpc_hc_audio_passthrough": True,
+        }
+    )
+    kept_mpc_hc = manager.validate(configured_mpc_hc)[
+        "media"
+    ]["playback"]
+
+    assert kept_mpc_hc["mpc_hc_port"] == 24680
+    assert kept_mpc_hc[
+        "mpc_hc_display_refresh_managed"
+    ] is True
+    assert kept_mpc_hc["mpc_hc_audio_passthrough"] is True
+    assert "MPC-HC" in SetupProfileManager.SUPPORTED_PROVIDERS
+
+    print("✓ MPC-HC's local port and ownership choices are saved safely")
 
     enabled_failover = json.loads(json.dumps(PROFILE))
     enabled_failover["providers"] = [

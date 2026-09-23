@@ -35,6 +35,13 @@ from app.providers.playback.kodi import (
 from app.providers.playback.mpv import (
     MpvPlaybackProvider,
 )
+from app.providers.playback.vlc import (
+    VlcPlaybackProvider,
+)
+from app.providers.playback.mpc_hc import (
+    MpcHcPlaybackProvider,
+)
+)
 
 
 class ProviderManager:
@@ -53,6 +60,8 @@ class ProviderManager:
         "Plex": PlexPlaybackProvider,
         "Kodi": KodiPlaybackProvider,
         "mpv": MpvPlaybackProvider,
+        "VLC": VlcPlaybackProvider,
+        "MPC-HC": MpcHcPlaybackProvider,
     }
 
     def __init__(

@@ -16,6 +16,23 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   and start mpv with `--input-ipc-server=\\.\pipe\mpv`. StreamGaffer
   reads the playing file, including the audio track mpv has selected, and
   does not change mpv's picture settings.
+- A first version of VLC playback detection, mirroring the Kodi pattern:
+  VLC's official web interface (`--extraintf http`) reports state and
+  per-stream Type/Codec/Resolution, and StreamGaffer fills in HDR, frame
+  rate and Atmos/DTS:X presence by running FFprobe on VLC's own reported
+  local file, falling back to VLC's reported stream properties for a
+  non-file source. Setup and Settings gained a VLC address field and an
+  encrypted web-interface password, matching Kodi's layout. Live-tested on
+  23 September 2026: detection, display switch and receiver switch passed
+  on a real title. A real bug found live was fixed before that pass - VLC
+  names the currently playing playlist item `currentplid`, not `id`.
+  **Known limitation, confirmed live and documented rather than worked
+  around:** unlike Kodi and MPC-HC, VLC's API never says which audio track
+  is currently selected, so the file's default track is always analysed
+  and a mid-file track switch (e.g. Dolby to DTS) does not update the
+  report or trigger the automatic HDMI audio reconnect; see `docs/vlc.md`
+  and `docs/audio.md`.
+
 - The first-run wizard now actively asks about Dolby Atmos/DTS:X switching
   (step 4), steering toward **Automatic** as the recommended choice, with
   **Guided** as the fallback for anyone who would rather not install the two
@@ -34,6 +51,14 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   NirSoft tools instead of a `C:\Users\your_username\...` placeholder, and
   a genuine "Open tools folder" button that opens Explorer there directly
   (creating the folder first if this is a fresh install).
+- MPC-HC 2.8.2 playback support through its built-in localhost JSON status
+  feed. StreamGaffer reads the real selected file and audio track, analyses
+  local media with FFprobe, and keeps MPC-HC/madVR display ownership separate
+  from direct HDMI audio ownership. Both ownership choices are off by default.
+  Controlled cinema-PC playback, audio-track changes, display/audio recovery
+  and receiver observation passed on 23 September 2026. A live-discovered
+  same-rate HDMI reconnect now restores sound after Windows changes spatial
+  format while MPC-HC remains on the same title.
 - An optional, off-by-default Nuvio audio handover helper can keep the HDMI
   sound path active across a same-rate next-episode transition without the
   usual display reconnect. It falls back to the previous reconnect when the

@@ -67,6 +67,7 @@ from app.lifecycle import (
 from app.media_server_identity import saved_address_notes
 from app.media_manager import MediaManager
 from app.media.title import friendly_media_title
+from app.mpc_hc_controller import MpcHcController
 from app.nuvio_controller import NuvioController
 from app.nuvio_bridge import nuvio_aiostreams_bridge
 from app.onboarding import OnboardingAssistant, OnboardingError
@@ -124,6 +125,8 @@ PLAYBACK_MONITOR_LABELS = {
     "Plex": "Plex server — direct sessions API",
     "Kodi": "Kodi player — direct JSON-RPC API",
     "mpv": "mpv player — JSON IPC pipe",
+    "VLC": "VLC player — direct web interface API",
+    "MPC-HC": "MPC-HC player — local web interface",
 }
 
 controller = PlaybackController()
@@ -144,6 +147,7 @@ service_registry = ServiceRegistry()
 service_controller = ServiceController()
 stremio_controller = StremioController()
 nuvio_controller = NuvioController()
+mpc_hc_controller = MpcHcController()
 nuvio_bridge = nuvio_aiostreams_bridge
 aiostreams_template_updates = (
     AIOStreamsTemplateUpdates()
@@ -307,13 +311,20 @@ def _launch_nuvio():
     return result
 
 
+def _launch_mpc_hc():
+
+    return mpc_hc_controller.launch()
+
+
 player_capability_registry = (
     PlayerCapabilityRegistry.for_controllers(
         stremio=lambda: stremio_controller,
         nuvio=lambda: nuvio_controller,
+        mpc_hc=lambda: mpc_hc_controller,
         launchers={
             "stremio": _launch_stremio,
             "nuvio": _launch_nuvio,
+            "mpc-hc": _launch_mpc_hc,
         },
     )
 )
@@ -475,6 +486,24 @@ def _kodi_setting_status():
         return {
             "configured": secure_settings_store.configured(
                 SecureSettingsStore.KODI_PASSWORD
+            ),
+            "available": True,
+            "message": None,
+        }
+    except SecureSettingsError as error:
+        return {
+            "configured": False,
+            "available": False,
+            "message": str(error),
+        }
+
+
+def _vlc_setting_status():
+
+    try:
+        return {
+            "configured": secure_settings_store.configured(
+                SecureSettingsStore.VLC_PASSWORD
             ),
             "available": True,
             "message": None,
@@ -915,6 +944,7 @@ def settings_route():
             emby_setting=_emby_setting_status(),
             plex_setting=_plex_setting_status(),
             kodi_setting=_kodi_setting_status(),
+            vlc_setting=_vlc_setting_status(),
             setup_profile=_setup_profile_status(),
             settings_management_token=(
                 settings_management_token
@@ -1164,11 +1194,26 @@ def first_run_finish_route():
         "kodi_host",
         "kodi_username",
         "mpv_ipc",
+        "vlc_host",
+        "mpc_hc_port",
     ):
         value = request.form.get(field)
 
         if value is not None:
             current["media"]["playback"][field] = value
+
+    current["media"]["playback"][
+        "mpc_hc_display_refresh_managed"
+    ] = (
+        request.form.get("mpc_hc_display_refresh_managed")
+        == "on"
+    )
+    current["media"]["playback"][
+        "mpc_hc_audio_passthrough"
+    ] = (
+        request.form.get("mpc_hc_audio_passthrough")
+        == "on"
+    )
 
     monitor_id = request.form.get("monitor_id", "").strip()
 
@@ -1757,6 +1802,26 @@ def setup_save_route():
                         "mpv_ipc",
                         "",
                     ),
+                    "vlc_host": request.form.get(
+                        "vlc_host",
+                        "",
+                    ),
+                    "mpc_hc_port": request.form.get(
+                        "mpc_hc_port",
+                        "13579",
+                    ),
+                    "mpc_hc_display_refresh_managed": (
+                        request.form.get(
+                            "mpc_hc_display_refresh_managed"
+                        )
+                        == "on"
+                    ),
+                    "mpc_hc_audio_passthrough": (
+                        request.form.get(
+                            "mpc_hc_audio_passthrough"
+                        )
+                        == "on"
+                    ),
                 },
             },
             "services": services,
@@ -2180,6 +2245,53 @@ def kodi_settings_route():
             status = "updated"
             message = (
                 "The Kodi password was encrypted and saved "
+                "for this Windows account."
+            )
+        else:
+            abort(400)
+    except SecureSettingsError as error:
+        status = "failed"
+        message = str(error)
+
+    return redirect(
+        url_for(
+            "home.settings_route",
+            settings_status=status,
+            settings_message=message,
+        )
+    )
+
+
+@home.post("/settings/vlc")
+def vlc_settings_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    action = request.form.get("action", "save")
+
+    try:
+        if action == "remove":
+            removed = secure_settings_store.delete(
+                SecureSettingsStore.VLC_PASSWORD
+            )
+            status = "updated"
+            message = (
+                "The VLC password was removed."
+                if removed
+                else "No VLC password was stored."
+            )
+        elif action == "save":
+            secure_settings_store.set(
+                SecureSettingsStore.VLC_PASSWORD,
+                request.form.get("api_key", ""),
+            )
+            status = "updated"
+            message = (
+                "The VLC password was encrypted and saved "
                 "for this Windows account."
             )
         else:
@@ -2888,6 +3000,36 @@ def nuvio_launch_route():
 
     _clear_scene_selection()
     result = _launch_nuvio()
+
+    return redirect(
+        url_for(
+            "home.home_route",
+            update_status=(
+                "updated"
+                if result["ok"]
+                else "failed"
+            ),
+            update_message=result["message"],
+        )
+    )
+
+
+@home.post("/players/mpc-hc/launch")
+def mpc_hc_launch_route():
+
+    submitted_token = request.form.get(
+        "token",
+        "",
+    )
+
+    if not hmac.compare_digest(
+        submitted_token,
+        service_control_token,
+    ):
+        abort(403)
+
+    _clear_scene_selection()
+    result = mpc_hc_controller.launch()
 
     return redirect(
         url_for(

@@ -1475,7 +1475,7 @@
                                 </button>
                             {% endif %}
                         </div>
-                                                <div class="field-full">
+                        <div class="field-full">
                             <label for="mpv-ipc">mpv pipe name</label>
                             <input
                                 id="mpv-ipc"
@@ -1489,11 +1489,119 @@
                                 Start mpv with
                                 <code>--input-ipc-server=\\.\pipe\mpv</code>,
                                 or type the pipe name you already use.
-                                StreamGaffer reads the file mpv is playing.
+                                StreamGaffer reads the file mpv is playing,
+                                including the audio track mpv has selected.
                                 It does not change mpv's own picture settings.
                             </p>
                         </div>
-<div class="field-full">
+                        <div class="field-full">
+                            <label for="vlc-host">
+                                VLC address
+                            </label>
+                            <input
+                                id="vlc-host"
+                                name="vlc_host"
+                                type="text"
+                                placeholder="192.168.1.70:8080"
+                                value="{{ profile.media.playback.vlc_host }}"
+                            >
+                            <p class="hint">
+                                Needed only if VLC is selected above. Must
+                                be on your local network and VLC must be
+                                started with its web interface turned on:
+                                Tools &rarr; Preferences &rarr; Show
+                                settings: All &rarr; Interface &rarr; Main
+                                interfaces, tick "Web", then set a password
+                                under Interface &rarr; Main interfaces
+                                &rarr; Lua &rarr; Lua HTTP. Save that same
+                                password on the Settings page. Like Kodi,
+                                VLC is a single-user local player, not a
+                                shared server - there is no other device's
+                                session to accidentally pick up. VLC has no
+                                setting of its own for refresh-rate
+                                switching, so StreamGaffer always switches
+                                the display for VLC.
+                            </p>
+                            <p class="hint">
+                                <strong>Known limitation:</strong> VLC's
+                                own interface never tells StreamGaffer
+                                which audio track is currently playing, so
+                                switching tracks mid-file (for example
+                                Dolby to DTS) is invisible to it - the
+                                display/audio report keeps showing the
+                                file's own default track, and the
+                                automatic sound reconnect after a format
+                                change will not fire. For an accurate
+                                report, leave the file on its own default
+                                audio track rather than switching during
+                                playback.
+                            </p>
+                            {% if playback_connections.vlc.configured %}
+                                <button
+                                    class="remove"
+                                    type="submit"
+                                    form="forget-connection-vlc"
+                                >
+                                    Delete
+                                </button>
+                            {% endif %}
+                        </div>
+                        <div class="field-full">
+                            <label for="mpc-hc-port">
+                                MPC-HC web-interface port
+                            </label>
+                            <input
+                                id="mpc-hc-port"
+                                name="mpc_hc_port"
+                                type="number"
+                                min="1"
+                                max="65535"
+                                value="{{ profile.media.playback.mpc_hc_port }}"
+                            >
+                            <p class="hint">
+                                Needed only if MPC-HC is selected above.
+                                In MPC-HC, open Options &rarr; Player &rarr;
+                                Web Interface, turn on its web interface,
+                                keep the same port (normally 13579), and turn
+                                on the option that restricts it to localhost.
+                                StreamGaffer connects only through this PC;
+                                no network address or password is used.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="mpc_hc_display_refresh_managed"
+                                    {% if profile.media.playback.mpc_hc_display_refresh_managed %}checked{% endif %}
+                                >
+                                MPC-HC or madVR changes the display refresh rate
+                            </label>
+                            <p class="hint">
+                                Leave this off unless MPC-HC or madVR is
+                                already configured to switch refresh rate.
+                                When on, StreamGaffer observes playback but
+                                does not make a competing display change.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="mpc_hc_audio_passthrough"
+                                    {% if profile.media.playback.mpc_hc_audio_passthrough %}checked{% endif %}
+                                >
+                                MPC-HC sends compressed audio directly to the receiver
+                            </label>
+                            <p class="hint">
+                                Turn this on only when LAV Audio or another
+                                MPC-HC audio filter is configured for HDMI
+                                bitstreaming. StreamGaffer then leaves the
+                                Windows spatial-audio setting alone. This is
+                                separate from display switching.
+                            </p>
+                        </div>
+                        <div class="field-full">
                             <label class="choice">
                                 <input
                                     type="checkbox"

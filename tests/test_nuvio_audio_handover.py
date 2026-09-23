@@ -215,5 +215,26 @@ assert other.nuvio_audio_keepalive.stops == 1
 assert other.restore.reconnects == 0
 
 print("✓ The managed silent output stops when playback is not Nuvio")
+
+mpc_hc = runtime(
+    active=False,
+    transition={
+        "status": "switched",
+        "changed": True,
+    },
+)
+mpc_hc_request = SimpleNamespace(
+    source="MPC-HC",
+    fps=23.976,
+    immersive_audio="DTS:X",
+)
+assert mpc_hc.continue_cinema_session(mpc_hc_request) is True
+assert mpc_hc.restore.reconnects == 1
+assert mpc_hc.history.results[-1]["audio_reconnected"] is True
+
+print(
+    "✓ MPC-HC refreshes the HDMI link after a same-rate Windows "
+    "spatial-audio change"
+)
 print()
 print("✓ Nuvio audio handover test passed")

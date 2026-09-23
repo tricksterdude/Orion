@@ -26,6 +26,14 @@ from app.kodi_controller import (
     KodiConfigurationError,
     KodiController,
 )
+from app.vlc_controller import (
+    VlcConfigurationError,
+    VlcController,
+)
+from app.mpc_hc_controller import (
+    MpcHcConfigurationError,
+    MpcHcController,
+)
 from app.local_configuration import (
     LocalConfiguration,
     LocalConfigurationError,
@@ -55,6 +63,8 @@ class SetupProfileManager:
         "Plex",
         "Kodi",
         "mpv",
+        "VLC",
+        "MPC-HC",
     )
     CONTAINER_PATTERN = re.compile(
         r"^[A-Za-z0-9][A-Za-z0-9_.-]*$"
@@ -391,6 +401,40 @@ class SetupProfileManager:
             raise SetupProfileError(str(error))
 
         try:
+            vlc_host = VlcController.validate_host(
+                playback.get("vlc_host")
+            )
+        except VlcConfigurationError as error:
+            raise SetupProfileError(str(error))
+
+        try:
+            mpc_hc_port = MpcHcController.validate_port(
+                playback.get("mpc_hc_port")
+            )
+        except MpcHcConfigurationError as error:
+            raise SetupProfileError(str(error))
+
+        mpc_hc_display_refresh_managed = playback.get(
+            "mpc_hc_display_refresh_managed",
+            False,
+        )
+        mpc_hc_audio_passthrough = playback.get(
+            "mpc_hc_audio_passthrough",
+            False,
+        )
+
+        if not all(
+            isinstance(value, bool)
+            for value in (
+                mpc_hc_display_refresh_managed,
+                mpc_hc_audio_passthrough,
+            )
+        ):
+            raise SetupProfileError(
+                "The MPC-HC ownership switches are invalid."
+            )
+
+        try:
 
             receiver_adapter, receiver_host = (
                 ReceiverManager.validate_configuration(
@@ -615,6 +659,14 @@ class SetupProfileManager:
                 "kodi_host": kodi_host,
                 "kodi_username": kodi_username,
                 "mpv_ipc": mpv_ipc,
+                "vlc_host": vlc_host,
+                "mpc_hc_port": mpc_hc_port,
+                "mpc_hc_display_refresh_managed": (
+                    mpc_hc_display_refresh_managed
+                ),
+                "mpc_hc_audio_passthrough": (
+                    mpc_hc_audio_passthrough
+                ),
             },
         }
 
