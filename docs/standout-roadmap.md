@@ -1,5 +1,5 @@
 # StreamGaffer — Ideas to Make It Stand Out
-*Roadmap status updated 23 September 2026. Current merged baseline originally reviewed: `1946bfa` on `main`; the validated installer milestone is complete, and the tester-derived follow-ups below remain planned work. Jellyfin, Kodi, MPC-HC, Nuvio, Plex, and Stremio have now passed real playback on the designated tester PC, with the limitations recorded below. MPC-HC 2.8.2 support is live-proven on its focused feature branch and awaits review/merge.*
+*Roadmap status updated 23 September 2026. Current merged baseline originally reviewed: `1946bfa` on `main`; the validated installer milestone is complete, and the tester-derived follow-ups below remain planned work. Jellyfin, Kodi, MPC-HC, Nuvio, Plex, and Stremio have now passed real playback on the designated tester PC, with the limitations recorded below. MPC-HC 2.8.2 support is live-proven, reviewed, and merged into `main`.*
 
 **Status:** This is the canonical StreamGaffer product and delivery roadmap.
 
@@ -32,7 +32,7 @@ The current-build validation must confirm:
 - repair, upgrade, rollback/failure handling, and uninstall affect only the packaged installation and do not disturb the cinema source runtime; and
 - Docker-backed service checks are judged only after Docker Desktop's Linux engine is running; testers can use `scripts/tester-wait-for-docker.cmd` when needed.
 
-**Current next milestone:** review/merge the live-proven MPC-HC 2.8.2 integration, then take MPC-BE as its own checked integration before VLC. The Kodi reliability, capability-driven results and Emby provider milestones are complete (Emby was live-tested on 21 September 2026: detection, display switch and restore worked; Atmos recognition needed the track-name fix; and the receiver showed each film's real format once Emby for Windows was set to exclusive audio with passthrough. Not yet tried: a DTS/DTS:X title, a native Emby install and other Emby apps; see `docs/emby.md`). The narrow LG + Denon/Marantz community-testing round, Yamaha real-hardware verification and a genuinely verified output-signal step remain later roadmap items.
+**Current next milestone:** take MPC-BE as its own checked integration before VLC. The Kodi reliability, capability-driven results, Emby provider and MPC-HC milestones are complete (Emby was live-tested on 21 September 2026: detection, display switch and restore worked; Atmos recognition needed the track-name fix; and the receiver showed each film's real format once Emby for Windows was set to exclusive audio with passthrough. Not yet tried: a DTS/DTS:X title, a native Emby install and other Emby apps; see `docs/emby.md`). The narrow LG + Denon/Marantz community-testing round, Yamaha real-hardware verification and a genuinely verified output-signal step remain later roadmap items.
 
 ## 1. More players/platforms to support
 

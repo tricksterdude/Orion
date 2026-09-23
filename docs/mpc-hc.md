@@ -2,10 +2,10 @@
 
 ## Status
 
-MPC-HC 2.8.2 support is implemented and live-proven on the
-`codex/mpc-hc-support` feature branch. Automated coverage is part of the
-Windows safe suite, and the controlled playback/display/audio/receiver test on
-the designated cinema PC passed on 23 September 2026.
+MPC-HC 2.8.2 support is implemented, reviewed, merged into `main`, and
+live-proven. Automated coverage is part of the Windows safe suite, and the
+controlled playback/display/audio/receiver test on the designated cinema PC
+passed on 23 September 2026.
 
 MPC-BE is not covered by this implementation. Although the products share
 history and similar names, its web interface and returned fields must be
@@ -133,14 +133,15 @@ No installer build is part of this milestone.
 - Implementation commit: `c615214` (`Add MPC-HC playback support`)
 - Live-fix commits: `a53c3c6` accepts MPC-HC's observed idle state and
   `c218da9` restores sound after a same-rate spatial-audio track change
-- Final automated result: Python compilation, all 92 authoritative Windows
-  scripts and the Git whitespace check passed after the live-discovered fixes
-  and documentation updates
+- Integration commit: `46a678a` (`Merge MPC-HC playback support`)
+- Final automated result: Python compilation, all 94 authoritative Windows
+  scripts and the Git whitespace check passed on the combined current
+  `main` code after the live-discovered fixes
 - Live result: passed under Richard's direct supervision, with the evidence and
   limits recorded above
 - Installer: intentionally unchanged
 - Remaining risks: MPC-HC/madVR-owned refresh switching and direct LAV Audio
   bitstreaming were not enabled in this pass; MPC-BE remains a separate future
   integration
-- Next action: finish the final post-live regression run and branch handoff,
-  then review/merge this focused feature before beginning MPC-BE
+- Next action: keep MPC-BE as its own separately reviewed and live-tested
+  integration
