@@ -525,6 +525,27 @@ with TemporaryDirectory() as temporary_directory:
     print("✓ Nuvio's silent handover path is recorded without claiming sound")
 
     history.start()
+    reconnected_result = {
+        **cinema_result,
+        "current": cinema_result["target"],
+        "target": cinema_result["target"],
+        "switched": False,
+        "audio_reconnected": True,
+    }
+    history.attach_metadata(
+        replace(request, source="MPC-HC"),
+        reconnected_result,
+    )
+    reconnect_timeline = " ".join(
+        event["detail"]
+        for event in history.current["timeline"]
+    )
+    assert "playback handover" in reconnect_timeline
+    assert "Nuvio handover" not in reconnect_timeline
+
+    print("✓ HDMI reconnect history is accurate for every supported player")
+
+    history.start()
     history.attach_metadata(request, cinema_result)
     assert history.finish(None, continued=True) is True
     continued_record = history.read()[0]

@@ -16,8 +16,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   feed. StreamGaffer reads the real selected file and audio track, analyses
   local media with FFprobe, and keeps MPC-HC/madVR display ownership separate
   from direct HDMI audio ownership. Both ownership choices are off by default.
-  The implementation is awaiting its controlled cinema-PC playback, display,
-  audio and receiver test before being called live-proven.
+  Controlled cinema-PC playback, audio-track changes, display/audio recovery
+  and receiver observation passed on 23 September 2026. A live-discovered
+  same-rate HDMI reconnect now restores sound after Windows changes spatial
+  format while MPC-HC remains on the same title.
 - An optional, off-by-default Nuvio audio handover helper can keep the HDMI
   sound path active across a same-rate next-episode transition without the
   usual display reconnect. It falls back to the previous reconnect when the
