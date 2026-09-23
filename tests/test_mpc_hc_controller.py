@@ -135,6 +135,19 @@ assert stopped_controller.now_playing() is None
 
 print("✓ MPC-HC's retained path after Stop is not mistaken for playback")
 
+idle = dict(PLAYING, file="", path="", state=-1, stateString="N/A")
+idle["audio"] = {"active": -1, "tracks": []}
+idle_controller = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(FakeResponse(payload=idle)),
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+)
+assert idle_controller.is_reachable() is True
+assert idle_controller.now_playing() is None
+
+print("✓ MPC-HC 2.8.2's -1 / N/A idle state is accepted without playback")
+
 for payload in (
     dict(PLAYING, version="2.8.1.0"),
     dict(PLAYING, state=True),

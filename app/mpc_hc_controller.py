@@ -169,7 +169,10 @@ class MpcHcController:
             version_number >= cls.MINIMUM_JSON_VERSION
             and isinstance(state, int)
             and not isinstance(state, bool)
-            and state in {0, 1, 2}
+            # A freshly opened MPC-HC 2.8.2 instance reports -1 / N/A
+            # until any file has been loaded. It is a valid idle status,
+            # distinct from 0 / Stopped with a retained last-file path.
+            and state in {-1, 0, 1, 2}
             and isinstance(document.get("file"), str)
             and isinstance(document.get("path"), str)
             and isinstance(document.get("audio"), dict)
