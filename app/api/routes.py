@@ -1432,7 +1432,7 @@ def setup_tools_folder_open_route():
     return redirect(
         url_for(
             "home.setup_route",
-            setup_status="updated" if result["ok"] else "failed",
+            setup_status="opened" if result["ok"] else "failed",
             setup_message=result["message"],
         )
     )

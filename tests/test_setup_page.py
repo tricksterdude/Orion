@@ -824,6 +824,14 @@ try:
             self.opened += 1
             return self.result
 
+        def folder_paths(self):
+
+            return {"view": "C:\\fake\\view", "command": "C:\\fake\\command"}
+
+        def available(self):
+
+            return True
+
     original_tools = routes.spatial_audio_controller.tools
     fake_tools = FakeTools()
 
@@ -844,7 +852,12 @@ try:
         )
         assert opened.status_code == 302
         assert fake_tools.opened == 1
-        assert "setup_status=updated" in opened.location
+        assert "setup_status=opened" in opened.location
+
+        opened_page = client.get(opened.location)
+        opened_page_html = opened_page.get_data(as_text=True)
+        assert "Tools folder opened." in opened_page_html
+        assert 'id="restart-orion-button"' not in opened_page_html
 
         fake_tools.result = {
             "ok": False,

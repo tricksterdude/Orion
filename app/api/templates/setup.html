@@ -463,7 +463,7 @@
 
         {% if result %}
             <div
-                class="notice {% if result.status == 'updated' %}notice-success{% else %}notice-error{% endif %}"
+                class="notice {% if result.status in ('updated', 'opened') %}notice-success{% else %}notice-error{% endif %}"
                 role="status"
             >
                 <span id="setup-result-message">{{ result.message }}</span>
