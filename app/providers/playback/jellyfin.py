@@ -265,6 +265,12 @@ class JellyfinPlaybackProvider(PlaybackProvider):
 
         return PlaybackRequest(
             title=item.get("Name"),
+            content_type=(
+                str(item.get("Type") or "").casefold()
+                if str(item.get("Type") or "").casefold()
+                in {"movie", "episode"}
+                else None
+            ),
             filename=item.get("Path"),
             resolution=resolution,
             fps=fps,

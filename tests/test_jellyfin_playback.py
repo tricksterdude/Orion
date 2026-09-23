@@ -47,6 +47,7 @@ DIRECT_SESSION = {
     "NowPlayingItem": {
         "Id": "item-1",
         "Name": "A Movie",
+        "Type": "Movie",
         "Path": "/media/movies/a-movie.mkv",
         # Confirmed live against a real Jellyfin server: the Sessions
         # API reports MediaStreams directly on the item, unlike Items,
@@ -107,6 +108,17 @@ request = requests[0]
 assert request.source == "Jellyfin"
 assert request.playback_client == "Jellyfin Desktop"
 assert request.title == "A Movie"
+assert request.content_type == "movie"
+episode_session = {
+    **DIRECT_SESSION,
+    "NowPlayingItem": {
+        **DIRECT_SESSION["NowPlayingItem"],
+        "Type": "Episode",
+    },
+}
+assert JellyfinPlaybackProvider._request_from_session(
+    episode_session
+).content_type == "episode"
 assert request.resolution == "3840x2160"
 assert request.fps == 23.976
 assert request.hdr is True

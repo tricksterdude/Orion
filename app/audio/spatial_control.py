@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -478,6 +479,16 @@ class SpatialAudioController:
     @classmethod
     def target_for(cls, request):
 
+        # Windows' DTS:X setting also handled an ordinary DTS-HD Master
+        # Audio track on the verified HDMI receiver. Use the selected
+        # stream's codec, not a filename-only immersive hint, for this.
+        audio_codec = str(
+            getattr(request, "audio_codec", None) or ""
+        ).strip().casefold()
+
+        if re.match(r"^(?:dts|dca)(?:$|[\s:.-])", audio_codec):
+            return cls.FORMAT_GUIDS["DTS:X"]
+
         immersive_audio = str(
             getattr(request, "immersive_audio", None) or ""
         ).strip()
@@ -582,7 +593,7 @@ class SpatialAudioController:
             return {
                 "status": "not_required",
                 "changed": False,
-                "message": "The stream does not require an immersive format switch.",
+                "message": "The stream does not require an automatic spatial-format switch.",
             }
 
         kodi_ownership = self._kodi_audio_ownership(request)

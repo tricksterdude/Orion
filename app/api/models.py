@@ -6,6 +6,8 @@ class PlaybackRequest:
 
     title: str | None = None
 
+    content_type: str | None = None
+
     imdb_id: str | None = None
 
     tmdb_id: int | None = None

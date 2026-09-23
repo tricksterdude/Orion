@@ -145,6 +145,47 @@ with TemporaryDirectory() as directory:
 
     print("✓ Guided mode and already-correct formats remain unchanged")
 
+    for codec in (
+        "DTS",
+        "DTS-HD",
+        "DTS-HD Master Audio",
+        "DTS-HD MA",
+        "dca",
+    ):
+        assert SpatialAudioController.target_for(
+            SimpleNamespace(audio_codec=codec, immersive_audio=None)
+        ) == DTS
+
+    for codec in ("PCM", "Dolby Digital Plus", "AAC", None):
+        assert SpatialAudioController.target_for(
+            SimpleNamespace(audio_codec=codec, immersive_audio=None)
+        ) is None
+
+    # A label on a transcoded track must not override the actual codec.
+    assert SpatialAudioController.target_for(
+        SimpleNamespace(audio_codec="PCM", audio_profile="DTS-HD MA")
+    ) is None
+
+    dts_request = SimpleNamespace(
+        audio_codec="DTS-HD Master Audio",
+        immersive_audio=None,
+        source="Nuvio via AIOStreams",
+    )
+    dts_tools = FakeTools(DOLBY)
+    dts_controller = SpatialAudioController(
+        configuration=FakeConfiguration(),
+        tools=dts_tools,
+        checkpoint_path=checkpoint,
+    )
+    dts_result = dts_controller.begin(dts_request)
+    assert dts_result["status"] == "switched"
+    assert dts_tools.current_guid == DTS
+    assert checkpoint.is_file()
+    assert dts_controller.restore() is True
+    assert dts_tools.current_guid == DOLBY
+
+    print("✓ Verified DTS codecs select DTS:X and restore the prior setting")
+
     player_tools = FakeTools(DTS)
     player_controller = SpatialAudioController(
         configuration=FakeConfiguration(),
@@ -166,6 +207,15 @@ with TemporaryDirectory() as directory:
     assert player_tools.changes == []
     assert player_tools.current_guid == DTS
     assert not checkpoint.exists()
+
+    jellyfin_desktop_dts = SimpleNamespace(
+        audio_codec="DTS-HD Master Audio",
+        immersive_audio=None,
+        source="Jellyfin",
+        playback_client="Jellyfin Desktop",
+    )
+    assert player_controller.begin(jellyfin_desktop_dts)["status"] == "player_managed"
+    assert player_tools.changes == []
 
     jellyfin_web_atmos = SimpleNamespace(
         immersive_audio="Dolby Atmos",
@@ -231,6 +281,16 @@ with TemporaryDirectory() as directory:
     assert kodi_tools.changes == []
     assert kodi_tools.current_guid == DTS
     assert not checkpoint.exists()
+
+    kodi_passthrough_dts = SimpleNamespace(
+        audio_codec="DTS-HD Master Audio",
+        immersive_audio=None,
+        source="Kodi",
+        playback_client="Kodi",
+        audio_passthrough=True,
+    )
+    assert kodi_controller.begin(kodi_passthrough_dts)["status"] == "kodi_passthrough"
+    assert kodi_tools.changes == []
 
     kodi_unknown_atmos = SimpleNamespace(
         immersive_audio="Dolby Atmos",
