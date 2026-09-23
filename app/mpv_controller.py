@@ -113,22 +113,22 @@ class MpvController:
         filename = client.request(
             ["get_property", "filename"]
         )
-        fps = client.request(
-            ["get_property", "container-fps"]
+        fps = _optional_property(
+            client,
+            "container-fps",
         )
-        video = client.request(
-            ["get_property", "video-params"]
+        video = _optional_property(
+            client,
+            "video-params",
         )
-        tracks = client.request(
-            ["get_property", "current-tracks"]
+        tracks = _optional_property(
+            client,
+            "current-tracks",
         )
-
-        try:
-            track_list = client.request(
-                ["get_property", "track-list"]
-            )
-        except Exception:
-            track_list = []
+        track_list = _optional_property(
+            client,
+            "track-list",
+        )
 
         return {
             "path": str(path),
@@ -191,6 +191,14 @@ class NamedPipeClient:
             )
 
         return payload.get("data")
+
+
+def _optional_property(client, name):
+
+    try:
+        return client.request(["get_property", name])
+    except MpvIpcError:
+        return None
 
 
 def _kernel32():

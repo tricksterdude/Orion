@@ -1,6 +1,7 @@
 from app.mpv_controller import (
     MpvConfigurationError,
     MpvController,
+    MpvIpcError,
 )
 
 
@@ -97,6 +98,29 @@ assert snapshot["title"] == "A Movie"
 assert snapshot["fps"] == 23.976
 assert snapshot["video"]["gamma"] == "pq"
 assert snapshot["track_list"][0]["codec"] == "truehd"
+
+class MissingTracks(FakeClient):
+
+    def request(self, command):
+
+        if command[1] == "current-tracks":
+            raise MpvIpcError("property unavailable")
+
+        return super().request(command)
+
+def opener_missing(responses):
+
+    def opener(_name):
+
+        return MissingTracks(responses)
+
+    return opener
+
+missing = MpvController(
+    configuration=MemoryConfiguration(r"\\.\pipe\mpv"),
+    opener=opener_missing(playing),
+)
+assert missing.now_playing()["title"] == "A Movie"
 
 idle = MpvController(
     configuration=MemoryConfiguration(r"\\.\pipe\mpv"),
