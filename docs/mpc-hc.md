@@ -84,3 +84,23 @@ Before calling MPC-HC support complete:
    test, and review Playback History for display, audio and receiver recovery.
 
 No installer build is part of this milestone.
+
+## Implementation handoff — 23 September 2026
+
+- Branch: `codex/mpc-hc-support`
+- Baseline: `d6611aa` (`main` when this feature branch was created)
+- Implementation commit: `c615214` (`Add MPC-HC playback support`)
+- Working tree after the implementation commit: clean
+- Automated result: Python compilation, all 92 Windows safe-suite scripts and
+  the Git whitespace check passed
+- Live result: not run; Richard must explicitly approve the start and be
+  present before MPC-HC is launched, media is opened, or display/audio settings
+  are changed for this test
+- Installer: intentionally unchanged
+- Remaining risks: the real MPC-HC 2.8.2 status payload, selected-track mapping,
+  FFprobe access to the playing file, display switch/restore, LAV Audio
+  bitstreaming, audible output and receiver observations still need controlled
+  confirmation on the cinema PC
+- Next action: with Richard present and explicitly ready, enable MPC-HC's web
+  interface on port 13579 with **localhost only**, then run the numbered live
+  gate above one observation at a time
