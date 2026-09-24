@@ -8,6 +8,11 @@ print("=" * 60)
 print()
 
 
+class FakeAdapter:
+
+    adapter_name = "Fake"
+
+
 class FakeTelevisionManager:
 
     def __init__(self):
@@ -19,6 +24,9 @@ class FakeTelevisionManager:
     def pair(self):
         self.pair_calls += 1
         return True
+
+    def configured(self):
+        return FakeAdapter()
 
 
 original = routes.television_manager

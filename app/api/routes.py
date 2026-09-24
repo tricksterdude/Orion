@@ -1312,12 +1312,18 @@ def first_run_finish_route():
     if current["media"]["display"]["television_adapter"] != "none":
         try:
             television_manager.pair()
+            paired_adapter = television_manager.configured()
+            paired_adapter_name = (
+                paired_adapter.adapter_name
+                if paired_adapter is not None
+                else "television"
+            )
             television_result = {
                 "status": "paired",
                 "message": (
-                    "The LG television approved StreamGaffer's "
-                    "read-only monitor. StreamGaffer cannot change "
-                    "its power, input or picture settings."
+                    f"The {paired_adapter_name} television approved "
+                    "StreamGaffer's read-only monitor. StreamGaffer "
+                    "cannot change its power, input or picture settings."
                 ),
             }
         except (
@@ -1996,10 +2002,14 @@ def television_pair_route():
         else:
             television_manager.pair()
             status = "updated"
+            adapter = television_manager.configured()
+            adapter_name = (
+                adapter.adapter_name if adapter is not None else "television"
+            )
             message = (
-                "The LG television approved StreamGaffer's read-only "
-                "monitor. StreamGaffer cannot change its power, input "
-                "or picture settings."
+                f"The {adapter_name} television approved StreamGaffer's "
+                "read-only monitor. StreamGaffer cannot change its power, "
+                "input or picture settings."
             )
     except (TelevisionPairingError, SecureSettingsError) as error:
         status = "failed"
