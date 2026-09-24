@@ -229,13 +229,16 @@
         }
 
         .profile-delete {
-            padding: 0 18px;
+            align-self: center;
+            min-height: 54px;
+            padding: 0 24px;
             border: 1px solid rgba(255, 112, 133, 0.55);
-            border-radius: 13px;
+            border-radius: 14px;
             background: rgba(255, 112, 133, 0.08);
             color: var(--red);
             cursor: pointer;
-            font-weight: 800;
+            font-weight: 850;
+            white-space: nowrap;
         }
 
         .profile-delete:disabled {
@@ -395,17 +398,18 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 100%;
-            flex: 1 0 100%;
+            width: auto;
+            flex: 0 0 auto;
             margin-top: 18px;
-            padding: 11px 17px;
+            min-height: 54px;
+            padding: 0 24px;
             border: 1px solid rgba(255, 112, 133, .45);
-            border-radius: 999px;
+            border-radius: 14px;
             background: rgba(255, 112, 133, .08);
             color: var(--red);
             cursor: pointer;
-            font: inherit;
             font-weight: 850;
+            white-space: nowrap;
         }
 
         .secondary {
@@ -433,7 +437,6 @@
             .readiness-item:last-child { border-bottom: 0; }
             .field-full { grid-column: auto; }
             .profile-picker { grid-template-columns: 1fr; }
-            .profile-delete { min-height: 50px; }
             .panel-header, .panel-body { padding: 22px; }
             .service { flex-direction: column; }
             .discovered-service {
