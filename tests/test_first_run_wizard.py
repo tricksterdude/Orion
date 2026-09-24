@@ -54,6 +54,8 @@ BASE_PROFILE = {
             "mpc_be_port": 13579,
             "mpc_be_display_refresh_managed": False,
             "mpc_be_audio_passthrough": False,
+            "potplayer_display_refresh_managed": False,
+            "potplayer_audio_passthrough": False,
         },
     },
     "services": [],
@@ -260,6 +262,9 @@ try:
     assert "different port than MPC-HC" in page
     assert 'name="mpc_be_display_refresh_managed"' in page
     assert 'name="mpc_be_audio_passthrough"' in page
+    assert 'name="potplayer_display_refresh_managed"' in page
+    assert 'name="potplayer_audio_passthrough"' in page
+    assert "default track" in page
     assert "Living room OLED" in page
     assert routes.settings_management_token in page
     assert 'name="spatial_control"' in page
@@ -336,6 +341,8 @@ try:
             "receiver_adapter": "denon_marantz",
             "receiver_host": "192.168.1.50",
             "spatial_control": "automatic",
+            "potplayer_display_refresh_managed": "on",
+            "potplayer_audio_passthrough": "on",
         },
     )
     assert full_submission.status_code == 200
@@ -351,6 +358,10 @@ try:
     assert saved["media"]["audio"]["receiver_adapter"] == "denon_marantz"
     assert saved["media"]["audio"]["spatial_control"] == "automatic"
     assert fake_profile_manager.completed()
+    assert saved["media"]["playback"][
+        "potplayer_display_refresh_managed"
+    ] is True
+    assert saved["media"]["playback"]["potplayer_audio_passthrough"] is True
     assert routes.television_manager.pair_calls == 1
     assert routes.receiver_manager.observe_calls == 1
 

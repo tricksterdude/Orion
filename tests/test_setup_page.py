@@ -73,6 +73,7 @@ class FakeProfileManager:
         "Kodi",
         "MPC-HC",
         "MPC-BE",
+        "PotPlayer",
     )
 
     def __init__(self):
@@ -387,6 +388,11 @@ try:
     assert "MPC-BE or madVR changes" in page
     assert 'name="mpc_be_audio_passthrough"' in page
     assert "worse than VLC" in page
+    assert "PotPlayer — local getter-only Windows messages" in page
+    assert "PotPlayer (Windows only, experimental)" in page
+    assert 'name="potplayer_display_refresh_managed"' in page
+    assert 'name="potplayer_audio_passthrough"' in page
+    assert "reports the file's default" in page
     assert "Playback providers" not in page
     assert "local bridge manifest" in page
     assert 'list="playback-applications"' in page
@@ -543,6 +549,8 @@ try:
         "mpc_be_port": "24681",
         "mpc_be_display_refresh_managed": "on",
         "mpc_be_audio_passthrough": "on",
+        "potplayer_display_refresh_managed": "on",
+        "potplayer_audio_passthrough": "on",
         "providers": [
             "AIOStreams",
             "UsenetStreamer",
@@ -624,6 +632,12 @@ try:
     ] is True
     assert manager.saved["media"]["playback"][
         "mpc_be_audio_passthrough"
+    ] is True
+    assert manager.saved["media"]["playback"][
+        "potplayer_display_refresh_managed"
+    ] is True
+    assert manager.saved["media"]["playback"][
+        "potplayer_audio_passthrough"
     ] is True
     assert manager.saved["media"]["audio"][
         "preferred_format"

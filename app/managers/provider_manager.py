@@ -44,6 +44,9 @@ from app.providers.playback.mpc_hc import (
 from app.providers.playback.mpc_be import (
     MpcBePlaybackProvider,
 )
+from app.providers.playback.potplayer import (
+    PotPlayerPlaybackProvider,
+)
 
 
 class ProviderManager:
@@ -65,6 +68,7 @@ class ProviderManager:
         "VLC": VlcPlaybackProvider,
         "MPC-HC": MpcHcPlaybackProvider,
         "MPC-BE": MpcBePlaybackProvider,
+        "PotPlayer": PotPlayerPlaybackProvider,
     }
 
     def __init__(

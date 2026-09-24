@@ -396,6 +396,17 @@ with TemporaryDirectory() as directory:
     )
     assert mpc_tools.current_guid == DOLBY
     assert mpc_controller.restore() is True
+    ownership = SpatialAudioController._configured_player_audio_ownership
+    assert ownership(
+        SimpleNamespace(source="PotPlayer", audio_passthrough=True)
+    ) is True
+    assert ownership(
+        SimpleNamespace(source="PotPlayer", audio_passthrough=None)
+    ) == "unknown"
+    assert ownership(
+        SimpleNamespace(source="PotPlayer", audio_passthrough=False)
+    ) is False
+    print("✓ PotPlayer's explicit HDMI ownership uses the MPC-HC safety path")
 
     print(
         "✓ MPC-HC bitstreaming and decoded audio remain separate, "

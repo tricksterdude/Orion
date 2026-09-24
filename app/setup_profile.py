@@ -70,6 +70,7 @@ class SetupProfileManager:
         "VLC",
         "MPC-HC",
         "MPC-BE",
+        "PotPlayer",
     )
     CONTAINER_PATTERN = re.compile(
         r"^[A-Za-z0-9][A-Za-z0-9_.-]*$"
@@ -471,6 +472,23 @@ class SetupProfileManager:
                 "The MPC-BE ownership switches are invalid."
             )
 
+        potplayer_display_refresh_managed = playback.get(
+            "potplayer_display_refresh_managed", False
+        )
+        potplayer_audio_passthrough = playback.get(
+            "potplayer_audio_passthrough", False
+        )
+        if not all(
+            isinstance(value, bool)
+            for value in (
+                potplayer_display_refresh_managed,
+                potplayer_audio_passthrough,
+            )
+        ):
+            raise SetupProfileError(
+                "The PotPlayer ownership switches are invalid."
+            )
+
         try:
 
             receiver_adapter, receiver_host = (
@@ -712,6 +730,10 @@ class SetupProfileManager:
                 "mpc_be_audio_passthrough": (
                     mpc_be_audio_passthrough
                 ),
+                "potplayer_display_refresh_managed": (
+                    potplayer_display_refresh_managed
+                ),
+                "potplayer_audio_passthrough": potplayer_audio_passthrough,
             },
         }
 

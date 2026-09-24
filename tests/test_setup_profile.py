@@ -75,6 +75,8 @@ PROFILE = {
             "mpc_be_port": 13579,
             "mpc_be_display_refresh_managed": False,
             "mpc_be_audio_passthrough": False,
+            "potplayer_display_refresh_managed": False,
+            "potplayer_audio_passthrough": False,
         },
     },
     "services": [
@@ -307,6 +309,34 @@ with TemporaryDirectory() as directory:
     assert "MPC-BE" in SetupProfileManager.SUPPORTED_PROVIDERS
 
     print("✓ MPC-BE's local port and ownership choices are saved safely")
+
+    before_potplayer = json.loads(json.dumps(PROFILE))
+    before_potplayer["media"]["playback"].pop(
+        "potplayer_display_refresh_managed"
+    )
+    before_potplayer["media"]["playback"].pop(
+        "potplayer_audio_passthrough"
+    )
+    migrated_potplayer = manager.validate(before_potplayer)[
+        "media"
+    ]["playback"]
+    assert migrated_potplayer["potplayer_display_refresh_managed"] is False
+    assert migrated_potplayer["potplayer_audio_passthrough"] is False
+
+    configured_potplayer = json.loads(json.dumps(PROFILE))
+    configured_potplayer["media"]["playback"].update(
+        {
+            "potplayer_display_refresh_managed": True,
+            "potplayer_audio_passthrough": True,
+        }
+    )
+    kept_potplayer = manager.validate(configured_potplayer)[
+        "media"
+    ]["playback"]
+    assert kept_potplayer["potplayer_display_refresh_managed"] is True
+    assert kept_potplayer["potplayer_audio_passthrough"] is True
+    assert "PotPlayer" in SetupProfileManager.SUPPORTED_PROVIDERS
+    print("✓ PotPlayer ownership choices migrate off and save explicitly")
 
     enabled_failover = json.loads(json.dumps(PROFILE))
     enabled_failover["providers"] = [

@@ -18,6 +18,7 @@ from app.docker_cli import docker_executable
 from app.ffprobe_cli import ffprobe_executable
 from app.local_configuration import LocalConfiguration
 from app.output_signal import OutputSignalReadModel
+from app.potplayer_controller import PotPlayerController
 from app.product_identity import user_data_root as resolve_user_data_root
 from app.receivers.manager import ReceiverManager
 from app.stremio_controller import StremioController
@@ -93,6 +94,8 @@ class SystemDiagnostics:
         self,
         service_status=None,
         stremio_controller=None,
+        potplayer_controller=None,
+        configuration=None,
         project_root=None,
         docker_resolver=None,
         ffprobe_resolver=None,
@@ -119,6 +122,13 @@ class SystemDiagnostics:
             else Path(__file__).resolve().parents[1]
         )
         self.user_data_root = resolve_user_data_root(self.project_root)
+        self.configuration = (
+            configuration or LocalConfiguration(self.project_root)
+        )
+        self.potplayer = (
+            potplayer_controller
+            or PotPlayerController(configuration=self.configuration)
+        )
         self.docker_resolver = (
             docker_resolver or docker_executable
         )
@@ -1097,6 +1107,45 @@ class SystemDiagnostics:
             ),
         )
 
+    def _potplayer_check(self):
+
+        try:
+            providers = self.configuration.read("providers").get(
+                "providers", []
+            )
+        except Exception:
+            return None
+
+        if "PotPlayer" not in providers:
+            return None
+
+        status = self.potplayer.status()
+
+        if status.get("ready"):
+            return self._check(
+                "potplayer",
+                "PotPlayer monitoring",
+                "healthy",
+                "PotPlayer getter-only playback monitoring is ready.",
+                "No action is required.",
+            )
+
+        message = str(status.get("message") or "").strip()
+        summary = (
+            message
+            or "StreamGaffer cannot safely monitor PotPlayer."
+        )
+        return self._check(
+            "potplayer",
+            "PotPlayer monitoring",
+            "action_required",
+            summary,
+            (
+                "Open exactly one supported, non-elevated PotPlayer x64 "
+                "instance in this Windows session, then refresh diagnostics."
+            ),
+        )
+
     def _service_check(self, services):
 
         if services is None:
@@ -1207,6 +1256,11 @@ class SystemDiagnostics:
                 "stremio",
                 "AIOStreams detection",
                 self._stremio_check,
+            ),
+            (
+                "potplayer",
+                "PotPlayer monitoring",
+                self._potplayer_check,
             ),
             (
                 "services",

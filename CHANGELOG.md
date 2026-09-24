@@ -12,6 +12,18 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- Experimental, opt-in PotPlayer x64 playback monitoring for Windows through
+  its unofficial local getter-message protocol. The provider is observation-
+  only, exact-version gated to the controlled-tested 26.08.19 build, refuses
+  multiple instances, elevation/access mismatches, timeouts, malformed
+  callbacks, state races and invalid paths, and leaves display-refresh and
+  HDMI-bitstream ownership off by default. Running, Paused, natural completion,
+  explicit Stop, Unicode paths and ambiguous-instance behavior were exercised
+  on the cinema PC. PotPlayer exposes no selected-audio getter, so the setup UI
+  and documentation explicitly retain the default-audio-track limitation.
+  No installer, service or scheduled-task behavior changes; see
+  `docs/potplayer.md`.
+
 - Read-only Android TV / Google TV monitoring, the same read-only shape as
   the existing LG webOS integration: power state, model and foreground app,
   via Google's real Android TV Remote protocol v2 (the `androidtvremote2`

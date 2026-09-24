@@ -79,6 +79,8 @@ class LocalConfiguration:
                     "mpc_hc_port": 13579,
                     "mpc_hc_display_refresh_managed": False,
                     "mpc_hc_audio_passthrough": False,
+                    "potplayer_display_refresh_managed": False,
+                    "potplayer_audio_passthrough": False,
                 },
             },
         },

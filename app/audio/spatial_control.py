@@ -403,7 +403,7 @@ class SpatialAudioController:
             getattr(request, "source", None) or ""
         ).strip().casefold()
 
-        if source != "mpc-hc":
+        if source not in {"mpc-hc", "potplayer"}:
             return None
 
         passthrough = getattr(

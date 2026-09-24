@@ -620,6 +620,35 @@
                                 {% if profile and profile.media.playback.mpc_be_audio_passthrough %}checked{% endif %}
                             >
                         </label>
+                        <p class="hint">
+                            <strong>PotPlayer is experimental and Windows-only.</strong>
+                            It supports only the verified 26.08.19 build, one
+                            non-elevated instance, and a real local file. Its
+                            unofficial getter protocol cannot identify a changed
+                            audio track, so StreamGaffer reports the default track.
+                        </p>
+                        <label class="tile">
+                            <span class="tile-copy">
+                                <strong>PotPlayer owns display switching</strong>
+                                <span>Use only when PotPlayer already changes refresh rate.</span>
+                            </span>
+                            <input
+                                type="checkbox"
+                                name="potplayer_display_refresh_managed"
+                                {% if profile and profile.media.playback.potplayer_display_refresh_managed %}checked{% endif %}
+                            >
+                        </label>
+                        <label class="tile">
+                            <span class="tile-copy">
+                                <strong>PotPlayer sends audio directly to the receiver</strong>
+                                <span>Use only when PotPlayer is set to HDMI bitstreaming.</span>
+                            </span>
+                            <input
+                                type="checkbox"
+                                name="potplayer_audio_passthrough"
+                                {% if profile and profile.media.playback.potplayer_audio_passthrough %}checked{% endif %}
+                            >
+                        </label>
 
                         <div class="actions">
                             <button type="button" class="button-secondary button" data-back>Back</button>
