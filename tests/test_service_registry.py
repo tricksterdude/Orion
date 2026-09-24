@@ -450,5 +450,50 @@ with tempfile.TemporaryDirectory() as directory:
     print("✓ Failed removal restores the service configuration")
 
 
+with tempfile.TemporaryDirectory() as directory:
+
+    root = Path(directory)
+    services_path = root / "config" / "services.json"
+    backup_root = root / "backups"
+
+    write_services(services_path, [])
+
+    registry = ServiceRegistry(
+        services_config=services_path,
+        backup_root=backup_root,
+    )
+
+    plex_candidate = {
+        "id": "plex-32400",
+        "name": "plex",
+        "container": "plex",
+        "image": "plexinc/pms-docker:latest",
+        "port": 32400,
+        "url": "http://localhost:32400",
+        "running": True,
+        "status": "running",
+        "health": None,
+    }
+
+    plex_result = registry.add(
+        plex_candidate,
+        display_name="Plex",
+    )
+
+    assert plex_result["status"] == "added"
+    assert plex_result["service"] == {
+        "name": "Plex",
+        "container": "plex",
+        "port": 32400,
+        "url": "http://localhost:32400",
+        "health_url": "http://localhost:32400/identity",
+    }
+
+    print(
+        "✓ Plex is registered with an unauthenticated "
+        "health check endpoint"
+    )
+
+
 print()
 print("✓ Service registry test passed")

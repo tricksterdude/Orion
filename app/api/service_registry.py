@@ -14,6 +14,18 @@ class ServiceRegistry:
 
     MAX_NAME_LENGTH = 80
 
+    @staticmethod
+    def _is_plex(candidate, container, name):
+
+        image = str(candidate.get("image") or "").casefold()
+
+        return (
+            "plex" in container.casefold()
+            or "plex" in name.casefold()
+            or "plexinc" in image
+            or "linuxserver/plex" in image
+        )
+
     def __init__(
         self,
         services_config=None,
@@ -283,6 +295,18 @@ class ServiceRegistry:
             "port": port,
             "url": f"http://localhost:{port}",
         }
+
+        if self._is_plex(candidate, container, name):
+
+            # Plex requires an X-Plex-Token on almost every endpoint,
+            # including the web root - an unauthenticated health check
+            # against the plain URL gets a 401 and reports the server
+            # offline even while its container is healthy. /identity is
+            # Plex's documented unauthenticated endpoint, so it reflects
+            # whether the server is actually reachable.
+            service["health_url"] = (
+                f"http://localhost:{port}/identity"
+            )
 
         with self._lock:
 
