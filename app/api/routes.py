@@ -68,6 +68,7 @@ from app.media_server_identity import saved_address_notes
 from app.media_manager import MediaManager
 from app.media.title import friendly_media_title
 from app.mpc_hc_controller import MpcHcController
+from app.mpc_be_controller import MpcBeController
 from app.network_address import local_network_address
 from app.nuvio_controller import NuvioController
 from app.nuvio_bridge import nuvio_aiostreams_bridge
@@ -128,6 +129,7 @@ PLAYBACK_MONITOR_LABELS = {
     "mpv": "mpv player — JSON IPC pipe",
     "VLC": "VLC player — direct web interface API",
     "MPC-HC": "MPC-HC player — local web interface",
+    "MPC-BE": "MPC-BE player — local web interface",
 }
 
 controller = PlaybackController()
@@ -149,6 +151,7 @@ service_controller = ServiceController()
 stremio_controller = StremioController()
 nuvio_controller = NuvioController()
 mpc_hc_controller = MpcHcController()
+mpc_be_controller = MpcBeController()
 nuvio_bridge = nuvio_aiostreams_bridge
 aiostreams_template_updates = (
     AIOStreamsTemplateUpdates()
@@ -317,15 +320,22 @@ def _launch_mpc_hc():
     return mpc_hc_controller.launch()
 
 
+def _launch_mpc_be():
+
+    return mpc_be_controller.launch()
+
+
 player_capability_registry = (
     PlayerCapabilityRegistry.for_controllers(
         stremio=lambda: stremio_controller,
         nuvio=lambda: nuvio_controller,
         mpc_hc=lambda: mpc_hc_controller,
+        mpc_be=lambda: mpc_be_controller,
         launchers={
             "stremio": _launch_stremio,
             "nuvio": _launch_nuvio,
             "mpc-hc": _launch_mpc_hc,
+            "mpc-be": _launch_mpc_be,
         },
     )
 )
@@ -1197,6 +1207,7 @@ def first_run_finish_route():
         "mpv_ipc",
         "vlc_host",
         "mpc_hc_port",
+        "mpc_be_port",
     ):
         value = request.form.get(field)
 
@@ -1213,6 +1224,18 @@ def first_run_finish_route():
         "mpc_hc_audio_passthrough"
     ] = (
         request.form.get("mpc_hc_audio_passthrough")
+        == "on"
+    )
+    current["media"]["playback"][
+        "mpc_be_display_refresh_managed"
+    ] = (
+        request.form.get("mpc_be_display_refresh_managed")
+        == "on"
+    )
+    current["media"]["playback"][
+        "mpc_be_audio_passthrough"
+    ] = (
+        request.form.get("mpc_be_audio_passthrough")
         == "on"
     )
 
@@ -1830,6 +1853,22 @@ def setup_save_route():
                     "mpc_hc_audio_passthrough": (
                         request.form.get(
                             "mpc_hc_audio_passthrough"
+                        )
+                        == "on"
+                    ),
+                    "mpc_be_port": request.form.get(
+                        "mpc_be_port",
+                        "13579",
+                    ),
+                    "mpc_be_display_refresh_managed": (
+                        request.form.get(
+                            "mpc_be_display_refresh_managed"
+                        )
+                        == "on"
+                    ),
+                    "mpc_be_audio_passthrough": (
+                        request.form.get(
+                            "mpc_be_audio_passthrough"
                         )
                         == "on"
                     ),
@@ -3084,6 +3123,36 @@ def mpc_hc_launch_route():
 
     _clear_scene_selection()
     result = mpc_hc_controller.launch()
+
+    return redirect(
+        url_for(
+            "home.home_route",
+            update_status=(
+                "updated"
+                if result["ok"]
+                else "failed"
+            ),
+            update_message=result["message"],
+        )
+    )
+
+
+@home.post("/players/mpc-be/launch")
+def mpc_be_launch_route():
+
+    submitted_token = request.form.get(
+        "token",
+        "",
+    )
+
+    if not hmac.compare_digest(
+        submitted_token,
+        service_control_token,
+    ):
+        abort(403)
+
+    _clear_scene_selection()
+    result = mpc_be_controller.launch()
 
     return redirect(
         url_for(

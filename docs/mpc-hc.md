@@ -8,8 +8,10 @@ controlled playback/display/audio/receiver test on the designated cinema PC
 passed on 23 September 2026.
 
 MPC-BE is not covered by this implementation. Although the products share
-history and similar names, its web interface and returned fields must be
-checked independently before reusing this adapter.
+history and similar names, its web interface and returned fields were
+checked independently rather than reusing this adapter - see `docs/mpc-be.md`
+for that separate integration, including its real gap (no audio-track
+information at all).
 
 ## Safe connection
 
@@ -141,7 +143,7 @@ No installer build is part of this milestone.
   limits recorded above
 - Installer: intentionally unchanged
 - Remaining risks: MPC-HC/madVR-owned refresh switching and direct LAV Audio
-  bitstreaming were not enabled in this pass; MPC-BE remains a separate future
-  integration
-- Next action: keep MPC-BE as its own separately reviewed and live-tested
-  integration
+  bitstreaming were not enabled in this pass; MPC-BE was kept as its own
+  separate integration (`docs/mpc-be.md`), now implemented and awaiting its
+  own live test
+- Next action: none outstanding for MPC-HC itself

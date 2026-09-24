@@ -1707,6 +1707,73 @@
                             </p>
                         </div>
                         <div class="field-full">
+                            <label for="mpc-be-port">
+                                MPC-BE web-interface port
+                            </label>
+                            <input
+                                id="mpc-be-port"
+                                name="mpc_be_port"
+                                type="number"
+                                min="1"
+                                max="65535"
+                                value="{{ profile.media.playback.mpc_be_port }}"
+                            >
+                            <p class="hint">
+                                Needed only if MPC-BE is selected above.
+                                In MPC-BE, open View &rarr; Options &rarr;
+                                Webinterface, turn on "Listen on Port", keep
+                                the same port (normally 13579), and use a
+                                different port than MPC-HC if both run on
+                                this PC. StreamGaffer connects only through
+                                this PC; no network address or password is
+                                used.
+                            </p>
+                            <p class="hint">
+                                <strong>Known limitation:</strong> MPC-BE's
+                                web interface never reports which audio
+                                track is currently selected - worse than VLC,
+                                which at least lists every track in the
+                                file. StreamGaffer always analyses the
+                                file's own default audio track, and a
+                                mid-file track switch (for example Dolby to
+                                DTS) is invisible to it. See
+                                <code>docs/mpc-be.md</code>.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="mpc_be_display_refresh_managed"
+                                    {% if profile.media.playback.mpc_be_display_refresh_managed %}checked{% endif %}
+                                >
+                                MPC-BE or madVR changes the display refresh rate
+                            </label>
+                            <p class="hint">
+                                Leave this off unless MPC-BE or madVR is
+                                already configured to switch refresh rate.
+                                When on, StreamGaffer observes playback but
+                                does not make a competing display change.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="mpc_be_audio_passthrough"
+                                    {% if profile.media.playback.mpc_be_audio_passthrough %}checked{% endif %}
+                                >
+                                MPC-BE sends compressed audio directly to the receiver
+                            </label>
+                            <p class="hint">
+                                Turn this on only when LAV Audio or another
+                                MPC-BE audio filter is configured for HDMI
+                                bitstreaming. StreamGaffer then leaves the
+                                Windows spatial-audio setting alone. This is
+                                separate from display switching.
+                            </p>
+                        </div>
+                        <div class="field-full">
                             <label class="choice">
                                 <input
                                     type="checkbox"

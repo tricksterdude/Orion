@@ -51,6 +51,9 @@ BASE_PROFILE = {
             "mpc_hc_port": 13579,
             "mpc_hc_display_refresh_managed": False,
             "mpc_hc_audio_passthrough": False,
+            "mpc_be_port": 13579,
+            "mpc_be_display_refresh_managed": False,
+            "mpc_be_audio_passthrough": False,
         },
     },
     "services": [],
@@ -245,6 +248,10 @@ try:
     assert "restrict it to localhost" in page
     assert 'name="mpc_hc_display_refresh_managed"' in page
     assert 'name="mpc_hc_audio_passthrough"' in page
+    assert 'name="mpc_be_port"' in page
+    assert "different port than MPC-HC" in page
+    assert 'name="mpc_be_display_refresh_managed"' in page
+    assert 'name="mpc_be_audio_passthrough"' in page
     assert "Living room OLED" in page
     assert routes.settings_management_token in page
     assert 'name="spatial_control"' in page
