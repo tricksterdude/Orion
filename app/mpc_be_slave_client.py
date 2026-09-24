@@ -535,7 +535,17 @@ class MpcBeSlaveSession:
 
     def is_connected(self):
 
-        return self._hwnd is not None and self._mpc_hwnd is not None
+        if self._hwnd is None or self._mpc_hwnd is None:
+            return False
+
+        if self._process is not None and self._process.poll() is not None:
+            # The slave-launched MPC-BE process has exited; our own
+            # listener window can still be alive even though this session
+            # is now stale - a gap flagged as unverified after the first
+            # live test, closed here.
+            return False
+
+        return True
 
     def close(self):
 
@@ -557,3 +567,55 @@ class MpcBeSlaveSession:
         self._hwnd = None
         self._mpc_hwnd = None
         self._thread_id = None
+
+
+# A process-wide shared session, not a per-instance one. MpcBeController
+# instances are created independently in more than one place (a launch
+# route in app/api/routes.py, and separately by ProviderManager for the
+# actual polling MpcBePlaybackProvider) with no direct link between them -
+# the same pattern app/televisions/android_tv.py already uses (a class-level
+# cache) for the same underlying reason: whichever controller instance is
+# actually polling playback needs to see the session a launch action
+# connected, regardless of which object made that connection.
+_shared_lock = threading.Lock()
+_shared_session = None
+
+
+def get_shared_slave_session():
+
+    with _shared_lock:
+        return _shared_session
+
+
+def start_shared_slave_session(timeout=None, session_factory=None):
+
+    global _shared_session
+
+    with _shared_lock:
+        if _shared_session is not None and _shared_session.is_connected():
+            return _shared_session
+
+        if _shared_session is not None:
+            try:
+                _shared_session.close()
+            except Exception:
+                pass
+
+        session = (session_factory or MpcBeSlaveSession)()
+        session.connect(timeout=timeout)
+        _shared_session = session
+        return session
+
+
+def stop_shared_slave_session():
+
+    global _shared_session
+
+    with _shared_lock:
+        if _shared_session is not None:
+            try:
+                _shared_session.close()
+            except Exception:
+                pass
+
+        _shared_session = None

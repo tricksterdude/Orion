@@ -1,9 +1,16 @@
 import html
+import os
 import re
 
 import requests
 
 from app.local_configuration import local_configuration
+from app.mpc_be_slave_client import (
+    MpcBeSlaveError,
+    MpcBeSlaveSession,
+    get_shared_slave_session,
+    start_shared_slave_session,
+)
 
 
 class MpcBeConfigurationError(RuntimeError):
@@ -40,14 +47,30 @@ class MpcBeController:
         configuration=None,
         session=None,
         slave_session=None,
+        environment=None,
+        slave_session_starter=None,
     ):
 
         self.configuration = configuration or local_configuration
         self.session = session or requests
+        self.environment = (
+            dict(environment)
+            if environment is not None
+            else os.environ
+        )
+        self._slave_session_starter = (
+            slave_session_starter or start_shared_slave_session
+        )
+        self._shared_slave_session_getter = get_shared_slave_session
         # Optional: a connected MpcBeSlaveSession (see
         # app/mpc_be_slave_client.py) supplies the selected audio track
-        # variables.html has never had. None here means "no slave session"
-        # - now_playing() behaves exactly as it always has.
+        # variables.html has never had. None here means "no slave session
+        # explicitly given" - _active_slave_session() then falls back to
+        # the process-wide shared one a launch action may have connected
+        # (a separately-constructed MpcBeController instance, e.g. one
+        # ProviderManager builds for actual polling, still needs to see a
+        # session a launch route connected on its own MpcBeController
+        # instance).
         self.slave_session = slave_session
 
     @classmethod
@@ -162,6 +185,91 @@ class MpcBeController:
 
         return self._read_variables() is not None
 
+    def _active_slave_session(self):
+
+        if self.slave_session is not None:
+            return self.slave_session
+
+        return self._shared_slave_session_getter()
+
+    def status(self):
+
+        installed_path = MpcBeSlaveSession.installed_path(
+            self.environment
+        )
+        installed = installed_path is not None
+        session = self._active_slave_session()
+        slave_connected = (
+            session is not None and session.is_connected()
+        )
+
+        if slave_connected:
+            return {
+                "state": "ready",
+                "ready": True,
+                "installed": installed,
+                "running": True,
+                "can_launch": True,
+                "message": (
+                    "MPC-BE is running in slave mode - the currently "
+                    "selected audio track is detected."
+                ),
+            }
+
+        if installed:
+            return {
+                "state": "not_connected",
+                "ready": False,
+                "installed": True,
+                "running": False,
+                "can_launch": True,
+                "message": (
+                    "Launching MPC-BE this way starts a new, dedicated "
+                    "instance with audio-track detection enabled. It "
+                    "cannot attach to an MPC-BE window already open."
+                ),
+            }
+
+        return {
+            "state": "unavailable",
+            "ready": False,
+            "installed": False,
+            "running": False,
+            "can_launch": False,
+            "message": "StreamGaffer could not find MPC-BE.",
+        }
+
+    def launch(self):
+
+        status = self.status()
+
+        if status["running"]:
+            return {
+                "ok": True,
+                "message": status["message"],
+            }
+
+        if not status["can_launch"]:
+            return {"ok": False, "message": status["message"]}
+
+        try:
+            self._slave_session_starter()
+        except MpcBeSlaveError as error:
+            return {
+                "ok": False,
+                "message": (
+                    "Could not start MPC-BE in slave mode: "
+                    f"{error}"
+                ),
+            }
+
+        return {
+            "ok": True,
+            "message": (
+                "MPC-BE was launched with audio-track detection enabled."
+            ),
+        }
+
     def now_playing(self):
 
         fields = self._read_variables()
@@ -185,12 +293,11 @@ class MpcBeController:
         # channel that can supply it; without one, this stays None/None,
         # the same as before this existed.
         audio_index, audio_name = None, None
+        session = self._active_slave_session()
 
-        if self.slave_session is not None and self.slave_session.is_connected():
+        if session is not None and session.is_connected():
             try:
-                audio_index, audio_name = (
-                    self.slave_session.selected_audio_track()
-                )
+                audio_index, audio_name = session.selected_audio_track()
             except Exception:
                 audio_index, audio_name = None, None
 

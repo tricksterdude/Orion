@@ -5,6 +5,9 @@ from app.mpc_be_slave_client import (
     MpcBeSlaveSession,
     parse_audio_tracks,
     selected_audio_track,
+    start_shared_slave_session,
+    stop_shared_slave_session,
+    get_shared_slave_session,
 )
 
 
@@ -108,6 +111,101 @@ print(
     "(confirmed on Richard's PC), the \"MPC-BE x64\" folder some installer "
     "versions/download sites use, and the 32-bit location; "
     "installed_path() returns None when none exist"
+)
+
+class FakeProcess:
+
+    def __init__(self, exit_code=None):
+
+        self.exit_code = exit_code
+
+    def poll(self):
+
+        return self.exit_code
+
+
+connected = MpcBeSlaveSession()
+connected._hwnd = 111
+connected._mpc_hwnd = 222
+connected._process = FakeProcess(exit_code=None)
+assert connected.is_connected() is True
+
+exited = MpcBeSlaveSession()
+exited._hwnd = 111
+exited._mpc_hwnd = 222
+exited._process = FakeProcess(exit_code=0)
+assert exited.is_connected() is False
+
+no_handshake = MpcBeSlaveSession()
+no_handshake._hwnd = 111
+assert no_handshake.is_connected() is False
+
+print(
+    "✓ is_connected() also checks the slave-launched MPC-BE process is "
+    "still alive, not just that the handshake once completed - a stale "
+    "session (MPC-BE closed) is no longer reported as connected"
+)
+
+
+class FakeSlaveSession:
+
+    instances = []
+
+    def __init__(self):
+
+        self.connected = False
+        self.closed = False
+        FakeSlaveSession.instances.append(self)
+
+    def connect(self, timeout=None):
+
+        self.connected = True
+
+    def is_connected(self):
+
+        return self.connected and not self.closed
+
+    def close(self):
+
+        self.closed = True
+        self.connected = False
+
+
+stop_shared_slave_session()
+FakeSlaveSession.instances = []
+
+first = start_shared_slave_session(session_factory=FakeSlaveSession)
+assert first is FakeSlaveSession.instances[0]
+assert first.connected is True
+assert get_shared_slave_session() is first
+
+second = start_shared_slave_session(session_factory=FakeSlaveSession)
+assert second is first
+assert len(FakeSlaveSession.instances) == 1
+
+print(
+    "✓ start_shared_slave_session() reuses an already-connected shared "
+    "session instead of launching a second MPC-BE instance"
+)
+
+first.connected = False
+
+third = start_shared_slave_session(session_factory=FakeSlaveSession)
+assert third is not first
+assert third is FakeSlaveSession.instances[1]
+assert first.closed is True
+
+print(
+    "✓ A stale shared session (no longer connected) is closed and "
+    "replaced, not silently reused"
+)
+
+stop_shared_slave_session()
+assert get_shared_slave_session() is None
+assert third.closed is True
+
+print(
+    "✓ stop_shared_slave_session() closes the live session and clears it"
 )
 
 print()
