@@ -198,6 +198,15 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Fixed
 
+- Plex showed as offline on the dashboard even when its Docker container
+  was genuinely healthy. Cause: the health check hit Plex's plain root
+  path, which correctly answers 401 without a valid `X-Plex-Token` -
+  confirmed live against a real Plex server (root: 401, healthy: false).
+  Plex's own `/identity` endpoint is specifically documented as needing no
+  token and answers 200 - confirmed live too. The health check now uses
+  `/identity` for any service named Plex specifically; every other
+  service is unaffected, and an explicitly saved `health_url` always
+  takes priority over this default.
 - Plex: switching audio tracks mid-file was invisible to StreamGaffer.
   Found live: the audio stream StreamGaffer read was whichever one came
   first in Plex's own stream list, not the one Plex marks selected, and

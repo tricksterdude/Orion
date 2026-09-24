@@ -76,11 +76,33 @@ class ServiceStatus:
 
         return service_slug(name)
 
+    @classmethod
+    def _health_url(cls, service):
+
+        explicit = getattr(service, "health_url", None)
+
+        if explicit:
+            return explicit
+
+        # Plex's own root path requires a valid X-Plex-Token and
+        # otherwise answers 401, which this health check would then read
+        # as "unhealthy" even when the container is genuinely fine -
+        # confirmed real, reported live: Plex showed as offline on the
+        # dashboard while its Docker container was healthy. Plex's own
+        # documented /identity endpoint answers 200 with no token
+        # required, specifically meant for this kind of reachability
+        # check. Only Plex gets this treatment - no other service here
+        # is known to need it, and guessing one for an unfamiliar
+        # service would be worse than just using its plain URL.
+        if cls._slug(getattr(service, "name", "")) == "plex":
+            return f"{service.url.rstrip('/')}/identity"
+
+        return service.url
+
     def _check(self, service):
 
         result = self.health.check(
-            getattr(service, "health_url", None)
-            or service.url
+            self._health_url(service)
         )
 
         return {
