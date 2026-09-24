@@ -404,12 +404,100 @@ below), MPC-BE already running normally when `connect()` is attempted (item
    vice versa), Windows blocks cross-privilege `WM_COPYDATA` silently. Not
    yet checked either way.
 
-**Still not built at all:** wiring this into `MpcBeController`'s real
-polling loop end-to-end inside the actual running app (today's test used a
-standalone script, not `app/providers/playback/mpc_be.py`'s own thread), and
-the Setup/UI "launch MPC-BE in slave mode" button that would make this
-available in normal use rather than only through a manual script. The
-`MpcBeController`/`MpcBePlaybackProvider` wiring described earlier in this
-document exists in code and is unit-tested, but has not itself been
-live-tested end-to-end yet - only the underlying `MpcBeSlaveSession`
-mechanism it depends on has been.
+**Still not built at all (at the time of the section above):** wiring this
+into `MpcBeController`'s real polling loop end-to-end inside the actual
+running app, and the Setup/UI "launch MPC-BE in slave mode" button that
+would make this available in normal use rather than only through a manual
+script.
+
+## The launch button, the shared session, and full end-to-end verification - 24 September 2026 (later the same morning)
+
+Built and live-tested the remaining piece: a real "Launch MPC-BE" capability
+in Setup, the homepage's "launch a player directly" bar, and the tray - all
+for free, since `PlayerCapabilityRegistry`/`home.html` are fully generic and
+needed no template changes.
+
+**The real architectural problem this raised, and how it was solved.**
+`MpcBeController` instances are constructed independently in two different
+places with no link between them: once in `routes.py` for the launch route,
+and again inside `ProviderManager`'s generic `types[name](session,
+on_playback, on_stopped)` construction for the actual polling
+`MpcBePlaybackProvider`. Unlike MPC-HC's stateless HTTP polling (where any
+number of independent controller objects give identical results because
+they all just re-poll the same local HTTP endpoint), the slave session is a
+single, stateful, in-process connection - only whoever holds that exact
+Python object can query it. A launch button whose session only the launch
+route's own controller could see would be invisible to the provider actually
+polling playback.
+
+Solved with a process-wide shared session
+(`start_shared_slave_session()`/`get_shared_slave_session()`/
+`stop_shared_slave_session()` in `app/mpc_be_slave_client.py`), the same
+"class-level shared state" pattern `app/televisions/android_tv.py` already
+uses for its own status cache, for the same underlying reason.
+`MpcBeController._active_slave_session()` prefers an explicitly-injected
+session (what the unit tests use) and otherwise falls back to this shared
+one - so any independently-constructed controller anywhere in the running
+app automatically sees a session connected elsewhere, with zero changes
+needed to `ProviderManager` or ProviderManager's provider-construction loop.
+
+Also closed, while doing this: `is_connected()` now also checks the
+slave-launched process is still alive (`Popen.poll()`), not just that the
+handshake once completed - closing the "stale session after MPC-BE closes"
+gap flagged as unverified in the previous section.
+
+**Full end-to-end live test, using the actual production code:**
+
+1. `MpcBeController().launch()` - the exact method the Setup/homepage/tray
+   button calls - launched a real MPC-BE process in slave mode and
+   connected successfully.
+2. A completely separate, independently-constructed `MpcBeController` +
+   `MpcBePlaybackProvider` - built the same shape `ProviderManager` builds
+   for real, deliberately unrelated to the controller that called `launch()`
+   - started its own polling thread.
+3. With a real file playing (three audio tracks: TrueHD Atmos 7.1, AC-3 5.1,
+   DTS-HD MA 7.1), the provider's `on_playback` callback fired correctly for
+   the initial track and correctly again after Richard switched tracks live,
+   reporting the real changed `audio_codec` each time
+   (`'Dolby TrueHD'` → `'DTS-HD Master Audio'` in the first pass).
+4. A second, fresh round (a new slave-launched MPC-BE window, since a
+   session only lives as long as the process that made it - see the note
+   below) exercised switching through **all three** tracks in the same file
+   one at a time via direct `now_playing()` queries against yet another
+   independently-constructed controller: track 0 (TrueHD Atmos 7.1), track 1
+   (AC-3 5.1, 448 kbit/s), track 2 (DTS-HD MA 7.1, 24-bit) - every one
+   correctly identified, by name and codec, exactly matching what was
+   selected in MPC-BE at the time.
+
+**Practical note confirmed live: the shared session is process-scoped, not
+persistent.** It lives only as long as the Python process that created it -
+when a test script's process exited normally after finishing its checks, the
+WM_COPYDATA listener window Windows had tied to that process was destroyed
+with it, silently severing the connection to that specific MPC-BE instance
+(MPC-BE itself kept running and playing fine; only the query channel to it
+was gone). A later attempt to query the same window correctly - and safely -
+returned no audio-track information rather than stale or wrong data,
+because a fresh process's shared-session slot starts empty. This is exactly
+correct behaviour for the real app (StreamGaffer runs as one continuous
+process for as long as it's monitoring playback, so this isn't a real-world
+gap), but it is why a second live-launched MPC-BE process was needed
+partway through today's testing rather than reusing the first one.
+
+**No display switching or audio was exercised in any of today's tests, by
+design.** Every test today launched MPC-BE directly through a standalone
+script or the bare `MpcBeController`/`MpcBePlaybackProvider` classes - none
+of it ran through StreamGaffer's actual `CinemaStateMonitor`, display
+switcher or spatial-audio code, which is what would normally react to an
+`on_playback` callback. That path was already proven separately for MPC-BE's
+`variables.html` detection in the "Live verification - 23 September 2026"
+section above; today only closed the specific audio-track-detection gap on
+top of it.
+
+**Remaining before this is fully done:** no live test yet of the button
+through the actual Setup/homepage page in a browser (today exercised
+`MpcBeController.launch()` directly, which is exactly what the button's
+route calls, but not the click-through itself); no test yet of a slave
+session actually driving a real `CinemaStateMonitor`-integrated playback
+session end to end (display switch, HDMI audio reconnect on the track
+change). Item 5 from the previous section (MPC-BE already running normally
+when `connect()` is attempted) and item 6 (elevation/UIPI) remain open.
