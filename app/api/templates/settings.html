@@ -211,16 +211,17 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 100%;
+            width: auto;
+            min-height: 50px;
             margin-top: 18px;
-            padding: 11px 17px;
+            padding: 0 22px;
             border: 1px solid rgba(255, 112, 133, .45);
-            border-radius: 999px;
+            border-radius: 14px;
             background: rgba(255, 112, 133, .08);
             color: var(--red);
             cursor: pointer;
-            font: inherit;
             font-weight: 850;
+            white-space: nowrap;
         }
 
         .button-link {
@@ -266,7 +267,8 @@
             .page { width: min(100% - 24px, 1040px); }
             .panel-header { flex-direction: column; }
             .panel-header, .form-body { padding: 24px; }
-            .button { width: 100%; }
+            .button,
+            .remove { width: 100%; }
             .profile-summary { grid-template-columns: 1fr; }
         }
     </style>
