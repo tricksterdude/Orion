@@ -22,10 +22,10 @@ from app.secure_settings import SecureSettingsStore
 
 
 class SamsungTizenTelevision(TelevisionAdapter):
-    """Samsung Tizen TV (2018+ models, token-auth) - read-only power/model
-    monitoring only, the same posture LG and Android TV settled on after
-    real-world testing. Built from the real, open-source samsung-tv-ws-api
-    project and Home Assistant's own samsungtv integration, not assumed.
+    """Samsung Tizen TV (2018+ models, token-auth) - read-only model
+    monitoring only. Built from the real, open-source samsung-tv-ws-api
+    project and Home Assistant's own samsungtv integration, not assumed,
+    and confirmed live against a real Samsung QE43QN70HAUXXU.
 
     Two real protocol differences from LG that shaped this adapter:
 
@@ -34,14 +34,23 @@ class SamsungTizenTelevision(TelevisionAdapter):
       resulting token is an 8-digit number the TV itself generates, not a
       client-chosen key.
     - Samsung has no rich status query comparable to LG's ssap:// endpoints
-      (no foreground-app info at all). The practical, community-proven
-      signal for power state is simpler and cruder: a plain HTTP GET to the
-      TV's own info endpoint (no auth needed) either answers (TV is on) or
-      it doesn't (TV is off) - unlike LG, which stays network-reachable in
-      its own standby mode, a fully powered-off Samsung TV typically drops
-      off the network entirely, so "unreachable" here is the *expected* off
-      state, not an error. This can't distinguish "genuinely off" from "the
-      configured address is simply wrong" - both look identical from here.
+      (no foreground-app info at all). Model info comes from a plain HTTP
+      GET to the TV's own info endpoint (no auth needed).
+
+    No power-state reading, unlike LG/Android TV - confirmed live, not
+    assumed. The obvious approach (an unreachable info endpoint means the
+    TV is off, the same idea LG's manual originally floated for this
+    adapter) turned out to be wrong for this specific TV: both the
+    unauthenticated info endpoint (port 8001) and the authenticated
+    WebSocket remote-control channel (port 8002) stayed fully reachable and
+    answered normally while the TV was genuinely, visibly off - it keeps
+    its network stack alive, presumably for app-based wake support. The
+    document's own `device.PowerState` field also reported `"on"` the
+    entire time, matching the unreliability already documented in
+    community sources before this was even built. There is currently no
+    network signal this adapter can trust for power state on this TV, so
+    it doesn't claim one - `power` always reads `None` here rather than a
+    guess.
     """
 
     adapter_id = "samsung_tizen"
@@ -52,7 +61,7 @@ class SamsungTizenTelevision(TelevisionAdapter):
         r"[A-Za-z0-9][A-Za-z0-9-]{0,62}$"
     )
     CAPABILITIES = TelevisionCapabilities(
-        power_state=True,
+        power_state=False,
         foreground_app=False,
         picture_mode=False,
         control=False,
@@ -261,19 +270,15 @@ class SamsungTizenTelevision(TelevisionAdapter):
         document = self._device_info()
 
         if document is None:
-            # A fully powered-off Samsung TV typically drops off the
-            # network entirely (unlike LG's reachable standby mode), so an
-            # unreachable info endpoint is treated as the expected off
-            # state here, not a monitoring failure. This is
-            # indistinguishable from a genuinely wrong address - both look
-            # identical from here.
-            return TelevisionStatus(
-                adapter=self.adapter_id,
-                name=self.adapter_name,
-                available=True,
-                capabilities=self.CAPABILITIES,
-                power="off",
-                output_verified=False,
+            # Confirmed live: unlike the original assumption, this is a
+            # genuine monitoring failure, not an off-state signal - this
+            # TV stays reachable on its info endpoint even when visibly
+            # off, so an unreachable response here means something is
+            # actually wrong (wrong address, network issue), the same
+            # posture LG's adapter already takes.
+            raise TelevisionUnavailableError(
+                "The Samsung television did not answer StreamGaffer's "
+                "read-only status check."
             )
 
         device = document.get("device")
@@ -287,6 +292,6 @@ class SamsungTizenTelevision(TelevisionAdapter):
             model=self._text(
                 device.get("modelName") or device.get("model")
             ),
-            power="on",
+            power=None,
             output_verified=False,
         )

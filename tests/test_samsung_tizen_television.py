@@ -166,32 +166,39 @@ on_adapter = SamsungTizenTelevision(
 )
 on_status = on_adapter.status("12345678").as_dict()
 
-assert on_status["power"] == "on"
+assert on_status["power"] is None
 assert on_status["model"] == "QN70H"
 assert on_status["available"] is True
+assert on_status["capabilities"]["power_state"] is False
 assert on_status["capabilities"]["foreground_app"] is False
 assert on_status["capabilities"]["control"] is False
 assert "host" not in on_status
 
 print(
-    "✓ A reachable television reports 'on' and its real model, with no "
-    "control capability and no foreground-app claim Samsung can't back up"
+    "✓ A reachable television reports its real model, with no power-state "
+    "claim (confirmed live: this TV stays network-reachable even when "
+    "genuinely off, so reachability can't be trusted as a power signal) "
+    "and no control or foreground-app claim Samsung can't back up either"
 )
 
 
-off_adapter = SamsungTizenTelevision(
+unreachable_adapter = SamsungTizenTelevision(
     "192.168.1.50",
     request_get=FakeRequestGet(error=OSError("connection refused")),
 )
-off_status = off_adapter.status("12345678").as_dict()
 
-assert off_status["power"] == "off"
-assert off_status["available"] is True
-assert off_status["model"] is None
+try:
+    unreachable_adapter.status("12345678")
+    raise AssertionError(
+        "An unreachable television was treated as a valid status"
+    )
+except TelevisionUnavailableError:
+    pass
 
 print(
-    "✓ An unreachable television is treated as genuinely off (the "
-    "expected state for this adapter), not a monitoring failure"
+    "✓ An unreachable television is a genuine monitoring failure - "
+    "confirmed live that reachability doesn't indicate power state here, "
+    "so it's no longer read as a safe 'off' state"
 )
 
 
@@ -201,10 +208,14 @@ malformed_adapter = SamsungTizenTelevision(
         response=FakeResponse(status_code=500, document=None)
     ),
 )
-malformed_status = malformed_adapter.status("12345678").as_dict()
-assert malformed_status["power"] == "off"
 
-print("✓ A non-200 response is treated the same safe way as unreachable")
+try:
+    malformed_adapter.status("12345678")
+    raise AssertionError("A non-200 response was treated as a valid status")
+except TelevisionUnavailableError:
+    pass
+
+print("✓ A non-200 response is treated the same way as unreachable")
 
 
 for unsafe in (

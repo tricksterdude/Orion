@@ -2,10 +2,8 @@
 
 Orion can optionally monitor an LG OLED or other compatible LG webOS TV, an
 Android TV / Google TV set, or a Samsung Tizen TV (2018+ token-auth models),
-on the same local network. The first tested models are the LG C3 and a TCL
-Android TV; a Samsung QN70H is the target for the Samsung adapter but it has
-not yet been live-tested - see `docs/samsung-tizen-tv.md` for exactly what
-is and isn't proven yet.
+on the same local network. The first tested models are the LG C3, a TCL
+Android TV, and a Samsung QE43QN70HAUXXU.
 
 ## Setup
 
@@ -28,18 +26,19 @@ diagnostic report or playback history.
 
 ## What Orion reads
 
-- Power state
-- Model information
+- Power state (LG and Android TV only - see below)
+- Model information (all three)
 - Foreground TV app or input identifier (LG only; Android TV may not always
   report this; Samsung's API has no equivalent at all)
 - Current picture preset when that webOS version exposes it (LG only)
 
-Samsung's power reading works differently from LG's: a powered-off Samsung
-TV typically drops off the network entirely (LG's own standby mode stays
-reachable), so "unreachable" is read as the expected off state for Samsung,
-not a monitoring failure - see `docs/samsung-tizen-tv.md` for detail and the
-real limitation this creates (it can't tell "genuinely off" apart from "the
-saved address is simply wrong").
+**Samsung reports no power state at all**, unlike LG and Android TV. The
+original design assumed a powered-off Samsung TV drops off the network the
+way an off Android TV or LG standby doesn't - live testing against a real
+QE43QN70HAUXXU disproved this: the TV stayed fully network-reachable, on
+every endpoint checked, the entire time it was genuinely off. Rather than
+report a power reading known to be wrong, this adapter reports none - see
+`docs/samsung-tizen-tv.md` for the full live-test finding.
 
 None of the three adapters has any television control method, and all three
 refuse any request outside their own status read. Orion does not turn the TV
