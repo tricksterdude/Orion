@@ -99,9 +99,21 @@ class PlexPlaybackProvider(PlaybackProvider):
             # sessionKey (it's tied to the playback session, not to
             # which track is selected within it) - without also keying
             # on the selected audio stream's id, a switch would be
-            # invisible here, the same gap already fixed for MPC-HC/
-            # mpv/MPC-BE. Confirmed live: switching tracks mid-file
-            # produced no activity at all until this was added.
+            # invisible here even when Plex's own Stream.selected flag
+            # is correct, the same gap already fixed for MPC-HC/mpv/
+            # MPC-BE. This half of the fix is real and necessary, but on
+            # its own it is not sufficient for every Plex client:
+            # confirmed live (24 September 2026, Plex for Windows
+            # desktop client) that switching the audio track in the
+            # player itself does not update Stream.selected in the
+            # server's own /status/sessions response at all - it kept
+            # reporting the original track selected minutes after a
+            # real, ongoing switch to a different one, with no sign of
+            # ever catching up. That is a genuine gap in what Plex's
+            # local desktop client reports back to its own server, not
+            # something this key (or anything else client-side) can
+            # work around; other Plex clients may behave differently
+            # and were not tested.
             key = (
                 (session_key, self._selected_audio_stream_id(session))
                 if session

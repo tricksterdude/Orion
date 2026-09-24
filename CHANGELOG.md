@@ -198,6 +198,18 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Fixed
 
+- Plex: switching audio tracks mid-file was invisible to StreamGaffer.
+  Found live: the audio stream StreamGaffer read was whichever one came
+  first in Plex's own stream list, not the one Plex marks selected, and
+  even reading the right one, the session-change detection never noticed
+  a track switch because Plex's `sessionKey` doesn't change for one.
+  Fixed both. **Known remaining limitation, confirmed live and not
+  fixable client-side:** at least the Plex for Windows desktop client
+  does not update its own server session to reflect a track switch at
+  all - `Stream.selected` kept reporting the original track selected
+  minutes after switching to a different one, with no sign of catching
+  up. A mid-file switch therefore still won't be detected with this
+  specific client; other Plex clients were not tested and may differ.
 - Emby: a TrueHD Atmos film played in Emby for Windows was recorded as plain
   TrueHD, so Windows spatial audio was never switched and the receiver showed
   DTS. Found in the first real playback test: Emby leaves the `Profile` field
