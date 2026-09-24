@@ -413,14 +413,14 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            min-height: 58px;
-            padding: 0 28px;
+            min-height: 46px;
+            padding: 0 18px;
             border: 1px solid rgba(57, 201, 255, 0.65);
-            border-radius: 18px;
+            border-radius: 14px;
             background: rgba(57, 201, 255, 0.12);
             color: var(--cyan);
-            font-size: 18px;
-            font-weight: 900;
+            font-size: 15px;
+            font-weight: 850;
             text-decoration: none;
             transition:
                 transform 140ms ease,
@@ -433,16 +433,16 @@
         }
 
         .control-button {
-            min-height: 58px;
-            padding: 0 24px;
+            min-height: 46px;
+            padding: 0 18px;
             border: 1px solid rgba(77, 240, 193, 0.6);
-            border-radius: 18px;
+            border-radius: 14px;
             background: rgba(77, 240, 193, 0.1);
             color: var(--green);
             cursor: pointer;
             font: inherit;
-            font-size: 18px;
-            font-weight: 900;
+            font-size: 15px;
+            font-weight: 850;
         }
 
         .control-button:hover {
@@ -461,23 +461,26 @@
         }
 
         .forget-service {
-            flex: 1 0 100%;
+            margin: 0;
         }
 
         .remove {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 100%;
-            margin-top: 18px;
-            padding: 11px 17px;
+            width: auto;
+            min-height: 46px;
+            margin: 0;
+            padding: 0 18px;
             border: 1px solid rgba(255, 112, 133, .45);
-            border-radius: 999px;
+            border-radius: 14px;
             background: rgba(255, 112, 133, .08);
             color: var(--red);
             cursor: pointer;
             font: inherit;
+            font-size: 15px;
             font-weight: 850;
+            white-space: nowrap;
         }
 
         @media (max-width: 760px) {
@@ -519,7 +522,9 @@
 
             .action-buttons,
             .service-control-form,
-            .control-button {
+            .forget-service,
+            .control-button,
+            .remove {
                 width: 100%;
             }
 
@@ -706,28 +711,28 @@
                             </button>
                         </form>
                     {% endif %}
-                </div>
 
-                <form
-                    class="forget-service"
-                    method="post"
-                    action="{{ url_for('home.monitored_service_remove_route', service_slug=service.slug) }}"
-                    onsubmit="return confirm('Delete {{ service.name }}?');"
-                >
-                    <input
-                        type="hidden"
-                        name="token"
-                        value="{{ monitored_service_token }}"
+                    <form
+                        class="forget-service"
+                        method="post"
+                        action="{{ url_for('home.monitored_service_remove_route', service_slug=service.slug) }}"
+                        onsubmit="return confirm('Delete {{ service.name }}?');"
                     >
-                    <input
-                        type="hidden"
-                        name="return_to"
-                        value="operations"
-                    >
-                    <button class="remove" type="submit">
-                        Delete
-                    </button>
-                </form>
+                        <input
+                            type="hidden"
+                            name="token"
+                            value="{{ monitored_service_token }}"
+                        >
+                        <input
+                            type="hidden"
+                            name="return_to"
+                            value="operations"
+                        >
+                        <button class="remove" type="submit">
+                            Delete
+                        </button>
+                    </form>
+                </div>
             </div>
         </section>
 
