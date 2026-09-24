@@ -76,5 +76,55 @@ assert nzbdav["response_time"] is None
 
 print("✓ Offline service result returned")
 
+class FakePlexServiceManager:
+
+    def get_all(self):
+
+        return [
+            SimpleNamespace(
+                name="Plex",
+                container="plex",
+                port=32400,
+                url="http://localhost:32400",
+            ),
+        ]
+
+
+class RecordingHealthManager:
+
+    def __init__(self):
+        self.urls = []
+
+    def check(self, url):
+
+        self.urls.append(url)
+
+        return {
+            "healthy": True,
+            "status_code": 200,
+            "response_time": 5.0,
+        }
+
+
+plex_health = RecordingHealthManager()
+
+plex_status = ServiceStatus(
+    service_manager=FakePlexServiceManager(),
+    health_manager=plex_health,
+)
+
+plex_services = plex_status.get_all()
+
+assert plex_health.urls == [
+    "http://localhost:32400/identity"
+]
+assert plex_services[0]["healthy"] is True
+assert plex_services[0]["url"] == "http://localhost:32400"
+
+print(
+    "✓ Plex is checked on its unauthenticated /identity "
+    "endpoint instead of the token-gated root"
+)
+
 print()
 print("✓ Service status test passed")

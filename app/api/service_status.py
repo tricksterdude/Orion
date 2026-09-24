@@ -76,11 +76,35 @@ class ServiceStatus:
 
         return service_slug(name)
 
+    @staticmethod
+    def _health_url(service):
+
+        health_url = getattr(service, "health_url", None)
+
+        if health_url:
+            return health_url
+
+        url = service.url
+
+        # Plex answers almost nothing without an X-Plex-Token, including
+        # its web root, so an unauthenticated check against the plain
+        # URL gets a 401 and reports a working server as offline.
+        # /identity is Plex's documented unauthenticated endpoint. This
+        # covers services added before health_url was stored for Plex.
+        container = str(
+            getattr(service, "container", "") or ""
+        ).casefold()
+        name = str(service.name or "").casefold()
+
+        if url and "plex" in (container or name):
+            return url.rstrip("/") + "/identity"
+
+        return url
+
     def _check(self, service):
 
         result = self.health.check(
-            getattr(service, "health_url", None)
-            or service.url
+            self._health_url(service)
         )
 
         return {
