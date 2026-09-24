@@ -255,5 +255,116 @@ print(
 
 provider.stop()
 
+# Plex's own Stream.selected flag (documented in its real API, "1" for
+# the active stream), not list order, is what actually says which audio
+# track is playing - a file's stream order has no guaranteed relationship
+# to which one is selected.
+MULTI_TRACK_SESSION = {
+    "title": "A Fourth Movie",
+    "sessionKey": "4",
+    "Player": {"product": "Plex for Windows", "device": "HTPC"},
+    "Media": [
+        {
+            "width": 3840,
+            "height": 2160,
+            "videoFrameRate": 23.976,
+            "Part": [
+                {
+                    "file": "/media/movies/a-fourth-movie.mkv",
+                    "Stream": [
+                        {"streamType": 1, "codec": "hevc"},
+                        {
+                            "id": "101",
+                            "streamType": 2,
+                            "codec": "eac3",
+                            "channels": 6,
+                        },
+                        {
+                            "id": "102",
+                            "streamType": 2,
+                            "codec": "truehd",
+                            "channels": 8,
+                            "audioProfile": "dolby truehd + dolby atmos",
+                            "selected": 1,
+                        },
+                    ],
+                }
+            ],
+        }
+    ],
+}
+
+second_controller = FakeController()
+second_requests = []
+second_provider = PlexPlaybackProvider(
+    object(),
+    second_requests.append,
+    lambda: None,
+    controller=second_controller,
+    poll_seconds=0.01,
+)
+second_provider.start()
+second_controller.session = MULTI_TRACK_SESSION
+
+assert wait_for(lambda: len(second_requests) == 1)
+selected_request = second_requests[0]
+
+assert selected_request.audio_codec == "truehd"
+assert selected_request.immersive_audio == "Dolby Atmos"
+
+print(
+    "✓ The Stream marked selected is used, not just the first audio "
+    "stream in the file's list"
+)
+
+# Confirmed live: switching audio tracks mid-file leaves Plex's own
+# sessionKey unchanged, so a fix that only keys on sessionKey would never
+# see this - it must also key on which stream is now selected.
+TRACK_SWITCHED_SESSION = {
+    **MULTI_TRACK_SESSION,
+    "Media": [
+        {
+            **MULTI_TRACK_SESSION["Media"][0],
+            "Part": [
+                {
+                    "file": "/media/movies/a-fourth-movie.mkv",
+                    "Stream": [
+                        {"streamType": 1, "codec": "hevc"},
+                        {
+                            "id": "101",
+                            "streamType": 2,
+                            "codec": "eac3",
+                            "channels": 6,
+                            "selected": 1,
+                        },
+                        {
+                            "id": "102",
+                            "streamType": 2,
+                            "codec": "truehd",
+                            "channels": 8,
+                            "audioProfile": "dolby truehd + dolby atmos",
+                        },
+                    ],
+                }
+            ],
+        }
+    ],
+}
+
+second_controller.session = TRACK_SWITCHED_SESSION
+
+assert wait_for(lambda: len(second_requests) == 2)
+switched_request = second_requests[1]
+
+assert switched_request.audio_codec == "eac3"
+assert switched_request.immersive_audio is None
+
+print(
+    "✓ Switching the selected audio track mid-file (same sessionKey) "
+    "is detected and refreshes the metadata"
+)
+
+second_provider.stop()
+
 print()
 print("✓ Plex playback provider test passed")

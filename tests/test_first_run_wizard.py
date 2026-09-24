@@ -171,6 +171,11 @@ class FakeDisplayRegistry:
         return matches[0]
 
 
+class FakeAdapter:
+
+    adapter_name = "Fake"
+
+
 class FakeTelevisionManager:
     def __init__(self, outcome="success"):
         self.outcome = outcome
@@ -181,6 +186,9 @@ class FakeTelevisionManager:
         if self.outcome == "success":
             return True
         raise TelevisionPairingError("The television did not respond.")
+
+    def configured(self):
+        return FakeAdapter()
 
 
 class FakeReceiverManager:

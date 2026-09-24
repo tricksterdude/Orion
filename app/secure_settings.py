@@ -19,6 +19,7 @@ class SecureSettingsStore:
     TMDB_API_KEY = "tmdb.api_key"
     LG_WEBOS_CLIENT_KEY = "lg_webos.client_key"
     ANDROID_TV_CLIENT_CREDENTIALS = "android_tv.client_credentials"
+    SAMSUNG_TIZEN_TOKEN = "samsung_tizen.token"
     JELLYFIN_API_KEY = "jellyfin.api_key"
     EMBY_API_KEY = "emby.api_key"
     PLEX_TOKEN = "plex.token"
@@ -42,6 +43,9 @@ class SecureSettingsStore:
         r"(?:[A-Za-z0-9+/=]+\r?\n)+"
         r"-----END (?:RSA )?PRIVATE KEY-----\r?\n?$"
     )
+    # The Samsung Tizen WebSocket API generates this token itself (an
+    # 8-digit number) rather than accepting a client-chosen key.
+    SAMSUNG_TIZEN_TOKEN_PATTERN = re.compile(r"^[0-9]{1,10}$")
     JELLYFIN_KEY_PATTERN = re.compile(
         r"^[0-9a-f]{32}$",
         re.IGNORECASE,
@@ -68,6 +72,7 @@ class SecureSettingsStore:
         TMDB_API_KEY,
         LG_WEBOS_CLIENT_KEY,
         ANDROID_TV_CLIENT_CREDENTIALS,
+        SAMSUNG_TIZEN_TOKEN,
         JELLYFIN_API_KEY,
         EMBY_API_KEY,
         PLEX_TOKEN,
@@ -138,6 +143,14 @@ class SecureSettingsStore:
                 raise SecureSettingsError(
                     "The Android TV pairing credentials are invalid."
                 )
+
+        if (
+            key == cls.SAMSUNG_TIZEN_TOKEN
+            and not cls.SAMSUNG_TIZEN_TOKEN_PATTERN.fullmatch(value)
+        ):
+            raise SecureSettingsError(
+                "The Samsung television pairing token is invalid."
+            )
 
         if (
             key == cls.JELLYFIN_API_KEY
