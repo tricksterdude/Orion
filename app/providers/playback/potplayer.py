@@ -10,6 +10,7 @@ class PotPlayerPlaybackProvider(PlaybackProvider):
 
     name = "PotPlayer"
     POLL_SECONDS = 1.0
+    STOP_CONFIRM_POLLS = 3
 
     def __init__(
         self,
@@ -31,6 +32,7 @@ class PotPlayerPlaybackProvider(PlaybackProvider):
         self._thread = None
         self._stop_event = threading.Event()
         self._playing_key = None
+        self._inactive_polls = 0
 
     def is_available(self):
         return self.controller.is_configured() and self.controller.is_reachable()
@@ -54,6 +56,34 @@ class PotPlayerPlaybackProvider(PlaybackProvider):
 
     def reset(self):
         self._playing_key = None
+        self._inactive_polls = 0
+
+    def _handle_payload(self, payload):
+        key = payload.get("path") if payload else None
+        if key is None and self._playing_key is not None:
+            # PotPlayer briefly reports Stopped while rebuilding its audio
+            # graph for an in-file track change. Confirm the inactive state
+            # across several polls before ending the cinema session.
+            self._inactive_polls += 1
+            if self._inactive_polls < self.STOP_CONFIRM_POLLS:
+                return
+            self._playing_key = None
+            self._inactive_polls = 0
+            if self.on_stopped is not None:
+                self.on_stopped()
+        elif key is not None:
+            self._inactive_polls = 0
+            if key == self._playing_key:
+                return
+            self._playing_key = key
+            try:
+                request = self._request_from_payload(payload)
+            except Exception:
+                request = None
+            if request is not None and self.on_playback is not None:
+                self.on_playback(request)
+        else:
+            self._inactive_polls = 0
 
     def _watch(self):
         while not self._stop_event.is_set():
@@ -61,19 +91,7 @@ class PotPlayerPlaybackProvider(PlaybackProvider):
                 payload = self.controller.now_playing()
             except Exception:
                 payload = None
-            key = payload.get("path") if payload else None
-            if key is None and self._playing_key is not None:
-                self._playing_key = None
-                if self.on_stopped is not None:
-                    self.on_stopped()
-            elif key is not None and key != self._playing_key:
-                self._playing_key = key
-                try:
-                    request = self._request_from_payload(payload)
-                except Exception:
-                    request = None
-                if request is not None and self.on_playback is not None:
-                    self.on_playback(request)
+            self._handle_payload(payload)
             self._stop_event.wait(self.poll_seconds)
 
     def _request_from_payload(self, payload):

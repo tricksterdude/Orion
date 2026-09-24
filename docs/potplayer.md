@@ -100,6 +100,11 @@ StreamGaffer therefore analyses the file's tagged default audio track. Changing
 tracks in PotPlayer mid-file is invisible: the report does not change and an
 audio-format handover cannot be triggered from that selection.
 
+PotPlayer may briefly report its playback state as stopped while rebuilding the
+audio graph for a track change. StreamGaffer requires that inactive state to
+remain present across three consecutive polls before ending the session, so the
+temporary transition does not trigger display and audio restoration.
+
 StreamGaffer does not infer the selected track from a menu, window title, track
 label, receiver sound mode or the file's list of tracks.
 
@@ -137,6 +142,28 @@ Observed on PotPlayer x64 `26.08.19.0`, runtime `1.7.23122.0`, class
   audio ownership switches now use the established MPC-HC safety paths.
 - with PotPlayer selected, the production Diagnostics integration reported
   Healthy through the real getter protocol without exposing the media path.
+
+## Follow-up physical validation — 24 September 2026
+
+A real multi-track remux was used to create two 45-second stream-copy fixtures:
+one with its TrueHD Atmos 7.1 track as default and one with its DTS-HD MA 7.1
+track as default. The original movie was not changed.
+
+- Starting from the Dolby Atmos Windows spatial format, the DTS-default fixture
+  switched the display from 60 Hz to 23 Hz, selected DTS:X, remained audible,
+  and the Denon reported `DTS:X MA`. Closing PotPlayer restored 60 Hz and the
+  original Atmos setting and cleared both recovery checkpoints.
+- Switching the original movie from its Atmos track to its DTS-HD MA track
+  mid-file caused no second HDMI blackout, audio continued, and StreamGaffer
+  retained the active 23 Hz session instead of reporting a false stop. As
+  documented above, the reported source audio and Windows spatial format stayed
+  on the default Atmos track because PotPlayer exposes no selected-track getter.
+- With DTS:X deliberately established as the pre-playback baseline, the
+  Atmos-default fixture selected the Dolby Atmos Windows format and remained
+  audible. The Denon showed `DOLBY DSUR`, so this verifies the Windows control
+  path but not native TrueHD Atmos bitstream delivery. PotPlayer remained in its
+  tested decoded-output configuration and `potplayer_audio_passthrough` stayed
+  off.
 
 The one-off Play/Pause/Stop controls used to create live states belonged only to
 the controlled validation harness. They are not present in StreamGaffer's

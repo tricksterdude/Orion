@@ -72,3 +72,24 @@ print("✓ Probe failures stay unknown instead of guessing")
 
 assert "selected_audio" not in payload
 print("✓ No selected audio track is invented from the unofficial protocol")
+
+events = []
+provider = PotPlayerPlaybackProvider(
+    object(),
+    on_playback=lambda request: events.append(("play", request.filename)),
+    on_stopped=lambda: events.append(("stop", None)),
+    controller=Controller(),
+    probe=Probe(technical),
+)
+provider._handle_payload(payload)
+provider._handle_payload(None)
+provider._handle_payload(payload)
+assert events == [("play", payload["path"])]
+assert provider._playing_key == payload["path"]
+print("✓ A transient stopped pulse during an audio-track rebuild is ignored")
+
+for _ in range(provider.STOP_CONFIRM_POLLS):
+    provider._handle_payload(None)
+assert events == [("play", payload["path"]), ("stop", None)]
+assert provider._playing_key is None
+print("✓ A sustained inactive state still emits exactly one stop")
