@@ -95,10 +95,13 @@ Consequences, following directly from the source (not yet confirmed live):
 This is documented in StreamGaffer's Setup and Settings pages next to the
 MPC-BE fields, not just here.
 
-**Update, 23 September 2026 (later the same night):** this gap turned out to
-be closeable, not permanent - see "A second interface: the WM_COPYDATA
-audio-track getter" near the end of this document. The summary above stays
-correct for `variables.html` itself; it is no longer the whole picture.
+**Update, 24 September 2026:** this gap is closeable, not permanent, and is
+now live-confirmed, not just researched - see "A second interface: the
+WM_COPYDATA audio-track getter" and "Live verification of the WM_COPYDATA
+piece" near the end of this document. A real mid-file audio-track switch
+(TrueHD Atmos to DTS-HD MA) was correctly detected on Richard's own PC. The
+summary above stays correct for `variables.html` itself; it is no longer the
+whole picture.
 
 ## Display and audio ownership
 
@@ -330,25 +333,61 @@ by design, out of scope for that PR - wiring one up is real additional
 surface (routes, `player_capabilities.py`, templates) better done once the
 core WM_COPYDATA mechanism is proven to actually work at all.
 
-## What is NOT yet verified about the WM_COPYDATA piece
+## Live verification of the WM_COPYDATA piece - 24 September 2026
 
-Unlike everything else in this document, this part has **not** been tested
-against a real MPC-BE process - it was built and reasoned through late at
-night while Richard was going to bed, deliberately without claiming it
-works. Everything below still needs a real, controlled test before this is
-anything more than "should work, built from the documented protocol":
+The core mechanism has now been tested against a real MPC-BE process on
+Richard's actual PC, the morning after it was built. Two real bugs were
+found and fixed in the process - both classic 64-bit `ctypes` pitfalls that
+only a genuine live test could have caught:
 
-1. Does `MpcBeSlaveSession.connect()` actually receive MPC-BE's `CMD_CONNECT`
-   handshake after launching it with `/slave <hwnd>`? This depends on
-   Windows delivering `WM_COPYDATA` correctly to a message-only
-   (`HWND_MESSAGE`) window pumped from a background thread - a standard
-   pattern, but unverified here specifically.
-2. Does `CMD_GETAUDIOTRACKS` / `CMD_LISTAUDIOTRACKS` round-trip correctly
-   against a real file with multiple audio tracks, and does the active index
-   MPC-BE reports actually match the track that's really selected?
-3. Does switching MPC-BE's audio track mid-file (the same live test already
-   done for MPC-HC and confirmed absent for MPC-BE's `variables.html`) now
-   get picked up and trigger the same-rate HDMI audio reconnect?
+- **`CreateWindowExW` failed outright** the first run
+  (`MpcBeSlaveError: Could not create the listener window`). Cause: none of
+  the Win32 API calls had explicit `argtypes`/`restype` declared. Without
+  them, `ctypes` guesses each argument's marshaling from its Python type,
+  which silently mis-handles pointer-sized values (`HWND`, `HINSTANCE`,
+  `LRESULT`) on 64-bit Windows. Fixed by adding a `_bind_api()` step that
+  declares the full prototype for every user32/kernel32 function used,
+  matching the careful style `app/nuvio_controller.py` already follows.
+- **`SendMessageTimeoutW` then raised `ctypes.ArgumentError`** on the actual
+  `WM_COPYDATA` send. Cause: `WM_COPYDATA`'s `lParam` is conventionally a
+  pointer to a `COPYDATASTRUCT` reused as a plain `LPARAM` integer, but
+  `ctypes.byref(data)` is a `POINTER`-typed object, incompatible with an
+  `LPARAM` (plain-integer) argtype. Fixed by passing `ctypes.addressof(data)`
+  (a plain integer) instead.
+
+With both fixed, a full real test passed, using
+`live_test_repeated.py` (a throwaway script, not part of the codebase) to
+connect once and query on demand rather than at fixed points:
+
+1. `MpcBeSlaveSession.connect()` launched a real MPC-BE process with
+   `/slave <hwnd>` and received its `CMD_CONNECT` handshake correctly -
+   confirmed via real, distinct HWND values logged on both sides.
+2. With no file loaded, `CMD_GETAUDIOTRACKS` correctly returned "no active
+   track" (the idle sentinel), not an error or a false track.
+3. With a real 4K title playing (multiple audio tracks, one of them
+   TrueHD/Atmos), the getter returned a genuine, detailed track name and
+   index - not just "track 3", but MPC-BE's own full label including codec,
+   sample rate and channel count:
+   `0 'English, English (Audio 1) [Default] (TrueHD + Atmos, 48.0 kHz, 7.1 chn)'`
+4. Richard then switched MPC-BE's audio track live, in the same running
+   session, to its DTS-HD MA track. A fresh query on the same connection
+   correctly reported the change:
+   `2 'English, English DTSHD MA 7.1 4 210 Kbps (Audio 3) (DTS-HD MA, 48.0 kHz, 7.1 chn, 24 bit)'`
+   - this is the exact scenario (a manual mid-file audio-track switch)
+   that was previously invisible to StreamGaffer for MPC-BE. It is no
+   longer invisible over this channel.
+5. Closing the listener session left MPC-BE itself completely unaffected -
+   confirmed by process ID and continued playback both before and after.
+
+**What this test deliberately did not cover:** it launched raw MPC-BE
+directly, with no StreamGaffer runtime involved at all - no Windows audio,
+HDMI or receiver code ran, so there was correctly no sound during this test.
+That's expected and doesn't need re-checking; it says nothing about whether
+the *getter* works, which is what was being tested. Also not yet exercised:
+a slave-launched instance's own `variables.html` web interface (item 4
+below), MPC-BE already running normally when `connect()` is attempted (item
+5), and cross-privilege/elevation behaviour (item 6). These remain open:
+
 4. Does a slave-launched MPC-BE process behave normally in every other way -
    does `/slave` change anything about playback, the UI, or its own
    `variables.html` web interface, which StreamGaffer's already-proven
@@ -356,12 +395,21 @@ anything more than "should work, built from the documented protocol":
 5. What happens if MPC-BE is already running normally (not slave-launched)
    when this is tried - does `connect()` fail cleanly (it should refuse to
    launch a second instance, or simply time out waiting for a handshake that
-   will never come), or does something worse happen?
+   will never come), or does something worse happen? (Practical note from
+   tonight: MPC-BE does not appear to enforce single-instance by default -
+   a second, independent process launched successfully alongside an
+   existing normal one during testing, so `connect()`'s handshake wait
+   rather than any MPC-BE-side refusal is what actually protects this case.)
 6. Elevation/UIPI: if MPC-BE ever runs elevated and StreamGaffer does not (or
    vice versa), Windows blocks cross-privilege `WM_COPYDATA` silently. Not
    yet checked either way.
 
-None of this has been exercised on real hardware. Until it has, treat this
-section as a documented, tested-as-far-as-possible-without-a-Windows-GUI
-research result, not a finished feature - the same bar this project has held
-every other player integration to before calling it live-verified.
+**Still not built at all:** wiring this into `MpcBeController`'s real
+polling loop end-to-end inside the actual running app (today's test used a
+standalone script, not `app/providers/playback/mpc_be.py`'s own thread), and
+the Setup/UI "launch MPC-BE in slave mode" button that would make this
+available in normal use rather than only through a manual script. The
+`MpcBeController`/`MpcBePlaybackProvider` wiring described earlier in this
+document exists in code and is unit-tested, but has not itself been
+live-tested end-to-end yet - only the underlying `MpcBeSlaveSession`
+mechanism it depends on has been.

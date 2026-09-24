@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from app.mpc_be_slave_client import (
     decode_params,
     MpcBeSlaveSession,
@@ -95,14 +97,17 @@ environment = FakeEnvironment(
     {"ProgramFiles": r"C:\DoesNotExist", "ProgramFiles(x86)": r"C:\AlsoNot"}
 )
 paths = MpcBeSlaveSession.candidate_paths(environment)
-assert len(paths) == 2
-assert paths[0].name == "mpc-be64.exe"
-assert paths[1].name == "mpc-be.exe"
+assert len(paths) == 3
+assert paths[0] == Path(r"C:\DoesNotExist\MPC-BE\mpc-be64.exe")
+assert paths[1] == Path(r"C:\DoesNotExist\MPC-BE x64\mpc-be64.exe")
+assert paths[2] == Path(r"C:\AlsoNot\MPC-BE\mpc-be.exe")
 assert MpcBeSlaveSession.installed_path(environment) is None
 
 print(
-    "✓ candidate_paths() checks both the 64-bit and 32-bit default "
-    "install locations; installed_path() returns None when neither exists"
+    "✓ candidate_paths() checks the real plain \"MPC-BE\" 64-bit folder "
+    "(confirmed on Richard's PC), the \"MPC-BE x64\" folder some installer "
+    "versions/download sites use, and the 32-bit location; "
+    "installed_path() returns None when none exist"
 )
 
 print()

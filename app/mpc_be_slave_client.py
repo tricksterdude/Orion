@@ -134,6 +134,87 @@ _WNDPROC = ctypes.WINFUNCTYPE(
 )
 
 
+def _bind_api(user32, kernel32):
+    # Every one of these must have explicit argtypes/restype. Without them,
+    # ctypes falls back to guessing each argument's marshaling from its
+    # Python type, which silently mis-handles pointer-sized values (HWND,
+    # HINSTANCE, LRESULT) on 64-bit Windows - confirmed live: CreateWindowExW
+    # genuinely failed until this was added (24 September 2026).
+    kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+    kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+    kernel32.GetCurrentThreadId.argtypes = []
+    kernel32.GetCurrentThreadId.restype = wintypes.DWORD
+
+    user32.RegisterClassW.argtypes = [ctypes.POINTER(_WndClass)]
+    user32.RegisterClassW.restype = wintypes.ATOM
+
+    user32.CreateWindowExW.argtypes = [
+        wintypes.DWORD,
+        wintypes.LPCWSTR,
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        wintypes.HWND,
+        wintypes.HMENU,
+        wintypes.HINSTANCE,
+        wintypes.LPVOID,
+    ]
+    user32.CreateWindowExW.restype = wintypes.HWND
+
+    user32.DefWindowProcW.argtypes = [
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+    ]
+    user32.DefWindowProcW.restype = ctypes.c_ssize_t
+
+    user32.GetMessageW.argtypes = [
+        ctypes.POINTER(wintypes.MSG),
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.UINT,
+    ]
+    user32.GetMessageW.restype = ctypes.c_int
+
+    user32.TranslateMessage.argtypes = [ctypes.POINTER(wintypes.MSG)]
+    user32.TranslateMessage.restype = wintypes.BOOL
+
+    user32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
+    user32.DispatchMessageW.restype = ctypes.c_ssize_t
+
+    user32.DestroyWindow.argtypes = [wintypes.HWND]
+    user32.DestroyWindow.restype = wintypes.BOOL
+
+    user32.UnregisterClassW.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.HINSTANCE,
+    ]
+    user32.UnregisterClassW.restype = wintypes.BOOL
+
+    user32.SendMessageTimeoutW.argtypes = [
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+        wintypes.UINT,
+        wintypes.UINT,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    user32.SendMessageTimeoutW.restype = ctypes.c_ssize_t
+
+    user32.PostThreadMessageW.argtypes = [
+        wintypes.DWORD,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+    ]
+    user32.PostThreadMessageW.restype = wintypes.BOOL
+
+
 class MpcBeSlaveSession:
     """A live WM_COPYDATA session with one StreamGaffer-launched MPC-BE
     instance. This is deliberately separate from MpcBeController's existing,
@@ -162,6 +243,7 @@ class MpcBeSlaveSession:
         )
         self._user32 = user32 or ctypes.windll.user32
         self._kernel32 = kernel32 or ctypes.windll.kernel32
+        _bind_api(self._user32, self._kernel32)
 
         self._lock = threading.Lock()
         self._responses = {}
@@ -181,6 +263,13 @@ class MpcBeSlaveSession:
         candidates = []
 
         for variable, folder, filename in (
+            # The installer's real default folder is plain "MPC-BE" even
+            # for the 64-bit build - confirmed on Richard's actual PC
+            # (24 September 2026), not the "MPC-BE x64" folder name several
+            # download sites describe. Both are kept as candidates since
+            # that naming isn't guaranteed identical across installer
+            # versions.
+            ("ProgramFiles", "MPC-BE", "mpc-be64.exe"),
             ("ProgramFiles", "MPC-BE x64", "mpc-be64.exe"),
             ("ProgramFiles(x86)", "MPC-BE", "mpc-be.exe"),
         ):
@@ -273,7 +362,8 @@ class MpcBeSlaveSession:
 
             if not self._class_atom:
                 raise MpcBeSlaveError(
-                    "Could not register the listener window class."
+                    "Could not register the listener window class "
+                    f"(GetLastError={ctypes.GetLastError()})."
                 )
 
             self._hwnd = self._user32.CreateWindowExW(
@@ -285,7 +375,7 @@ class MpcBeSlaveSession:
                 0,
                 0,
                 0,
-                HWND_MESSAGE,
+                wintypes.HWND(HWND_MESSAGE),
                 None,
                 hinstance,
                 None,
@@ -293,7 +383,8 @@ class MpcBeSlaveSession:
 
             if not self._hwnd:
                 raise MpcBeSlaveError(
-                    "Could not create the listener window."
+                    "Could not create the listener window "
+                    f"(GetLastError={ctypes.GetLastError()})."
                 )
 
             self._thread_id = self._kernel32.GetCurrentThreadId()
@@ -405,7 +496,14 @@ class MpcBeSlaveSession:
             self._mpc_hwnd,
             WM_COPYDATA,
             self._hwnd,
-            ctypes.byref(data),
+            # WM_COPYDATA's lParam is a POINTER(COPYDATASTRUCT) reused as a
+            # plain LPARAM integer - SendMessageTimeoutW's own lParam
+            # argtype must stay a plain integer type (WPARAM/LPARAM are
+            # also used for ordinary non-pointer messages elsewhere), so
+            # the pointer has to be passed as its numeric address rather
+            # than a byref()/POINTER object, which ctypes refuses for a
+            # plain-integer argtype.
+            ctypes.addressof(data),
             SMTO_ABORTIFHUNG,
             self.SEND_TIMEOUT_MS,
             ctypes.byref(result),
