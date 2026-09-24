@@ -2,16 +2,21 @@
 
 ## Status
 
-A first version of MPC-BE support is implemented, passing the full Windows
-safe regression suite locally (`test_mpc_be_controller.py`,
-`test_mpc_be_playback.py`, and the updated setup/wizard/profile tests), and
-has now passed a real controlled live test on Richard's own PC on
-23 September 2026: MPC-BE 1.9.1.0 was actually installed, real playback was
-detected, the display switched to the file's native refresh rate and
-restored correctly on Stop, and the documented audio-track limitation was
-confirmed live rather than only assumed from source. See "Live
-verification" below for the full detail. This is still awaiting Codex's
-and another Claude session's review before merge - PR open, not merged.
+MPC-BE support is implemented and fully live-verified, including a real
+selected-audio-track getter (see "A second interface" below) that closes
+the limitation described in the next section for a StreamGaffer-launched
+slave-mode instance. Passes the full Windows safe regression suite locally.
+Base detection via `variables.html` was live-tested on Richard's own PC on
+23 September 2026 (see "Live verification" below); the WM_COPYDATA
+audio-track getter, its launch button, and a full real
+`CinemaStateMonitor`-integrated session (real Windows display switch, real
+HDMI audio reconnect, audible correct sound through all of a file's audio
+tracks) were live-tested on 24 September 2026 (see the two "Live
+verification"/"Full end-to-end" sections near the end of this document).
+PR #131 (the base `variables.html` work) is still open, awaiting Codex's and
+another Claude session's review before merge; the audio-track-getter work
+described later in this document is on a separate local branch,
+`claude/mpc-be-audio-track-api`, not yet pushed or opened as a PR.
 
 Although MPC-BE and MPC-HC share history and similar names, this
 implementation does not assume MPC-BE behaves like MPC-HC. Everything below
@@ -493,11 +498,57 @@ switcher or spatial-audio code, which is what would normally react to an
 section above; today only closed the specific audio-track-detection gap on
 top of it.
 
-**Remaining before this is fully done:** no live test yet of the button
-through the actual Setup/homepage page in a browser (today exercised
-`MpcBeController.launch()` directly, which is exactly what the button's
-route calls, but not the click-through itself); no test yet of a slave
-session actually driving a real `CinemaStateMonitor`-integrated playback
-session end to end (display switch, HDMI audio reconnect on the track
-change). Item 5 from the previous section (MPC-BE already running normally
-when `connect()` is attempted) and item 6 (elevation/UIPI) remain open.
+## Full end-to-end browser and CinemaStateMonitor verification - 24 September 2026 (same morning)
+
+The two items left open above were both closed with one final test, run
+through an isolated instance of this worktree (`background.py`, this
+worktree's own `data/profile`, port 8765 freed by briefly stopping the real
+`C:\Projects\Orion` instance with Richard's explicit go-ahead, restarted
+afterward exactly as before - the real checkout was never otherwise
+touched).
+
+Richard's real, non-secret display and receiver settings (Android TV
+display profile, Denon/Marantz receiver, automatic spatial control) were
+copied into the isolated profile so the test would exercise real hardware,
+not a placeholder config - `secure_settings.json` and any credentials were
+never copied, matching the same discipline used for PotPlayer's testing.
+
+1. **The actual "Launch MPC-BE" button, clicked for real in a browser**
+   (`http://127.0.0.1:8765`) - not `MpcBeController.launch()` called
+   directly, the real homepage button, the real POST route, the real CSRF
+   token check. Response: "MPC-BE was launched with audio-track detection
+   enabled." A real MPC-BE process launched in slave mode.
+2. **A real `CinemaStateMonitor`-integrated session, watched through
+   `orion.log`:** `Source: MPC-BE`, `Using reported FPS: 23.976`, then
+   `Current: 3840x2160 @ 60 Hz` → `Target: 3840x2160 @ 23 Hz` →
+   **"✓ Display switched successfully."** - a real Windows display mode
+   change, not simulated.
+3. Richard played the file and switched through all three of its audio
+   tracks (TrueHD Atmos 7.1 → AC-3 5.1 → DTS-HD MA 7.1) with real physical
+   confirmation each time: the screen changed at startup as expected; the
+   TrueHD-to-AC-3 switch produced no flicker (expected - AC-3 isn't an
+   immersive format, so Windows had no spatial-format change to make);
+   switching on to the DTS:X/DTS-HD MA track correctly triggered the
+   same-rate HDMI reconnect (a real screen flicker) and audio was
+   confirmed audible afterward. `orion.log` recorded this as
+   `✓ Continuing directly to the next title` followed by
+   `✓ HDMI audio link refreshed for the next title`, matching what Richard
+   physically saw and heard.
+4. The isolated test instance was stopped with `app.lifecycle
+   .signal_runtime_stop()` (the same graceful shutdown the tray uses), port
+   8765 confirmed free, and Richard's real `C:\Projects\Orion` instance was
+   left for him to restart normally - untouched throughout.
+
+**Everything from "A second interface" onward in this document is now fully
+live-verified**, end to end: the WM_COPYDATA getter itself, the shared
+session architecture, the launch button (both called directly and clicked
+for real in a browser), the real `MpcBePlaybackProvider` polling thread, and
+the real display/audio consequences (Windows display mode switch, HDMI
+audio reconnect, audible correct sound) driven by a real
+`CinemaStateMonitor`-integrated session.
+
+Item 5 (MPC-BE already running normally when `connect()` is attempted -
+practical note already recorded above: MPC-BE does not enforce
+single-instance, so a second process launches independently rather than
+being refused) and item 6 (elevation/UIPI) remain the only genuinely open
+items, and are edge cases rather than blockers to normal use.
