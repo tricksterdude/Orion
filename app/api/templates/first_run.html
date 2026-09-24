@@ -583,6 +583,43 @@
                                 {% if profile and profile.media.playback.mpc_hc_audio_passthrough %}checked{% endif %}
                             >
                         </label>
+                        <label for="mpc-be-port">MPC-BE web-interface port</label>
+                        <input
+                            id="mpc-be-port" name="mpc_be_port" type="number"
+                            min="1" max="65535"
+                            value="{{ profile.media.playback.mpc_be_port if profile else 13579 }}"
+                        >
+                        <p class="hint">
+                            For MPC-BE, enable View &rarr; Options &rarr;
+                            Webinterface &rarr; "Listen on Port" and use a
+                            different port than MPC-HC if both run on this
+                            PC. <strong>Known limitation:</strong> MPC-BE
+                            never reports which audio track is selected -
+                            worse than VLC on that point - so a mid-file
+                            track switch is invisible to StreamGaffer.
+                        </p>
+                        <label class="tile">
+                            <span class="tile-copy">
+                                <strong>MPC-BE owns display switching</strong>
+                                <span>Use only when MPC-BE or madVR already changes refresh rate.</span>
+                            </span>
+                            <input
+                                type="checkbox"
+                                name="mpc_be_display_refresh_managed"
+                                {% if profile and profile.media.playback.mpc_be_display_refresh_managed %}checked{% endif %}
+                            >
+                        </label>
+                        <label class="tile">
+                            <span class="tile-copy">
+                                <strong>MPC-BE sends audio directly to the receiver</strong>
+                                <span>Use only when its audio filter is set to HDMI bitstreaming.</span>
+                            </span>
+                            <input
+                                type="checkbox"
+                                name="mpc_be_audio_passthrough"
+                                {% if profile and profile.media.playback.mpc_be_audio_passthrough %}checked{% endif %}
+                            >
+                        </label>
                         <p class="hint">
                             <strong>PotPlayer is experimental and Windows-only.</strong>
                             It supports only the verified 26.08.19 build, one

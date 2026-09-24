@@ -72,6 +72,7 @@ class FakeProfileManager:
         "Plex",
         "Kodi",
         "MPC-HC",
+        "MPC-BE",
         "PotPlayer",
     )
 
@@ -379,12 +380,19 @@ try:
     assert 'name="mpc_hc_display_refresh_managed"' in page
     assert "MPC-HC or madVR changes" in page
     assert 'name="mpc_hc_audio_passthrough"' in page
+    assert "compressed audio directly to the receiver" in page
+    assert "MPC-BE player — local web interface" in page
+    assert 'name="mpc_be_port"' in page
+    assert "different port than MPC-HC" in page
+    assert 'name="mpc_be_display_refresh_managed"' in page
+    assert "MPC-BE or madVR changes" in page
+    assert 'name="mpc_be_audio_passthrough"' in page
+    assert "worse than VLC" in page
     assert "PotPlayer — local getter-only Windows messages" in page
     assert "PotPlayer (Windows only, experimental)" in page
     assert 'name="potplayer_display_refresh_managed"' in page
     assert 'name="potplayer_audio_passthrough"' in page
     assert "reports the file's default" in page
-    assert "compressed audio directly to the receiver" in page
     assert "Playback providers" not in page
     assert "local bridge manifest" in page
     assert 'list="playback-applications"' in page
@@ -538,6 +546,9 @@ try:
         "mpc_hc_port": "24680",
         "mpc_hc_display_refresh_managed": "on",
         "mpc_hc_audio_passthrough": "on",
+        "mpc_be_port": "24681",
+        "mpc_be_display_refresh_managed": "on",
+        "mpc_be_audio_passthrough": "on",
         "potplayer_display_refresh_managed": "on",
         "potplayer_audio_passthrough": "on",
         "providers": [
@@ -612,6 +623,15 @@ try:
     ] is True
     assert manager.saved["media"]["playback"][
         "mpc_hc_audio_passthrough"
+    ] is True
+    assert manager.saved["media"]["playback"][
+        "mpc_be_port"
+    ] == "24681"
+    assert manager.saved["media"]["playback"][
+        "mpc_be_display_refresh_managed"
+    ] is True
+    assert manager.saved["media"]["playback"][
+        "mpc_be_audio_passthrough"
     ] is True
     assert manager.saved["media"]["playback"][
         "potplayer_display_refresh_managed"

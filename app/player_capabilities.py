@@ -30,6 +30,7 @@ class PlayerCapabilityRegistry:
         stremio,
         nuvio,
         mpc_hc=None,
+        mpc_be=None,
         launchers=None,
     ):
 
@@ -110,6 +111,19 @@ class PlayerCapabilityRegistry:
                     launch_endpoint="home.mpc_hc_launch_route",
                     status=status_for(mpc_hc, "MPC-HC"),
                     launch=launch_for("mpc-hc", mpc_hc),
+                )
+            )
+
+        if mpc_be is not None:
+            players.append(
+                PlayerCapability(
+                    identifier="mpc-be",
+                    name="MPC-BE",
+                    profile_name="MPC-BE",
+                    provider="MPC-BE",
+                    launch_endpoint="home.mpc_be_launch_route",
+                    status=status_for(mpc_be, "MPC-BE"),
+                    launch=launch_for("mpc-be", mpc_be),
                 )
             )
 

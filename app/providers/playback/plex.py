@@ -31,7 +31,7 @@ class PlexPlaybackProvider(PlaybackProvider):
         )
         self._thread = None
         self._stop_event = threading.Event()
-        self._playing_session_key = None
+        self._playing_key = None
 
     def is_available(self):
 
@@ -67,11 +67,20 @@ class PlexPlaybackProvider(PlaybackProvider):
 
     def reset(self):
 
-        self._playing_session_key = None
+        self._playing_key = None
 
     def _wait(self):
 
         return self._stop_event.wait(self.poll_seconds)
+
+    @classmethod
+    def _selected_audio_stream_id(cls, session):
+
+        media = cls._first_media(session)
+        part = cls._first_part(media)
+        audio_stream = cls._first_stream(part, cls.AUDIO_STREAM_TYPE)
+
+        return audio_stream.get("id")
 
     def _watch(self):
 
@@ -86,22 +95,47 @@ class PlexPlaybackProvider(PlaybackProvider):
                 session.get("sessionKey") if session else None
             )
 
+            # A mid-file audio-track switch never changes Plex's own
+            # sessionKey (it's tied to the playback session, not to
+            # which track is selected within it) - without also keying
+            # on the selected audio stream's id, a switch would be
+            # invisible here even when Plex's own Stream.selected flag
+            # is correct, the same gap already fixed for MPC-HC/mpv/
+            # MPC-BE. This half of the fix is real and necessary, but on
+            # its own it is not sufficient for every Plex client:
+            # confirmed live (24 September 2026, Plex for Windows
+            # desktop client) that switching the audio track in the
+            # player itself does not update Stream.selected in the
+            # server's own /status/sessions response at all - it kept
+            # reporting the original track selected minutes after a
+            # real, ongoing switch to a different one, with no sign of
+            # ever catching up. That is a genuine gap in what Plex's
+            # local desktop client reports back to its own server, not
+            # something this key (or anything else client-side) can
+            # work around; other Plex clients may behave differently
+            # and were not tested.
+            key = (
+                (session_key, self._selected_audio_stream_id(session))
+                if session
+                else None
+            )
+
             if (
-                session_key is None
-                and self._playing_session_key is not None
+                key is None
+                and self._playing_key is not None
             ):
 
-                self._playing_session_key = None
+                self._playing_key = None
 
                 if self.on_stopped is not None:
                     self.on_stopped()
 
             elif (
-                session_key is not None
-                and session_key != self._playing_session_key
+                key is not None
+                and key != self._playing_key
             ):
 
-                self._playing_session_key = session_key
+                self._playing_key = key
 
                 try:
                     request = self._request_from_session(session)
@@ -132,17 +166,32 @@ class PlexPlaybackProvider(PlaybackProvider):
 
         # Plex's Stream.streamType is numeric: 1 video, 2 audio,
         # 3 subtitle - documented in Plex's own API, unlike Jellyfin's
-        # named "Type" field.
-        streams = part.get("Stream") or []
+        # named "Type" field. Plex marks the actually-selected stream of
+        # each type with "selected": 1 (or "1", or True depending on
+        # response encoding) - that flag, not list order, is what
+        # determines which track is really playing. A file's stream list
+        # order has no guaranteed relationship to which one is selected,
+        # so falling back to "first of this type" below is only a safe
+        # default when nothing is explicitly marked selected.
+        streams = [
+            stream
+            for stream in (part.get("Stream") or [])
+            if stream.get("streamType") == stream_type
+        ]
 
-        return next(
+        selected = next(
             (
                 stream
                 for stream in streams
-                if stream.get("streamType") == stream_type
+                if str(stream.get("selected", "")) in ("1", "True", "true")
             ),
-            {},
+            None,
         )
+
+        if selected is not None:
+            return selected
+
+        return streams[0] if streams else {}
 
     # Plex reports whether a session is being transcoded via a
     # sibling "TranscodeSession" object rather than per-stream flags -

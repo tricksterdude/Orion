@@ -154,7 +154,8 @@ Before extending VLC support further:
   rather than worked around.
 - Remaining risks: `currentplid` is an unofficial field name observed on
   VLC 3.0.23, not documented API - a future VLC version could rename it;
-  the default-track limitation has no known fix; MPC-BE and mpv remain
-  separate future integrations per the roadmap's suggested order.
+  the default-track limitation has no known fix; MPC-BE is now implemented
+  separately (`docs/mpc-be.md`, worse off than VLC on the audio-track
+  question) and mpv is also merged; PotPlayer remains the next roadmap item.
 - Next action: get Richard's explicit go-ahead to merge; this PR does not
   merge on CI passing alone.

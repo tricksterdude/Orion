@@ -51,6 +51,9 @@ BASE_PROFILE = {
             "mpc_hc_port": 13579,
             "mpc_hc_display_refresh_managed": False,
             "mpc_hc_audio_passthrough": False,
+            "mpc_be_port": 13579,
+            "mpc_be_display_refresh_managed": False,
+            "mpc_be_audio_passthrough": False,
             "potplayer_display_refresh_managed": False,
             "potplayer_audio_passthrough": False,
         },
@@ -170,6 +173,11 @@ class FakeDisplayRegistry:
         return matches[0]
 
 
+class FakeAdapter:
+
+    adapter_name = "Fake"
+
+
 class FakeTelevisionManager:
     def __init__(self, outcome="success"):
         self.outcome = outcome
@@ -180,6 +188,9 @@ class FakeTelevisionManager:
         if self.outcome == "success":
             return True
         raise TelevisionPairingError("The television did not respond.")
+
+    def configured(self):
+        return FakeAdapter()
 
 
 class FakeReceiverManager:
@@ -247,6 +258,10 @@ try:
     assert "restrict it to localhost" in page
     assert 'name="mpc_hc_display_refresh_managed"' in page
     assert 'name="mpc_hc_audio_passthrough"' in page
+    assert 'name="mpc_be_port"' in page
+    assert "different port than MPC-HC" in page
+    assert 'name="mpc_be_display_refresh_managed"' in page
+    assert 'name="mpc_be_audio_passthrough"' in page
     assert 'name="potplayer_display_refresh_managed"' in page
     assert 'name="potplayer_audio_passthrough"' in page
     assert "default track" in page

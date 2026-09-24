@@ -94,6 +94,33 @@ assert expanded_registry.launch("mpc-hc")["ok"] is True
 
 print("✓ MPC-HC uses the shared setup, homepage and launch catalogue")
 
+mpc_be = Player(
+    {
+        "state": "not_connected",
+        "installed": True,
+        "running": False,
+        "can_launch": True,
+    },
+    "MPC-BE launched.",
+)
+mpc_be_registry = PlayerCapabilityRegistry.for_controllers(
+    stremio=stremio,
+    nuvio=nuvio,
+    mpc_be=mpc_be,
+)
+mpc_be_snapshot = mpc_be_registry.snapshot()[2]
+
+assert mpc_be_snapshot["id"] == "mpc-be"
+assert mpc_be_snapshot["profile_name"] == "MPC-BE"
+assert mpc_be_snapshot["provider"] == "MPC-BE"
+assert mpc_be_snapshot["launch_endpoint"] == (
+    "home.mpc_be_launch_route"
+)
+assert mpc_be_registry.launch("mpc-be")["ok"] is True
+assert mpc_be.launches == 1
+
+print("✓ MPC-BE uses the same shared setup, homepage and launch catalogue")
+
 catalog = registry.public_catalog()
 assert catalog == [
     {

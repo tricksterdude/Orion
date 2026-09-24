@@ -34,6 +34,10 @@ from app.mpc_hc_controller import (
     MpcHcConfigurationError,
     MpcHcController,
 )
+from app.mpc_be_controller import (
+    MpcBeConfigurationError,
+    MpcBeController,
+)
 from app.local_configuration import (
     LocalConfiguration,
     LocalConfigurationError,
@@ -65,6 +69,7 @@ class SetupProfileManager:
         "mpv",
         "VLC",
         "MPC-HC",
+        "MPC-BE",
         "PotPlayer",
     )
     CONTAINER_PATTERN = re.compile(
@@ -440,6 +445,33 @@ class SetupProfileManager:
                 "The MPC-HC ownership switches are invalid."
             )
 
+        try:
+            mpc_be_port = MpcBeController.validate_port(
+                playback.get("mpc_be_port")
+            )
+        except MpcBeConfigurationError as error:
+            raise SetupProfileError(str(error))
+
+        mpc_be_display_refresh_managed = playback.get(
+            "mpc_be_display_refresh_managed",
+            False,
+        )
+        mpc_be_audio_passthrough = playback.get(
+            "mpc_be_audio_passthrough",
+            False,
+        )
+
+        if not all(
+            isinstance(value, bool)
+            for value in (
+                mpc_be_display_refresh_managed,
+                mpc_be_audio_passthrough,
+            )
+        ):
+            raise SetupProfileError(
+                "The MPC-BE ownership switches are invalid."
+            )
+
         potplayer_display_refresh_managed = playback.get(
             "potplayer_display_refresh_managed", False
         )
@@ -690,6 +722,13 @@ class SetupProfileManager:
                 ),
                 "mpc_hc_audio_passthrough": (
                     mpc_hc_audio_passthrough
+                ),
+                "mpc_be_port": mpc_be_port,
+                "mpc_be_display_refresh_managed": (
+                    mpc_be_display_refresh_managed
+                ),
+                "mpc_be_audio_passthrough": (
+                    mpc_be_audio_passthrough
                 ),
                 "potplayer_display_refresh_managed": (
                     potplayer_display_refresh_managed

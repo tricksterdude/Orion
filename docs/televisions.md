@@ -1,8 +1,9 @@
 # Read-only television monitoring
 
-Orion can optionally monitor an LG OLED or other compatible LG webOS TV, or
-an Android TV / Google TV set, on the same local network. The first tested
-models are the LG C3 and a TCL Android TV.
+Orion can optionally monitor an LG OLED or other compatible LG webOS TV, an
+Android TV / Google TV set, or a Samsung Tizen TV (2018+ token-auth models),
+on the same local network. The first tested models are the LG C3, a TCL
+Android TV, and a Samsung QE43QN70HAUXXU.
 
 ## Setup
 
@@ -15,6 +16,9 @@ profile, then choose **Pair read-only monitor**:
 - **Android TV / Google TV**: the TV shows a 6-digit code. Setup will show a
   field for it right after you start pairing - enter the code there as soon
   as you can read it off the screen, since it expires quickly.
+- **Samsung Tizen**: like LG, a single on-screen Allow/Deny prompt while the
+  TV is on - nothing to type. The TV itself generates the approval token, an
+  8-digit number, rather than Orion choosing one.
 
 The approval key is encrypted for the current Windows account. The address is
 kept only in Orion's ignored local profile. Neither appears in the safe
@@ -22,15 +26,23 @@ diagnostic report or playback history.
 
 ## What Orion reads
 
-- Power state
-- Model information
+- Power state (LG and Android TV only - see below)
+- Model information (all three)
 - Foreground TV app or input identifier (LG only; Android TV may not always
-  report this)
+  report this; Samsung's API has no equivalent at all)
 - Current picture preset when that webOS version exposes it (LG only)
 
-Neither adapter has any television control method, and both refuse any
-request outside their own status read. Orion does not turn the TV on or
-off, change inputs, open apps, adjust volume or write picture settings.
+**Samsung reports no power state at all**, unlike LG and Android TV. The
+original design assumed a powered-off Samsung TV drops off the network the
+way an off Android TV or LG standby doesn't - live testing against a real
+QE43QN70HAUXXU disproved this: the TV stayed fully network-reachable, on
+every endpoint checked, the entire time it was genuinely off. Rather than
+report a power reading known to be wrong, this adapter reports none - see
+`docs/samsung-tizen-tv.md` for the full live-test finding.
+
+None of the three adapters has any television control method, and all three
+refuse any request outside their own status read. Orion does not turn the TV
+on or off, change inputs, open apps, adjust volume or write picture settings.
 
 ## 120 Hz, QMS and output verification
 
