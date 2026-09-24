@@ -1,0 +1,408 @@
+from app.mpc_be_controller import (
+    MpcBeConfigurationError,
+    MpcBeController,
+)
+from app.mpc_be_slave_client import MpcBeSlaveError
+
+
+print("=" * 60)
+print("MPC-BE CONTROLLER TEST")
+print("=" * 60)
+print()
+
+
+class FakeConfiguration:
+
+    def __init__(
+        self,
+        port=24680,
+        display_managed=True,
+        audio_passthrough=True,
+    ):
+
+        self.playback = {
+            "mpc_be_port": port,
+            "mpc_be_display_refresh_managed": display_managed,
+            "mpc_be_audio_passthrough": audio_passthrough,
+        }
+
+    def read(self, kind):
+
+        assert kind == "media"
+        return {"playback": dict(self.playback)}
+
+
+class FakeResponse:
+
+    def __init__(self, status_code=200, text=""):
+
+        self.status_code = status_code
+        self.text = text
+
+
+class FakeSession:
+
+    def __init__(self, response=None, error=None):
+
+        self.response = response
+        self.error = error
+        self.calls = []
+
+    def get(self, url, timeout=None):
+
+        self.calls.append({"url": url, "timeout": timeout})
+
+        if self.error is not None:
+            raise self.error
+
+        return self.response
+
+
+def variables_html(**fields):
+
+    # A trimmed stand-in for MPC-BE's real res/web/variables.html template
+    # after OnVariables substitutes its [token] placeholders - only the
+    # fields StreamGaffer actually reads, in the same <p id="...">
+    # shape as the real page.
+    body = "".join(
+        f'<p id="{key}">{value}</p>'
+        for key, value in fields.items()
+    )
+    return f"<html><body>{body}</body></html>"
+
+
+PLAYING_HTML = variables_html(
+    file="Film.mkv",
+    filepath=r"C:\Media\Film.mkv",
+    filedir=r"C:\Media",
+    state="2",
+    statestring="Playing",
+    position="1000",
+    duration="2000",
+    volumelevel="100",
+    muted="0",
+    size="4.2 GB",
+    hdr="HDR",
+    version="1.6.9.1",
+)
+
+session = FakeSession(FakeResponse(text=PLAYING_HTML))
+controller = MpcBeController(
+    configuration=FakeConfiguration(),
+    session=session,
+)
+
+assert controller.is_configured() is True
+assert controller.is_reachable() is True
+playing = controller.now_playing()
+
+assert session.calls[0]["url"] == (
+    "http://127.0.0.1:24680/variables.html"
+)
+assert playing["path"] == r"C:\Media\Film.mkv"
+assert playing["file"] == "Film.mkv"
+assert playing["hdr"] == "HDR"
+assert playing["display_refresh_managed"] is True
+assert playing["audio_passthrough"] is True
+assert playing["selected_audio_index"] is None
+assert playing["selected_audio_name"] is None
+
+print(
+    "✓ Playback is read only from MPC-BE's variables.html template, "
+    "with no audio-track information when there is no slave session "
+    "(variables.html itself reports none)"
+)
+
+
+class FakeSlaveSession:
+
+    def __init__(self, connected=True, track=(1, "TrueHD Atmos 7.1")):
+
+        self.connected = connected
+        self.track = track
+        self.calls = 0
+
+    def is_connected(self):
+
+        return self.connected
+
+    def selected_audio_track(self):
+
+        self.calls += 1
+        return self.track
+
+
+slave_session = FakeSlaveSession()
+slave_controller = MpcBeController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(FakeResponse(text=PLAYING_HTML)),
+    slave_session=slave_session,
+)
+slave_playing = slave_controller.now_playing()
+
+assert slave_session.calls == 1
+assert slave_playing["selected_audio_index"] == 1
+assert slave_playing["selected_audio_name"] == "TrueHD Atmos 7.1"
+
+print(
+    "✓ A connected slave session's selected audio track is folded into "
+    "now_playing() - the WM_COPYDATA channel variables.html doesn't have"
+)
+
+disconnected_session = FakeSlaveSession(connected=False)
+disconnected_controller = MpcBeController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(FakeResponse(text=PLAYING_HTML)),
+    slave_session=disconnected_session,
+)
+disconnected_playing = disconnected_controller.now_playing()
+
+assert disconnected_session.calls == 0
+assert disconnected_playing["selected_audio_index"] is None
+assert disconnected_playing["selected_audio_name"] is None
+
+print(
+    "✓ A slave session that isn't connected yet is never queried, and "
+    "playback falls back to no audio-track information"
+)
+
+
+class ExplodingSlaveSession:
+
+    def is_connected(self):
+
+        return True
+
+    def selected_audio_track(self):
+
+        raise OSError("SendMessageTimeoutW failed")
+
+
+exploding_controller = MpcBeController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(FakeResponse(text=PLAYING_HTML)),
+    slave_session=ExplodingSlaveSession(),
+)
+exploding_playing = exploding_controller.now_playing()
+
+assert exploding_playing["selected_audio_index"] is None
+assert exploding_playing["selected_audio_name"] is None
+
+print(
+    "✓ A slave-session failure never breaks ordinary playback detection - "
+    "it just falls back to no audio-track information"
+)
+
+stopped_html = variables_html(
+    file="Film.mkv",
+    filepath=r"C:\Media\Film.mkv",
+    state="0",
+    hdr="HDR",
+    version="1.6.9.1",
+)
+stopped_controller = MpcBeController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(FakeResponse(text=stopped_html)),
+)
+assert stopped_controller.now_playing() is None
+
+print("✓ MPC-BE's retained path after Stop is not mistaken for playback")
+
+idle_html = variables_html(
+    file="",
+    filepath="",
+    state="2",
+    hdr="n/a",
+    version="1.6.9.1",
+)
+idle_controller = MpcBeController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(FakeResponse(text=idle_html)),
+)
+assert idle_controller.is_reachable() is True
+assert idle_controller.now_playing() is None
+
+print(
+    "✓ An empty file path is never treated as playback, even if state "
+    "claims Running"
+)
+
+for html_text in (
+    "<html><body>Not MPC-BE at all</body></html>",
+    variables_html(file="Film.mkv", state="2"),
+    "",
+):
+    invalid = MpcBeController(
+        configuration=FakeConfiguration(),
+        session=FakeSession(FakeResponse(text=html_text)),
+    )
+    assert invalid.is_reachable() is False
+
+print(
+    "✓ An unrelated local web page is never accepted as MPC-BE's "
+    "variables.html"
+)
+
+for invalid_port in (0, 65536, -1, "2.5", "bad", True):
+    try:
+        MpcBeController.validate_port(invalid_port)
+        raise AssertionError(invalid_port)
+    except MpcBeConfigurationError:
+        pass
+
+assert MpcBeController.validate_port("") == 13579
+assert MpcBeController.validate_port("13579") == 13579
+
+print("✓ The local web-interface port is bounded and defaults to 13579")
+
+unreachable = MpcBeController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(error=OSError("not listening")),
+)
+assert unreachable.is_reachable() is False
+assert unreachable.now_playing() is None
+
+print("✓ A closed web interface is treated as simply unreachable")
+
+
+NOT_INSTALLED_ENV = {
+    "ProgramFiles": r"C:\DoesNotExist",
+    "ProgramFiles(x86)": r"C:\AlsoNot",
+}
+
+
+class FakeSlaveSession:
+
+    def __init__(self, connected):
+
+        self.connected = connected
+
+    def is_connected(self):
+
+        return self.connected
+
+
+not_installed = MpcBeController(
+    configuration=FakeConfiguration(),
+    environment=NOT_INSTALLED_ENV,
+)
+status = not_installed.status()
+assert status["state"] == "unavailable"
+assert status["installed"] is False
+assert status["can_launch"] is False
+
+print(
+    "✓ status() reports unavailable when MPC-BE isn't found at any "
+    "known install path"
+)
+
+installed_idle = MpcBeController(
+    configuration=FakeConfiguration(),
+    environment=NOT_INSTALLED_ENV,
+)
+installed_idle._shared_slave_session_getter = lambda: None
+# installed_path() itself needs a real environment lookup to say True;
+# patch it narrowly rather than requiring a real MPC-BE install on the
+# machine running this test.
+import app.mpc_be_controller as mpc_be_controller_module  # noqa: E402
+
+_real_installed_path = (
+    mpc_be_controller_module.MpcBeSlaveSession.installed_path
+)
+mpc_be_controller_module.MpcBeSlaveSession.installed_path = (
+    staticmethod(lambda environment=None: r"C:\Program Files\MPC-BE\mpc-be64.exe")
+)
+
+try:
+    status = installed_idle.status()
+    assert status["state"] == "not_connected"
+    assert status["installed"] is True
+    assert status["running"] is False
+    assert status["can_launch"] is True
+
+    print(
+        "✓ status() reports not_connected when MPC-BE is installed but "
+        "no slave session is active"
+    )
+
+    connected_controller = MpcBeController(
+        configuration=FakeConfiguration(),
+    )
+    connected_controller._shared_slave_session_getter = (
+        lambda: FakeSlaveSession(connected=True)
+    )
+    status = connected_controller.status()
+    assert status["state"] == "ready"
+    assert status["running"] is True
+    assert status["ready"] is True
+
+    print(
+        "✓ status() reports ready when a slave session (from any "
+        "MpcBeController instance - the shared-session fallback) is "
+        "connected"
+    )
+
+    already_running = MpcBeController(configuration=FakeConfiguration())
+    already_running._shared_slave_session_getter = (
+        lambda: FakeSlaveSession(connected=True)
+    )
+    starter_calls = []
+    already_running._slave_session_starter = (
+        lambda: starter_calls.append(1)
+    )
+    result = already_running.launch()
+    assert result["ok"] is True
+    assert starter_calls == []
+
+    print(
+        "✓ launch() does not start a second MPC-BE instance when one is "
+        "already connected in slave mode"
+    )
+
+    unavailable_controller = MpcBeController(
+        configuration=FakeConfiguration(),
+        environment=NOT_INSTALLED_ENV,
+    )
+    mpc_be_controller_module.MpcBeSlaveSession.installed_path = (
+        staticmethod(lambda environment=None: None)
+    )
+    unavailable_controller._shared_slave_session_getter = lambda: None
+    result = unavailable_controller.launch()
+    assert result["ok"] is False
+
+    print("✓ launch() refuses when MPC-BE isn't installed at all")
+
+    mpc_be_controller_module.MpcBeSlaveSession.installed_path = (
+        staticmethod(lambda environment=None: r"C:\Program Files\MPC-BE\mpc-be64.exe")
+    )
+
+    succeeding = MpcBeController(configuration=FakeConfiguration())
+    succeeding._shared_slave_session_getter = lambda: None
+    succeeding._slave_session_starter = lambda: None
+    result = succeeding.launch()
+    assert result["ok"] is True
+
+    print("✓ launch() succeeds when the slave session starts cleanly")
+
+    failing = MpcBeController(configuration=FakeConfiguration())
+    failing._shared_slave_session_getter = lambda: None
+
+    def _raise():
+        raise MpcBeSlaveError("MPC-BE did not report its handshake in time.")
+
+    failing._slave_session_starter = _raise
+    result = failing.launch()
+    assert result["ok"] is False
+    assert "handshake" in result["message"]
+
+    print(
+        "✓ launch() reports a clear failure when the slave handshake "
+        "doesn't complete, instead of raising"
+    )
+finally:
+    mpc_be_controller_module.MpcBeSlaveSession.installed_path = (
+        _real_installed_path
+    )
+
+print()
+print("✓ MPC-BE controller test passed")
