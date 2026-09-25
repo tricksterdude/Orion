@@ -826,6 +826,21 @@ def dashboard_status_route():
     return response
 
 
+@home.get("/players/status")
+def players_status_route():
+
+    response = make_response(
+        {
+            "player_capabilities": (
+                player_capability_registry.public_catalog()
+            ),
+        }
+    )
+    response.headers["Cache-Control"] = "no-store"
+
+    return response
+
+
 @home.get("/operations")
 def operations_route():
 

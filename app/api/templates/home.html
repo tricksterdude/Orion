@@ -374,7 +374,7 @@
                 <span>Choose a player</span>
 
                 {% for player in player_capabilities if player.available %}
-                    <form method="post" action="{{ url_for(player.launch_endpoint) }}">
+                    <form method="post" action="{{ url_for(player.launch_endpoint) }}" data-player-id="{{ player.id }}">
                         <input type="hidden" name="token" value="{{ service_control_token }}">
                         {% if player.id == 'stremio' %}
                             <input type="hidden" name="return_to" value="home">
@@ -690,6 +690,28 @@
                     delete button.dataset.submitting;
                 });
             });
+        })();
+
+        (() => {
+            const applyStatus = (data) => {
+                (data.player_capabilities || []).forEach((player) => {
+                    const form = document.querySelector(`.player-actions form[data-player-id="${player.id}"]`);
+                    const button = form && form.querySelector("button");
+                    if (!button || button.dataset.submitting === "true") return;
+                    button.disabled = !player.can_open;
+                });
+            };
+
+            const refresh = async () => {
+                try {
+                    const response = await fetch("{{ url_for('home.players_status_route') }}", {cache: "no-store"});
+                    if (response.ok) applyStatus(await response.json());
+                } catch (error) {
+                    // Button state is informational and cannot affect playback.
+                }
+            };
+
+            window.setInterval(refresh, 5000);
         })();
 
         (() => {
