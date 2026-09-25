@@ -131,6 +131,7 @@ jobs:
             "tests/test_kodi_probe.py",
             "tests/test_mpv_controller.py",
             "tests/test_mpv_playback.py",
+            "tests/test_mpv_privilege_bridge.py",
             "tests/test_vlc_controller.py",
             "tests/test_vlc_playback.py",
             "tests/test_vlc_probe.py",
