@@ -391,7 +391,7 @@
                                 <span>{{ service.name }}</span>
                                 <span class="open-details">Open details →</span>
                             </strong>
-                            <span class="item-meta">localhost:{{ service.port }}{% if service.response_time is not none %} · HTTP {{ service.status_code }} · {{ service.response_time }}&nbsp;ms{% else %} · No response{% endif %}</span>
+                            <span class="item-meta">localhost:{{ service.port }}{% if service.response_time is not none %} ·&nbsp;HTTP&nbsp;{{ service.status_code }}&nbsp;·&nbsp;{{ service.response_time }}&nbsp;ms{% else %} · No response{% endif %}</span>
                         </a>
                         <div class="service-status">
                             <span class="pill {% if service.healthy %}green{% else %}red{% endif %}">{{ "Healthy" if service.healthy else "Offline" }}</span>
