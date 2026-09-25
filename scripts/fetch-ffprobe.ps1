@@ -9,6 +9,8 @@ Set-StrictMode -Version 2.0
 $script:ProjectRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
 $script:DefinitionPath = Join-Path $script:ProjectRoot "packaging\ffprobe\bundle.json"
 $script:NoticePath = Join-Path $script:ProjectRoot "packaging\ffprobe\THIRD-PARTY-NOTICES.txt"
+$script:LicensesSourceRoot = Join-Path $script:ProjectRoot "packaging\ffprobe\third-party-licenses"
+$script:LicensesDirectoryName = "third-party-licenses"
 $script:CacheRoot = if ([string]::IsNullOrWhiteSpace($CacheDirectory)) {
     Join-Path $script:ProjectRoot "build\ffprobe-cache"
 } else {
@@ -68,7 +70,10 @@ $expectedNames = @(
 if (Test-Path -LiteralPath $script:OutputRoot -PathType Container) {
     $unexpected = @(
         Get-ChildItem -LiteralPath $script:OutputRoot -Force |
-        Where-Object { $expectedNames -notcontains $_.Name }
+        Where-Object {
+            $expectedNames -notcontains $_.Name -and
+            $_.Name -ne $script:LicensesDirectoryName
+        }
     )
     if ($unexpected.Count -gt 0) {
         throw "Refusing to replace an FFprobe output folder containing unexpected files."
@@ -78,6 +83,10 @@ if (Test-Path -LiteralPath $script:OutputRoot -PathType Container) {
         if (Test-Path -LiteralPath $existing -PathType Leaf) {
             Remove-Item -LiteralPath $existing -Force
         }
+    }
+    $existingLicenses = Join-Path $script:OutputRoot $script:LicensesDirectoryName
+    if (Test-Path -LiteralPath $existingLicenses -PathType Container) {
+        Remove-Item -LiteralPath $existingLicenses -Recurse -Force
     }
 } else {
     New-Item -ItemType Directory -Path $script:OutputRoot -Force | Out-Null
@@ -120,6 +129,27 @@ Copy-Item -LiteralPath $script:NoticePath `
     -Destination (Join-Path $script:OutputRoot "THIRD-PARTY-NOTICES.txt")
 Copy-Item -LiteralPath $script:DefinitionPath `
     -Destination (Join-Path $script:OutputRoot "FFPROBE-BUNDLE.json")
+
+$licensesOutput = Join-Path $script:OutputRoot $script:LicensesDirectoryName
+Copy-Item -LiteralPath $script:LicensesSourceRoot -Destination $licensesOutput -Recurse
+
+$expectedLicenseDirs = @(
+    Get-ChildItem -LiteralPath $script:LicensesSourceRoot -Directory |
+    ForEach-Object { $_.Name } | Sort-Object
+)
+$actualLicenseDirs = @(
+    Get-ChildItem -LiteralPath $licensesOutput -Directory |
+    ForEach-Object { $_.Name } | Sort-Object
+)
+if (@(Compare-Object $expectedLicenseDirs $actualLicenseDirs).Count -gt 0) {
+    throw "The copied third-party licence folder did not match its source exactly."
+}
+foreach ($directory in $expectedLicenseDirs) {
+    $licenseFile = Join-Path $licensesOutput "$directory\LICENSE.txt"
+    if (-not (Test-Path -LiteralPath $licenseFile -PathType Leaf)) {
+        throw "Missing LICENSE.txt for third-party component: $directory"
+    }
+}
 
 $forbidden = @(
     Get-ChildItem -LiteralPath $script:OutputRoot -File -Recurse |

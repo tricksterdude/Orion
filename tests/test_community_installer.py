@@ -280,9 +280,29 @@ for marker in ("Assert-FileMatches", "Get-FileHash", "Definition.bytes", "Defini
     assert marker in fetch_ffprobe
 assert "GNU Lesser General Public License, version 3 or later" in ffprobe_notice
 assert "must accompany a distributed StreamGaffer release" in ffprobe_notice
+assert "third-party-licenses/<name>/LICENSE.txt" in ffprobe_notice
 for marker in ("FfprobeBundleDirectory", "requiredFfprobeFiles", "excluded_executables", "installed_bytes", "artifact_bytes", "ConvertTo-Json -Depth 8"):
     assert marker in wix
 print("✓ WiX build records unsigned status and inspects the MSI payload")
 print("✓ Installer carries only the pinned LGPL FFprobe bundle and its notices")
+
+licenses_root = root / "packaging" / "ffprobe" / "third-party-licenses"
+license_directories = sorted(
+    entry.name for entry in licenses_root.iterdir() if entry.is_dir()
+)
+assert len(license_directories) >= 70
+for directory in license_directories:
+    license_file = licenses_root / directory / "LICENSE.txt"
+    assert license_file.is_file(), directory
+    assert license_file.stat().st_size > 0, directory
+for marker in ("LicensesSourceRoot", "LicensesDirectoryName", "third-party-licenses"):
+    assert marker in fetch_ffprobe
+assert "did not match its source exactly" in fetch_ffprobe
+assert "Missing LICENSE.txt for third-party component" in fetch_ffprobe
+
+print(
+    f"✓ All {len(license_directories)} bundled third-party libraries have a "
+    "real licence text file, and the fetch script ships them"
+)
 print()
 print("✓ Private-test installer packaging test passed")

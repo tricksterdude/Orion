@@ -16,6 +16,16 @@ patches are fixed by BtbN FFmpeg-Builds commit
 3e6685eda92f9288c15ac320139622dcedca09a4. The corresponding source and build
 material must accompany a distributed StreamGaffer release.
 
+The full licence text for every library below is installed alongside this
+file, under third-party-licenses/<name>/LICENSE.txt, fetched verbatim from
+each project's own official source (never reconstructed from a generic
+template). <name> is a lowercase, hyphenated version of the library name
+below (for example "AOMedia libaom" -> third-party-licenses/libaom/). Three
+rows in this table cover two separate upstream projects each and have two
+corresponding folders: "Shaderc and SPIR-V tools" -> shaderc/ and
+spirv-tools/; "Vulkan headers and loader" -> vulkan-headers/ and
+vulkan-loader/; "Lilv and LV2 support libraries" -> lilv/ and lv2/.
+
   Library / project                 Licence family
   AOMedia libaom                    BSD 2-Clause
   AMF headers                       MIT
