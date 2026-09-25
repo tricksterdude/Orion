@@ -17,7 +17,13 @@ class MpcHcConfigurationError(RuntimeError):
 class MpcHcController:
 
     DEFAULT_PORT = 13579
-    REQUEST_TIMEOUT = 3.0
+    # is_reachable() is on the hot path of every dashboard/home/operations
+    # load via PlayerCapabilityRegistry.snapshot() - when MPC-HC isn't
+    # running, the request has to fail before status() can return. A real
+    # reply from the local web interface comes back in milliseconds, so
+    # this only needs to be long enough to cover that, not to tolerate a
+    # slow remote server (there isn't one - it's loopback).
+    REQUEST_TIMEOUT = 0.5
     MINIMUM_JSON_VERSION = (2, 8, 2)
     PROCESS_NAMES = {"mpc-hc.exe", "mpc-hc64.exe"}
     VERSION_PATTERN = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:\.|$)")
