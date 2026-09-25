@@ -25,7 +25,6 @@ originals = {
     "tmdb_status": routes._tmdb_setting_status,
     "provider_failover": routes.provider_failover_status.get(),
     "playback_analysis": routes.playback_analysis_status.get(),
-    "cinema_scene_manager": routes.cinema_scene_manager,
     "recovery_status": routes.display_recovery_status.get(),
 }
 
@@ -71,27 +70,6 @@ class HomeDiagnostics:
             "counts": {"healthy": 7, "warning": 0, "action_required": 0},
             "checks": [{"id": str(index)} for index in range(7)],
         }
-
-
-class HomeScenes:
-    def snapshot(self):
-        return {
-            "version": 1,
-            "enabled": True,
-            "active_scene": "0123456789abcdef",
-            "scenes": [
-                {
-                    "id": "0123456789abcdef",
-                    "name": "Movie night",
-                    "room": "Living room",
-                    "player": "stremio",
-                    "content": "films",
-                }
-            ],
-        }
-
-    def clear_active(self):
-        return None
 
 
 services = [
@@ -162,7 +140,6 @@ try:
     routes._tmdb_setting_status = lambda: {
         "available": True, "configured": False,
     }
-    routes.cinema_scene_manager = HomeScenes()
     routes.provider_failover_status.set({
         "enabled": True,
         "state": "backup",
@@ -233,11 +210,6 @@ try:
     assert "Nuvio playback needs attention" in page
     assert "The display and audio were left unchanged" in page
     assert "/playback-analysis/status" in page
-    assert "Cinema Scenes" in page
-    assert "Movie night" in page
-    assert "Living room · Films · Stremio" in page
-    assert 'action="/scenes/0123456789abcdef/launch"' in page
-    assert routes.cinema_scene_token in page
 
     failover_response = client.get(
         "/provider-failover/status"
@@ -425,7 +397,6 @@ finally:
     routes._setup_profile_status = originals["setup_status"]
     routes.setup_profile_manager.completed = originals["profile_completed"]
     routes._tmdb_setting_status = originals["tmdb_status"]
-    routes.cinema_scene_manager = originals["cinema_scene_manager"]
     routes.provider_failover_status.set(
         originals["provider_failover"]
     )

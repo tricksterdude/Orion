@@ -1869,89 +1869,6 @@
                     </div>
                 </section>
 
-                <section class="panel">
-                    <header class="panel-header">
-                        <h2>Docker services</h2>
-                        <p>
-                            Services are included in exported profiles.
-                            Discovery and individual changes remain on the
-                            homepage.
-                        </p>
-                    </header>
-                    <div class="panel-body">
-                        <div class="service-list">
-                            {% for service in profile.services %}
-                                <div class="service">
-                                    <strong>{{ service.name }}</strong>
-                                    <span>
-                                        {{ service.container }} ·
-                                        {{ service.url }}
-                                    </span>
-                                    <button
-                                        class="remove"
-                                        type="submit"
-                                        form="forget-service-{{ service_slug(service.name) }}"
-                                    >
-                                        Delete
-                                    </button>
-                                </div>
-                            {% else %}
-                                <p class="hint">
-                                    No Docker services are configured yet.
-                                </p>
-                            {% endfor %}
-                        </div>
-                        {% if onboarding and onboarding.discovered_services %}
-                            <h3>Found on this computer</h3>
-                            <p class="hint">
-                                {% if onboarding.completed %}
-                                    Select any additional service StreamGaffer should
-                                    monitor.
-                                {% else %}
-                                    Known cinema services are preselected. Uncheck
-                                    anything StreamGaffer should not monitor.
-                                {% endif %}
-                            </p>
-                            <div class="discovered-list">
-                                {% for service in onboarding.discovered_services %}
-                                    <label class="discovered-service">
-                                        <input
-                                            type="checkbox"
-                                            name="discovered_services"
-                                            value="{{ service.id }}"
-                                            {% if service.recommended and not onboarding.completed %}checked{% endif %}
-                                        >
-                                        <span class="discovered-copy">
-                                            <strong>{{ service.name }}</strong>
-                                            <span>
-                                                {{ service.image or "Image unavailable" }} ·
-                                                {{ service.url }}
-                                            </span>
-                                        </span>
-                                        {% if service.recommended %}
-                                            <span class="recommended">Recommended</span>
-                                        {% endif %}
-                                    </label>
-                                {% endfor %}
-                            </div>
-                        {% elif onboarding and onboarding.discovery_errors %}
-                            <p class="hint">
-                                Docker discovery is unavailable right now.
-                                You can still confirm the rest of StreamGaffer and
-                                add services later from the homepage.
-                            </p>
-                        {% endif %}
-                        <div class="actions">
-                            <a
-                                class="secondary"
-                                href="{{ url_for('home.home_route') }}#discovered-services"
-                            >
-                                Manage services on the homepage →
-                            </a>
-                        </div>
-                    </div>
-                </section>
-
                 <div class="actions">
                     <button class="button" type="submit">
                         {% if onboarding and not onboarding.completed %}
@@ -1978,17 +1895,6 @@
                             <input type="hidden" name="return_to" value="setup">
                         </form>
                     {% endif %}
-                {% endfor %}
-                {% for service in profile.services %}
-                    <form
-                        id="forget-service-{{ service_slug(service.name) }}"
-                        method="post"
-                        action="{{ url_for('home.monitored_service_remove_route', service_slug=service_slug(service.name)) }}"
-                        onsubmit="return confirm('Delete {{ service.name }}?');"
-                    >
-                        <input type="hidden" name="token" value="{{ monitored_service_token }}">
-                        <input type="hidden" name="return_to" value="setup">
-                    </form>
                 {% endfor %}
             {% endif %}
         {% endif %}

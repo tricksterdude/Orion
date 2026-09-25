@@ -39,15 +39,6 @@ without creating separate hard-coded menus. The registry describes and opens
 players only; playback observation remains in the independent provider
 adapters below.
 
-Cinema Scenes are a separate, opt-in preference layer over that registry.
-Each scene stores only a friendly name, room label, registered player ID and
-allow-listed content category in the ignored local profile directory. Starting
-a scene selects it and asks the shared registry to launch that player; it does
-not contain receiver commands, addresses, stream details or permission to
-bypass the existing display, audio and AVR safety policies. Direct player and
-tray launches clear the selected scene so the homepage does not imply that an
-unrelated launch used it.
-
 Cinema Checkup composes the existing diagnostic adapters with setup-profile,
 desktop-baseline, recovery-checkpoint and recent-playback evidence checks. It
 is read-only, refuses to run during playback, and stores only its latest local

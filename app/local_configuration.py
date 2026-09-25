@@ -93,16 +93,6 @@ class LocalConfiguration:
             # overridable per-machine instead of hardcoded in code.
             "default": {"stack_root": r"C:\usenet-stack"},
         },
-        "cinema_scenes": {
-            "legacy": Path("config") / "cinema_scenes.json",
-            "local": Path("data") / "profile" / "cinema_scenes.json",
-            "default": {
-                "version": 1,
-                "enabled": False,
-                "active_scene": None,
-                "scenes": [],
-            },
-        },
     }
 
     def __init__(self, project_root=None, user_data_root=None):
