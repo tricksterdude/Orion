@@ -270,4 +270,8 @@ See [the architecture guide](docs/architecture.md) for subsystem boundaries,
 [the Cinema Session Coordinator](docs/cinema-coordinator.md) for AVR safety
 and restoration behaviour. The
 [state-monitoring guide](docs/state-monitoring.md) defines the live comparison,
-bounded correction policy and privacy boundary.
+bounded correction policy and privacy boundary. The
+[UI conventions guide](docs/ui-conventions.md) sets the shared rules for
+every dashboard page - section title sizing, collapsible sections, button
+layout, name capitalisation and a few confirmed CSS gotchas - apply these to
+any new section or page rather than inventing a new layout.
