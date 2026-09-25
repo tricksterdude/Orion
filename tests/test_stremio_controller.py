@@ -1,3 +1,4 @@
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -32,6 +33,21 @@ class Activator:
         return True
 
 
+class FakeAudioKeepalive:
+
+    def __init__(self):
+        self.starts = 0
+        self.stops = 0
+
+    def start(self):
+        self.starts += 1
+        return True
+
+    def stop(self):
+        self.stops += 1
+        return True
+
+
 with TemporaryDirectory() as temporary_directory:
 
     executable = (
@@ -42,11 +58,12 @@ with TemporaryDirectory() as temporary_directory:
 
     launches = []
     activator = Activator()
+    audio_keepalive = FakeAudioKeepalive()
 
     def launch(command, **options):
 
         launches.append((command, options))
-        return SimpleNamespace(pid=321)
+        return SimpleNamespace(pid=321, wait=lambda: None)
 
     controller = StremioController(
         probe=FakeProbe(),
@@ -54,6 +71,7 @@ with TemporaryDirectory() as temporary_directory:
         process_launcher=launch,
         executable=executable,
         window_activator=activator,
+        audio_keepalive=audio_keepalive,
     )
 
     status = controller.status()
@@ -90,6 +108,23 @@ with TemporaryDirectory() as temporary_directory:
         "creation flags that would hang the new shell"
     )
 
+    assert audio_keepalive.starts == 1
+
+    deadline = time.monotonic() + 2
+
+    while (
+        audio_keepalive.stops == 0
+        and time.monotonic() < deadline
+    ):
+        time.sleep(0.02)
+
+    assert audio_keepalive.stops == 1
+
+    print(
+        "✓ The audio keepalive starts on launch and stops once Stremio "
+        "exits, without ever touching real Windows audio output"
+    )
+
     running_process = SimpleNamespace(
         info={"name": "stremio-shell-ng.exe", "pid": 654}
     )
@@ -102,6 +137,7 @@ with TemporaryDirectory() as temporary_directory:
         process_launcher=launch,
         executable=executable,
         window_activator=activator,
+        audio_keepalive=FakeAudioKeepalive(),
     )
 
     running_status = running_controller.status()
@@ -121,6 +157,7 @@ with TemporaryDirectory() as temporary_directory:
         process_launcher=launch,
         executable=executable,
         window_activator=activator,
+        audio_keepalive=FakeAudioKeepalive(),
     )
 
     ready_status = ready_controller.status()
@@ -147,6 +184,7 @@ with TemporaryDirectory() as temporary_directory:
         process_launcher=launch,
         executable=executable,
         window_activator=activator,
+        audio_keepalive=FakeAudioKeepalive(),
     )
     inaccessible_controller.executable = (
         InaccessibleExecutable()

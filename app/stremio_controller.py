@@ -1,9 +1,11 @@
 import os
 import subprocess
+import threading
 from pathlib import Path
 
 import psutil
 
+from app.audio.nuvio_keepalive import AudioKeepalive
 from app.nuvio_controller import WindowsWindowActivator
 from app.technical.stremio_probe import StremioProbe
 
@@ -17,6 +19,7 @@ class StremioController:
         process_launcher=None,
         executable=None,
         window_activator=None,
+        audio_keepalive=None,
     ):
 
         self.probe = probe or StremioProbe()
@@ -28,6 +31,9 @@ class StremioController:
         )
         self.window_activator = (
             window_activator or WindowsWindowActivator()
+        )
+        self.audio_keepalive = (
+            audio_keepalive or AudioKeepalive()
         )
         self.executable = (
             Path(executable)
@@ -213,6 +219,29 @@ class StremioController:
             ),
         }
 
+    def _start_audio_keepalive(self, process):
+        # The new shell needs the same nudge Nuvio did: Windows lets the
+        # audio endpoint go idle before anything's played, and real audio
+        # then needs a manual "Test" kick to come through at all. Keeping
+        # a silent stream open the whole time Stremio is running prevents
+        # that idle reset in the first place - confirmed live (2026-09-25).
+        if not self.audio_keepalive.start():
+            return
+
+        wait = getattr(process, "wait", None)
+
+        if not callable(wait):
+            return
+
+        def watch():
+            try:
+                wait()
+            except (OSError, ValueError):
+                pass
+            self.audio_keepalive.stop()
+
+        threading.Thread(target=watch, daemon=True).start()
+
     def launch(self):
 
         status = self.status()
@@ -277,6 +306,7 @@ class StremioController:
         foregrounded = self._activate(
             {process_id} if process_id else None
         )
+        self._start_audio_keepalive(process)
 
         return {
             "ok": True,

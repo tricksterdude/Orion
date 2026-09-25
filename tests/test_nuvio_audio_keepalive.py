@@ -1,7 +1,7 @@
 import wave
 from pathlib import Path
 
-from app.audio.nuvio_keepalive import NuvioAudioKeepalive
+from app.audio.nuvio_keepalive import AudioKeepalive
 
 
 print("=" * 60)
@@ -43,7 +43,7 @@ class FakePlayback:
 
 
 playback = FakePlayback()
-keepalive = NuvioAudioKeepalive(playback=playback)
+keepalive = AudioKeepalive(playback=playback)
 
 assert keepalive.active is False
 assert keepalive.start() is True
@@ -63,7 +63,7 @@ assert playback.stops == 1
 print("✓ Silent 48 kHz stereo output starts once and cleans up safely")
 
 failed_playback = FakePlayback(fail_start=True)
-failed = NuvioAudioKeepalive(playback=failed_playback)
+failed = AudioKeepalive(playback=failed_playback)
 assert failed.start() is False
 assert failed.active is False
 assert failed_playback.starts
@@ -72,7 +72,7 @@ assert not failed_playback.starts[0].exists()
 print("✓ A failed start leaves no active output or temporary file")
 
 stop_failure = FakePlayback(fail_stop=True)
-unclean = NuvioAudioKeepalive(playback=stop_failure)
+unclean = AudioKeepalive(playback=stop_failure)
 assert unclean.start() is True
 unclean_path = stop_failure.starts[0]
 assert unclean.stop() is False
