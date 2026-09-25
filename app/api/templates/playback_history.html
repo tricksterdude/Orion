@@ -969,27 +969,6 @@
 
                     <div class="detail">
                         <span class="detail-label">
-                            Dynamic range
-                        </span>
-
-                        <span class="detail-value">
-                            {% if media.dynamic_range and
-                                  media.dynamic_range != 'Unknown' %}
-                                <span class="yes">
-                                    {{ media.dynamic_range }}
-                                </span>
-                            {% elif media.dolby_vision %}
-                                <span class="yes">Dolby Vision</span>
-                            {% elif media.hdr %}
-                                <span class="yes">HDR</span>
-                            {% else %}
-                                <span class="no">Unknown / SDR</span>
-                            {% endif %}
-                        </span>
-                    </div>
-
-                    <div class="detail">
-                        <span class="detail-label">
                             Television
                         </span>
 
@@ -1093,6 +1072,27 @@
                                 </span>
                             {% else %}
                                 Not configured
+                            {% endif %}
+                        </span>
+                    </div>
+
+                    <div class="detail">
+                        <span class="detail-label">
+                            Dynamic range
+                        </span>
+
+                        <span class="detail-value">
+                            {% if media.dynamic_range and
+                                  media.dynamic_range != 'Unknown' %}
+                                <span class="yes">
+                                    {{ media.dynamic_range }}
+                                </span>
+                            {% elif media.dolby_vision %}
+                                <span class="yes">Dolby Vision</span>
+                            {% elif media.hdr %}
+                                <span class="yes">HDR</span>
+                            {% else %}
+                                <span class="no">Unknown / SDR</span>
                             {% endif %}
                         </span>
                     </div>
