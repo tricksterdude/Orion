@@ -127,6 +127,10 @@
             line-height: 1.5;
         }
 
+        .hint {
+            margin-bottom: 14px;
+        }
+
         .hint code {
             font-family: Consolas, "Courier New", monospace;
             font-size: 1em;
@@ -222,6 +226,9 @@
         }
 
         .button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
             min-height: 54px;
             padding: 0 24px;
             border: 1px solid var(--green);
@@ -230,6 +237,7 @@
             color: var(--green);
             cursor: pointer;
             font-weight: 850;
+            text-decoration: none;
         }
 
         .button-secondary {
@@ -402,7 +410,7 @@
                         <a class="button" href="{{ url_for('home.home_route') }}">
                             Go to Dashboard
                         </a>
-                        <a class="button-link" href="{{ url_for('home.setup_route') }}">
+                        <a class="button-secondary button" href="{{ url_for('home.setup_route') }}">
                             Open full Setup instead
                         </a>
                     </div>

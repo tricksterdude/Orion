@@ -40,14 +40,20 @@
         }
 
         .back {
-            display: inline-block;
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
             margin-bottom: 34px;
-            color: var(--muted);
+            padding: 11px 16px;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            background: rgba(13, 23, 40, 0.86);
+            color: var(--cyan);
             font-weight: 750;
             text-decoration: none;
         }
 
-        .back:hover { color: var(--cyan); }
+        .back:hover { border-color: var(--cyan); }
 
         .eyebrow {
             margin: 0 0 14px;
@@ -1258,6 +1264,13 @@
                                         placeholder="For example: AUX1, TV or GAME"
                                         value="{{ profile.media.audio.receiver_input }}"
                                     >
+                                    <p class="hint">
+                                        The name of the HDMI input on the
+                                        receiver that this PC is plugged
+                                        into - check the receiver's remote
+                                        or front panel display for how it
+                                        labels that input.
+                                    </p>
                                 </div>
                                 <div class="field-full">
                                     <label>Allowed automatic actions</label>
@@ -2213,6 +2226,107 @@
         {% endif %}
     </main>
     <script src="{{ url_for('static', filename='js/collapsible-toggle.js') }}"></script>
+    <script>
+        // The four top-level sections (Current setup, Network access,
+        // Display, Playback and audio) act as an accordion - opening one
+        // closes the others, since this page is a guided first-run flow
+        // and showing every section at once is overwhelming. Nested
+        // sub-sections and player cards inside them are deliberately left
+        // independent, since comparing two of those side by side is a
+        // reasonable thing to want.
+        const topLevelSections = document.querySelectorAll(
+            "details.readiness, details.panel"
+        );
+
+        topLevelSections.forEach((section) => {
+            section.addEventListener("toggle", () => {
+                if (!section.open) return;
+                topLevelSections.forEach((other) => {
+                    if (other !== section) other.open = false;
+                });
+            });
+        });
+
+        // Same rule for the individual player cards under Player
+        // connection settings - finishing one and opening the next
+        // collapses the previous one. Collapsing never touches the
+        // fields' values, only their visibility, so nothing typed is
+        // lost - the inputs stay in the form either way.
+        const playerCardSections = document.querySelectorAll(
+            ".player-card > details"
+        );
+
+        playerCardSections.forEach((section) => {
+            section.addEventListener("toggle", () => {
+                if (!section.open) return;
+                playerCardSections.forEach((other) => {
+                    if (other !== section) other.open = false;
+                });
+            });
+        });
+
+        // Every action on this page that isn't a same-page toggle
+        // (Find receivers, Open tools folder, Save changes, a rejected
+        // save's re-render, etc.) is a full page reload, which forgets
+        // which <details> were open. Remember them by title text
+        // (stable across a reload of the same page) and restore them
+        // after the fresh page loads, so clicking one of those actions
+        // doesn't dump the user back at the fully-collapsed page.
+        const detailsKey = (details) => {
+            const summary = details.querySelector(":scope > summary");
+            return summary ? summary.textContent.trim() : null;
+        };
+
+        const recordOpenSections = () => {
+            try {
+                const openKeys = Array.from(
+                    document.querySelectorAll("details")
+                )
+                    .filter((details) => details.open)
+                    .map(detailsKey)
+                    .filter(Boolean);
+                sessionStorage.setItem(
+                    "setupOpenSections",
+                    JSON.stringify(openKeys)
+                );
+            } catch (error) {
+                // Best-effort only - never block navigation on this.
+            }
+        };
+
+        const restoreOpenSections = () => {
+            try {
+                const raw = sessionStorage.getItem("setupOpenSections");
+                if (!raw) return;
+                const keys = new Set(JSON.parse(raw));
+                let lastOpened = null;
+                document.querySelectorAll("details").forEach((details) => {
+                    const key = detailsKey(details);
+                    if (key && keys.has(key)) {
+                        details.open = true;
+                        lastOpened = details;
+                    }
+                });
+                if (lastOpened) {
+                    lastOpened.scrollIntoView({ block: "center" });
+                }
+            } catch (error) {
+                // Best-effort only - a fresh collapsed page is a safe
+                // fallback if this fails for any reason.
+            }
+        };
+
+        document.addEventListener("submit", recordOpenSections, true);
+        document.addEventListener(
+            "click",
+            (event) => {
+                if (event.target.closest("a[href]")) recordOpenSections();
+            },
+            true
+        );
+
+        window.setTimeout(restoreOpenSections, 0);
+    </script>
     <script>
         {% if profile %}
         const displayProfiles = {{ display_profiles | tojson }};

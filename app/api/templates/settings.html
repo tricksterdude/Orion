@@ -43,12 +43,20 @@
         }
 
         .back {
-            display: inline-block;
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
             margin-bottom: 34px;
-            color: var(--muted);
+            padding: 11px 16px;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            background: rgba(13, 23, 40, 0.86);
+            color: var(--cyan);
             font-weight: 750;
             text-decoration: none;
         }
+
+        .back:hover { border-color: var(--cyan); }
 
         .back:hover { color: var(--cyan); }
 

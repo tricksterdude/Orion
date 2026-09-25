@@ -1282,12 +1282,18 @@ def first_run_rerun_route():
     return redirect(url_for("home.first_run_route"))
 
 
-@home.get("/setup")
-def setup_route():
+def _render_setup_page(
+    load_profile,
+    result_status,
+    result_message,
+    find_receiver,
+):
+    # Shared by the GET route and by setup_save_route's failure path, so
+    # a validation error on save can re-render with everything the user
+    # just typed (via load_profile returning the attempted profile)
+    # instead of silently falling back to the last-saved one.
 
     result = None
-    result_status = request.args.get("setup_status")
-    result_message = request.args.get("setup_message")
 
     if result_status and result_message:
         result = {
@@ -1296,16 +1302,14 @@ def setup_route():
         }
 
     try:
-        current_profile = setup_profile_manager.snapshot()
+        current_profile = load_profile()
         onboarding = onboarding_assistant.snapshot(
             current_profile,
             completed=setup_profile_manager.completed(),
             playback_active=bool(
                 audio_guidance_status.get().get("active")
             ),
-            force_receiver_discovery=(
-                request.args.get("find_receiver") == "1"
-            ),
+            force_receiver_discovery=find_receiver,
         )
         profile = onboarding["profile"]
         profile_error = None
@@ -1410,6 +1414,17 @@ def setup_route():
     return response
 
 
+@home.get("/setup")
+def setup_route():
+
+    return _render_setup_page(
+        setup_profile_manager.snapshot,
+        request.args.get("setup_status"),
+        request.args.get("setup_message"),
+        request.args.get("find_receiver") == "1",
+    )
+
+
 @home.post("/setup/tools-folder/open")
 def setup_tools_folder_open_route():
 
@@ -1438,6 +1453,8 @@ def setup_save_route():
         settings_management_token,
     ):
         abort(403)
+
+    profile = None
 
     try:
         current = setup_profile_manager.snapshot()
@@ -1500,6 +1517,12 @@ def setup_save_route():
             "",
         ).strip()
 
+        # Validation is deferred until after `profile` below is fully
+        # built (see the two checks right before save()), so a failure
+        # still leaves a complete, form-derived profile to re-render the
+        # page with - instead of losing everything the user just typed.
+        display_is_ambiguous = False
+
         if requested_monitor_id:
             try:
                 matching_displays = [
@@ -1510,15 +1533,10 @@ def setup_save_route():
             except Exception:
                 matching_displays = []
 
-            if any(
+            display_is_ambiguous = any(
                 getattr(candidate, "ambiguous", False)
                 for candidate in matching_displays
-            ):
-                raise SetupProfileError(
-                    "Windows is duplicating that screen onto another monitor. "
-                    "Choose Extend in Windows Display settings before saving "
-                    "it as the cinema screen."
-                )
+            )
 
         display = {
             "name": request.form.get(
@@ -1553,6 +1571,7 @@ def setup_save_route():
             "display_profile_id",
             "",
         ).strip()
+        display_profile_not_found = False
 
         if selected_profile_id:
             matching_profiles = [
@@ -1562,9 +1581,7 @@ def setup_save_route():
             ]
 
             if len(matching_profiles) != 1:
-                raise SetupProfileError(
-                    "The selected display profile could not be found."
-                )
+                display_profile_not_found = True
 
             display_profiles = [
                 (
@@ -1791,6 +1808,19 @@ def setup_save_route():
                 ),
             },
         }
+
+        if display_is_ambiguous:
+            raise SetupProfileError(
+                "Windows is duplicating that screen onto another monitor. "
+                "Choose Extend in Windows Display settings before saving "
+                "it as the cinema screen."
+            )
+
+        if display_profile_not_found:
+            raise SetupProfileError(
+                "The selected display profile could not be found."
+            )
+
         setup_profile_manager.save(profile)
         service_status.reload()
         status = "updated"
@@ -1799,6 +1829,17 @@ def setup_save_route():
             "before the next playback session."
         )
     except (SetupProfileError, OnboardingError) as error:
+        if profile is not None:
+            # The full form was parsed successfully before this
+            # validation check failed - re-render with everything the
+            # user just typed instead of losing it all.
+            return _render_setup_page(
+                lambda: profile,
+                "failed",
+                str(error),
+                find_receiver=False,
+            )
+
         status = "failed"
         message = str(error)
 
