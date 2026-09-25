@@ -10,11 +10,6 @@ from app.technical.stremio_probe import StremioProbe
 
 class StremioController:
 
-    DEBUG_ARGUMENTS = (
-        "--remote-debugging-port=9222",
-        "--remote-allow-origins=*",
-    )
-
     def __init__(
         self,
         probe=None,
@@ -180,10 +175,11 @@ class StremioController:
                 "ready": False,
                 "can_launch": False,
                 "message": (
-                    "Stremio is running without StreamGaffer "
-                    "playback detection. Close Stremio, "
-                    "then return here and launch it "
-                    "with StreamGaffer."
+                    "Stremio is running, but StreamGaffer can't "
+                    "currently detect its playback - a recent Stremio "
+                    "update changed how it plays video, and "
+                    "automatic detection hasn't been rebuilt for it "
+                    "yet."
                 ),
             }
 
@@ -212,8 +208,8 @@ class StremioController:
             "ready": False,
             "can_launch": True,
             "message": (
-                "Launch Stremio with StreamGaffer to enable "
-                "AIOStreams playback detection."
+                "Launch Stremio. Automatic playback detection isn't "
+                "currently available for this version of Stremio."
             ),
         }
 
@@ -243,24 +239,17 @@ class StremioController:
                 "message": status["message"],
             }
 
-        environment = os.environ.copy()
-        existing_arguments = environment.get(
-            "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-            "",
-        ).strip()
-
-        arguments = existing_arguments.split()
-
-        for argument in self.DEBUG_ARGUMENTS:
-
-            if argument not in arguments:
-
-                arguments.append(argument)
-
-        environment[
-            "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
-        ] = " ".join(arguments)
-
+        # Stremio's desktop shell was rewritten (the Electron app
+        # replaced by stremio-shell-ng, a WebView2/mpv-based Rust
+        # rewrite). The old --remote-debugging-port trick this used to
+        # rely on no longer opens a usable debug port on the new shell,
+        # and passing it now reliably hangs stremio-shell-ng on launch
+        # instead - confirmed live (2026-09-25): every launch through
+        # StreamGaffer with these flags froze the app, while a plain
+        # launch with no extra environment worked immediately. So this
+        # now launches Stremio exactly as if the user opened it
+        # themselves - see status()'s messaging for what that means for
+        # playback detection.
         startupinfo = None
 
         if hasattr(subprocess, "STARTUPINFO"):
@@ -278,7 +267,6 @@ class StremioController:
 
             process = self.process_launcher(
                 [str(self.executable)],
-                env=environment,
                 creationflags=getattr(
                     subprocess,
                     "CREATE_NO_WINDOW",
@@ -305,12 +293,14 @@ class StremioController:
             "ok": True,
             "foregrounded": foregrounded,
             "message": (
-                "Stremio launched in the foreground with AIOStreams "
-                "playback detection enabled."
+                "Stremio launched in the foreground. Automatic "
+                "playback detection isn't currently available for "
+                "this version of Stremio."
                 if foregrounded
                 else (
-                    "Stremio launched with AIOStreams "
-                    "playback detection enabled."
+                    "Stremio launched. Automatic playback detection "
+                    "isn't currently available for this version of "
+                    "Stremio."
                 )
             ),
         }
