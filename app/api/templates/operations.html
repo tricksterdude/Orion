@@ -368,7 +368,7 @@
             </header>
             <div class="grid">
                 {% for service in services %}
-                    <article class="item service-item">
+                    <article class="item service-item" data-slug="{{ service.slug }}">
                         <a class="service-link" href="{{ url_for('home.service_view_route', service_slug=service.slug) }}">
                             <strong class="item-title">
                                 <span>{{ service.name }}</span>
@@ -377,6 +377,13 @@
                             <span class="item-meta">localhost:{{ service.port }}{% if service.response_time is not none %} · HTTP {{ service.status_code }} · {{ service.response_time }} ms{% else %} · No response{% endif %}</span>
                         </a>
                         <div class="service-status">
+                            {% if service.slug == "aiostreams" %}
+                                <a
+                                    class="pill amber template-update-badge"
+                                    href="{{ url_for('home.service_view_route', service_slug='aiostreams') }}"
+                                    hidden
+                                >Template update available</a>
+                            {% endif %}
                             <span class="pill {% if service.healthy %}green{% else %}red{% endif %}">{{ "Healthy" if service.healthy else "Offline" }}</span>
                             <form method="post" action="{{ url_for('home.monitored_service_remove_route', service_slug=service.slug) }}" onsubmit="return confirm('Delete {{ service.name }}?');">
                                 <input type="hidden" name="token" value="{{ monitored_service_token }}">
@@ -470,6 +477,22 @@
                 }
                 button.textContent = "Copied";
             });
+        })();
+    </script>
+    <script>
+        (() => {
+            const badge = document.querySelector(
+                '[data-slug="aiostreams"] .template-update-badge'
+            );
+            if (!badge) return;
+            fetch("{{ url_for('home.aiostreams_template_status_route') }}", {cache: "no-store"})
+                .then((response) => response.ok ? response.json() : null)
+                .then((status) => {
+                    if (status && status.update_available) {
+                        badge.hidden = false;
+                    }
+                })
+                .catch(() => {});
         })();
     </script>
 </body>

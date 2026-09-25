@@ -242,10 +242,38 @@ try:
     assert unlink_response.status_code == 302
     assert templates.unlinks == 1
 
+    status_response = client.get(
+        "/aiostreams-template/status"
+    )
+    status_json = status_response.get_json()
+
+    assert status_response.status_code == 200
+    assert status_json["available"] is True
+    assert status_json["update_available"] is True
+    assert (
+        status_response.headers["Cache-Control"]
+        == "no-store"
+    )
+
+    routes.service_status = TestServiceStatus()
+    routes.service_status.get = lambda slug: None
+    missing_response = client.get(
+        "/aiostreams-template/status"
+    )
+    missing_json = missing_response.get_json()
+
+    assert missing_response.status_code == 200
+    assert missing_json["available"] is False
+    assert missing_json["update_available"] is False
+
     print("✓ Template status displayed")
     print("✓ Link and update routes secured")
     print("✓ Password excluded from redirects")
     print("✓ AIOStreams session relayed securely")
+    print(
+        "✓ Async template-update status route available "
+        "for Home and Operations to poll"
+    )
 
 finally:
     routes.service_status = original_service_status

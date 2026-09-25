@@ -545,9 +545,13 @@
                 <span class="control-status"><span class="dot"></span>{% if cinema_checkup %}{{ cinema_checkup.label }}{% else %}Run your first checkup{% endif %}</span>
             </a>
 
-            <a class="control-button {% if service_failure %}state-red{% elif operations_review %}state-amber{% else %}state-green{% endif %}" href="{{ url_for('home.operations_route') }}">
+            <a
+                id="operations-control-button"
+                class="control-button {% if service_failure %}state-red{% elif operations_review %}state-amber{% else %}state-green{% endif %}"
+                href="{{ url_for('home.operations_route') }}"
+            >
                 <span class="control-title">Operations</span>
-                <span class="control-status"><span class="dot"></span>{% if service_failure %}Service needs attention{% elif update_count > 0 %}{{ update_count }} update{% if update_count != 1 %}s{% endif %} available{% elif operations_review %}Review available items{% else %}All services healthy{% endif %}</span>
+                <span id="operations-control-status" class="control-status"><span class="dot"></span>{% if service_failure %}Service needs attention{% elif update_count > 0 %}{{ update_count }} update{% if update_count != 1 %}s{% endif %} available{% elif operations_review %}Review available items{% else %}All services healthy{% endif %}</span>
             </a>
 
             <a class="control-button {% if diagnostics.status == 'healthy' %}state-green{% elif diagnostics.status == 'warning' %}state-amber{% else %}state-red{% endif %}" href="{{ url_for('home.diagnostics_route') }}">
@@ -809,6 +813,22 @@
 
             applyStatus({{ audio_guidance | tojson }});
             window.setInterval(refresh, 3000);
+        })();
+    </script>
+    <script>
+        (() => {
+            const button = document.getElementById("operations-control-button");
+            const status = document.getElementById("operations-control-status");
+            if (!button || !status || button.classList.contains("state-red")) return;
+            fetch("{{ url_for('home.aiostreams_template_status_route') }}", {cache: "no-store"})
+                .then((response) => response.ok ? response.json() : null)
+                .then((data) => {
+                    if (!data || !data.update_available) return;
+                    button.classList.remove("state-green");
+                    button.classList.add("state-amber");
+                    status.lastChild.textContent = "Template update available";
+                })
+                .catch(() => {});
         })();
     </script>
 </body>
