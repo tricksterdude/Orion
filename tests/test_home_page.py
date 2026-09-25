@@ -297,7 +297,7 @@ try:
     assert "<title>Operations · StreamGaffer</title>" in operations_page
     assert "← StreamGaffer home" in operations_page
     assert "localhost:3500" in operations_page
-    assert "HTTP 200 · 12.5 ms" in operations_page
+    assert "HTTP&nbsp;200&nbsp;·&nbsp;12.5&nbsp;ms" in operations_page
     assert "NZBDAV" in operations_page
     assert "No response" in operations_page
     assert "Remove NZBHydra2" in operations_page
