@@ -871,6 +871,29 @@ try:
 
     print("✓ Checks are cached briefly and can be refreshed")
 
+    peek_now = [100.0]
+    peek_runner = CommandRunner()
+    peek_diagnostics = build_diagnostics(
+        root,
+        command_runner=peek_runner,
+        clock=lambda: peek_now[0],
+    )
+
+    assert peek_diagnostics.cached_snapshot() is None
+
+    peek_snapshot = peek_diagnostics.run(services=services)
+    calls_after_run = len(peek_runner.calls)
+
+    assert peek_diagnostics.cached_snapshot() == peek_snapshot
+    assert len(peek_runner.calls) == calls_after_run
+
+    peek_now[0] += peek_diagnostics.CACHE_SECONDS + 1
+
+    assert peek_diagnostics.cached_snapshot() is None
+    assert len(peek_runner.calls) == calls_after_run
+
+    print("✓ A cached snapshot can be read without triggering a fresh run")
+
     write_config(
         root,
         "services.json",

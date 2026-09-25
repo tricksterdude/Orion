@@ -554,9 +554,13 @@
                 <span id="operations-control-status" class="control-status"><span class="dot"></span>{% if service_failure %}Service needs attention{% elif update_count > 0 %}{{ update_count }} update{% if update_count != 1 %}s{% endif %} available{% elif operations_review %}Review available items{% else %}All services healthy{% endif %}</span>
             </a>
 
-            <a id="diagnostics-control-button" class="control-button" href="{{ url_for('home.diagnostics_route') }}">
+            <a
+                id="diagnostics-control-button"
+                class="control-button{% if diagnostics_status is defined %}{% if diagnostics_status == 'healthy' %} state-green{% elif diagnostics_status == 'warning' %} state-amber{% else %} state-red{% endif %}{% endif %}"
+                href="{{ url_for('home.diagnostics_route') }}"
+            >
                 <span class="control-title">Diagnostics</span>
-                <span id="diagnostics-control-status" class="control-status"><span class="dot"></span>Checking…</span>
+                <span id="diagnostics-control-status" class="control-status"><span class="dot"></span>{% if diagnostics_status is defined %}{{ diagnostics_healthy_count }}/{{ diagnostics_total_checks }} checks healthy{% else %}Checking…{% endif %}</span>
             </a>
 
         </nav>

@@ -1210,6 +1210,26 @@ class SystemDiagnostics:
             "No action is required.",
         )
 
+    def cached_snapshot(self):
+        # Read-only peek at the cache - never runs a fresh check, so
+        # it's safe to call from a fast/synchronous request path. Lets
+        # the homepage render the real Diagnostics status immediately
+        # on most visits instead of a "Checking..." placeholder that
+        # only lasts as long as the async poll takes to resolve.
+        now = self.clock()
+
+        with self._cache_lock:
+
+            if (
+                self._cache is not None
+                and now - self._cached_at
+                < self.CACHE_SECONDS
+            ):
+
+                return copy.deepcopy(self._cache)
+
+        return None
+
     def run(self, services=None, force=False):
 
         now = self.clock()
