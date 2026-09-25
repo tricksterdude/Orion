@@ -112,29 +112,42 @@ special handling needed for confirmation dialogs.
 
 ## Names always start with a capital letter
 
-Any name shown as a section/card label (a configured service, a discovered
-Docker candidate, a container update) must start with a capital letter,
-regardless of how it was actually stored - Docker container names are
-routinely all-lowercase, and that read as a mistake once several sections
-were sitting side by side. This has to be a **display-time** rule, not just
-a fix at the point something gets added - a name fixed only at discovery
-time can't help something added before the fix existed. Use a small
-capitalise-first-letter helper wherever a name is rendered as a label, not a
-one-off string replacement:
+Any name shown as a section/card/page label (a configured service, a
+discovered Docker candidate, a container update, a service detail page's own
+`<h1>` and `<title>`) must start with a capital letter, regardless of how it
+was actually stored - Docker container names are routinely all-lowercase,
+and that read as a mistake once several sections were sitting side by side,
+then again on the service detail page's own giant headline. This has to be
+a **display-time** rule, not just a fix at the point something gets added -
+a name fixed only at discovery time can't help something added before the
+fix existed, and it has to be applied on *every* page that shows a name, not
+just the one it was first noticed on.
+
+Use the shared `capitalised_name` Jinja filter (registered once in
+`app/api/server.py`, available in every template) rather than a per-template
+macro or a one-off string replacement - a macro only defined in one
+`.html` file doesn't help the next page that also shows a name:
+
+```python
+def _capitalised_name(value):
+    text = str(value or "")
+    return (text[:1].upper() + text[1:]) if text else text
+
+# in OrionAPIServer.__init__:
+self.app.jinja_env.filters["capitalised_name"] = _capitalised_name
+```
 
 ```jinja
-{%- macro capitalised(value) -%}
-    {{- (value[0]|upper ~ value[1:]) if value else value -}}
-{%- endmacro %}
+{{ service.name|capitalised_name }}
 ```
 
 Where the exact known branding matters more than just "starts with a
 capital" (e.g. "AIOStreams", not "Aiostreams"), also maintain a small
 known-name map at the point a name is first suggested (see
 `ContainerServiceDiscovery.KNOWN_DISPLAY_NAMES` in
-`app/api/service_discovery.py`) - but the blanket capitalise-first-letter
-rule is what guarantees every name meets the baseline everywhere, including
-names nobody has special-cased.
+`app/api/service_discovery.py`) - but the blanket `capitalised_name` filter
+is what guarantees every name meets the baseline everywhere, including names
+nobody has special-cased, and on pages nobody's added a known-name map to.
 
 ## Numbers stay glued to their unit
 

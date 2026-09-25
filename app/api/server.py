@@ -17,6 +17,19 @@ from app.local_configuration import local_configuration
 mimetypes.add_type("font/woff2", ".woff2")
 
 
+def _capitalised_name(value):
+
+    # Docker container names are routinely all-lowercase
+    # ("aiostreams", "usenetstreamer") - every dashboard page that
+    # shows a name as a section/card/page label runs it through this
+    # first, regardless of how it was actually stored, so a name added
+    # before any per-service capitalisation existed still reads
+    # properly. See docs/ui-conventions.md.
+    text = str(value or "")
+
+    return (text[:1].upper() + text[1:]) if text else text
+
+
 class OrionAPIServer:
 
     LOCALHOST_ONLY = "127.0.0.1"
@@ -28,6 +41,9 @@ class OrionAPIServer:
     def __init__(self, on_playback=None, configuration=None):
 
         self.app = Flask(__name__)
+        self.app.jinja_env.filters["capitalised_name"] = (
+            _capitalised_name
+        )
         self.configuration = configuration or local_configuration
 
         configure_playback_handler(on_playback)

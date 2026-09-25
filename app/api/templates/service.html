@@ -6,7 +6,7 @@
         name="viewport"
         content="width=device-width, initial-scale=1"
     >
-    <title>{{ service.name }} · StreamGaffer</title>
+    <title>{{ service.name|capitalised_name }} · StreamGaffer</title>
 
     <link
         rel="stylesheet"
@@ -567,7 +567,7 @@
                 Home Cinema Operations Centre
             </p>
 
-            <h1>{{ service.name }}</h1>
+            <h1>{{ service.name|capitalised_name }}</h1>
 
             <div
                 class="status-line{% if service.healthy %} healthy{% endif %}"
@@ -597,7 +597,7 @@
 
         <section
             class="details"
-            aria-label="{{ service.name }} details"
+            aria-label="{{ service.name|capitalised_name }} details"
         >
             <div class="details-grid">
                 <div class="detail">
@@ -716,7 +716,7 @@
                         class="forget-service"
                         method="post"
                         action="{{ url_for('home.monitored_service_remove_route', service_slug=service.slug) }}"
-                        onsubmit="return confirm('Delete {{ service.name }}?');"
+                        onsubmit="return confirm('Delete {{ service.name|capitalised_name }}?');"
                     >
                         <input
                             type="hidden"

@@ -338,9 +338,6 @@
     </style>
 </head>
 <body class="page-operations">
-    {%- macro capitalised(value) -%}
-        {{- (value[0]|upper ~ value[1:]) if value else value -}}
-    {%- endmacro %}
     <main class="page">
         <header class="hero">
             <a class="back" href="{{ url_for('home.home_route') }}">← StreamGaffer home</a>
@@ -403,14 +400,14 @@
                     <article class="item service-item" data-slug="{{ service.slug }}">
                         <a class="service-link" href="{{ url_for('home.service_view_route', service_slug=service.slug) }}">
                             <strong class="item-title">
-                                <span>{{ capitalised(service.name) }}</span>
+                                <span>{{ service.name|capitalised_name }}</span>
                                 <span class="open-details">Open details →</span>
                             </strong>
                             <span class="item-meta">localhost:{{ service.port }}{% if service.response_time is not none %} ·&nbsp;HTTP&nbsp;{{ service.status_code }}&nbsp;·&nbsp;{{ service.response_time }}&nbsp;ms{% else %} · No response{% endif %}</span>
                         </a>
                         <div class="service-status">
                             <span class="pill {% if service.healthy %}green{% else %}red{% endif %}">{{ "Healthy" if service.healthy else "Offline" }}</span>
-                            <form method="post" action="{{ url_for('home.monitored_service_remove_route', service_slug=service.slug) }}" onsubmit="return confirm('Delete {{ capitalised(service.name) }}?');">
+                            <form method="post" action="{{ url_for('home.monitored_service_remove_route', service_slug=service.slug) }}" onsubmit="return confirm('Delete {{ service.name|capitalised_name }}?');">
                                 <input type="hidden" name="token" value="{{ monitored_service_token }}">
                                 <input type="hidden" name="return_to" value="operations">
                                 <button class="remove" type="submit">Delete</button>
@@ -449,11 +446,11 @@
                 <div class="grid">
                     {% for candidate in discovered_services %}
                         <article class="item">
-                            <strong class="item-title">{{ capitalised(candidate.name) }}</strong>
+                            <strong class="item-title">{{ candidate.name|capitalised_name }}</strong>
                             <span class="item-meta">{{ candidate.image or "Unknown image" }} · localhost:{{ candidate.port }} · {{ candidate.health or candidate.status }}</span>
                             <form class="discovery-form" method="post" action="{{ url_for('home.discovered_service_add_route', candidate_id=candidate.id) }}" onsubmit="return confirm('Add this Docker service to StreamGaffer?');">
                                 <input type="hidden" name="token" value="{{ service_registration_token }}">
-                                <label>Display name<input type="text" name="name" value="{{ capitalised(candidate.name) }}" maxlength="80" required></label>
+                                <label>Display name<input type="text" name="name" value="{{ candidate.name|capitalised_name }}" maxlength="80" required></label>
                                 <button type="submit">Add service</button>
                             </form>
                         </article>
@@ -475,14 +472,14 @@
                 <div class="grid update-list">
                     {% for container in container_updates %}
                         <article class="item update-row">
-                            <div><strong class="item-title">{{ capitalised(container.name) }}</strong><span class="item-meta">{{ container.image }}</span></div>
+                            <div><strong class="item-title">{{ container.name|capitalised_name }}</strong><span class="item-meta">{{ container.image }}</span></div>
                             {% if container.status == "available" %}
-                                <form method="post" action="{{ url_for('home.container_update_route', container_slug=container.slug) }}" onsubmit="return confirm('Update {{ capitalised(container.name) }} now? StreamGaffer will back up its settings first.');">
+                                <form method="post" action="{{ url_for('home.container_update_route', container_slug=container.slug) }}" onsubmit="return confirm('Update {{ container.name|capitalised_name }} now? StreamGaffer will back up its settings first.');">
                                     <input type="hidden" name="token" value="{{ container_update_token }}">
-                                    <button class="update-button" type="submit">Update {{ capitalised(container.name) }}</button>
+                                    <button class="update-button" type="submit">Update {{ container.name|capitalised_name }}</button>
                                 </form>
                             {% elif container.status == "current" %}
-                                <span class="pill green">{{ capitalised(container.name) }} is up to date</span>
+                                <span class="pill green">{{ container.name|capitalised_name }} is up to date</span>
                             {% else %}
                                 <span class="pill amber">Unable to check</span>
                             {% endif %}
