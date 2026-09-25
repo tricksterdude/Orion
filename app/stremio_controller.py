@@ -250,29 +250,18 @@ class StremioController:
         # now launches Stremio exactly as if the user opened it
         # themselves - see status()'s messaging for what that means for
         # playback detection.
-        startupinfo = None
-
-        if hasattr(subprocess, "STARTUPINFO"):
-            startupinfo = subprocess.STARTUPINFO()
-            startupinfo.dwFlags |= getattr(
-                subprocess,
-                "STARTF_USESHOWWINDOW",
-                0,
-            )
-            startupinfo.wShowWindow = (
-                WindowsWindowActivator.SW_MAXIMIZE
-            )
-
+        # Removed CREATE_NO_WINDOW and a forced-maximize STARTUPINFO
+        # here too (2026-09-25) - neither is needed, since _activate()
+        # below already finds the real window after launch and
+        # maximizes/forgrounds it there. Left in place, both survived
+        # the debug-flag removal above and still hung the new shell on
+        # every launch through StreamGaffer - a genuinely plain
+        # subprocess.Popen([exe]) is the only thing confirmed live not
+        # to hang it.
         try:
 
             process = self.process_launcher(
                 [str(self.executable)],
-                creationflags=getattr(
-                    subprocess,
-                    "CREATE_NO_WINDOW",
-                    0,
-                ),
-                startupinfo=startupinfo,
             )
 
         except (OSError, subprocess.SubprocessError):
