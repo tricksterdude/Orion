@@ -15,7 +15,10 @@ from app.audio.spatial_processors import SpatialAudioProcessors
 from app.audio.windows_output import WindowsAudioOutput
 from app.display.adapter import DisplayAdapter
 from app.docker_cli import docker_executable
-from app.ffprobe_cli import ffprobe_executable
+from app.ffprobe_cli import (
+    bundled_ffprobe_missing,
+    ffprobe_executable,
+)
 from app.local_configuration import LocalConfiguration
 from app.mpv_controller import MpvController
 from app.output_signal import OutputSignalReadModel
@@ -112,6 +115,7 @@ class SystemDiagnostics:
         project_root=None,
         docker_resolver=None,
         ffprobe_resolver=None,
+        ffprobe_bundle_missing=None,
         display_factory=None,
         audio_output_factory=None,
         spatial_processors_factory=None,
@@ -151,6 +155,10 @@ class SystemDiagnostics:
         )
         self.ffprobe_resolver = (
             ffprobe_resolver or ffprobe_executable
+        )
+        self.ffprobe_bundle_missing = (
+            ffprobe_bundle_missing
+            or bundled_ffprobe_missing
         )
         self.display_factory = (
             display_factory or DisplayAdapter
@@ -454,6 +462,19 @@ class SystemDiagnostics:
 
     def _ffprobe_check(self):
 
+        if self.ffprobe_bundle_missing():
+
+            return self._check(
+                "ffprobe",
+                "Playback analysis",
+                "action_required",
+                "StreamGaffer's bundled FFprobe is missing.",
+                (
+                    "Run Repair from Windows Installed apps to restore "
+                    "the damaged StreamGaffer installation."
+                ),
+            )
+
         executable = self.ffprobe_resolver()
 
         try:
@@ -462,6 +483,36 @@ class SystemDiagnostics:
                 [executable, "-version"],
                 timeout=5,
             )
+
+        except subprocess.TimeoutExpired:
+
+            try:
+
+                # The first launch of a new unsigned executable can be
+                # delayed by antivirus inspection. This retry belongs
+                # only to diagnostics; playback-analysis timeouts stay
+                # unchanged.
+                result = self.command_runner(
+                    [executable, "-version"],
+                    timeout=20,
+                )
+
+            except subprocess.TimeoutExpired:
+
+                return self._check(
+                    "ffprobe",
+                    "Playback analysis",
+                    "warning",
+                    "FFprobe is still starting.",
+                    (
+                        "Wait for antivirus inspection to finish, then "
+                        "refresh diagnostics."
+                    ),
+                )
+
+            except (OSError, subprocess.SubprocessError):
+
+                result = None
 
         except (OSError, subprocess.SubprocessError):
 
