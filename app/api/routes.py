@@ -593,17 +593,9 @@ def _nuvio_bridge_readiness(nuvio_status=None):
     )
 
 
-def _dashboard_context():
-
-    sessions = history_store.read(
-        limit=15
-    )
+def _dashboard_live_checks():
 
     services = service_status.get_all()
-
-    diagnostics_snapshot = system_diagnostics.run(
-        services=services
-    )
 
     healthy_count = sum(
         1
@@ -645,6 +637,27 @@ def _dashboard_context():
         )
     ]
 
+    return {
+        "services": services,
+        "healthy_count": healthy_count,
+        "container_updates": container_updates,
+        "update_count": update_count,
+        "optional_services": optional_services,
+        "discovered_services": (
+            discovery_result["candidates"]
+        ),
+        "discovery_errors": (
+            discovery_result["errors"]
+        ),
+    }
+
+
+def _dashboard_static_context():
+
+    sessions = history_store.read(
+        limit=15
+    )
+
     update_result = None
 
     update_status = request.args.get(
@@ -677,22 +690,11 @@ def _dashboard_context():
 
     return {
         "session_count": len(sessions),
-        "services": services,
-        "healthy_count": healthy_count,
-        "container_updates": container_updates,
-        "update_count": update_count,
         "container_update_token": (
             container_update_token
         ),
-        "optional_services": optional_services,
         "optional_service_token": (
             optional_service_token
-        ),
-        "discovered_services": (
-            discovery_result["candidates"]
-        ),
-        "discovery_errors": (
-            discovery_result["errors"]
         ),
         "service_registration_token": (
             service_registration_token
@@ -704,7 +706,6 @@ def _dashboard_context():
         "recovery_status": (
             display_recovery_status.get()
         ),
-        "diagnostics": diagnostics_snapshot,
         "tmdb_setting": _tmdb_setting_status(),
         "setup_profile": _setup_profile_status(),
         "audio_guidance": audio_guidance_status.get(),
@@ -722,6 +723,43 @@ def _dashboard_context():
     }
 
 
+# Placeholder values for the live-check fields (service health, container
+# updates, Docker discovery) that home_route skips computing synchronously.
+# home.html fetches the real values from dashboard_status_route after first
+# paint - see the settings.html Jellyfin/Emby check and the other
+# /*/status routes below for the established pattern this follows.
+_DASHBOARD_LIVE_CHECK_PLACEHOLDERS = {
+    "services": [],
+    "healthy_count": 0,
+    "container_updates": [],
+    "update_count": 0,
+    "optional_services": [],
+    "discovered_services": [],
+    "discovery_errors": [],
+}
+
+
+def _dashboard_context():
+
+    static_context = _dashboard_static_context()
+    live_checks = _dashboard_live_checks()
+
+    return {
+        **static_context,
+        **live_checks,
+    }
+
+
+def _dashboard_fast_context():
+
+    static_context = _dashboard_static_context()
+
+    return {
+        **static_context,
+        **_DASHBOARD_LIVE_CHECK_PLACEHOLDERS,
+    }
+
+
 @home.get("/")
 def home_route():
 
@@ -730,8 +768,46 @@ def home_route():
 
     return render_template(
         "home.html",
-        **_dashboard_context(),
+        **_dashboard_fast_context(),
     )
+
+
+@home.get("/dashboard/status")
+def dashboard_status_route():
+
+    live_checks = _dashboard_live_checks()
+
+    diagnostics_snapshot = system_diagnostics.run(
+        services=live_checks["services"]
+    )
+
+    response = make_response(
+        {
+            "healthy_count": live_checks["healthy_count"],
+            "service_count": len(
+                live_checks["services"]
+            ),
+            "update_count": live_checks["update_count"],
+            "discovered_service_count": len(
+                live_checks["discovered_services"]
+            ),
+            "discovery_errors": (
+                live_checks["discovery_errors"]
+            ),
+            "diagnostics_status": (
+                diagnostics_snapshot["status"]
+            ),
+            "diagnostics_healthy_count": (
+                diagnostics_snapshot["counts"]["healthy"]
+            ),
+            "diagnostics_total_checks": len(
+                diagnostics_snapshot["checks"]
+            ),
+        }
+    )
+    response.headers["Cache-Control"] = "no-store"
+
+    return response
 
 
 @home.get("/operations")
