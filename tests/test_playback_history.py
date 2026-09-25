@@ -546,6 +546,19 @@ with TemporaryDirectory() as temporary_directory:
     print("✓ HDMI reconnect history is accurate for every supported player")
 
     history.start()
+    history.attach_metadata(
+        replace(kodi_request, source="Emby", playback_client="Emby Windows")
+    )
+    history.record_display_skipped("emby_managed")
+    emby_timeline = " ".join(
+        event["detail"] for event in history.current["timeline"]
+    )
+    assert "Emby was selected to manage display switching" in emby_timeline
+    assert "Kodi retained ownership" not in emby_timeline
+
+    print("✓ Emby-owned display decisions are recorded safely")
+
+    history.start()
     history.attach_metadata(request, cinema_result)
     assert history.finish(None, continued=True) is True
     continued_record = history.read()[0]

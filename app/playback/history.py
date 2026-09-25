@@ -173,6 +173,10 @@ class PlaybackHistory:
                 "switching, so StreamGaffer did not make a competing "
                 "Windows display change."
             ),
+            "emby_managed": (
+                "Emby was selected to manage display switching, so "
+                "StreamGaffer did not make a competing Windows display change."
+            ),
         }
 
         self._add_timeline_event(

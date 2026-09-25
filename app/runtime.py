@@ -495,6 +495,8 @@ class OrionRuntime:
         audio=None,
         handover=False,
         display_player_managed=None,
+        display_player=None,
+        display_fps=None,
     ):
 
         monitor = getattr(self, "state_monitor", None)
@@ -512,6 +514,9 @@ class OrionRuntime:
                     intent["display_player_managed"] = (
                         display_player_managed
                     )
+                if display_player_managed:
+                    intent["display_player"] = display_player
+                    intent["display_fps"] = display_fps
 
                 update(**intent)
             except Exception:
@@ -559,15 +564,26 @@ class OrionRuntime:
             None,
         )
 
-        # A provider may report a setting it read directly (Kodi) or an
-        # explicit user choice (MPC-HC/madVR or PotPlayer).
-        # StreamGaffer stands aside
-        # only for a definite True, so an off or unreadable setting never
-        # silently disables its normal switching. Audio ownership remains
-        # a separate decision.
+        # A provider may report a setting it read directly (Kodi's
+        # "Adjust display refresh rate", live through JSON-RPC) or an
+        # explicit user choice carried on the request (MPC-HC/madVR,
+        # PotPlayer, or Emby's Display Control - Emby's own server API
+        # exposes no live setting field, so its Setup choice stands in).
+        # StreamGaffer stands aside only for a definite True, so an off
+        # or unreadable setting never silently disables its normal
+        # switching. Audio ownership remains a separate decision.
         return (
-            source in {"kodi", "mpc-hc", "potplayer"}
+            source in {"kodi", "mpc-hc", "potplayer", "emby"}
             and managed is True
+        )
+
+    @staticmethod
+    def _display_skip_reason(request):
+
+        return (
+            "emby_managed"
+            if str(getattr(request, "source", "")).casefold() == "emby"
+            else "player_managed"
         )
 
     def _release_display_to_player(self):
@@ -814,7 +830,7 @@ class OrionRuntime:
 
             self._record_history(
                 "record_display_skipped",
-                "player_managed",
+                self._display_skip_reason(request),
             )
             print(
                 f"✓ {request.source or 'The player'} retained ownership "
@@ -846,6 +862,8 @@ class OrionRuntime:
             display_player_managed=(
                 player_managed_display
             ),
+            display_player=request.source,
+            display_fps=request.fps,
         )
 
         if retained_status == "failed":
@@ -991,10 +1009,12 @@ class OrionRuntime:
             self._update_state_monitoring(
                 audio=audio_control,
                 display_player_managed=True,
+                display_player=request.source,
+                display_fps=request.fps,
             )
             self._record_history(
                 "record_display_skipped",
-                "player_managed",
+                self._display_skip_reason(request),
             )
 
             if released:
@@ -1249,13 +1269,15 @@ class OrionRuntime:
             display_player_managed=(
                 player_managed_display
             ),
+            display_player=request.source,
+            display_fps=request.fps,
         )
 
         if player_managed_display:
 
             self._record_history(
                 "record_display_skipped",
-                "player_managed",
+                self._display_skip_reason(request),
             )
 
         elif request.fps is None:

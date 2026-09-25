@@ -345,6 +345,20 @@ try:
     assert "Emby server — direct Sessions API" in page
     assert "Emby server address" in page
     assert "Emby device name (optional)" in page
+    assert "Who switches refresh rate for the Emby desktop app?" in page
+    assert "Settings → Display Control" in page
+    assert "turn Emby's automatic refresh switching off" in page
+    assert "turn it on" in page
+    # The refresh-ownership field must render inside the Emby player card
+    # itself, not a neighbouring one - it was once misplaced inside the
+    # Plex card, where the text was still present on the page but useless
+    # to a user looking under Emby for it.
+    emby_summary_index = page.index(">\n                                Emby\n")
+    plex_summary_index = page.index(">\n                                Plex\n")
+    control_field_index = page.index(
+        "Who switches refresh rate for the Emby desktop app?"
+    )
+    assert emby_summary_index < control_field_index < plex_summary_index
     # The Emby hint names the port clash with Jellyfin in plain words.
     assert "Emby and Jellyfin both use port 8096" in page
     assert "can reach" in page

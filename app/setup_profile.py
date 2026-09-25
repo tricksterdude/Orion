@@ -380,6 +380,18 @@ class SetupProfileManager:
         except EmbyConfigurationError as error:
             raise SetupProfileError(str(error))
 
+        emby_display_control = playback.get(
+            "emby_display_control",
+            "streamgaffer",
+        )
+        if (
+            not isinstance(emby_display_control, str)
+            or emby_display_control not in {"streamgaffer", "emby"}
+        ):
+            raise SetupProfileError(
+                "Choose who switches the display for Emby."
+            )
+
         try:
             plex_host = PlexController.validate_host(
                 playback.get("plex_host")
@@ -710,6 +722,7 @@ class SetupProfileManager:
                 "jellyfin_device_name": jellyfin_device_name,
                 "emby_host": emby_host,
                 "emby_device_name": emby_device_name,
+                "emby_display_control": emby_display_control,
                 "plex_host": plex_host,
                 "plex_device_name": plex_device_name,
                 "kodi_host": kodi_host,

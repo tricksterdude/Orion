@@ -1,8 +1,9 @@
 # Emby
 
 StreamGaffer can watch an Emby server for playback that starts on this PC, then
-switch the display and audio path for it exactly as it does for Stremio, Nuvio,
-Jellyfin, Plex and Kodi, and restore everything afterwards. Emby playback is
+coordinate the display and audio path as it does for Stremio, Nuvio, Jellyfin,
+Plex and Kodi. It can switch and restore the refresh rate itself or leave that
+part to the Emby desktop app. Emby playback is
 recorded in Playback History with the source **Emby**.
 
 ## Set it up
@@ -98,13 +99,19 @@ Recommended:
 1. In Emby for Windows, **Video Player**: turn on exclusive audio and the
    passthrough options for the formats your receiver supports. While a film
    plays, other Windows sounds will not come out of that output.
-2. Leave Emby's own **Display Control** (its refresh-rate switching) **off**, so
-   StreamGaffer is the only thing switching and restoring the display.
-   StreamGaffer cannot see that setting: it lives inside the Emby app, and
-   Emby's server does not report it (unlike Kodi, whose own switching setting
-   StreamGaffer can read and then stands aside). For Emby, StreamGaffer always
-   switches the display itself, so if Emby's switching is on as well, the two can
-   compete.
+2. In StreamGaffer **Setup**, choose who switches refresh rate for the Emby
+   desktop app. Emby Web and unknown clients keep StreamGaffer's switching.
+   **StreamGaffer** is the default and preserves the earlier behavior: turn
+   Emby's own automatic refresh switching off under **Settings → Display
+   Control** in the Emby desktop app, on the screen you use, so the two do not
+   compete. If you choose **Emby**, turn that switch on for the same screen;
+   StreamGaffer stands aside and observes the Windows mode without switching or
+   restoring it. The published Emby server session API does not expose this
+   per-screen app setting. Emby's automatic HDR switch is separate and may
+   remain enabled; this ownership choice controls refresh switching only.
+   The dashboard and Diagnostics warn only after a sustained mismatch between
+   Windows' reported refresh rate and a usable title frame rate. This is not an
+   independent measurement of the final HDMI signal or HDR state.
 3. In StreamGaffer **Setup**, set Windows spatial audio to **Guided**. With
    passthrough the receiver decodes the film itself, so Windows' Dolby or DTS
    setting is not involved. StreamGaffer cannot see whether the Emby app is
@@ -180,6 +187,17 @@ say it, the record does not claim it.
     app was decoding the sound itself. With exclusive audio and passthrough on in
     the app (see above) the receiver showed Dolby Digital Plus, TrueHD and Dolby
     Atmos for those films, and followed the track when it was changed mid-movie.
+- The refresh-ownership choice was live-tested on 21 September 2026 in an
+  isolated branch. With Emby's automatic refresh off and automatic HDR on,
+  StreamGaffer switched five Emby Windows playbacks from the 120 Hz desktop to
+  23 Hz and restored 120 Hz after each stop. Picture and sound worked, including
+  audio-stream changes. An AC3 stereo track appeared as “Dolby D Sur” on the
+  receiver; its cause has not been established. With Emby's automatic refresh
+  on and Emby selected in the temporary StreamGaffer profile, Emby reached
+  23 Hz while StreamGaffer skipped its own display switch and restore. Emby
+  returned Windows to 120 Hz at stop. A brief false warning seen during that
+  restore led to the sustained-mismatch check; a live retest ended without the
+  warning. The original runtime and Emby's refresh-off setting were restored.
 - Not verified: a DTS, DTS-HD or DTS:X title; a natively installed Emby server
   (only the container was used); other Emby apps (browser, phone, TV); other
   receivers; and StreamGaffer detecting whether the Emby app is passing sound
