@@ -311,14 +311,6 @@ try:
     assert "Current setup" in page
     assert "4/4 areas ready" in page
     assert "DENON-AVR HDMI" in page
-    assert "Found on this computer" in page
-    assert "usenetstreamer" in page
-    assert "Recommended" in page
-    candidate_control = page.split(
-        'value="usenetstreamer-7001"',
-        1,
-    )[1].split(">", 1)[0]
-    assert "checked" not in candidate_control
     assert "Living room display" in page
     assert "Display profile" in page
     assert "Create a new profile from the settings below" in page
@@ -446,9 +438,6 @@ try:
     assert 'name="preferred_provider"' in page
     assert 'name="backup_provider"' in page
     assert routes.settings_management_token in page
-    assert "Delete AIOStreams?" in page
-    assert 'action="/services/aiostreams/forget"' in page
-    assert routes.monitored_service_token in page
     playback = manager.profile["media"]["playback"]
     original_plex_host = playback.get("plex_host", "")
     original_plex_device = playback.get(
@@ -558,9 +547,6 @@ try:
         "provider_failover_enabled": "on",
         "preferred_provider": "AIOStreams",
         "backup_provider": "UsenetStreamer",
-        "discovered_services": [
-            "usenetstreamer-7001",
-        ],
     }
     saved = client.post(
         "/setup/save",
@@ -568,10 +554,7 @@ try:
     )
 
     assert saved.status_code == 302
-    assert manager.saved["services"][0] == PROFILE["services"][0]
-    assert manager.saved["services"][1][
-        "container"
-    ] == "usenetstreamer"
+    assert manager.saved["services"] == PROFILE["services"]
     assert manager.saved["providers"] == [
         "AIOStreams",
         "UsenetStreamer",

@@ -32,8 +32,6 @@ the Docker services that support the cinema system.
 - Opt-in health-aware selection between a preferred playback provider and one
   backup, with repeated-failure confirmation and no switching during playback
 - One-click Stremio and Nuvio launch from one homepage player bar
-- Opt-in Cinema Scenes that keep friendly room, player and content choices
-  local and launch the preferred player without exposing device commands
 - Automatic display refresh-rate switching
 - Continuous Nuvio next-episode handovers that retain display, audio and AVR
   recovery checkpoints until playback genuinely ends
@@ -220,8 +218,10 @@ version numbers.
   launch, live signal and items that genuinely need attention
 - ✅ Keep Setup, Services, History and Diagnostics one clear level deeper
 - ✅ Generate player choices automatically from the shared capability registry
-- ✅ Add opt-in cinema scenes for room, player and content preferences without
-  exposing low-level device commands during ordinary use
+- Removed opt-in Cinema Scenes (2026-09-25): it only ever wrapped the
+  homepage's existing one-click player launch behind a saved name/room label,
+  was off by default and had no discoverable way to turn on, so it added a
+  second, longer path to the same action rather than earning its own place
 - ✅ Add a compact, privacy-safe summary to the existing Playback History page;
   do not create a separate Insights page, menu or settings area. Export or
   remote sharing remains off unless the user explicitly enables it

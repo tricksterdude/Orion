@@ -144,6 +144,22 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   monitor configured, unlike the existing reactive card. Setup's own
   description of Guided mode is corrected to match.
 
+### Removed
+
+- Cinema Scenes. It only ever wrapped the homepage's existing one-click
+  player launch behind a saved name/room/content label, was off by default,
+  and had no way to turn it on from the UI once it shipped (the section that
+  showed it only rendered once it was already enabled). Removed rather than
+  fixed: `app/cinema/scenes.py`, its routes, the standalone Cinema Scenes
+  page, and its homepage section are gone; direct player launch from the
+  homepage and Windows tray is unchanged.
+- The Setup page's own "Docker services" panel (list, checkboxes and Delete
+  button). It duplicated the Operations page's own discovery/add/delete flow
+  in a clunkier form (check a box, then save the entire Setup form, instead
+  of one button per service) and its "manage on the homepage" link pointed
+  at the wrong page. Discovery, adding and deleting Docker services now only
+  lives on Operations, where it already worked correctly.
+
 ### Changed
 
 - Automatic spatial-audio switching now selects Windows DTS:X for a selected

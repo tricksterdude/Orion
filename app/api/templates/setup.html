@@ -92,6 +92,16 @@
             color: var(--red);
         }
 
+        .readiness-grid + .notice {
+            margin-top: 0;
+            padding: 16px 22px;
+            border: none;
+            border-top: 1px solid var(--border);
+            border-radius: 0;
+            background: transparent;
+            font-size: 14px;
+        }
+
         .hint.address-note {
             color: var(--yellow);
             font-weight: 650;
@@ -117,6 +127,24 @@
         }
 
         .readiness-header strong { font-size: 21px; }
+
+        summary.readiness-header {
+            cursor: pointer;
+            list-style: none;
+        }
+
+        summary.readiness-header::-webkit-details-marker { display: none; }
+
+        summary.readiness-header strong::before {
+            content: "▶";
+            display: inline-block;
+            margin-right: 12px;
+            color: var(--cyan);
+            font-size: 16px;
+            vertical-align: middle;
+        }
+
+        details[open] > summary.readiness-header strong::before { content: "▼"; }
 
         .readiness-count {
             color: var(--green);
@@ -183,10 +211,30 @@
             border-bottom: 1px solid var(--border);
         }
 
+        summary.panel-header {
+            cursor: pointer;
+            list-style: none;
+            display: flex;
+            align-items: center;
+        }
+
+        summary.panel-header::-webkit-details-marker { display: none; }
+
+        summary.panel-header::before {
+            content: "▶";
+            display: inline-block;
+            margin-right: 12px;
+            color: var(--cyan);
+            font-size: 16px;
+            vertical-align: middle;
+        }
+
+        details[open] > summary.panel-header::before { content: "▼"; }
+
         h2 {
-            margin: 0 0 8px;
-            font-size: 30px;
-            letter-spacing: -0.03em;
+            margin: 0;
+            font-size: 21px;
+            letter-spacing: normal;
         }
 
         .panel-header p, .hint {
@@ -488,8 +536,8 @@
             </div>
         {% elif profile %}
             {% if onboarding %}
-                <section class="readiness" aria-label="Detected setup summary">
-                    <div class="readiness-header">
+                <details class="readiness" aria-label="Detected setup summary" open>
+                    <summary class="readiness-header">
                         <strong>
                             {% if onboarding.completed %}
                                 Current setup
@@ -500,7 +548,7 @@
                         <span class="readiness-count">
                             {{ onboarding.detected_count }}/{{ onboarding.area_count }} areas ready
                         </span>
-                    </div>
+                    </summary>
                     <div class="readiness-grid">
                         {% for area in onboarding.areas %}
                             <div class="readiness-item{% if area.ready %} is-ready{% endif %}">
@@ -514,17 +562,16 @@
                             </div>
                         {% endfor %}
                     </div>
-                </section>
-            {% endif %}
-
-            {% if detected_display %}
-                <div class="notice">
-                    Windows currently reports
-                    <strong>{{ detected_display.resolution }}</strong>
-                    at <strong>{{ detected_display.refresh }} Hz</strong>.
-                    Use this as the desktop baseline if it is your normal
-                    non-playback mode.
-                </div>
+                    {% if detected_display %}
+                        <div class="notice">
+                            Windows currently reports
+                            <strong>{{ detected_display.resolution }}</strong>
+                            at <strong>{{ detected_display.refresh }} Hz</strong>.
+                            Use this as the desktop baseline if it is your normal
+                            non-playback mode.
+                        </div>
+                    {% endif %}
+                </details>
             {% endif %}
 
             <form method="post" action="{{ url_for('home.setup_save_route') }}">
@@ -534,15 +581,15 @@
                     value="{{ settings_management_token }}"
                 >
 
-                <section class="panel">
-                    <header class="panel-header">
+                <details class="panel">
+                    <summary class="panel-header">
                         <h2>Network access</h2>
-                        <p>
+                    </summary>
+                    <div class="panel-body">
+                        <p class="hint field-full">
                             Off by default. StreamGaffer only listens on this
                             PC unless you turn this on.
                         </p>
-                    </header>
-                    <div class="panel-body">
                         <label class="choice">
                             <input
                                 type="checkbox"
@@ -552,12 +599,18 @@
                             Allow Setup and the dashboard from other devices on this network
                         </label>
                         <p class="hint field-full">
-                            Useful for pairing a TV (read the code off the
-                            screen, type it on your phone) or doing the whole
-                            setup from a tablet instead of this PC. When on,
-                            anyone on your home network who can reach this PC
-                            can open Setup and Settings, including saved
-                            connection passwords and receiver details -
+                            Useful for doing the whole setup from a tablet
+                            instead of this PC, and for pairing a TV whose
+                            code appears on the TV screen itself - covering
+                            the desktop underneath it. Turn this on, restart,
+                            then open Setup on a phone or tablet to read the
+                            code off the TV and type it in from a separate
+                            screen. Safe to turn off again afterward - pairing
+                            itself is already finished and does not need this
+                            switched on again. When on, anyone on your home
+                            network who can reach this PC can open Setup and
+                            Settings, including saved connection passwords
+                            and receiver details -
                             only turn this on for a network you trust,
                             such as a private home WiFi. Takes effect after
                             StreamGaffer restarts.
@@ -584,17 +637,17 @@
                             </p>
                         {% endif %}
                     </div>
-                </section>
+                </details>
 
-                <section class="panel">
-                    <header class="panel-header">
+                <details class="panel">
+                    <summary class="panel-header">
                         <h2>Display</h2>
-                        <p>
+                    </summary>
+                    <div class="panel-body grid grid-three">
+                        <p class="hint field-full">
                             The desktop baseline is restored when a stream
                             finishes or is manually stopped.
                         </p>
-                    </header>
-                    <div class="panel-body grid grid-three">
                         {% set display_profiles = profile.media.get('display_profiles', []) %}
                         {% set active_display_profile_id = profile.media.get('active_display_profile_id', '') %}
                         <div class="field-full">
@@ -740,109 +793,114 @@
                             when the complete HDMI chain supports it, but StreamGaffer
                             does not claim that QMS was used.
                         </p>
-                        <label class="choice">
-                            <input
-                                type="checkbox"
-                                name="restore_desktop"
-                                {% if profile.media.playback.restore_desktop_after_playback %}checked{% endif %}
-                            >
-                            Restore desktop after playback
-                        </label>
-                        <p class="hint field-full">
-                            When off, StreamGaffer leaves the playback display
-                            mode after a normal stop. An active session still
-                            restores its saved display, audio and receiver state
-                            on shutdown or interrupted-session recovery.
-                        </p>
-                        <label class="choice">
-                            <input
-                                type="checkbox"
-                                name="nuvio_audio_keepalive_enabled"
-                                {% if profile.media.playback.get('nuvio_audio_keepalive_enabled', false) %}checked{% endif %}
-                            >
-                            Try flicker-free Nuvio episode changes
-                        </label>
-                        <p class="hint field-full">
-                            Off by default. StreamGaffer keeps a silent sound
-                            connection open while Nuvio plays. If it is not
-                            ready, the reliable screen refresh is used instead.
-                            Restart StreamGaffer after changing this option.
-                        </p>
-                        <div>
-                            <label for="episode-stop-grace">
-                                TV episode wait (seconds)
+                        <details class="advanced">
+                            <summary>Playback timing and recovery</summary>
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="restore_desktop"
+                                    {% if profile.media.playback.restore_desktop_after_playback %}checked{% endif %}
+                                >
+                                Restore desktop after playback
                             </label>
-                            <input
-                                id="episode-stop-grace"
-                                type="number"
-                                name="episode_stop_grace_seconds"
-                                min="1"
-                                max="180"
-                                step="1"
-                                value="{{ profile.media.playback.get('episode_stop_grace_seconds', 30) }}"
-                            >
-                        </div>
-                        <div>
-                            <label for="movie-stop-grace">
-                                Movie wait (seconds)
+                            <p class="hint field-full">
+                                When off, StreamGaffer leaves the playback display
+                                mode after a normal stop. An active session still
+                                restores its saved display, audio and receiver state
+                                on shutdown or interrupted-session recovery.
+                            </p>
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="nuvio_audio_keepalive_enabled"
+                                    {% if profile.media.playback.get('nuvio_audio_keepalive_enabled', false) %}checked{% endif %}
+                                >
+                                Try flicker-free Nuvio episode changes
                             </label>
-                            <input
-                                id="movie-stop-grace"
-                                type="number"
-                                name="movie_stop_grace_seconds"
-                                min="1"
-                                max="60"
-                                step="1"
-                                value="{{ profile.media.playback.get('movie_stop_grace_seconds', 5) }}"
-                            >
-                        </div>
-                        <div>
-                            <label for="unknown-stop-grace">
-                                Type unavailable wait (seconds)
+                            <p class="hint field-full">
+                                Off by default. StreamGaffer keeps a silent sound
+                                connection open while Nuvio plays. If it is not
+                                ready, the reliable screen refresh is used instead.
+                                Restart StreamGaffer after changing this option.
+                            </p>
+                            <div class="grid">
+                                <div>
+                                    <label for="episode-stop-grace">
+                                        TV episode wait (seconds)
+                                    </label>
+                                    <input
+                                        id="episode-stop-grace"
+                                        type="number"
+                                        name="episode_stop_grace_seconds"
+                                        min="1"
+                                        max="180"
+                                        step="1"
+                                        value="{{ profile.media.playback.get('episode_stop_grace_seconds', 30) }}"
+                                    >
+                                </div>
+                                <div>
+                                    <label for="movie-stop-grace">
+                                        Movie wait (seconds)
+                                    </label>
+                                    <input
+                                        id="movie-stop-grace"
+                                        type="number"
+                                        name="movie_stop_grace_seconds"
+                                        min="1"
+                                        max="60"
+                                        step="1"
+                                        value="{{ profile.media.playback.get('movie_stop_grace_seconds', 5) }}"
+                                    >
+                                </div>
+                                <div>
+                                    <label for="unknown-stop-grace">
+                                        Type unavailable wait (seconds)
+                                    </label>
+                                    <input
+                                        id="unknown-stop-grace"
+                                        type="number"
+                                        name="unknown_stop_grace_seconds"
+                                        min="1"
+                                        max="180"
+                                        step="1"
+                                        value="{{ profile.media.playback.get('unknown_stop_grace_seconds', 8) }}"
+                                    >
+                                </div>
+                            </div>
+                            <p class="hint field-full">
+                                Direct Stremio AIOStreams and UsenetStreamer playback
+                                currently use the type unavailable wait. Nuvio, Emby,
+                                Jellyfin, Plex and Kodi use episode or movie waits
+                                when the player reports a type. New values take
+                                effect after StreamGaffer restarts.
+                            </p>
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="state_healing_enabled"
+                                    {% if profile.media.playback.state_healing_enabled %}checked{% endif %}
+                                >
+                                Enable bounded active-session self-healing
                             </label>
-                            <input
-                                id="unknown-stop-grace"
-                                type="number"
-                                name="unknown_stop_grace_seconds"
-                                min="1"
-                                max="180"
-                                step="1"
-                                value="{{ profile.media.playback.get('unknown_stop_grace_seconds', 8) }}"
-                            >
-                        </div>
-                        <p class="hint field-full">
-                            Direct Stremio AIOStreams and UsenetStreamer playback
-                            currently use the type unavailable wait. Nuvio, Emby,
-                            Jellyfin, Plex and Kodi use episode or movie waits
-                            when the player reports a type. New values take
-                            effect after StreamGaffer restarts.
-                        </p>
-                        <label class="choice">
-                            <input
-                                type="checkbox"
-                                name="state_healing_enabled"
-                                {% if profile.media.playback.state_healing_enabled %}checked{% endif %}
-                            >
-                            Enable bounded active-session self-healing
-                        </label>
-                        <p class="hint field-full">
-                            Off by default. StreamGaffer waits for three identical
-                            mismatch observations and only retries a verified,
-                            checkpointed automatic action twice per component.
-                            Later or unfamiliar changes are treated as manual.
-                        </p>
-                        <p class="hint">
-                            Without a television address, StreamGaffer still
-                            switches your display's refresh rate and HDR for
-                            each film - that never needs the television's
-                            address. Adding it only lets StreamGaffer read the
-                            television's own status.
-                        </p>
+                            <p class="hint field-full">
+                                Off by default. StreamGaffer waits for three identical
+                                mismatch observations and only retries a verified,
+                                checkpointed automatic action twice per component.
+                                Later or unfamiliar changes are treated as manual.
+                            </p>
+                        </details>
                         <details
                             class="advanced"
                             {% if profile.media.display.television_adapter != 'none' %}open{% endif %}
                         >
                             <summary>Read-only television monitoring</summary>
+                            <p class="hint">
+                                Without a television address, StreamGaffer still
+                                switches your display's refresh rate and HDR for
+                                each film - that never needs the television's
+                                address. Adding it only lets StreamGaffer read the
+                                television's own status.
+                            </p>
                             <div class="grid">
                                 <div>
                                     <label for="television-adapter">
@@ -957,70 +1015,80 @@
                             {% endif %}
                         </details>
                     </div>
-                </section>
+                </details>
 
-                <section class="panel">
-                    <header class="panel-header">
+                <details class="panel">
+                    <summary class="panel-header">
                         <h2>Playback and audio</h2>
-                        <p>
+                    </summary>
+                    <div class="panel-body grid">
+                        <p class="hint field-full">
                             Select the playback adapters StreamGaffer should watch.
                             StreamGaffer follows the audio format of each playing
                             file. AVR control is not enabled by the receiver
                             description.
                         </p>
-                    </header>
-                    <div class="panel-body grid">
-                        <div>
-                            <label for="player">Playback application</label>
-                            <input
-                                id="player"
-                                name="player"
-                                type="text"
-                                list="playback-applications"
-                                maxlength="80"
-                                required
-                                value="{{ profile.media.playback.player }}"
-                            >
-                            <datalist id="playback-applications">
-                                {% for application in playback_applications %}
-                                    <option value="{{ application }}"></option>
-                                {% endfor %}
-                            </datalist>
-                            {% if onboarding and onboarding.get('nuvio') and onboarding.nuvio.installed %}
+                        <details class="advanced">
+                            <summary>Playback application and receiver</summary>
+                            <div>
+                                <label for="player">Playback application</label>
+                                <input
+                                    id="player"
+                                    name="player"
+                                    type="text"
+                                    list="playback-applications"
+                                    maxlength="80"
+                                    required
+                                    value="{{ profile.media.playback.player }}"
+                                >
+                                <datalist id="playback-applications">
+                                    {% for application in playback_applications %}
+                                        <option value="{{ application }}"></option>
+                                    {% endfor %}
+                                </datalist>
+                                {% if onboarding and onboarding.get('nuvio') and onboarding.nuvio.installed %}
+                                    <p class="hint">
+                                        Nuvio Desktop {{ onboarding.nuvio.version or '' }}
+                                        was detected. Turn on Nuvio playback
+                                        monitoring below
+                                        and install StreamGaffer's local bridge manifest from
+                                        the homepage for automatic stream analysis.
+                                    </p>
+                                {% endif %}
+                            </div>
+                            <div>
+                                <label for="receiver">Receiver/output</label>
+                                <input
+                                    id="receiver"
+                                    name="receiver"
+                                    type="text"
+                                    maxlength="80"
+                                    required
+                                    value="{{ profile.media.audio.receiver }}"
+                                >
                                 <p class="hint">
-                                    Nuvio Desktop {{ onboarding.nuvio.version or '' }}
-                                    was detected. Turn on Nuvio playback
-                                    monitoring below
-                                    and install StreamGaffer's local bridge manifest from
-                                    the homepage for automatic stream analysis.
+                                    Must exactly match the name of this device in
+                                    Windows' own Sound settings (Settings → System
+                                    → Sound → Output) - not a nickname. That is how
+                                    StreamGaffer finds the right audio endpoint to
+                                    switch.
                                 </p>
-                            {% endif %}
-                        </div>
-                        <div>
-                            <label for="receiver">Receiver/output</label>
-                            <input
-                                id="receiver"
-                                name="receiver"
-                                type="text"
-                                maxlength="80"
-                                required
-                                value="{{ profile.media.audio.receiver }}"
-                            >
-                        </div>
-                        <p class="hint">
-                            Without a receiver address, StreamGaffer still
-                            switches Dolby Atmos/DTS:X in Windows for you (see
-                            Windows spatial-audio switching below) - that never
-                            needs the receiver's address. Adding it lets
-                            StreamGaffer read the receiver's status, and, once
-                            turned on below, have the receiver power on, pick
-                            the right input and unmute itself.
-                        </p>
+                            </div>
+                        </details>
                         <details
                             class="advanced"
                             {% if profile.media.audio.receiver_adapter != 'none' %}open{% endif %}
                         >
                             <summary>Network receiver monitoring and coordination</summary>
+                            <p class="hint">
+                                Without a receiver address, StreamGaffer still
+                                switches Dolby Atmos/DTS:X in Windows for you (see
+                                Windows spatial-audio switching below) - that never
+                                needs the receiver's address. Adding it lets
+                                StreamGaffer read the receiver's status, and, once
+                                turned on below, have the receiver power on, pick
+                                the right input and unmute itself.
+                            </p>
                             <div class="grid">
                                 <div>
                                     <label for="receiver-adapter">
@@ -1201,30 +1269,32 @@
                                 </p>
                             {% endif %}
                         </details>
-                        <div class="field-full">
-                            <label for="audio-format">Audio handling</label>
-                            <input
-                                id="audio-format"
-                                type="text"
-                                readonly
-                                value="Automatic — follows each playing file"
-                            >
-                            <p class="hint">
-                                StreamGaffer will not force Atmos, DTS or another
-                                codec. Receiver monitoring compares the
-                                expected content with the reported sound mode.
-                                Optional spatial switching changes only the
-                                Windows endpoint format; it never changes AVR
-                                volume or listening mode. Optional AVR
-                                coordination can power on, select one approved
-                                input and unmute independently.
-                            </p>
-                        </div>
-                        <div class="field-full">
-                            <label for="spatial-control">
-                                Windows spatial-audio switching
-                            </label>
-                            <select
+                        <details class="advanced">
+                            <summary>Windows spatial-audio switching</summary>
+                            <div class="field-full">
+                                <label for="audio-format">Audio handling</label>
+                                <input
+                                    id="audio-format"
+                                    type="text"
+                                    readonly
+                                    value="Automatic — follows each playing file"
+                                >
+                                <p class="hint">
+                                    StreamGaffer will not force Atmos, DTS or another
+                                    codec. Receiver monitoring compares the
+                                    expected content with the reported sound mode.
+                                    Optional spatial switching changes only the
+                                    Windows endpoint format; it never changes AVR
+                                    volume or listening mode. Optional AVR
+                                    coordination can power on, select one approved
+                                    input and unmute independently.
+                                </p>
+                            </div>
+                            <div class="field-full">
+                                <label for="spatial-control">
+                                    Windows spatial-audio switching
+                                </label>
+                                <select
                                 id="spatial-control"
                                 name="spatial_control"
                             >
@@ -1319,9 +1389,10 @@
                                 {% endif %}
                             </p>
                         </div>
-                        <div class="field-full">
-                            {% set provider_failover = profile.get('provider_failover', {'enabled': false, 'preferred': '', 'backup': ''}) %}
-                            <label>Playback monitoring</label>
+                        </details>
+                        {% set provider_failover = profile.get('provider_failover', {'enabled': false, 'preferred': '', 'backup': ''}) %}
+                        <details class="advanced">
+                            <summary>Playback monitoring</summary>
                             <div class="choice-list">
                                 {% for provider in supported_providers %}
                                     <label class="choice">
@@ -1343,7 +1414,9 @@
                                 repeated failed health checks and never
                                 switches during active playback.
                             </p>
-                        </div>
+                        </details>
+                        <details class="advanced">
+                            <summary>Player connection settings</summary>
                         <div class="field-full">
                             <label for="jellyfin-host">
                                 Jellyfin server address
@@ -1869,91 +1942,9 @@
                                 {% endfor %}
                             </select>
                         </div>
+                        </details>
                     </div>
-                </section>
-
-                <section class="panel">
-                    <header class="panel-header">
-                        <h2>Docker services</h2>
-                        <p>
-                            Services are included in exported profiles.
-                            Discovery and individual changes remain on the
-                            homepage.
-                        </p>
-                    </header>
-                    <div class="panel-body">
-                        <div class="service-list">
-                            {% for service in profile.services %}
-                                <div class="service">
-                                    <strong>{{ service.name }}</strong>
-                                    <span>
-                                        {{ service.container }} ·
-                                        {{ service.url }}
-                                    </span>
-                                    <button
-                                        class="remove"
-                                        type="submit"
-                                        form="forget-service-{{ service_slug(service.name) }}"
-                                    >
-                                        Delete
-                                    </button>
-                                </div>
-                            {% else %}
-                                <p class="hint">
-                                    No Docker services are configured yet.
-                                </p>
-                            {% endfor %}
-                        </div>
-                        {% if onboarding and onboarding.discovered_services %}
-                            <h3>Found on this computer</h3>
-                            <p class="hint">
-                                {% if onboarding.completed %}
-                                    Select any additional service StreamGaffer should
-                                    monitor.
-                                {% else %}
-                                    Known cinema services are preselected. Uncheck
-                                    anything StreamGaffer should not monitor.
-                                {% endif %}
-                            </p>
-                            <div class="discovered-list">
-                                {% for service in onboarding.discovered_services %}
-                                    <label class="discovered-service">
-                                        <input
-                                            type="checkbox"
-                                            name="discovered_services"
-                                            value="{{ service.id }}"
-                                            {% if service.recommended and not onboarding.completed %}checked{% endif %}
-                                        >
-                                        <span class="discovered-copy">
-                                            <strong>{{ service.name }}</strong>
-                                            <span>
-                                                {{ service.image or "Image unavailable" }} ·
-                                                {{ service.url }}
-                                            </span>
-                                        </span>
-                                        {% if service.recommended %}
-                                            <span class="recommended">Recommended</span>
-                                        {% endif %}
-                                    </label>
-                                {% endfor %}
-                            </div>
-                        {% elif onboarding and onboarding.discovery_errors %}
-                            <p class="hint">
-                                Docker discovery is unavailable right now.
-                                You can still confirm the rest of StreamGaffer and
-                                add services later from the homepage.
-                            </p>
-                        {% endif %}
-                        <div class="actions">
-                            <a
-                                class="secondary"
-                                href="{{ url_for('home.home_route') }}#discovered-services"
-                            >
-                                Manage services on the homepage →
-                            </a>
-                        </div>
-                    </div>
-                </section>
+                </details>
 
                 <div class="actions">
                     <button class="button" type="submit">
@@ -1981,17 +1972,6 @@
                             <input type="hidden" name="return_to" value="setup">
                         </form>
                     {% endif %}
-                {% endfor %}
-                {% for service in profile.services %}
-                    <form
-                        id="forget-service-{{ service_slug(service.name) }}"
-                        method="post"
-                        action="{{ url_for('home.monitored_service_remove_route', service_slug=service_slug(service.name)) }}"
-                        onsubmit="return confirm('Delete {{ service.name }}?');"
-                    >
-                        <input type="hidden" name="token" value="{{ monitored_service_token }}">
-                        <input type="hidden" name="return_to" value="setup">
-                    </form>
                 {% endfor %}
             {% endif %}
         {% endif %}

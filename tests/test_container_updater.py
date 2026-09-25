@@ -68,6 +68,15 @@ with tempfile.TemporaryDirectory() as temporary:
 
     commands = []
 
+    def _is_docker_command(command, subcommand):
+
+        return (
+            bool(command)
+            and Path(command[0]).stem.lower() == "docker"
+            and len(command) > 1
+            and command[1] == subcommand
+        )
+
     def successful_runner(
         command,
         timeout,
@@ -77,8 +86,7 @@ with tempfile.TemporaryDirectory() as temporary:
         commands.append(list(command))
 
         if (
-            command[0:2]
-            == ["docker", "inspect"]
+            _is_docker_command(command, "inspect")
             and "{{.Image}}" in command[-1]
         ):
 
@@ -88,8 +96,7 @@ with tempfile.TemporaryDirectory() as temporary:
             )
 
         if (
-            command[0:2]
-            == ["docker", "inspect"]
+            _is_docker_command(command, "inspect")
             and "{{json .State}}" in command[-1]
         ):
 
@@ -100,10 +107,7 @@ with tempfile.TemporaryDirectory() as temporary:
                 '"Status": "healthy"}}'
             )
 
-        if command[0:2] == [
-            "docker",
-            "compose",
-        ]:
+        if _is_docker_command(command, "compose"):
 
             return ""
 
@@ -214,8 +218,7 @@ with tempfile.TemporaryDirectory() as temporary:
         commands.append(list(command))
 
         if (
-            command[0:2]
-            == ["docker", "inspect"]
+            _is_docker_command(command, "inspect")
             and "{{.Image}}" in command[-1]
         ):
 
@@ -225,8 +228,7 @@ with tempfile.TemporaryDirectory() as temporary:
             )
 
         if (
-            command[0:2]
-            == ["docker", "inspect"]
+            _is_docker_command(command, "inspect")
             and "{{json .State}}" in command[-1]
         ):
 
@@ -234,8 +236,7 @@ with tempfile.TemporaryDirectory() as temporary:
                 1
                 for recorded in commands
                 if (
-                    recorded[0:2]
-                    == ["docker", "inspect"]
+                    _is_docker_command(recorded, "inspect")
                     and "{{json .State}}"
                     in recorded[-1]
                 )
@@ -255,18 +256,13 @@ with tempfile.TemporaryDirectory() as temporary:
                 '"Status": "healthy"}}'
             )
 
-        if command[0:3] == [
-            "docker",
-            "image",
-            "tag",
-        ]:
+        if _is_docker_command(command, "image") and (
+            len(command) > 2 and command[2] == "tag"
+        ):
 
             return ""
 
-        if command[0:2] == [
-            "docker",
-            "compose",
-        ]:
+        if _is_docker_command(command, "compose"):
 
             return ""
 
@@ -287,11 +283,9 @@ with tempfile.TemporaryDirectory() as temporary:
     assert result["rollback_succeeded"] is True
 
     assert any(
-        command[0:3] == [
-            "docker",
-            "image",
-            "tag",
-        ]
+        _is_docker_command(command, "image")
+        and len(command) > 2
+        and command[2] == "tag"
         for command in commands
     )
 

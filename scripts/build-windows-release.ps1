@@ -35,7 +35,6 @@ $script:RuntimeFiles = @(
     "assets/orion.ico",
     "assets/orion-icon.png",
     "config/__init__.py",
-    "config/cinema_scenes.json",
     "config/providers.json",
     "config/services.json",
     "config/settings.json",

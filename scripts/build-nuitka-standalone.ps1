@@ -37,7 +37,6 @@ $script:BuildPython = if ([string]::IsNullOrWhiteSpace($BuildPython)) {
 # current working directory, so this is exactly what a real installed
 # copy needs sitting next to it.
 $script:RuntimeDataFiles = @(
-    "config/cinema_scenes.json",
     "config/providers.json",
     "config/services.json",
     "config/settings.json",
