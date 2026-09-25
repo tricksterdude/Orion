@@ -17,6 +17,7 @@ from app.display.adapter import DisplayAdapter
 from app.docker_cli import docker_executable
 from app.ffprobe_cli import ffprobe_executable
 from app.local_configuration import LocalConfiguration
+from app.mpv_controller import MpvController
 from app.output_signal import OutputSignalReadModel
 from app.potplayer_controller import PotPlayerController
 from app.product_identity import user_data_root as resolve_user_data_root
@@ -105,6 +106,7 @@ class SystemDiagnostics:
         self,
         service_status=None,
         stremio_controller=None,
+        mpv_controller=None,
         potplayer_controller=None,
         configuration=None,
         project_root=None,
@@ -139,6 +141,10 @@ class SystemDiagnostics:
         self.potplayer = (
             potplayer_controller
             or PotPlayerController(configuration=self.configuration)
+        )
+        self.mpv = (
+            mpv_controller
+            or MpvController(configuration=self.configuration)
         )
         self.docker_resolver = (
             docker_resolver or docker_executable
@@ -1078,10 +1084,7 @@ class SystemDiagnostics:
                     "AIOStreams detection",
                     "healthy",
                     "Stremio is installed and ready to be launched by StreamGaffer.",
-                    (
-                        "Use Launch Stremio on the AIOStreams "
-                        "service page before playback."
-                    ),
+                    "No action is required.",
                 )
 
             return self._check(
@@ -1107,16 +1110,48 @@ class SystemDiagnostics:
                 "No action is required.",
             )
 
+        if self._stremio_mpv_detection_ready():
+
+            return self._check(
+                "stremio",
+                "AIOStreams detection",
+                "healthy",
+                (
+                    "Stremio is open, and StreamGaffer is detecting its "
+                    "playback through mpv."
+                ),
+                "No action is required.",
+            )
+
         return self._check(
             "stremio",
             "AIOStreams detection",
             "action_required",
             "Stremio is open without StreamGaffer playback detection.",
             (
-                "Close Stremio, then launch it from the "
-                "AIOStreams service page."
+                "The current version of Stremio has no built-in playback "
+                "detection. In Stremio's settings, turn on External "
+                "Player, set mpv as your Windows default for .m3u files, "
+                "and enable mpv in Setup's player connections."
             ),
         )
+
+    def _stremio_mpv_detection_ready(self):
+
+        try:
+            providers = self.configuration.read("providers").get(
+                "providers", []
+            )
+        except Exception:
+            return False
+
+        if "mpv" not in providers:
+            return False
+
+        try:
+            return self.mpv.is_reachable()
+        except Exception:
+            return False
 
     def _potplayer_check(self):
 
