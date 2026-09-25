@@ -64,6 +64,9 @@ class HomeBridge:
 
 class HomeDiagnostics:
     def run(self, services=None, force=False):
+        return self.cached_snapshot()
+
+    def cached_snapshot(self):
         return {
             "status": "healthy", "label": "Healthy",
             "generated_at": "2026-09-02T12:00:00+00:00",
@@ -199,7 +202,11 @@ try:
     # in the real values from a background fetch instead.
     assert 'id="operations-control-status"' in page
     assert 'id="diagnostics-control-status"' in page
-    assert "Checking…" in page
+    # A fresh cached diagnostics snapshot is available (see HomeDiagnostics
+    # above), so the real status renders immediately rather than a
+    # "Checking..." placeholder that would flash on every home visit.
+    assert "7/7 checks healthy" in page
+    assert "Checking…" not in page
     assert "/dashboard/status" in page
 
     status_response = client.get("/dashboard/status")

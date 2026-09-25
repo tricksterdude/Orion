@@ -754,10 +754,26 @@ def _dashboard_fast_context():
 
     static_context = _dashboard_static_context()
 
-    return {
+    context = {
         **static_context,
         **_DASHBOARD_LIVE_CHECK_PLACEHOLDERS,
     }
+
+    # A cache peek, never a fresh run - so this stays cheap. Lets the
+    # Diagnostics control show its real status immediately on most
+    # visits instead of always flashing "Checking..." while the async
+    # poll below resolves.
+    cached_diagnostics = system_diagnostics.cached_snapshot()
+    if cached_diagnostics is not None:
+        context["diagnostics_status"] = cached_diagnostics["status"]
+        context["diagnostics_healthy_count"] = (
+            cached_diagnostics["counts"]["healthy"]
+        )
+        context["diagnostics_total_checks"] = len(
+            cached_diagnostics["checks"]
+        )
+
+    return context
 
 
 @home.get("/")

@@ -211,6 +211,12 @@
             letter-spacing: -0.04em;
         }
 
+        .last-checked {
+            margin: 10px 0 0;
+            color: var(--muted);
+            font-size: 15px;
+        }
+
         .actions {
             display: flex;
             flex-wrap: wrap;
@@ -399,6 +405,13 @@
                 <div>
                     <span class="section-label">Read-only checks</span>
                     <h2 id="checks-heading">System checks</h2>
+                    <p class="last-checked">
+                        Last checked
+                        <span
+                            class="local-time"
+                            data-time="{{ diagnostics.generated_at }}"
+                        >{{ diagnostics.generated_at }}</span>
+                    </p>
                 </div>
                 <div class="actions">
                     <a
@@ -481,6 +494,15 @@
     </main>
 
     <script>
+        document.querySelectorAll(".local-time").forEach((element) => {
+            const value = element.dataset.time;
+            if (!value) return;
+            const date = new Date(value);
+            if (!Number.isNaN(date.getTime())) {
+                element.textContent = date.toLocaleString();
+            }
+        });
+
         const copyButton = document.getElementById('copy-report');
         const report = document.getElementById('diagnostic-report');
         const result = document.getElementById('copy-result');
