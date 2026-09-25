@@ -451,6 +451,45 @@
             white-space: nowrap;
         }
 
+        .player-card {
+            position: relative;
+            margin-bottom: 14px;
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            overflow: hidden;
+            background: rgba(5, 10, 19, 0.25);
+        }
+
+        .player-card:last-child { margin-bottom: 0; }
+
+        .player-card summary {
+            display: flex;
+            align-items: center;
+            padding: 16px 130px 16px 18px;
+            cursor: default;
+            color: var(--cyan);
+            font-weight: 850;
+            list-style: none;
+        }
+
+        .player-card summary::-webkit-details-marker { display: none; }
+
+        .player-card-body {
+            padding: 4px 18px 18px;
+        }
+
+        /* A sibling of <details>, not inside <summary> - so it stays
+           clickable and visible even while the card is collapsed,
+           and is never caught by the arrow-only toggle restriction. */
+        .player-card-delete {
+            position: absolute;
+            top: 10px;
+            right: 14px;
+            margin-top: 0;
+            min-height: 40px;
+            padding: 0 18px;
+        }
+
         .secondary {
             color: var(--cyan);
             font-weight: 750;
@@ -458,6 +497,8 @@
         }
 
         button.secondary {
+            display: block;
+            margin: 14px 0;
             padding: 0;
             border: 0;
             background: none;
@@ -1434,6 +1475,17 @@
                         </details>
                         <details class="advanced">
                             <summary>Player connection settings</summary>
+                        <div class="player-card">
+                        <details>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                Jellyfin
+                            </summary>
+                        <div class="player-card-body">
                         <div class="field-full">
                             <label for="jellyfin-host">
                                 Jellyfin server address
@@ -1481,16 +1533,30 @@
                                 otherwise; a phone or tablet elsewhere in the
                                 house is never picked up by mistake.
                             </p>
-                            {% if playback_connections.jellyfin.configured %}
-                                <button
-                                    class="remove"
-                                    type="submit"
-                                    form="forget-connection-jellyfin"
-                                >
-                                    Delete
-                                </button>
-                            {% endif %}
                         </div>
+                        </div>
+                        </details>
+                        {% if playback_connections.jellyfin.configured %}
+                            <button
+                                class="remove player-card-delete"
+                                type="submit"
+                                form="forget-connection-jellyfin"
+                            >
+                                Delete
+                            </button>
+                        {% endif %}
+                        </div>
+                        <div class="player-card">
+                        <details>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                Emby
+                            </summary>
+                        <div class="player-card-body">
                         <div class="field-full">
                             <label for="emby-host">
                                 Emby server address
@@ -1549,16 +1615,30 @@
                                 tablet elsewhere in the house is never
                                 picked up by mistake.
                             </p>
-                            {% if playback_connections.emby.configured %}
-                                <button
-                                    class="remove"
-                                    type="submit"
-                                    form="forget-connection-emby"
-                                >
-                                    Delete
-                                </button>
-                            {% endif %}
                         </div>
+                        </div>
+                        </details>
+                        {% if playback_connections.emby.configured %}
+                            <button
+                                class="remove player-card-delete"
+                                type="submit"
+                                form="forget-connection-emby"
+                            >
+                                Delete
+                            </button>
+                        {% endif %}
+                        </div>
+                        <div class="player-card">
+                        <details>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                Plex
+                            </summary>
+                        <div class="player-card-body">
                         <div class="field-full">
                             <label for="plex-host">
                                 Plex server address
@@ -1600,16 +1680,30 @@
                                 otherwise; a phone or tablet elsewhere in the
                                 house is never picked up by mistake.
                             </p>
-                            {% if playback_connections.plex.configured %}
-                                <button
-                                    class="remove"
-                                    type="submit"
-                                    form="forget-connection-plex"
-                                >
-                                    Delete
-                                </button>
-                            {% endif %}
                         </div>
+                        </div>
+                        </details>
+                        {% if playback_connections.plex.configured %}
+                            <button
+                                class="remove player-card-delete"
+                                type="submit"
+                                form="forget-connection-plex"
+                            >
+                                Delete
+                            </button>
+                        {% endif %}
+                        </div>
+                        <div class="player-card">
+                        <details>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                Kodi
+                            </summary>
+                        <div class="player-card-body">
                         <div class="field-full">
                             <label for="kodi-host">
                                 Kodi address
@@ -1658,16 +1752,30 @@
                                 is no other device's session to
                                 accidentally pick up.
                             </p>
-                            {% if playback_connections.kodi.configured %}
-                                <button
-                                    class="remove"
-                                    type="submit"
-                                    form="forget-connection-kodi"
-                                >
-                                    Delete
-                                </button>
-                            {% endif %}
                         </div>
+                        </div>
+                        </details>
+                        {% if playback_connections.kodi.configured %}
+                            <button
+                                class="remove player-card-delete"
+                                type="submit"
+                                form="forget-connection-kodi"
+                            >
+                                Delete
+                            </button>
+                        {% endif %}
+                        </div>
+                        <div class="player-card">
+                        <details>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                mpv
+                            </summary>
+                        <div class="player-card-body">
                         <div class="field-full">
                             <label for="mpv-ipc">mpv pipe name</label>
                             <input
@@ -1692,6 +1800,20 @@
                                 It does not change mpv's own picture settings.
                             </p>
                         </div>
+                        </div>
+                        </details>
+                        </div>
+                        <div class="player-card">
+                        <details>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                VLC
+                            </summary>
+                        <div class="player-card-body">
                         <div class="field-full">
                             <label for="vlc-host">
                                 VLC address
@@ -1734,16 +1856,30 @@
                                 audio track rather than switching during
                                 playback.
                             </p>
-                            {% if playback_connections.vlc.configured %}
-                                <button
-                                    class="remove"
-                                    type="submit"
-                                    form="forget-connection-vlc"
-                                >
-                                    Delete
-                                </button>
-                            {% endif %}
                         </div>
+                        </div>
+                        </details>
+                        {% if playback_connections.vlc.configured %}
+                            <button
+                                class="remove player-card-delete"
+                                type="submit"
+                                form="forget-connection-vlc"
+                            >
+                                Delete
+                            </button>
+                        {% endif %}
+                        </div>
+                        <div class="player-card">
+                        <details>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                MPC-HC
+                            </summary>
+                        <div class="player-card-body">
                         <div class="field-full">
                             <label for="mpc-hc-port">
                                 MPC-HC web-interface port
@@ -1799,6 +1935,20 @@
                                 separate from display switching.
                             </p>
                         </div>
+                        </div>
+                        </details>
+                        </div>
+                        <div class="player-card">
+                        <details>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                MPC-BE
+                            </summary>
+                        <div class="player-card-body">
                         <div class="field-full">
                             <label for="mpc-be-port">
                                 MPC-BE web-interface port
@@ -1866,6 +2016,20 @@
                                 separate from display switching.
                             </p>
                         </div>
+                        </div>
+                        </details>
+                        </div>
+                        <div class="player-card">
+                        <details>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                PotPlayer
+                            </summary>
+                        <div class="player-card-body">
                         <div class="field-full">
                             <p class="hint">
                                 <strong>PotPlayer (Windows only, experimental):</strong>
@@ -1914,6 +2078,9 @@
                                 HDMI bitstreaming. StreamGaffer then leaves Windows
                                 spatial audio alone.
                             </p>
+                        </div>
+                        </div>
+                        </details>
                         </div>
                         <div class="field-full">
                             <label class="choice">
