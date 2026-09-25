@@ -264,7 +264,7 @@ try:
         assert "Windows display mode" in page
         assert "Windows display request" not in page
         assert "(the 23.976 mode)" in page
-        assert "Play time" in page
+        assert "played" in page
         assert "Dynamic range / duration" not in page
 
         # Rule 0: no configured device can report the signal, so nothing

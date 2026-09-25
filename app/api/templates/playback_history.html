@@ -323,8 +323,9 @@
             border-right: 0;
         }
 
-        .detail:last-child {
-            border-right: 0;
+        /* Fixed at 9 cells in a 3-column grid (a clean 3 rows), so the
+           last row is always the final 3 cells. */
+        .detail:nth-last-child(-n + 3) {
             border-bottom: 0;
         }
 
@@ -344,9 +345,6 @@
             font-weight: 600;
         }
 
-        .accent {
-            color: var(--cyan);
-        }
 
         .timeline {
             border-top: 1px solid var(--border);
@@ -568,10 +566,6 @@
                 border-bottom: 1px solid var(--border);
             }
 
-            .detail:nth-last-child(-n + 2) {
-                border-bottom: 1px solid var(--border);
-            }
-
             .detail:nth-child(even) {
                 border-right: 0;
             }
@@ -580,7 +574,11 @@
                 border-right: 1px solid var(--border);
             }
 
-            .detail:nth-last-child(-n + 2) {
+            /* 9 cells in 2 columns leaves the last row with only 1
+               cell, so only the true last cell (not "the last 2")
+               loses its borders. */
+            .detail:last-child {
+                border-right: 0;
                 border-bottom: 0;
             }
         }
@@ -765,6 +763,19 @@
                             {{ session.started_at or
                                "Start time unavailable" }}
                         </p>
+
+                        <p>
+                            <span
+                                class="duration"
+                                data-seconds="{{
+                                    session.duration_seconds or 0
+                                }}"
+                            >
+                                {{ session.duration_seconds or 0 }}
+                                seconds
+                            </span>
+                            played
+                        </p>
                     </div>
 
                     <div class="session-heading-actions">
@@ -825,7 +836,7 @@
                             Frame rate
                         </span>
 
-                        <span class="detail-value accent">
+                        <span class="detail-value">
                             {% if media.fps is not none %}
                                 {{ media.fps }} fps
                             {% else %}
@@ -854,91 +865,6 @@
                                 {% endif %}
                             {% else %}
                                 No switch recorded
-                            {% endif %}
-                        </span>
-                    </div>
-
-                    <div class="detail">
-                        <span class="detail-label">
-                            Source picture
-                        </span>
-
-                        <span class="detail-value">
-                            {{ media.resolution or "Unknown" }}
-                            &middot;
-                            {{ media.video_codec or "Unknown codec" }}
-                            {% if media.video_profile %}
-                                &middot; {{ media.video_profile }}
-                            {% endif %}
-                            <br>
-                            {{ media.dynamic_range or
-                               video_signal.dynamic_range or
-                               ("Dolby Vision" if media.dolby_vision else
-                                "HDR" if media.hdr else "Unknown range") }}
-                            {% if media.video_bit_depth %}
-                                &middot; {{ media.video_bit_depth }}-bit
-                            {% endif %}
-                            {% if media.chroma_subsampling %}
-                                &middot; {{ media.chroma_subsampling }}
-                            {% endif %}
-                            {% if media.color_primaries %}
-                                &middot; {{ media.color_primaries }}
-                            {% endif %}
-                            {% if video_signal.compatibility == 'configured' %}
-                                <br><span class="yes">
-                                    Matches the HDR support you set for your display
-                                </span>
-                            {% elif video_signal.compatibility == 'not_supported' %}
-                                <br><span class="status-bad">
-                                    Display profile does not confirm HDR support
-                                </span>
-                            {% elif video_signal.compatibility == 'hint_only' %}
-                                <br><span class="no">
-                                    Format inferred from filename only
-                                </span>
-                            {% endif %}
-                        </span>
-                    </div>
-
-                    <div class="detail">
-                        <span class="detail-label">
-                            Television
-                        </span>
-
-                        <span class="detail-value">
-                            {% if television.available %}
-                                {{ television.model or television.name or "LG webOS television" }}
-                                {% if television.power %}
-                                    &middot; {{ television.power }}
-                                {% endif %}
-                                {% if television.picture_mode %}
-                                    <br>Picture preset: {{ television.picture_mode }}
-                                {% endif %}
-                                {% if television.foreground_app %}
-                                    <br>Active input: {{ television.foreground_app }}
-                                {% endif %}
-                            {% elif television.error %}
-                                {{ television.error }}
-                            {% else %}
-                                Not monitored for this session
-                            {% endif %}
-                            {# Shown only when the configured television can
-                               report the signal it receives. #}
-                            {% if output_picture.capable %}
-                                {% if output_picture.status == 'verified' %}
-                                    <br><span class="yes">
-                                        {{ output_picture.summary }}
-                                    </span>
-                                {% elif output_picture.status == 'ambiguous' %}
-                                    <br><span class="status-bad">
-                                        Picture check gave mixed results
-                                    </span>
-                                {% else %}
-                                    <br><span class="status-bad">
-                                        The television could not report the
-                                        picture signal this time
-                                    </span>
-                                {% endif %}
                             {% endif %}
                         </span>
                     </div>
@@ -1001,14 +927,106 @@
 
                     <div class="detail">
                         <span class="detail-label">
-                            Windows output
+                            Source picture
                         </span>
 
                         <span class="detail-value">
-                            {{ audio_output.display_name or
-                               audio_output.name or "Not observed" }}
-                            {% if audio_output.form_factor %}
-                                &middot; {{ audio_output.form_factor }}
+                            {{ media.resolution or "Unknown" }}
+                            &middot;
+                            {{ media.video_codec or "Unknown codec" }}
+                            {% if media.video_profile %}
+                                &middot; {{ media.video_profile }}
+                            {% endif %}
+                            <br>
+                            {{ media.dynamic_range or
+                               video_signal.dynamic_range or
+                               ("Dolby Vision" if media.dolby_vision else
+                                "HDR" if media.hdr else "Unknown range") }}
+                            {% if media.video_bit_depth %}
+                                &middot; {{ media.video_bit_depth }}-bit
+                            {% endif %}
+                            {% if media.chroma_subsampling %}
+                                &middot; {{ media.chroma_subsampling }}
+                            {% endif %}
+                            {% if media.color_primaries %}
+                                &middot; {{ media.color_primaries }}
+                            {% endif %}
+                            {% if video_signal.compatibility == 'configured' %}
+                                <br><span class="yes">
+                                    Matches the HDR support you set for your display
+                                </span>
+                            {% elif video_signal.compatibility == 'not_supported' %}
+                                <br><span class="status-bad">
+                                    Display profile does not confirm HDR support
+                                </span>
+                            {% elif video_signal.compatibility == 'hint_only' %}
+                                <br><span class="no">
+                                    Format inferred from filename only
+                                </span>
+                            {% endif %}
+                        </span>
+                    </div>
+
+                    <div class="detail">
+                        <span class="detail-label">
+                            Dynamic range
+                        </span>
+
+                        <span class="detail-value">
+                            {% if media.dynamic_range and
+                                  media.dynamic_range != 'Unknown' %}
+                                <span class="yes">
+                                    {{ media.dynamic_range }}
+                                </span>
+                            {% elif media.dolby_vision %}
+                                <span class="yes">Dolby Vision</span>
+                            {% elif media.hdr %}
+                                <span class="yes">HDR</span>
+                            {% else %}
+                                <span class="no">Unknown / SDR</span>
+                            {% endif %}
+                        </span>
+                    </div>
+
+                    <div class="detail">
+                        <span class="detail-label">
+                            Television
+                        </span>
+
+                        <span class="detail-value">
+                            {% if television.available %}
+                                {{ television.model or television.name or "LG webOS television" }}
+                                {% if television.power %}
+                                    &middot; {{ television.power }}
+                                {% endif %}
+                                {% if television.picture_mode %}
+                                    <br>Picture preset: {{ television.picture_mode }}
+                                {% endif %}
+                                {% if television.foreground_app %}
+                                    <br>Active input: {{ television.foreground_app }}
+                                {% endif %}
+                            {% elif television.error %}
+                                {{ television.error }}
+                            {% else %}
+                                Not monitored for this session
+                            {% endif %}
+                            {# Shown only when the configured television can
+                               report the signal it receives. #}
+                            {% if output_picture.capable %}
+                                {% if output_picture.status == 'verified' %}
+                                    <br><span class="yes">
+                                        {{ output_picture.summary }}
+                                    </span>
+                                {% elif output_picture.status == 'ambiguous' %}
+                                    <br><span class="status-bad">
+                                        Picture check gave mixed results
+                                    </span>
+                                {% else %}
+                                    <br><span class="status-bad">
+                                        The television could not report the
+                                        picture signal this time
+                                    </span>
+                                {% endif %}
                             {% endif %}
                         </span>
                     </div>
@@ -1081,40 +1099,15 @@
 
                     <div class="detail">
                         <span class="detail-label">
-                            Dynamic range
+                            Windows output
                         </span>
 
                         <span class="detail-value">
-                            {% if media.dynamic_range and
-                                  media.dynamic_range != 'Unknown' %}
-                                <span class="yes">
-                                    {{ media.dynamic_range }}
-                                </span>
-                            {% elif media.dolby_vision %}
-                                <span class="yes">Dolby Vision</span>
-                            {% elif media.hdr %}
-                                <span class="yes">HDR</span>
-                            {% else %}
-                                <span class="no">Unknown / SDR</span>
+                            {{ audio_output.display_name or
+                               audio_output.name or "Not observed" }}
+                            {% if audio_output.form_factor %}
+                                &middot; {{ audio_output.form_factor }}
                             {% endif %}
-                        </span>
-                    </div>
-
-                    <div class="detail">
-                        <span class="detail-label">
-                            Play time
-                        </span>
-
-                        <span class="detail-value">
-                            <span
-                                class="duration"
-                                data-seconds="{{
-                                    session.duration_seconds or 0
-                                }}"
-                            >
-                                {{ session.duration_seconds or 0 }}
-                                seconds
-                            </span>
                         </span>
                     </div>
                 </div>
