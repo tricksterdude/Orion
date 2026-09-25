@@ -76,7 +76,18 @@ def redact_report_text(text):
 
 class SystemDiagnostics:
 
-    CACHE_SECONDS = 20
+    # Was 20 - fine when only the dedicated Diagnostics page's own
+    # "Run checks again" button read this, but the homepage now polls
+    # this on every single visit (see /dashboard/status), so 20s meant
+    # a full re-check (Docker, config files, players) every time
+    # Richard navigated away and back for more than 20 seconds -
+    # confirmed live as "diagnostics is running again" every time he
+    # returned to the homepage. Five minutes is long enough that normal
+    # navigation between pages never re-triggers it, short enough that
+    # a real environment change still shows up soon. The Diagnostics
+    # page's own "Run checks again" button still forces a fresh run
+    # immediately regardless of this cache.
+    CACHE_SECONDS = 300
 
     STATUS_LABELS = {
         "healthy": "Healthy",

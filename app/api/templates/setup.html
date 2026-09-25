@@ -129,22 +129,24 @@
         .readiness-header strong { font-size: 21px; }
 
         summary.readiness-header {
-            cursor: pointer;
+            cursor: default;
             list-style: none;
         }
 
         summary.readiness-header::-webkit-details-marker { display: none; }
 
-        summary.readiness-header strong::before {
-            content: "▶";
+        .toggle-arrow {
             display: inline-block;
             margin-right: 12px;
             color: var(--cyan);
             font-size: 16px;
             vertical-align: middle;
+            cursor: pointer;
         }
 
-        details[open] > summary.readiness-header strong::before { content: "▼"; }
+        .toggle-arrow::before { content: "▶"; }
+
+        details[open] > summary .toggle-arrow::before { content: "▼"; }
 
         .readiness-count {
             color: var(--green);
@@ -212,24 +214,13 @@
         }
 
         summary.panel-header {
-            cursor: pointer;
+            cursor: default;
             list-style: none;
             display: flex;
             align-items: center;
         }
 
         summary.panel-header::-webkit-details-marker { display: none; }
-
-        summary.panel-header::before {
-            content: "▶";
-            display: inline-block;
-            margin-right: 12px;
-            color: var(--cyan);
-            font-size: 16px;
-            vertical-align: middle;
-        }
-
-        details[open] > summary.panel-header::before { content: "▼"; }
 
         h2 {
             margin: 0;
@@ -539,6 +530,11 @@
                 <details class="readiness" aria-label="Detected setup summary">
                     <summary class="readiness-header">
                         <strong>
+                            <span
+                                class="toggle-arrow"
+                                data-toggle-arrow
+                                aria-hidden="true"
+                            ></span>
                             {% if onboarding.completed %}
                                 Current setup
                             {% else %}
@@ -583,7 +579,14 @@
 
                 <details class="panel">
                     <summary class="panel-header">
-                        <h2>Network access</h2>
+                        <h2>
+                            <span
+                                class="toggle-arrow"
+                                data-toggle-arrow
+                                aria-hidden="true"
+                            ></span>
+                            Network access
+                        </h2>
                     </summary>
                     <div class="panel-body">
                         <p class="hint field-full">
@@ -641,7 +644,14 @@
 
                 <details class="panel">
                     <summary class="panel-header">
-                        <h2>Display</h2>
+                        <h2>
+                            <span
+                                class="toggle-arrow"
+                                data-toggle-arrow
+                                aria-hidden="true"
+                            ></span>
+                            Display
+                        </h2>
                     </summary>
                     <div class="panel-body grid grid-three">
                         <p class="hint field-full">
@@ -1019,7 +1029,14 @@
 
                 <details class="panel">
                     <summary class="panel-header">
-                        <h2>Playback and audio</h2>
+                        <h2>
+                            <span
+                                class="toggle-arrow"
+                                data-toggle-arrow
+                                aria-hidden="true"
+                            ></span>
+                            Playback and audio
+                        </h2>
                     </summary>
                     <div class="panel-body grid">
                         <p class="hint field-full">
@@ -1976,6 +1993,7 @@
             {% endif %}
         {% endif %}
     </main>
+    <script src="{{ url_for('static', filename='js/collapsible-toggle.js') }}"></script>
     <script>
         {% if profile %}
         const displayProfiles = {{ display_profiles | tojson }};

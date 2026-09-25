@@ -124,7 +124,7 @@
         }
 
         summary.panel-header {
-            cursor: pointer;
+            cursor: default;
             list-style: none;
         }
 
@@ -135,16 +135,18 @@
             font-size: 21px;
         }
 
-        summary.panel-header h2::before {
-            content: "▶";
+        .toggle-arrow {
             display: inline-block;
             margin-right: 12px;
             color: var(--cyan);
             font-size: 16px;
             vertical-align: middle;
+            cursor: pointer;
         }
 
-        details[open] > summary.panel-header h2::before { content: "▼"; }
+        .toggle-arrow::before { content: "▶"; }
+
+        details[open] > summary .toggle-arrow::before { content: "▼"; }
 
         .panel p {
             margin: 0;
@@ -321,7 +323,14 @@
         <details class="panel">
             <summary class="panel-header">
                 <div>
-                    <h2>TMDb metadata</h2>
+                    <h2>
+                        <span
+                            class="toggle-arrow"
+                            data-toggle-arrow
+                            aria-hidden="true"
+                        ></span>
+                        TMDb metadata
+                    </h2>
                     <p>
                         Used to retrieve movie titles, artwork and
                         other metadata during playback.
@@ -437,7 +446,14 @@
         <details class="panel">
             <summary class="panel-header">
                 <div>
-                    <h2>Jellyfin</h2>
+                    <h2>
+                        <span
+                            class="toggle-arrow"
+                            data-toggle-arrow
+                            aria-hidden="true"
+                        ></span>
+                        Jellyfin
+                    </h2>
                     <p>
                         Lets StreamGaffer detect Jellyfin playback and switch
                         the display automatically, the same way it
@@ -573,7 +589,14 @@
         <details class="panel">
             <summary class="panel-header">
                 <div>
-                    <h2>Emby</h2>
+                    <h2>
+                        <span
+                            class="toggle-arrow"
+                            data-toggle-arrow
+                            aria-hidden="true"
+                        ></span>
+                        Emby
+                    </h2>
                     <p>
                         Lets StreamGaffer detect Emby playback and switch
                         the display automatically, the same way it
@@ -709,7 +732,14 @@
         <details class="panel">
             <summary class="panel-header">
                 <div>
-                    <h2>Plex</h2>
+                    <h2>
+                        <span
+                            class="toggle-arrow"
+                            data-toggle-arrow
+                            aria-hidden="true"
+                        ></span>
+                        Plex
+                    </h2>
                     <p>
                         Lets StreamGaffer detect Plex playback and switch the
                         display automatically, the same way it already
@@ -845,7 +875,14 @@
         <details class="panel">
             <summary class="panel-header">
                 <div>
-                    <h2>Kodi</h2>
+                    <h2>
+                        <span
+                            class="toggle-arrow"
+                            data-toggle-arrow
+                            aria-hidden="true"
+                        ></span>
+                        Kodi
+                    </h2>
                     <p>
                         Lets StreamGaffer detect Kodi playback and switch the
                         display automatically, the same way it already
@@ -974,7 +1011,14 @@
         <details class="panel">
             <summary class="panel-header">
                 <div>
-                    <h2>VLC</h2>
+                    <h2>
+                        <span
+                            class="toggle-arrow"
+                            data-toggle-arrow
+                            aria-hidden="true"
+                        ></span>
+                        VLC
+                    </h2>
                     <p>
                         Lets StreamGaffer detect VLC playback and switch the
                         display automatically, the same way it already
@@ -1110,7 +1154,14 @@
         <details class="panel">
             <summary class="panel-header">
                 <div>
-                    <h2>System profile</h2>
+                    <h2>
+                        <span
+                            class="toggle-arrow"
+                            data-toggle-arrow
+                            aria-hidden="true"
+                        ></span>
+                        System profile
+                    </h2>
                     <p>
                         Keep display, playback and Docker service
                         choices outside StreamGaffer’s tracked files.
@@ -1229,6 +1280,7 @@
         </details>
 
     </main>
+<script src="{{ url_for('static', filename='js/collapsible-toggle.js') }}"></script>
 <script>
     (function () {
         // Asks StreamGaffer which server really answers at each saved

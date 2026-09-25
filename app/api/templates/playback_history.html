@@ -323,7 +323,8 @@
             border-right: 0;
         }
 
-        .detail:nth-last-child(-n + 2) {
+        .detail:last-child {
+            border-right: 0;
             border-bottom: 0;
         }
 
@@ -358,7 +359,7 @@
             gap: 18px;
             padding: 18px 24px;
             color: var(--text);
-            cursor: pointer;
+            cursor: default;
             font-size: 0.9rem;
             font-weight: 800;
             list-style: none;
@@ -406,6 +407,7 @@
             color: var(--cyan);
             font-size: 1.2rem;
             line-height: 1;
+            cursor: pointer;
             transition: transform 160ms ease;
         }
 
@@ -1133,7 +1135,11 @@
                                 {% if timeline|length == 1 %}event{% else %}events{% endif %}
                             </span>
                         </span>
-                        <span class="timeline-icon" aria-hidden="true">+</span>
+                        <span
+                            class="timeline-icon"
+                            data-toggle-arrow
+                            aria-hidden="true"
+                        >+</span>
                     </summary>
 
                     <div class="timeline-content">
@@ -1202,6 +1208,7 @@
     </footer>
 </main>
 
+<script src="{{ url_for('static', filename='js/collapsible-toggle.js') }}"></script>
 <script>
     document.querySelectorAll(".local-time").forEach(
         (element) => {
