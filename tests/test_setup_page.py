@@ -681,6 +681,16 @@ try:
 
     print("✓ Setup refuses to save a duplicated Windows display target")
 
+    # The rejected save still parsed the rest of the form successfully -
+    # everything the user typed elsewhere on the page must survive the
+    # re-render, not just fall back to the last-saved profile.
+    assert 'value="192.168.1.55:8096"' in cloned_page
+
+    print(
+        "✓ A rejected save re-renders with everything else the user "
+        "typed, not the stale saved profile"
+    )
+
     updated_data = dict(setup_data)
     updated_data["display_profile_id"] = first_profile_id
     updated_data["display_name"] = "Living room television"
