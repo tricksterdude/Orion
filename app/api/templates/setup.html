@@ -407,10 +407,13 @@
         .advanced summary {
             display: block;
             margin-bottom: 20px;
-            cursor: pointer;
+            cursor: default;
             color: var(--cyan);
             font-weight: 850;
+            list-style: none;
         }
+
+        .advanced summary::-webkit-details-marker { display: none; }
 
         .actions {
             display: flex;
@@ -845,7 +848,14 @@
                             does not claim that QMS was used.
                         </p>
                         <details class="advanced">
-                            <summary>Playback timing and recovery</summary>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                Playback timing and recovery
+                            </summary>
                             <label class="choice">
                                 <input
                                     type="checkbox"
@@ -944,7 +954,14 @@
                             class="advanced"
                             {% if profile.media.display.television_adapter != 'none' %}open{% endif %}
                         >
-                            <summary>Read-only television monitoring</summary>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                Read-only television monitoring
+                            </summary>
                             <p class="hint">
                                 Without a television address, StreamGaffer still
                                 switches your display's refresh rate and HDR for
@@ -1087,7 +1104,14 @@
                             description.
                         </p>
                         <details class="advanced">
-                            <summary>Playback application and receiver</summary>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                Playback application and receiver
+                            </summary>
                             <div>
                                 <label for="player">Playback application</label>
                                 <input
@@ -1137,7 +1161,14 @@
                             class="advanced"
                             {% if profile.media.audio.receiver_adapter != 'none' %}open{% endif %}
                         >
-                            <summary>Network receiver monitoring and coordination</summary>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                Network receiver monitoring and coordination
+                            </summary>
                             <p class="hint">
                                 Without a receiver address, StreamGaffer still
                                 switches Dolby Atmos/DTS:X in Windows for you (see
@@ -1328,7 +1359,14 @@
                             {% endif %}
                         </details>
                         <details class="advanced">
-                            <summary>Windows spatial-audio switching</summary>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                Windows spatial-audio switching
+                            </summary>
                             <div class="field-full">
                                 <label for="audio-format">Audio handling</label>
                                 <input
@@ -1450,7 +1488,14 @@
                         </details>
                         {% set provider_failover = profile.get('provider_failover', {'enabled': false, 'preferred': '', 'backup': ''}) %}
                         <details class="advanced">
-                            <summary>Playback monitoring</summary>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                Playback monitoring
+                            </summary>
                             <div class="choice-list">
                                 {% for provider in supported_providers %}
                                     <label class="choice">
@@ -1474,7 +1519,14 @@
                             </p>
                         </details>
                         <details class="advanced">
-                            <summary>Player connection settings</summary>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                Player connection settings
+                            </summary>
                         <div class="player-card">
                         <details>
                             <summary>
