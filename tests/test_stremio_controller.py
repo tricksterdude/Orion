@@ -74,25 +74,21 @@ with TemporaryDirectory() as temporary_directory:
         activator.calls[-1]["process_id_supplier"]
     )
     assert launches[0][0] == [str(executable)]
+    # The new Stremio shell (stremio-shell-ng) hangs on launch if
+    # StreamGaffer injects the old debug-port environment variable -
+    # confirmed live. Launch stays plain, no special environment.
+    assert "env" not in launches[0][1]
     assert (
-        "--remote-debugging-port=9222"
-        in launches[0][1]["env"][
-            "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
-        ]
-    )
-    assert (
-        "--remote-allow-origins=*"
-        in launches[0][1]["env"][
-            "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
-        ]
+        "isn't currently available"
+        in result["message"]
     )
     startupinfo = launches[0][1]["startupinfo"]
     if startupinfo is not None:
         assert startupinfo.wShowWindow == 3
 
     print(
-        "✓ Updated Stremio launched with compatible "
-        "metadata endpoint"
+        "✓ Stremio launches plain, with no debug-port environment "
+        "that would hang the new shell"
     )
 
     running_process = SimpleNamespace(
