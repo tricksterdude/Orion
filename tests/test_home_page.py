@@ -185,7 +185,6 @@ try:
     assert "state-green" in page
     assert "state-amber" in page
     assert "state-red" in page
-    assert "Service needs attention" in page
     assert 'window.location.assign(link.href)' in page
     assert 'button.textContent = "Launching…"' in page
     assert 'window.addEventListener("pageshow"' in page
@@ -193,6 +192,31 @@ try:
     assert "status.dataset.originalHtml" in page
 
     print("✓ Coloured controls summarise every destination and respond immediately")
+
+    # Service health, container updates, Docker discovery and diagnostics
+    # are live checks that would otherwise block the homepage for several
+    # seconds - the page must render instantly with placeholders and fill
+    # in the real values from a background fetch instead.
+    assert 'id="operations-control-status"' in page
+    assert 'id="diagnostics-control-status"' in page
+    assert "Checking…" in page
+    assert "/dashboard/status" in page
+
+    status_response = client.get("/dashboard/status")
+    status_json = status_response.json
+
+    assert status_response.status_code == 200
+    assert "no-store" in status_response.headers["Cache-Control"]
+    assert status_json["healthy_count"] == 2
+    assert status_json["service_count"] == 3
+    assert status_json["update_count"] == 1
+    assert status_json["discovered_service_count"] == 1
+    assert status_json["discovery_errors"] == []
+    assert status_json["diagnostics_status"] == "healthy"
+    assert status_json["diagnostics_healthy_count"] == 7
+    assert status_json["diagnostics_total_checks"] == 7
+
+    print("✓ Live checks stay off the homepage's critical path")
 
     assert "Live cinema signal" in page
     assert 'id="audio-guidance"' in page

@@ -554,9 +554,9 @@
                 <span id="operations-control-status" class="control-status"><span class="dot"></span>{% if service_failure %}Service needs attention{% elif update_count > 0 %}{{ update_count }} update{% if update_count != 1 %}s{% endif %} available{% elif operations_review %}Review available items{% else %}All services healthy{% endif %}</span>
             </a>
 
-            <a class="control-button {% if diagnostics.status == 'healthy' %}state-green{% elif diagnostics.status == 'warning' %}state-amber{% else %}state-red{% endif %}" href="{{ url_for('home.diagnostics_route') }}">
+            <a id="diagnostics-control-button" class="control-button" href="{{ url_for('home.diagnostics_route') }}">
                 <span class="control-title">Diagnostics</span>
-                <span class="control-status"><span class="dot"></span>{{ diagnostics.counts.healthy }}/{{ diagnostics.checks|length }} checks healthy</span>
+                <span id="diagnostics-control-status" class="control-status"><span class="dot"></span>Checking…</span>
             </a>
 
         </nav>
@@ -814,21 +814,86 @@
             applyStatus({{ audio_guidance | tojson }});
             window.setInterval(refresh, 3000);
         })();
-    </script>
-    <script>
+
         (() => {
-            const button = document.getElementById("operations-control-button");
-            const status = document.getElementById("operations-control-status");
-            if (!button || !status || button.classList.contains("state-red")) return;
-            fetch("{{ url_for('home.aiostreams_template_status_route') }}", {cache: "no-store"})
-                .then((response) => response.ok ? response.json() : null)
-                .then((data) => {
+            const operationsControl = document.getElementById("operations-control-button");
+            const operationsStatus = document.getElementById("operations-control-status");
+            const diagnosticsControl = document.getElementById("diagnostics-control-button");
+            const diagnosticsStatus = document.getElementById("diagnostics-control-status");
+            const nuvioReviewNeeded = {{ (nuvio_status.installed and not nuvio_bridge_status.ready) | tojson }};
+
+            // Both spans' original markup was snapshotted by the controls
+            // script above before this live data arrived; refresh that
+            // snapshot so a later back/forward restore shows real data
+            // instead of the instant-paint placeholder.
+            const setStatus = (control, status, stateClass, text) => {
+                control.classList.remove("state-red", "state-amber", "state-green");
+                if (stateClass) control.classList.add(stateClass);
+                status.innerHTML = `<span class="dot"></span>${text}`;
+                if (status.dataset.originalHtml) {
+                    status.dataset.originalHtml = status.innerHTML;
+                }
+            };
+
+            const applyStatus = (data) => {
+                const serviceFailure = data.healthy_count < data.service_count || data.discovery_errors.length > 0;
+                const operationsReview = data.update_count > 0 || data.discovered_service_count > 0 || nuvioReviewNeeded;
+
+                if (serviceFailure) {
+                    setStatus(operationsControl, operationsStatus, "state-red", "Service needs attention");
+                } else if (data.update_count > 0) {
+                    setStatus(operationsControl, operationsStatus, "state-amber", `${data.update_count} update${data.update_count !== 1 ? "s" : ""} available`);
+                } else if (operationsReview) {
+                    setStatus(operationsControl, operationsStatus, "state-amber", "Review available items");
+                } else {
+                    setStatus(operationsControl, operationsStatus, "state-green", "All services healthy");
+                }
+
+                const diagnosticsClass = data.diagnostics_status === "healthy"
+                    ? "state-green"
+                    : data.diagnostics_status === "warning"
+                        ? "state-amber"
+                        : "state-red";
+                setStatus(
+                    diagnosticsControl,
+                    diagnosticsStatus,
+                    diagnosticsClass,
+                    `${data.diagnostics_healthy_count}/${data.diagnostics_total_checks} checks healthy`
+                );
+            };
+
+            // Runs after the dashboard/status refresh below so it applies
+            // its "Template update available" overlay to the Operations
+            // badge's final state, rather than racing it and possibly
+            // being overwritten by applyStatus().
+            const applyTemplateUpdate = async () => {
+                if (operationsControl.classList.contains("state-red")) return;
+                try {
+                    const response = await fetch("{{ url_for('home.aiostreams_template_status_route') }}", {cache: "no-store"});
+                    if (!response.ok) return;
+                    const data = await response.json();
                     if (!data || !data.update_available) return;
-                    button.classList.remove("state-green");
-                    button.classList.add("state-amber");
-                    status.lastChild.textContent = "Template update available";
-                })
-                .catch(() => {});
+                    operationsControl.classList.remove("state-green");
+                    operationsControl.classList.add("state-amber");
+                    operationsStatus.lastChild.textContent = "Template update available";
+                } catch (error) {
+                    // Informational only - must never affect playback.
+                }
+            };
+
+            const refresh = async () => {
+                try {
+                    const response = await fetch("{{ url_for('home.dashboard_status_route') }}", {cache: "no-store"});
+                    if (response.ok) applyStatus(await response.json());
+                } catch (error) {
+                    // The home page must render instantly even when live
+                    // service/update/discovery/diagnostics checks are
+                    // unavailable.
+                }
+                await applyTemplateUpdate();
+            };
+
+            refresh();
         })();
     </script>
 </body>
