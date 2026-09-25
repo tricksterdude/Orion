@@ -4,7 +4,7 @@ from threading import Event, Thread
 
 from app.api.server import OrionAPIServer
 from app.audio.guidance_status import audio_guidance_status
-from app.audio.nuvio_keepalive import NuvioAudioKeepalive
+from app.audio.nuvio_keepalive import AudioKeepalive
 from app.audio.spatial_control import SpatialAudioController
 from app.cinema.engine import CinemaEngine
 from app.cinema.session import CinemaSession
@@ -93,7 +93,7 @@ class OrionRuntime:
         )
         self.history = PlaybackHistory()
         self.spatial_audio = SpatialAudioController()
-        self.nuvio_audio_keepalive = NuvioAudioKeepalive()
+        self.nuvio_audio_keepalive = AudioKeepalive()
         self.receiver_coordinator = ReceiverCoordinator()
         self.state_monitor = cinema_state_monitor
         configure_healing = getattr(

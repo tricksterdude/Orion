@@ -25,7 +25,8 @@ class WindowsWavePlayback:
         winsound.PlaySound(None, 0)
 
 
-class NuvioAudioKeepalive:
+class AudioKeepalive:
+    """Loops a silent WAV so Windows never lets the audio endpoint go idle - used by both Nuvio and Stremio."""
 
     SAMPLE_RATE = 48_000
     CHANNELS = 2
