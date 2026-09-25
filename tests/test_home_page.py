@@ -169,8 +169,42 @@ try:
     assert 'action="/services/aiostreams/stremio/launch"' in page
     assert 'action="/players/nuvio/launch"' in page
     assert routes.service_control_token in page
+    assert 'data-player-id="stremio"' in page
+    assert 'data-player-id="nuvio"' in page
+    assert "/players/status" in page
 
     print("✓ Player launches appear once in one compact area")
+
+    players_status = client.get("/players/status")
+    players_json = players_status.json
+
+    assert players_status.status_code == 200
+    assert "no-store" in players_status.headers["Cache-Control"]
+    players_by_id = {
+        player["id"]: player for player in players_json["player_capabilities"]
+    }
+    assert players_by_id["stremio"]["can_open"] is True
+    assert players_by_id["nuvio"]["can_open"] is True
+
+    # A player's launch button is only rendered with its enabled/disabled
+    # state from the initial page render - this endpoint is what the
+    # homepage polls afterwards to keep that state live without a reload,
+    # so it must reflect changes that happen after the page was served.
+    home_stremio = routes.stremio_controller
+    routes.stremio_controller = type(
+        "LiveStremio", (), {"status": lambda self: {"state": "restart_required", "can_launch": False}}
+    )()
+    try:
+        refreshed_status = client.get("/players/status")
+        refreshed_by_id = {
+            player["id"]: player
+            for player in refreshed_status.json["player_capabilities"]
+        }
+        assert refreshed_by_id["stremio"]["can_open"] is False
+    finally:
+        routes.stremio_controller = home_stremio
+
+    print("✓ Player launch buttons can refresh their state live, not just on page load")
 
     destinations = (
         "Cinema Checkup", "Operations", "Diagnostics",
