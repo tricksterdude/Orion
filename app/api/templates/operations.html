@@ -96,10 +96,25 @@
             gap: 20px;
             padding: 23px 28px;
             color: var(--cyan);
-            cursor: pointer;
+            cursor: default;
             font-size: 21px;
             font-weight: 700;
+            list-style: none;
         }
+
+        .bridge summary::-webkit-details-marker { display: none; }
+
+        .toggle-arrow {
+            display: inline-block;
+            margin-right: 12px;
+            font-size: 16px;
+            vertical-align: middle;
+            cursor: pointer;
+        }
+
+        .toggle-arrow::before { content: "▶"; }
+
+        details[open] > summary .toggle-arrow::before { content: "▼"; }
 
         .bridge-body { padding: 0 28px 28px; }
 
@@ -353,7 +368,14 @@
         {% if nuvio_bridge_status.service_configured or nuvio_status.installed %}
             <details class="bridge">
                 <summary>
-                    <span>AIOStreams via StreamGaffer for Nuvio</span>
+                    <span>
+                        <span
+                            class="toggle-arrow"
+                            data-toggle-arrow
+                            aria-hidden="true"
+                        ></span>
+                        AIOStreams via StreamGaffer for Nuvio
+                    </span>
                     <span class="badge {% if nuvio_bridge_status.ready %}green{% else %}amber{% endif %}">
                         {{ "Ready" if nuvio_bridge_status.ready else "Setup needed" }}
                     </span>
@@ -495,6 +517,7 @@
     {% if update_result %}
         <script>window.history.replaceState({}, document.title, window.location.pathname);</script>
     {% endif %}
+    <script src="{{ url_for('static', filename='js/collapsible-toggle.js') }}"></script>
     <script>
         (() => {
             const button = document.getElementById("copy-nuvio-bridge");
