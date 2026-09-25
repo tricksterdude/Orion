@@ -234,6 +234,15 @@
             padding: 0 28px 24px;
         }
 
+        .service-status-extra {
+            padding: 0 28px 24px;
+            margin-top: -12px;
+        }
+
+        .service-status-extra .pill {
+            white-space: nowrap;
+        }
+
         .service-status form {
             margin: 0;
             flex: 0 0 auto;
@@ -377,13 +386,6 @@
                             <span class="item-meta">localhost:{{ service.port }}{% if service.response_time is not none %} · HTTP {{ service.status_code }} · {{ service.response_time }} ms{% else %} · No response{% endif %}</span>
                         </a>
                         <div class="service-status">
-                            {% if service.slug == "aiostreams" %}
-                                <a
-                                    class="pill amber template-update-badge"
-                                    href="{{ url_for('home.service_view_route', service_slug='aiostreams') }}"
-                                    hidden
-                                >Template update available</a>
-                            {% endif %}
                             <span class="pill {% if service.healthy %}green{% else %}red{% endif %}">{{ "Healthy" if service.healthy else "Offline" }}</span>
                             <form method="post" action="{{ url_for('home.monitored_service_remove_route', service_slug=service.slug) }}" onsubmit="return confirm('Delete {{ service.name }}?');">
                                 <input type="hidden" name="token" value="{{ monitored_service_token }}">
@@ -391,6 +393,16 @@
                                 <button class="remove" type="submit">Delete</button>
                             </form>
                         </div>
+
+                        {% if service.slug == "aiostreams" %}
+                            <div class="service-status-extra">
+                                <a
+                                    class="pill amber template-update-badge"
+                                    href="{{ url_for('home.service_view_route', service_slug='aiostreams') }}"
+                                    hidden
+                                >Template update available</a>
+                            </div>
+                        {% endif %}
 
                         {% for optional in optional_services %}
                             {% if optional.container == service.container %}
