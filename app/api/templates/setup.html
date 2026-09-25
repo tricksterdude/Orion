@@ -2214,6 +2214,27 @@
     </main>
     <script src="{{ url_for('static', filename='js/collapsible-toggle.js') }}"></script>
     <script>
+        // The four top-level sections (Current setup, Network access,
+        // Display, Playback and audio) act as an accordion - opening one
+        // closes the others, since this page is a guided first-run flow
+        // and showing every section at once is overwhelming. Nested
+        // sub-sections and player cards inside them are deliberately left
+        // independent, since comparing two of those side by side is a
+        // reasonable thing to want.
+        const topLevelSections = document.querySelectorAll(
+            "details.readiness, details.panel"
+        );
+
+        topLevelSections.forEach((section) => {
+            section.addEventListener("toggle", () => {
+                if (!section.open) return;
+                topLevelSections.forEach((other) => {
+                    if (other !== section) other.open = false;
+                });
+            });
+        });
+    </script>
+    <script>
         {% if profile %}
         const displayProfiles = {{ display_profiles | tojson }};
         const displayProfileSelect = document.getElementById("display-profile-id");
