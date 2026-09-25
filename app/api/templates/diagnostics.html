@@ -85,6 +85,11 @@
             outline-offset: 4px;
         }
 
+        .button.opening {
+            filter: brightness(1.08);
+            pointer-events: none;
+        }
+
         .navigation-label,
         .eyebrow,
         .section-label {
@@ -415,6 +420,7 @@
                 </div>
                 <div class="actions">
                     <a
+                        id="run-checks-button"
                         class="button"
                         href="{{ url_for('home.diagnostics_route', refresh=1) }}"
                     >
@@ -502,6 +508,21 @@
                 element.textContent = date.toLocaleString();
             }
         });
+
+        const runChecksButton = document.getElementById('run-checks-button');
+
+        if (runChecksButton) {
+            runChecksButton.addEventListener('click', (event) => {
+                event.preventDefault();
+                runChecksButton.classList.add('opening');
+                runChecksButton.textContent = 'Running…';
+                window.requestAnimationFrame(() => {
+                    window.setTimeout(() => {
+                        window.location.assign(runChecksButton.href);
+                    }, 0);
+                });
+            });
+        }
 
         const copyButton = document.getElementById('copy-report');
         const report = document.getElementById('diagnostic-report');
