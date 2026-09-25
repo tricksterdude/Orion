@@ -223,6 +223,20 @@
             white-space: nowrap;
         }
 
+        .credential-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .credential-actions .actions { margin-top: 0; }
+
+        .credential-actions .remove {
+            width: auto;
+            margin-top: 0;
+        }
+
         .button-link {
             display: inline-flex;
             align-items: center;
@@ -498,42 +512,44 @@
                     </div>
                 </form>
 
-                {% if jellyfin_setting.configured %}
-                    <form
-                        method="post"
-                        action="{{ url_for('home.jellyfin_settings_route') }}"
-                        onsubmit="return confirm('Remove the saved Jellyfin API key?');"
-                    >
-                        <input
-                            type="hidden"
-                            name="token"
-                            value="{{ settings_management_token }}"
+                <div class="credential-actions">
+                    {% if jellyfin_setting.configured %}
+                        <form
+                            method="post"
+                            action="{{ url_for('home.jellyfin_settings_route') }}"
+                            onsubmit="return confirm('Remove the saved Jellyfin API key?');"
                         >
-                        <input type="hidden" name="action" value="remove">
-                        <div class="actions">
-                            <button
-                                class="button button-remove"
-                                type="submit"
+                            <input
+                                type="hidden"
+                                name="token"
+                                value="{{ settings_management_token }}"
                             >
-                                Remove saved key
-                            </button>
-                        </div>
-                    </form>
-                {% endif %}
+                            <input type="hidden" name="action" value="remove">
+                            <div class="actions">
+                                <button
+                                    class="button button-remove"
+                                    type="submit"
+                                >
+                                    Remove saved key
+                                </button>
+                            </div>
+                        </form>
+                    {% endif %}
 
-                {% if playback_connections.jellyfin.configured %}
-                    <form
-                        method="post"
-                        action="{{ url_for('home.playback_connection_remove_route', connection_id='jellyfin') }}"
-                        onsubmit="return confirm('Delete Jellyfin?');"
-                    >
-                        <input type="hidden" name="token" value="{{ monitored_service_token }}">
-                        <input type="hidden" name="return_to" value="settings">
-                        <button class="remove" type="submit">
-                            Delete
-                        </button>
-                    </form>
-                {% endif %}
+                    {% if playback_connections.jellyfin.configured %}
+                        <form
+                            method="post"
+                            action="{{ url_for('home.playback_connection_remove_route', connection_id='jellyfin') }}"
+                            onsubmit="return confirm('Delete Jellyfin?');"
+                        >
+                            <input type="hidden" name="token" value="{{ monitored_service_token }}">
+                            <input type="hidden" name="return_to" value="settings">
+                            <button class="remove" type="submit">
+                                Delete
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
 
                 <p class="privacy">
                     The encrypted settings file works only for the
@@ -629,42 +645,44 @@
                     </div>
                 </form>
 
-                {% if emby_setting.configured %}
-                    <form
-                        method="post"
-                        action="{{ url_for('home.emby_settings_route') }}"
-                        onsubmit="return confirm('Remove the saved Emby API key?');"
-                    >
-                        <input
-                            type="hidden"
-                            name="token"
-                            value="{{ settings_management_token }}"
+                <div class="credential-actions">
+                    {% if emby_setting.configured %}
+                        <form
+                            method="post"
+                            action="{{ url_for('home.emby_settings_route') }}"
+                            onsubmit="return confirm('Remove the saved Emby API key?');"
                         >
-                        <input type="hidden" name="action" value="remove">
-                        <div class="actions">
-                            <button
-                                class="button button-remove"
-                                type="submit"
+                            <input
+                                type="hidden"
+                                name="token"
+                                value="{{ settings_management_token }}"
                             >
-                                Remove saved key
-                            </button>
-                        </div>
-                    </form>
-                {% endif %}
+                            <input type="hidden" name="action" value="remove">
+                            <div class="actions">
+                                <button
+                                    class="button button-remove"
+                                    type="submit"
+                                >
+                                    Remove saved key
+                                </button>
+                            </div>
+                        </form>
+                    {% endif %}
 
-                {% if playback_connections.emby.configured %}
-                    <form
-                        method="post"
-                        action="{{ url_for('home.playback_connection_remove_route', connection_id='emby') }}"
-                        onsubmit="return confirm('Delete Emby?');"
-                    >
-                        <input type="hidden" name="token" value="{{ monitored_service_token }}">
-                        <input type="hidden" name="return_to" value="settings">
-                        <button class="remove" type="submit">
-                            Delete
-                        </button>
-                    </form>
-                {% endif %}
+                    {% if playback_connections.emby.configured %}
+                        <form
+                            method="post"
+                            action="{{ url_for('home.playback_connection_remove_route', connection_id='emby') }}"
+                            onsubmit="return confirm('Delete Emby?');"
+                        >
+                            <input type="hidden" name="token" value="{{ monitored_service_token }}">
+                            <input type="hidden" name="return_to" value="settings">
+                            <button class="remove" type="submit">
+                                Delete
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
 
                 <p class="privacy">
                     The encrypted settings file works only for the
@@ -760,42 +778,44 @@
                     </div>
                 </form>
 
-                {% if plex_setting.configured %}
-                    <form
-                        method="post"
-                        action="{{ url_for('home.plex_settings_route') }}"
-                        onsubmit="return confirm('Remove the saved Plex token?');"
-                    >
-                        <input
-                            type="hidden"
-                            name="token"
-                            value="{{ settings_management_token }}"
+                <div class="credential-actions">
+                    {% if plex_setting.configured %}
+                        <form
+                            method="post"
+                            action="{{ url_for('home.plex_settings_route') }}"
+                            onsubmit="return confirm('Remove the saved Plex token?');"
                         >
-                        <input type="hidden" name="action" value="remove">
-                        <div class="actions">
-                            <button
-                                class="button button-remove"
-                                type="submit"
+                            <input
+                                type="hidden"
+                                name="token"
+                                value="{{ settings_management_token }}"
                             >
-                                Remove saved token
-                            </button>
-                        </div>
-                    </form>
-                {% endif %}
+                            <input type="hidden" name="action" value="remove">
+                            <div class="actions">
+                                <button
+                                    class="button button-remove"
+                                    type="submit"
+                                >
+                                    Remove saved token
+                                </button>
+                            </div>
+                        </form>
+                    {% endif %}
 
-                {% if playback_connections.plex.configured %}
-                    <form
-                        method="post"
-                        action="{{ url_for('home.playback_connection_remove_route', connection_id='plex') }}"
-                        onsubmit="return confirm('Delete Plex?');"
-                    >
-                        <input type="hidden" name="token" value="{{ monitored_service_token }}">
-                        <input type="hidden" name="return_to" value="settings">
-                        <button class="remove" type="submit">
-                            Delete
-                        </button>
-                    </form>
-                {% endif %}
+                    {% if playback_connections.plex.configured %}
+                        <form
+                            method="post"
+                            action="{{ url_for('home.playback_connection_remove_route', connection_id='plex') }}"
+                            onsubmit="return confirm('Delete Plex?');"
+                        >
+                            <input type="hidden" name="token" value="{{ monitored_service_token }}">
+                            <input type="hidden" name="return_to" value="settings">
+                            <button class="remove" type="submit">
+                                Delete
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
 
                 <p class="privacy">
                     The encrypted settings file works only for the
@@ -884,42 +904,44 @@
                     </div>
                 </form>
 
-                {% if kodi_setting.configured %}
-                    <form
-                        method="post"
-                        action="{{ url_for('home.kodi_settings_route') }}"
-                        onsubmit="return confirm('Remove the saved Kodi password?');"
-                    >
-                        <input
-                            type="hidden"
-                            name="token"
-                            value="{{ settings_management_token }}"
+                <div class="credential-actions">
+                    {% if kodi_setting.configured %}
+                        <form
+                            method="post"
+                            action="{{ url_for('home.kodi_settings_route') }}"
+                            onsubmit="return confirm('Remove the saved Kodi password?');"
                         >
-                        <input type="hidden" name="action" value="remove">
-                        <div class="actions">
-                            <button
-                                class="button button-remove"
-                                type="submit"
+                            <input
+                                type="hidden"
+                                name="token"
+                                value="{{ settings_management_token }}"
                             >
-                                Remove saved password
-                            </button>
-                        </div>
-                    </form>
-                {% endif %}
+                            <input type="hidden" name="action" value="remove">
+                            <div class="actions">
+                                <button
+                                    class="button button-remove"
+                                    type="submit"
+                                >
+                                    Remove saved password
+                                </button>
+                            </div>
+                        </form>
+                    {% endif %}
 
-                {% if playback_connections.kodi.configured %}
-                    <form
-                        method="post"
-                        action="{{ url_for('home.playback_connection_remove_route', connection_id='kodi') }}"
-                        onsubmit="return confirm('Delete Kodi?');"
-                    >
-                        <input type="hidden" name="token" value="{{ monitored_service_token }}">
-                        <input type="hidden" name="return_to" value="settings">
-                        <button class="remove" type="submit">
-                            Delete
-                        </button>
-                    </form>
-                {% endif %}
+                    {% if playback_connections.kodi.configured %}
+                        <form
+                            method="post"
+                            action="{{ url_for('home.playback_connection_remove_route', connection_id='kodi') }}"
+                            onsubmit="return confirm('Delete Kodi?');"
+                        >
+                            <input type="hidden" name="token" value="{{ monitored_service_token }}">
+                            <input type="hidden" name="return_to" value="settings">
+                            <button class="remove" type="submit">
+                                Delete
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
 
                 <p class="privacy">
                     The encrypted settings file works only for the
@@ -1015,42 +1037,44 @@
                     </div>
                 </form>
 
-                {% if vlc_setting.configured %}
-                    <form
-                        method="post"
-                        action="{{ url_for('home.vlc_settings_route') }}"
-                        onsubmit="return confirm('Remove the saved VLC password?');"
-                    >
-                        <input
-                            type="hidden"
-                            name="token"
-                            value="{{ settings_management_token }}"
+                <div class="credential-actions">
+                    {% if vlc_setting.configured %}
+                        <form
+                            method="post"
+                            action="{{ url_for('home.vlc_settings_route') }}"
+                            onsubmit="return confirm('Remove the saved VLC password?');"
                         >
-                        <input type="hidden" name="action" value="remove">
-                        <div class="actions">
-                            <button
-                                class="button button-remove"
-                                type="submit"
+                            <input
+                                type="hidden"
+                                name="token"
+                                value="{{ settings_management_token }}"
                             >
-                                Remove saved password
-                            </button>
-                        </div>
-                    </form>
-                {% endif %}
+                            <input type="hidden" name="action" value="remove">
+                            <div class="actions">
+                                <button
+                                    class="button button-remove"
+                                    type="submit"
+                                >
+                                    Remove saved password
+                                </button>
+                            </div>
+                        </form>
+                    {% endif %}
 
-                {% if playback_connections.vlc.configured %}
-                    <form
-                        method="post"
-                        action="{{ url_for('home.playback_connection_remove_route', connection_id='vlc') }}"
-                        onsubmit="return confirm('Delete VLC?');"
-                    >
-                        <input type="hidden" name="token" value="{{ monitored_service_token }}">
-                        <input type="hidden" name="return_to" value="settings">
-                        <button class="remove" type="submit">
-                            Delete
-                        </button>
-                    </form>
-                {% endif %}
+                    {% if playback_connections.vlc.configured %}
+                        <form
+                            method="post"
+                            action="{{ url_for('home.playback_connection_remove_route', connection_id='vlc') }}"
+                            onsubmit="return confirm('Delete VLC?');"
+                        >
+                            <input type="hidden" name="token" value="{{ monitored_service_token }}">
+                            <input type="hidden" name="return_to" value="settings">
+                            <button class="remove" type="submit">
+                                Delete
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
 
                 <p class="privacy">
                     The encrypted settings file works only for the
