@@ -879,6 +879,40 @@ def playback_analysis_status_route():
     return response
 
 
+@home.get("/aiostreams-template/status")
+def aiostreams_template_status_route():
+
+    # Deliberately not part of _dashboard_context(), which already runs
+    # several seconds of blocking service/update/discovery checks on
+    # every homepage and Operations load - a template check (its own
+    # GitHub fetch, cached for an hour) has no business making that
+    # worse. Home and Operations fetch this separately, after the page
+    # has already rendered.
+    service = service_status.get("aiostreams")
+
+    if service is None:
+        response = make_response(
+            {
+                "available": False,
+                "linked": False,
+                "update_available": False,
+                "message": "AIOStreams is not configured.",
+            }
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    status = aiostreams_template_updates.status(
+        service["url"]
+    )
+    status["available"] = True
+
+    response = make_response(status)
+    response.headers["Cache-Control"] = "no-store"
+
+    return response
+
+
 @home.post("/audio-guidance/open-settings")
 def audio_guidance_settings_route():
 

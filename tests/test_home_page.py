@@ -197,8 +197,8 @@ try:
     # are live checks that would otherwise block the homepage for several
     # seconds - the page must render instantly with placeholders and fill
     # in the real values from a background fetch instead.
-    assert 'id="operations-status"' in page
-    assert 'id="diagnostics-status"' in page
+    assert 'id="operations-control-status"' in page
+    assert 'id="diagnostics-control-status"' in page
     assert "Checking…" in page
     assert "/dashboard/status" in page
 
@@ -321,7 +321,7 @@ try:
     assert "<title>Operations · StreamGaffer</title>" in operations_page
     assert "← StreamGaffer home" in operations_page
     assert "localhost:3500" in operations_page
-    assert "HTTP 200 · 12.5 ms" in operations_page
+    assert "HTTP&nbsp;200&nbsp;·&nbsp;12.5&nbsp;ms" in operations_page
     assert "NZBDAV" in operations_page
     assert "No response" in operations_page
     assert "Remove NZBHydra2" in operations_page

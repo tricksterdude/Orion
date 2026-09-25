@@ -545,14 +545,18 @@
                 <span class="control-status"><span class="dot"></span>{% if cinema_checkup %}{{ cinema_checkup.label }}{% else %}Run your first checkup{% endif %}</span>
             </a>
 
-            <a id="operations-control" class="control-button {% if service_failure %}state-red{% elif operations_review %}state-amber{% else %}state-green{% endif %}" href="{{ url_for('home.operations_route') }}">
+            <a
+                id="operations-control-button"
+                class="control-button {% if service_failure %}state-red{% elif operations_review %}state-amber{% else %}state-green{% endif %}"
+                href="{{ url_for('home.operations_route') }}"
+            >
                 <span class="control-title">Operations</span>
-                <span id="operations-status" class="control-status"><span class="dot"></span>{% if service_failure %}Service needs attention{% elif update_count > 0 %}{{ update_count }} update{% if update_count != 1 %}s{% endif %} available{% elif operations_review %}Review available items{% else %}All services healthy{% endif %}</span>
+                <span id="operations-control-status" class="control-status"><span class="dot"></span>{% if service_failure %}Service needs attention{% elif update_count > 0 %}{{ update_count }} update{% if update_count != 1 %}s{% endif %} available{% elif operations_review %}Review available items{% else %}All services healthy{% endif %}</span>
             </a>
 
-            <a id="diagnostics-control" class="control-button" href="{{ url_for('home.diagnostics_route') }}">
+            <a id="diagnostics-control-button" class="control-button" href="{{ url_for('home.diagnostics_route') }}">
                 <span class="control-title">Diagnostics</span>
-                <span id="diagnostics-status" class="control-status"><span class="dot"></span>Checking…</span>
+                <span id="diagnostics-control-status" class="control-status"><span class="dot"></span>Checking…</span>
             </a>
 
         </nav>
@@ -812,10 +816,10 @@
         })();
 
         (() => {
-            const operationsControl = document.getElementById("operations-control");
-            const operationsStatus = document.getElementById("operations-status");
-            const diagnosticsControl = document.getElementById("diagnostics-control");
-            const diagnosticsStatus = document.getElementById("diagnostics-status");
+            const operationsControl = document.getElementById("operations-control-button");
+            const operationsStatus = document.getElementById("operations-control-status");
+            const diagnosticsControl = document.getElementById("diagnostics-control-button");
+            const diagnosticsStatus = document.getElementById("diagnostics-control-status");
             const nuvioReviewNeeded = {{ (nuvio_status.installed and not nuvio_bridge_status.ready) | tojson }};
 
             // Both spans' original markup was snapshotted by the controls
@@ -858,6 +862,25 @@
                 );
             };
 
+            // Runs after the dashboard/status refresh below so it applies
+            // its "Template update available" overlay to the Operations
+            // badge's final state, rather than racing it and possibly
+            // being overwritten by applyStatus().
+            const applyTemplateUpdate = async () => {
+                if (operationsControl.classList.contains("state-red")) return;
+                try {
+                    const response = await fetch("{{ url_for('home.aiostreams_template_status_route') }}", {cache: "no-store"});
+                    if (!response.ok) return;
+                    const data = await response.json();
+                    if (!data || !data.update_available) return;
+                    operationsControl.classList.remove("state-green");
+                    operationsControl.classList.add("state-amber");
+                    operationsStatus.lastChild.textContent = "Template update available";
+                } catch (error) {
+                    // Informational only - must never affect playback.
+                }
+            };
+
             const refresh = async () => {
                 try {
                     const response = await fetch("{{ url_for('home.dashboard_status_route') }}", {cache: "no-store"});
@@ -867,6 +890,7 @@
                     // service/update/discovery/diagnostics checks are
                     // unavailable.
                 }
+                await applyTemplateUpdate();
             };
 
             refresh();

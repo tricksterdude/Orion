@@ -6,6 +6,20 @@ from app.docker_cli import docker_executable
 
 class ContainerServiceDiscovery:
 
+    # Docker container names are typically all-lowercase, but the
+    # dashboard should suggest the same capitalisation these projects
+    # use for themselves - confirmed live: raw lowercase container
+    # names ("aiostreams", "usenetstreamer") read as a mistake next to
+    # already-nicely-cased known services (Emby, Jellyfin). This only
+    # affects the suggested name for a NEW discovery - it can't rename
+    # a service already added under its raw container name.
+    KNOWN_DISPLAY_NAMES = {
+        "aiometadata": "AIOMetadata",
+        "aiostreams": "AIOStreams",
+        "usenetstreamer": "UsenetStreamer",
+        "nzbdav": "NZBDav",
+    }
+
     def __init__(
         self,
         command_runner=None,
@@ -330,7 +344,10 @@ class ContainerServiceDiscovery:
                     candidates.append(
                         {
                             "id": identifier,
-                            "name": container_name,
+                            "name": self.KNOWN_DISPLAY_NAMES.get(
+                                container_name.lower(),
+                                container_name,
+                            ),
                             "container": (
                                 container_name
                             ),

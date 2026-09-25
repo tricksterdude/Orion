@@ -181,7 +181,7 @@ try:
     assert "8500" in page
     assert "HTTP status" in page
     assert "200" in page
-    assert "24.5 ms" in page
+    assert "24.5&nbsp;ms" in page
     assert "nzbdav" in page
     assert "Open Web UI" in page
     assert "http://localhost:8500" in page

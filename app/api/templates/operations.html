@@ -181,7 +181,7 @@
         .summary { color: var(--cyan); font-weight: 900; }
         .summary.amber { color: var(--yellow); }
 
-        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); }
 
         .item {
             min-width: 0;
@@ -215,9 +215,15 @@
 
         .service-link .item-title {
             display: flex;
+            flex-wrap: wrap;
             align-items: center;
-            justify-content: space-between;
-            gap: 16px;
+            gap: 4px 16px;
+        }
+
+        .service-link .item-title span:first-child {
+            flex: 1 1 auto;
+            min-width: 0;
+            overflow-wrap: anywhere;
         }
 
         .open-details {
@@ -232,6 +238,29 @@
             justify-content: space-between;
             gap: 12px;
             padding: 0 28px 24px;
+        }
+
+        .service-status-extra {
+            display: flex;
+            justify-content: center;
+            padding: 0 28px;
+        }
+
+        .service-status-extra .pill {
+            margin-bottom: 24px;
+            white-space: nowrap;
+            text-decoration: none;
+        }
+
+        /* .pill's own explicit display:inline-flex otherwise beats the
+           browser's default [hidden] styling (equal specificity, but
+           this author rule is declared after the UA stylesheet) - the
+           badge stayed visible even with the hidden attribute set,
+           confirmed live by toggling it directly and reading its
+           computed display. This compound selector's higher
+           specificity restores hiding it correctly. */
+        .template-update-badge[hidden] {
+            display: none;
         }
 
         .service-status form {
@@ -309,6 +338,9 @@
     </style>
 </head>
 <body class="page-operations">
+    {%- macro capitalised(value) -%}
+        {{- (value[0]|upper ~ value[1:]) if value else value -}}
+    {%- endmacro %}
     <main class="page">
         <header class="hero">
             <a class="back" href="{{ url_for('home.home_route') }}">← StreamGaffer home</a>
@@ -368,22 +400,32 @@
             </header>
             <div class="grid">
                 {% for service in services %}
-                    <article class="item service-item">
+                    <article class="item service-item" data-slug="{{ service.slug }}">
                         <a class="service-link" href="{{ url_for('home.service_view_route', service_slug=service.slug) }}">
                             <strong class="item-title">
-                                <span>{{ service.name }}</span>
+                                <span>{{ capitalised(service.name) }}</span>
                                 <span class="open-details">Open details →</span>
                             </strong>
-                            <span class="item-meta">localhost:{{ service.port }}{% if service.response_time is not none %} · HTTP {{ service.status_code }} · {{ service.response_time }} ms{% else %} · No response{% endif %}</span>
+                            <span class="item-meta">localhost:{{ service.port }}{% if service.response_time is not none %} ·&nbsp;HTTP&nbsp;{{ service.status_code }}&nbsp;·&nbsp;{{ service.response_time }}&nbsp;ms{% else %} · No response{% endif %}</span>
                         </a>
                         <div class="service-status">
                             <span class="pill {% if service.healthy %}green{% else %}red{% endif %}">{{ "Healthy" if service.healthy else "Offline" }}</span>
-                            <form method="post" action="{{ url_for('home.monitored_service_remove_route', service_slug=service.slug) }}" onsubmit="return confirm('Delete {{ service.name }}?');">
+                            <form method="post" action="{{ url_for('home.monitored_service_remove_route', service_slug=service.slug) }}" onsubmit="return confirm('Delete {{ capitalised(service.name) }}?');">
                                 <input type="hidden" name="token" value="{{ monitored_service_token }}">
                                 <input type="hidden" name="return_to" value="operations">
                                 <button class="remove" type="submit">Delete</button>
                             </form>
                         </div>
+
+                        {% if service.slug == "aiostreams" %}
+                            <div class="service-status-extra">
+                                <a
+                                    class="pill amber template-update-badge"
+                                    href="{{ url_for('home.service_view_route', service_slug='aiostreams') }}"
+                                    hidden
+                                >Template update available</a>
+                            </div>
+                        {% endif %}
 
                         {% for optional in optional_services %}
                             {% if optional.container == service.container %}
@@ -407,11 +449,11 @@
                 <div class="grid">
                     {% for candidate in discovered_services %}
                         <article class="item">
-                            <strong class="item-title">{{ candidate.name }}</strong>
+                            <strong class="item-title">{{ capitalised(candidate.name) }}</strong>
                             <span class="item-meta">{{ candidate.image or "Unknown image" }} · localhost:{{ candidate.port }} · {{ candidate.health or candidate.status }}</span>
                             <form class="discovery-form" method="post" action="{{ url_for('home.discovered_service_add_route', candidate_id=candidate.id) }}" onsubmit="return confirm('Add this Docker service to StreamGaffer?');">
                                 <input type="hidden" name="token" value="{{ service_registration_token }}">
-                                <label>Display name<input type="text" name="name" value="{{ candidate.name }}" maxlength="80" required></label>
+                                <label>Display name<input type="text" name="name" value="{{ capitalised(candidate.name) }}" maxlength="80" required></label>
                                 <button type="submit">Add service</button>
                             </form>
                         </article>
@@ -433,14 +475,14 @@
                 <div class="grid update-list">
                     {% for container in container_updates %}
                         <article class="item update-row">
-                            <div><strong class="item-title">{{ container.name }}</strong><span class="item-meta">{{ container.image }}</span></div>
+                            <div><strong class="item-title">{{ capitalised(container.name) }}</strong><span class="item-meta">{{ container.image }}</span></div>
                             {% if container.status == "available" %}
-                                <form method="post" action="{{ url_for('home.container_update_route', container_slug=container.slug) }}" onsubmit="return confirm('Update {{ container.name }} now? StreamGaffer will back up its settings first.');">
+                                <form method="post" action="{{ url_for('home.container_update_route', container_slug=container.slug) }}" onsubmit="return confirm('Update {{ capitalised(container.name) }} now? StreamGaffer will back up its settings first.');">
                                     <input type="hidden" name="token" value="{{ container_update_token }}">
-                                    <button class="update-button" type="submit">Update {{ container.name }}</button>
+                                    <button class="update-button" type="submit">Update {{ capitalised(container.name) }}</button>
                                 </form>
                             {% elif container.status == "current" %}
-                                <span class="pill green">{{ container.name }} is up to date</span>
+                                <span class="pill green">{{ capitalised(container.name) }} is up to date</span>
                             {% else %}
                                 <span class="pill amber">Unable to check</span>
                             {% endif %}
@@ -470,6 +512,22 @@
                 }
                 button.textContent = "Copied";
             });
+        })();
+    </script>
+    <script>
+        (() => {
+            const badge = document.querySelector(
+                '[data-slug="aiostreams"] .template-update-badge'
+            );
+            if (!badge) return;
+            fetch("{{ url_for('home.aiostreams_template_status_route') }}", {cache: "no-store"})
+                .then((response) => response.ok ? response.json() : null)
+                .then((status) => {
+                    if (status && status.update_available) {
+                        badge.hidden = false;
+                    }
+                })
+                .catch(() => {});
         })();
     </script>
 </body>
