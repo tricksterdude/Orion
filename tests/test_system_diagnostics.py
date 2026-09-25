@@ -62,6 +62,19 @@ class FakePotPlayer:
         return self.status_value
 
 
+class FakeMpv:
+
+    def __init__(self, reachable=False):
+
+        self.reachable = reachable
+        self.reachable_calls = 0
+
+    def is_reachable(self):
+
+        self.reachable_calls += 1
+        return self.reachable
+
+
 class FakeConfiguration:
 
     def __init__(self, providers=None):
@@ -291,6 +304,7 @@ def build_diagnostics(
     command_runner=None,
     processes=None,
     stremio=None,
+    mpv=None,
     potplayer=None,
     configuration=None,
     audio_output=None,
@@ -337,6 +351,9 @@ def build_diagnostics(
         ),
         stremio_controller=(
             stremio or FakeStremio()
+        ),
+        mpv_controller=(
+            mpv or FakeMpv()
         ),
         potplayer_controller=(
             potplayer or FakePotPlayer(ready=False)
@@ -779,6 +796,34 @@ try:
     )
 
     print("✓ Stremio opened without detection is identified")
+
+    stremio_via_mpv = build_diagnostics(
+        root,
+        stremio=FakeStremio(
+            running=True,
+            ready=False,
+        ),
+        mpv=FakeMpv(reachable=True),
+        configuration=FakeConfiguration(providers=["mpv"]),
+    )
+
+    stremio_via_mpv_snapshot = stremio_via_mpv.run(
+        services=services
+    )
+
+    stremio_via_mpv_check = next(
+        check
+        for check in stremio_via_mpv_snapshot["checks"]
+        if check["id"] == "stremio"
+    )
+
+    assert stremio_via_mpv_check["status"] == "healthy"
+    assert "mpv" in stremio_via_mpv_check["summary"]
+
+    print(
+        "✓ Stremio open with mpv detecting its playback is not "
+        "reported as needing action"
+    )
 
     disabled_potplayer = FakePotPlayer(ready=True)
     disabled_potplayer_snapshot = build_diagnostics(
