@@ -462,6 +462,26 @@
                 }
             }
         );
+
+        const runButton = document.querySelector(".run-button");
+
+        if (runButton) {
+            runButton.closest("form").addEventListener("submit", () => {
+                runButton.dataset.originalText = runButton.textContent;
+                runButton.dataset.submitting = "true";
+                runButton.disabled = true;
+                runButton.textContent = "Running…";
+            });
+
+            window.addEventListener("pageshow", () => {
+                if (runButton.dataset.submitting !== "true") return;
+                runButton.disabled = false;
+                if (runButton.dataset.originalText) {
+                    runButton.textContent = runButton.dataset.originalText;
+                }
+                delete runButton.dataset.submitting;
+            });
+        }
     </script>
 </body>
 </html>
