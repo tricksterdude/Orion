@@ -75,20 +75,19 @@ with TemporaryDirectory() as temporary_directory:
     )
     assert launches[0][0] == [str(executable)]
     # The new Stremio shell (stremio-shell-ng) hangs on launch if
-    # StreamGaffer injects the old debug-port environment variable -
-    # confirmed live. Launch stays plain, no special environment.
-    assert "env" not in launches[0][1]
+    # StreamGaffer injects the old debug-port environment variable, or
+    # passes CREATE_NO_WINDOW/a forced-maximize STARTUPINFO - confirmed
+    # live for all three. Launch stays completely plain: no kwargs at
+    # all beyond the executable path.
+    assert launches[0][1] == {}
     assert (
         "isn't currently available"
         in result["message"]
     )
-    startupinfo = launches[0][1]["startupinfo"]
-    if startupinfo is not None:
-        assert startupinfo.wShowWindow == 3
 
     print(
-        "✓ Stremio launches plain, with no debug-port environment "
-        "that would hang the new shell"
+        "✓ Stremio launches completely plain, with no environment or "
+        "creation flags that would hang the new shell"
     )
 
     running_process = SimpleNamespace(
