@@ -43,10 +43,20 @@
 
         .back {
             display: inline-flex;
+            align-items: center;
+            gap: 10px;
             margin-bottom: 25px;
+            padding: 11px 16px;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            background: rgba(13, 23, 40, 0.86);
             color: var(--cyan);
-            font-weight: 800;
+            font-weight: 750;
             text-decoration: none;
+        }
+
+        .back:hover {
+            border-color: var(--cyan);
         }
 
         .eyebrow,
@@ -355,7 +365,7 @@
 <body class="page-operations">
     <main class="page">
         <header class="hero">
-            <a class="back" href="{{ url_for('home.home_route') }}">← StreamGaffer home</a>
+            <a class="back" href="{{ url_for('home.home_route') }}">← Back to StreamGaffer</a>
             <p class="eyebrow">System management</p>
             <h1>Operations</h1>
             <p class="subtitle">Review services, discovery and controlled updates.</p>
