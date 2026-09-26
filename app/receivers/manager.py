@@ -8,6 +8,7 @@ from app.receivers.denon_marantz import DenonMarantzReceiver
 from app.receivers.nad import NADReceiver
 from app.receivers.onkyo import OnkyoReceiver
 from app.receivers.rotel import RotelReceiver
+from app.receivers.sony import SonyReceiver
 from app.receivers.yamaha import YamahaReceiver
 
 
@@ -20,6 +21,7 @@ class ReceiverManager:
         NADReceiver.adapter_id: NADReceiver,
         RotelReceiver.adapter_id: RotelReceiver,
         AnthemReceiver.adapter_id: AnthemReceiver,
+        SonyReceiver.adapter_id: SonyReceiver,
     }
 
     def __init__(

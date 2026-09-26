@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import requests
+
 from app.receivers.anthem import AnthemReceiver
 from app.receivers.base import (
     ReceiverConfigurationError,
@@ -11,7 +13,14 @@ from app.receivers.manager import ReceiverManager
 from app.receivers.nad import NADReceiver
 from app.receivers.onkyo import OnkyoReceiver
 from app.receivers.rotel import RotelReceiver
+from app.receivers.sony import SonyReceiver
 from app.receivers.yamaha import YamahaReceiver
+
+
+print("=" * 60)
+print("AV RECEIVER OBSERVATION TEST")
+print("=" * 60)
+print()
 
 
 class FakeConnection:
@@ -856,6 +865,266 @@ assert any(
 )
 
 print("✓ Anthem is offered as a receiver family too")
+
+
+for invalid_host in (
+    "",
+    "http://receiver.local",
+    "receiver.local/path",
+    "bad host",
+    "example.com",
+    "8.8.8.8",
+):
+
+    try:
+
+        DenonMarantzReceiver(invalid_host)
+
+    except ReceiverConfigurationError:
+
+        pass
+
+    else:
+
+        raise AssertionError(
+            f"Invalid receiver host accepted: {invalid_host}"
+        )
+
+print("✓ Unsafe receiver addresses rejected")
+
+
+def unavailable(address, timeout):
+
+    raise OSError("Receiver offline")
+
+
+try:
+
+    DenonMarantzReceiver(
+        "192.168.1.50",
+        connection_factory=unavailable,
+    ).status()
+
+except ReceiverUnavailableError as error:
+
+    assert "read-only status request" in str(error)
+
+else:
+
+    raise AssertionError("An offline receiver did not fail safely")
+
+print("✓ Network failures remain harmless")
+
+
+
+
+class FakeSonyResponse:
+
+    def __init__(self, payload):
+
+        self.payload = payload
+
+    def json(self):
+
+        return self.payload
+
+
+class FakeSonyTransport:
+
+    def __init__(self, responses):
+
+        self.responses = list(responses)
+        self.calls = []
+
+    def __call__(self, url, json, timeout):
+
+        self.calls.append((url, json, timeout))
+
+        return FakeSonyResponse(self.responses.pop(0))
+
+
+sony_transport = FakeSonyTransport(
+    [
+        {"result": [{"status": "active", "standbyDetail": {}}]},
+        {
+            "result": [
+                {
+                    "maxVolume": 100,
+                    "minVolume": 0,
+                    "volume": "25",
+                    "mute": "off",
+                    "output": "",
+                    "step": 1,
+                }
+            ]
+        },
+        {
+            "result": [
+                [
+                    {"uri": "extInput:hdmi?port=1", "active": "inactive"},
+                    {"uri": "extInput:hdmi?port=2", "active": "active"},
+                ]
+            ]
+        },
+    ]
+)
+sony_receiver = SonyReceiver(
+    "192.168.1.80",
+    request_factory=sony_transport,
+)
+sony_status = sony_receiver.status()
+
+assert sony_transport.calls[0][0] == "http://192.168.1.80:10000/sony/system"
+assert sony_transport.calls[0][1] == {
+    "method": "getPowerStatus",
+    "params": [],
+    "version": "1.0",
+    "id": 1,
+}
+assert sony_transport.calls[1][0] == "http://192.168.1.80:10000/sony/audio"
+assert sony_transport.calls[1][1]["method"] == "getVolumeInformation"
+assert sony_transport.calls[1][1]["params"] == [{}]
+assert (
+    sony_transport.calls[2][0]
+    == "http://192.168.1.80:10000/sony/avContent"
+)
+assert (
+    sony_transport.calls[2][1]["method"]
+    == "getCurrentExternalTerminalsStatus"
+)
+
+assert sony_status.available is True
+assert sony_status.power == "on"
+assert sony_status.selected_input == "extInput:hdmi?port=2"
+assert sony_status.volume_db == 25.0
+assert sony_status.muted is False
+assert sony_status.capabilities.control is True
+assert sony_status.capabilities.sound_mode is False
+
+print(
+    "✓ Sony status read through the documented Songpal/Audio Control API"
+)
+
+sony_control_transport = FakeSonyTransport(
+    [
+        {"result": [{}]},
+        {"result": [{}]},
+        {"result": [{}]},
+    ]
+)
+sony_control_receiver = SonyReceiver(
+    "192.168.1.80",
+    request_factory=sony_control_transport,
+)
+sony_control_receiver.set_power(True)
+sony_control_receiver.select_input("extInput:hdmi?port=1")
+sony_control_receiver.set_muted(False)
+
+assert sony_control_transport.calls[0][1] == {
+    "method": "setPowerStatus",
+    "params": [{"status": "active"}],
+    "version": "1.0",
+    "id": 1,
+}
+assert sony_control_transport.calls[1][1]["params"] == [
+    {"uri": "extInput:hdmi?port=1", "output": ""}
+]
+assert sony_control_transport.calls[2][1]["params"] == [
+    {"mute": "off", "output": ""}
+]
+
+try:
+    sony_control_receiver.select_input("not a valid uri!!")
+    raise AssertionError("Unsafe receiver input was accepted")
+except ReceiverConfigurationError:
+    pass
+
+try:
+    sony_control_receiver.set_power("yes")
+    raise AssertionError("Invalid receiver power request was accepted")
+except ReceiverControlError:
+    pass
+
+print("✓ Sony control commands are explicit and validated")
+
+sony_error_transport = FakeSonyTransport(
+    [{"error": [7, "Illegal State"]}]
+)
+
+try:
+
+    SonyReceiver(
+        "192.168.1.80",
+        request_factory=sony_error_transport,
+    ).status()
+
+except ReceiverUnavailableError:
+
+    pass
+
+else:
+
+    raise AssertionError(
+        "A device-reported Sony error was not surfaced safely"
+    )
+
+print("✓ A device-reported Sony error is never mistaken for real data")
+
+for invalid_host in (
+    "",
+    "http://receiver.local",
+    "receiver.local/path",
+    "bad host",
+    "example.com",
+    "8.8.8.8",
+):
+
+    try:
+
+        SonyReceiver(invalid_host)
+
+    except ReceiverConfigurationError:
+
+        pass
+
+    else:
+
+        raise AssertionError(
+            f"Invalid Sony receiver host accepted: {invalid_host}"
+        )
+
+
+def sony_unavailable(url, json, timeout):
+
+    raise requests.exceptions.ConnectionError("Receiver offline")
+
+
+try:
+
+    SonyReceiver(
+        "192.168.1.80",
+        request_factory=sony_unavailable,
+    ).status()
+
+except ReceiverUnavailableError as error:
+
+    assert "read-only status request" in str(error)
+
+else:
+
+    raise AssertionError(
+        "An offline Sony receiver did not fail safely"
+    )
+
+print("✓ Unsafe Sony receiver addresses rejected")
+print("✓ Sony network failures remain harmless")
+
+assert any(
+    option["id"] == "sony"
+    for option in ReceiverManager.options()
+)
+
+print("✓ Sony (mainstream/Songpal) is offered as a receiver family too")
 
 
 for invalid_host in (
