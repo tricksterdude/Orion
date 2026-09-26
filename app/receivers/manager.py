@@ -1,4 +1,5 @@
 from app.local_configuration import local_configuration
+from app.receivers.anthem import AnthemReceiver
 from app.receivers.base import (
     ReceiverConfigurationError,
     ReceiverUnavailableError,
@@ -16,6 +17,7 @@ class ReceiverManager:
         YamahaReceiver.adapter_id: YamahaReceiver,
         NADReceiver.adapter_id: NADReceiver,
         RotelReceiver.adapter_id: RotelReceiver,
+        AnthemReceiver.adapter_id: AnthemReceiver,
     }
 
     def __init__(

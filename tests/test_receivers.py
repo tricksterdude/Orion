@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+from app.receivers.anthem import AnthemReceiver
 from app.receivers.base import (
     ReceiverConfigurationError,
     ReceiverControlError,
@@ -566,6 +567,146 @@ assert any(
 )
 
 print("✓ Rotel is offered as a receiver family too")
+
+
+anthem_connection = FakeConnection(
+    b"Z1POW1;Z1INP3;Z1VOL-50;Z1MUT0;Z1ALM07;"
+)
+anthem_addresses = []
+
+
+def anthem_connect(address, timeout):
+
+    anthem_addresses.append((address, timeout))
+    return anthem_connection
+
+
+anthem_receiver = AnthemReceiver(
+    "192.168.1.100",
+    connection_factory=anthem_connect,
+    sleeper=lambda seconds: None,
+)
+anthem_status = anthem_receiver.status()
+
+assert anthem_addresses == [(("192.168.1.100", 14999), 0.75)]
+assert anthem_connection.sent == [
+    b"Z1POW?;",
+    b"Z1INP?;",
+    b"Z1VOL?;",
+    b"Z1MUT?;",
+    b"Z1ALM?;",
+]
+assert anthem_status.available is True
+assert anthem_status.power == "on"
+assert anthem_status.selected_input == "3"
+assert anthem_status.volume_db == -50.0
+assert anthem_status.muted is False
+assert anthem_status.sound_mode == "07"
+assert anthem_status.capabilities.control is True
+
+print("✓ Anthem status read through the documented ANC protocol")
+
+anthem_receiver.set_power(True)
+anthem_receiver.select_input("5")
+anthem_receiver.set_muted(False)
+
+assert anthem_connection.sent[-3:] == [
+    b"Z1POW1;",
+    b"Z1INP5;",
+    b"Z1MUT0;",
+]
+
+try:
+    anthem_receiver.select_input("5;Z1POW0")
+    raise AssertionError("Unsafe receiver input was accepted")
+except ReceiverConfigurationError:
+    pass
+
+try:
+    anthem_receiver.set_power("yes")
+    raise AssertionError("Invalid receiver power request was accepted")
+except ReceiverControlError:
+    pass
+
+print("✓ Anthem control commands are explicit and validated")
+
+# An unanswered query can be echoed back verbatim ("Z1POW?", the "?"
+# left where a real value would be) before the real reply arrives in
+# a later chunk - the same class of bug the Yamaha section above
+# guards against, using Anthem's own echo shape. This is a genuine,
+# confirmed risk here: the reference anthemav library's own parser
+# would otherwise store the literal "?" as if it were real state.
+anthem_echoed_connection = ChunkedConnection(
+    [
+        b"Z1POW1;Z1INP?;Z1VOL-50;",
+        b"Z1MUT0;Z1INP6;Z1ALM02;",
+    ]
+)
+anthem_echoed_receiver = AnthemReceiver(
+    "192.168.1.100",
+    connection_factory=lambda address, timeout: anthem_echoed_connection,
+    sleeper=lambda seconds: None,
+)
+anthem_echoed_status = anthem_echoed_receiver.status()
+
+assert anthem_echoed_status.selected_input == "6"
+assert anthem_echoed_status.sound_mode == "02"
+
+print("✓ An echoed, unanswered Anthem query is never mistaken for real data")
+
+for invalid_host in (
+    "",
+    "http://receiver.local",
+    "receiver.local/path",
+    "bad host",
+    "example.com",
+    "8.8.8.8",
+):
+
+    try:
+
+        AnthemReceiver(invalid_host)
+
+    except ReceiverConfigurationError:
+
+        pass
+
+    else:
+
+        raise AssertionError(
+            f"Invalid Anthem receiver host accepted: {invalid_host}"
+        )
+
+
+def anthem_unavailable(address, timeout):
+
+    raise OSError("Receiver offline")
+
+
+try:
+
+    AnthemReceiver(
+        "192.168.1.100",
+        connection_factory=anthem_unavailable,
+    ).status()
+
+except ReceiverUnavailableError as error:
+
+    assert "read-only status request" in str(error)
+
+else:
+
+    raise AssertionError("An offline Anthem receiver did not fail safely")
+
+print("✓ Unsafe Anthem receiver addresses rejected")
+print("✓ Anthem network failures remain harmless")
+
+assert any(
+    option["id"] == "anthem"
+    for option in ReceiverManager.options()
+)
+
+print("✓ Anthem is offered as a receiver family too")
 
 
 for invalid_host in (
