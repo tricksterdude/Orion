@@ -430,6 +430,14 @@ try:
     assert 'action="/recovery-status/acknowledge"' in restored_page
     assert routes.recovery_status_token in restored_page
 
+    assert 'id="restart-orion-button-home"' in restored_page
+    assert routes.settings_management_token in restored_page
+
+    print(
+        "✓ A permanent restart control is always available on the "
+        "homepage, wired with a real settings token"
+    )
+
     denied = client.post(
         "/recovery-status/acknowledge",
         data={"token": "wrong"},

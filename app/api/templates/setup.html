@@ -559,15 +559,6 @@
                 role="status"
             >
                 <span id="setup-result-message">{{ result.message }}</span>
-                {% if result.status == 'updated' %}
-                    <button
-                        type="button"
-                        id="restart-orion-button"
-                        class="button"
-                    >
-                        Restart StreamGaffer now
-                    </button>
-                {% endif %}
             </div>
         {% endif %}
 
@@ -2211,6 +2202,15 @@
                             Save changes
                         {% endif %}
                     </button>
+                    {% if result and result.status == 'updated' %}
+                        <button
+                            type="button"
+                            id="restart-orion-button-bottom"
+                            class="button restart-orion-button"
+                        >
+                            Restart StreamGaffer now
+                        </button>
+                    {% endif %}
                     <span class="hint">
                         StreamGaffer creates a backup before applying changes.
                     </span>
@@ -2494,14 +2494,16 @@
             });
         });
 
-        const restartButton = document.getElementById(
-            "restart-orion-button"
+        const restartButtons = document.querySelectorAll(
+            ".restart-orion-button"
         );
 
-        if (restartButton) {
+        restartButtons.forEach((restartButton) => {
             restartButton.addEventListener("click", async () => {
-                restartButton.disabled = true;
-                restartButton.textContent = "Restarting...";
+                restartButtons.forEach((button) => {
+                    button.disabled = true;
+                    button.textContent = "Restarting...";
+                });
 
                 try {
                     const response = await fetch(
@@ -2581,16 +2583,18 @@
                         "Could not reach StreamGaffer to restart it. "
                         + "Use the tray icon instead."
                     );
-                    restartButton.disabled = false;
-                    restartButton.textContent = (
-                        "Restart StreamGaffer now"
-                    );
+                    restartButtons.forEach((button) => {
+                        button.disabled = false;
+                        button.textContent = (
+                            "Restart StreamGaffer now"
+                        );
+                    });
                     return;
                 }
 
-                restartButton.remove();
+                restartButtons.forEach((button) => button.remove());
             });
-        }
+        });
     </script>
 <script>
     (function () {

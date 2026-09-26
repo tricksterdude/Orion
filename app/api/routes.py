@@ -711,6 +711,7 @@ def _dashboard_static_context():
         "recovery_status_token": recovery_status_token,
         "nuvio_bridge_status": nuvio_bridge_status,
         "cinema_checkup": cinema_checkup.latest(),
+        "settings_management_token": settings_management_token,
     }
 
 

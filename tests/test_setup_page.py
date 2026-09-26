@@ -720,6 +720,20 @@ try:
         "MONITOR-LIVING-ROOM"
     )
 
+    updated_page = client.get(updated.location)
+    updated_page_html = updated_page.get_data(as_text=True)
+    save_index = updated_page_html.index("Save changes")
+    restart_index = updated_page_html.index(
+        'id="restart-orion-button-bottom"'
+    )
+    form_close_index = updated_page_html.index(
+        "</form>", save_index
+    )
+    assert save_index < restart_index < form_close_index, (
+        "The restart button should sit right next to Save changes, "
+        "not at the top of the page"
+    )
+
     second_data = dict(setup_data)
     second_data["display_name"] = "Office monitor"
     second_data["monitor_id"] = "MONITOR-OFFICE"
@@ -959,7 +973,7 @@ try:
         opened_page = client.get(opened.location)
         opened_page_html = opened_page.get_data(as_text=True)
         assert "Tools folder opened." in opened_page_html
-        assert 'id="restart-orion-button"' not in opened_page_html
+        assert 'id="restart-orion-button-bottom"' not in opened_page_html
 
         fake_tools.result = {
             "ok": False,
