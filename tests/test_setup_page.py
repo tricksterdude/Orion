@@ -739,6 +739,22 @@ try:
     assert "hidden" in updated_page_html[
         save_button_index:save_button_index + 80
     ], "Save changes should start hidden right after a successful save"
+
+    message_index = updated_page_html.index(
+        "The local StreamGaffer profile was saved."
+    )
+    playback_heading_index = updated_page_html.index(
+        "Playback timing and recovery"
+    )
+    assert playback_heading_index < message_index < save_index, (
+        "The save confirmation message should sit down with the "
+        "Save/Restart buttons, not stranded at the top of the page"
+    )
+
+    print(
+        "✓ The save confirmation message sits with the buttons at the "
+        "bottom, not left behind at the top of the page"
+    )
     assert 'data-auto-dismiss' not in updated_page_html, (
         "A plain save confirmation should not auto-dismiss - only the "
         "post-restart confirmation should"

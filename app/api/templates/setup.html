@@ -553,10 +553,10 @@
             </p>
         </header>
 
-        {% if result %}
+        {% if result and result.status != 'updated' %}
             <div
                 id="setup-notice"
-                class="notice {% if result.status in ('updated', 'restarted', 'opened', 'pairing_code') %}notice-success{% else %}notice-error{% endif %}"
+                class="notice {% if result.status in ('restarted', 'opened', 'pairing_code') %}notice-success{% else %}notice-error{% endif %}"
                 role="status"
                 {% if result.status == 'restarted' %}data-auto-dismiss="true"{% endif %}
             >
@@ -2195,6 +2195,12 @@
                         </details>
                     </div>
                 </details>
+
+                {% if result and result.status == 'updated' %}
+                    <div id="setup-notice" class="notice notice-success" role="status">
+                        <span id="setup-result-message">{{ result.message }}</span>
+                    </div>
+                {% endif %}
 
                 <div class="actions">
                     <button
