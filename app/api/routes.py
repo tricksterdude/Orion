@@ -76,6 +76,10 @@ from app.playback.analysis_status import (
 from app.player_capabilities import PlayerCapabilityRegistry
 from app.providers.failover import provider_failover_status
 from app.recovery_status import display_recovery_status
+from app.receivers.base import (
+    ReceiverConfigurationError,
+    ReceiverUnavailableError,
+)
 from app.receivers.manager import ReceiverManager
 from app.receivers.coordinator import ReceiverCoordinator
 from app.receivers.discovery import ReceiverDiscovery
@@ -1170,6 +1174,9 @@ def first_run_finish_route():
         # collide with _media()'s active-profile-must-match check.
         current["media"]["active_display_profile_id"] = ""
 
+    current["media"]["display"]["hdr"] = (
+        request.form.get("hdr") == "on"
+    )
     current["media"]["display"]["television_adapter"] = (
         request.form.get("television_adapter", "none")
     )
@@ -1181,6 +1188,24 @@ def first_run_finish_route():
     )
     current["media"]["audio"]["receiver_host"] = (
         request.form.get("receiver_host", "")
+    )
+    current["media"]["audio"]["receiver_input"] = (
+        request.form.get("receiver_input", "")
+    )
+    current["media"]["audio"]["receiver"] = (
+        request.form.get("receiver", "")
+    )
+    current["media"]["audio"]["receiver_control"] = (
+        request.form.get("receiver_control", "observe")
+    )
+    current["media"]["audio"]["receiver_power_control"] = (
+        request.form.get("receiver_power_control") == "on"
+    )
+    current["media"]["audio"]["receiver_input_control"] = (
+        request.form.get("receiver_input_control") == "on"
+    )
+    current["media"]["audio"]["receiver_unmute_control"] = (
+        request.form.get("receiver_unmute_control") == "on"
     )
     current["media"]["audio"]["spatial_control"] = (
         request.form.get("spatial_control", "guided")
@@ -1880,6 +1905,86 @@ def server_address_check_route():
             }
         )
     )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.get("/setup/receiver-input-check")
+def receiver_input_check_route():
+
+    # Read-only. Asks the receiver, live, which input it's currently
+    # on - typed adapter/host values from the form itself, not the
+    # saved profile, so this works before the user has saved anything.
+    # If the PC is already the thing showing on screen right now (the
+    # normal case while running Setup), that's almost always the right
+    # cinema input, saving a trip to the receiver's own remote/display.
+    _require_loopback_request()
+
+    try:
+        adapter_id, host = ReceiverManager.validate_configuration(
+            request.args.get("receiver_adapter"),
+            request.args.get("receiver_host"),
+        )
+
+        if adapter_id == "none":
+            raise ReceiverConfigurationError(
+                "Choose a receiver family and address first."
+            )
+
+        adapter = receiver_manager.adapter(adapter_id, host)
+        status = adapter.status()
+
+    except (
+        ReceiverConfigurationError,
+        ReceiverUnavailableError,
+    ) as error:
+        result = {"error": str(error)}
+    else:
+        if status.selected_input:
+            result = {"selected_input": status.selected_input}
+        else:
+            result = {
+                "error": (
+                    "The receiver didn't report which input is active."
+                )
+            }
+
+    response = jsonify(result)
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.get("/setup/audio-output-check")
+def audio_output_check_route():
+
+    # Read-only. Reads Windows' own currently-active default audio
+    # output device name, so the Receiver/output field (which must
+    # match that name exactly) can be filled in rather than typed by
+    # hand - this is the single most error-prone field in Setup since
+    # a nickname or a close-but-wrong name silently fails to switch.
+    _require_loopback_request()
+
+    try:
+        endpoint = WindowsAudioOutput().default_endpoint()
+    except Exception as error:
+        endpoint = None
+        error_message = str(error) or (
+            "Windows didn't report a current audio output device."
+        )
+    else:
+        error_message = None
+
+    if endpoint is not None and endpoint.name:
+        result = {"name": endpoint.name}
+    else:
+        result = {
+            "error": (
+                error_message
+                or "Windows didn't report a current audio output device."
+            )
+        }
+
+    response = jsonify(result)
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 
