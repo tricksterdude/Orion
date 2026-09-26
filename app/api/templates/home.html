@@ -450,6 +450,20 @@
                         </form>
                     </div>
                 </div>
+            {% elif recovery_status.status == 'display_target_unavailable' %}
+                <div class="notice state-red" role="alert">
+                    <div class="notice-copy">
+                        <strong>Display not found</strong>
+                        <span>{{ recovery_status.message }}</span>
+                    </div>
+                    <div class="notice-actions">
+                        <a href="{{ url_for('home.setup_route') }}">Open Setup →</a>
+                        <form method="post" action="{{ url_for('home.recovery_status_acknowledge_route') }}">
+                            <input type="hidden" name="token" value="{{ recovery_status_token }}">
+                            <button class="notice-dismiss" type="submit">OK</button>
+                        </form>
+                    </div>
+                </div>
             {% endif %}
 
             <div

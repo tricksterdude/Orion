@@ -457,6 +457,32 @@ try:
 
     print("✓ Display restored can be acknowledged from the homepage")
 
+    routes.display_recovery_status.set({
+        "status": "display_target_unavailable",
+        "message": (
+            "StreamGaffer could not find the display you selected in "
+            "Setup (it may be disconnected or no longer unique). "
+            "Display switching is paused until it's reconnected or "
+            "a different one is chosen in Setup."
+        ),
+    })
+    unavailable_page = client.get("/").get_data(as_text=True)
+    assert "Display not found" in unavailable_page
+    assert "Display switching is paused until" in unavailable_page
+    assert (
+        "reconnected or a different one is chosen in Setup"
+        in unavailable_page
+    )
+    assert 'href="/setup"' in unavailable_page
+    assert ">OK<" in unavailable_page
+
+    routes.display_recovery_status.clear()
+
+    print(
+        "✓ A lost display target is surfaced on the homepage with a "
+        "link straight to Setup, not silently dropped"
+    )
+
 finally:
     routes.history_store.read = originals["history_read"]
     routes.service_status.get_all = originals["service_get_all"]

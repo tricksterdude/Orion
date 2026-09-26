@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from app.output_signal import OutputSignalReadModel
+from app.recovery_status import display_recovery_status
 from app.system_diagnostics import redact_report_text
 from app.technical.video_signal import VideoSignalVerifier
 from config.version import VERSION as APP_VERSION
@@ -233,6 +234,45 @@ class CinemaCheckup:
                 )
                 if part
             ),
+        )
+
+    def _display_target_check(self):
+
+        status = display_recovery_status.get()
+
+        if status.get("status") == "display_target_unavailable":
+            return self._check(
+                "display_target",
+                "Picture",
+                "Configured display",
+                "action_required",
+                (
+                    status.get("message")
+                    or (
+                        "StreamGaffer could not find the display "
+                        "selected in Setup."
+                    )
+                ),
+                (
+                    "Open Setup, confirm the display is connected, "
+                    "and reselect it (or choose a different one) so "
+                    "StreamGaffer can manage it again. This also "
+                    "explains a desktop mode stuck at a playback "
+                    "refresh rate with nothing playing - StreamGaffer "
+                    "can't restore it while its display target is lost."
+                ),
+            )
+
+        return self._check(
+            "display_target",
+            "Picture",
+            "Configured display",
+            "healthy",
+            (
+                "The display selected in Setup is connected and "
+                "StreamGaffer can manage it."
+            ),
+            "No action is required.",
         )
 
     def _baseline_check(self, profile):
@@ -871,6 +911,7 @@ class CinemaCheckup:
             checks.extend(
                 check
                 for check in [
+                    self._display_target_check(),
                     self._baseline_check(profile),
                     self._recovery_check(profile),
                     self._playback_evidence_check(),
