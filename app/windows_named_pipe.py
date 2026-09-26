@@ -1,13 +1,30 @@
 import ctypes
+import functools
+import time
 from ctypes import wintypes
 
+ERROR_FILE_NOT_FOUND = 2
 ERROR_ACCESS_DENIED = 5
+ERROR_BROKEN_PIPE = 109
+ERROR_PIPE_BUSY = 231
 
 GENERIC_READ = 0x80000000
 GENERIC_WRITE = 0x40000000
 OPEN_EXISTING = 3
 
+# Caps how far a pipe server may impersonate this client. Without
+# SECURITY_SQOS_PRESENT, CreateFileW lets the server fully impersonate
+# the caller (SecurityImpersonation). The elevated helper opens mpv's
+# pipe as a client, so a lower-integrity process squatting on mpv's pipe
+# name would otherwise be offered an elevated token to impersonate;
+# SecurityIdentification only lets a server read who the client is,
+# never act as it.
+SECURITY_SQOS_PRESENT = 0x00100000
+SECURITY_IDENTIFICATION = 0x00010000
+
 _INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
+
+READ_POLL_SECONDS = 0.01
 
 
 class PipeIpcError(RuntimeError):
@@ -25,6 +42,20 @@ class PipeAccessDeniedError(PipeIpcError):
     """
 
 
+class PipeBusyError(PipeIpcError):
+    """The pipe exists but every instance is busy serving someone else.
+
+    Distinct from the pipe not existing at all: a busy pipe means its
+    server is running, so callers must not react as if it were absent
+    (e.g. by launching a second server).
+    """
+
+
+class PipeTimeoutError(PipeIpcError):
+    """The other end stayed connected but never finished its message."""
+
+
+@functools.lru_cache(maxsize=None)
 def _kernel32():
 
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -54,38 +85,108 @@ def _kernel32():
         wintypes.LPVOID,
     ]
     kernel32.ReadFile.restype = wintypes.BOOL
+    kernel32.PeekNamedPipe.argtypes = [
+        wintypes.HANDLE,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+        ctypes.POINTER(wintypes.DWORD),
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    kernel32.PeekNamedPipe.restype = wintypes.BOOL
+    kernel32.WaitNamedPipeW.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+    ]
+    kernel32.WaitNamedPipeW.restype = wintypes.BOOL
+    kernel32.GetNamedPipeServerProcessId.argtypes = [
+        wintypes.HANDLE,
+        ctypes.POINTER(wintypes.ULONG),
+    ]
+    kernel32.GetNamedPipeServerProcessId.restype = wintypes.BOOL
     kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
     kernel32.CloseHandle.restype = wintypes.BOOL
     return kernel32
 
 
-def open_pipe(name):
+def _create_file(kernel32, name):
 
-    kernel32 = _kernel32()
     handle = kernel32.CreateFileW(
         name,
         GENERIC_READ | GENERIC_WRITE,
         0,
         None,
         OPEN_EXISTING,
-        0,
+        SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
         None,
     )
 
     if not handle or handle == _INVALID_HANDLE_VALUE:
+        return None, ctypes.get_last_error()
 
-        error = ctypes.get_last_error()
+    return handle, 0
+
+
+def open_pipe(name, busy_timeout=0.0, clock=None):
+    """Opens a client connection to an existing named pipe.
+
+    busy_timeout (seconds) controls what happens when the pipe exists but
+    all of its instances are busy (ERROR_PIPE_BUSY): the connection waits
+    for an instance with WaitNamedPipe for up to that long, then raises
+    PipeBusyError. A pipe that genuinely doesn't exist raises a plain
+    PipeIpcError straight away.
+    """
+
+    kernel32 = _kernel32()
+    clock = clock or time.monotonic
+    deadline = clock() + max(0.0, busy_timeout)
+
+    while True:
+
+        handle, error = _create_file(kernel32, name)
+
+        if handle is not None:
+            return handle
 
         if error == ERROR_ACCESS_DENIED:
             raise PipeAccessDeniedError(
                 "Windows denied access to that pipe."
             )
 
-        raise PipeIpcError(
-            f"Could not open pipe {name!r} (Windows error {error})."
+        if error != ERROR_PIPE_BUSY:
+            raise PipeIpcError(
+                f"Could not open pipe {name!r} (Windows error {error})."
+            )
+
+        remaining = deadline - clock()
+
+        if remaining <= 0:
+            raise PipeBusyError(
+                f"Every instance of pipe {name!r} is busy."
+            )
+
+        # Returns early as soon as an instance frees up; returns failure
+        # at once if the pipe has disappeared in the meantime, in which
+        # case the next CreateFileW reports that properly.
+        kernel32.WaitNamedPipeW(
+            name, max(1, int(remaining * 1000))
         )
 
-    return handle
+
+def pipe_server_process_id(handle):
+    """The process ID of whoever is serving the pipe this client opened."""
+
+    server_pid = wintypes.ULONG()
+
+    if not _kernel32().GetNamedPipeServerProcessId(
+        handle, ctypes.byref(server_pid)
+    ):
+        raise PipeIpcError(
+            "Could not identify the process serving that pipe "
+            f"(Windows error {ctypes.get_last_error()})."
+        )
+
+    return server_pid.value
 
 
 def write_pipe(handle, data):
@@ -103,19 +204,71 @@ def write_pipe(handle, data):
         raise PipeIpcError("The pipe did not accept the message.")
 
 
-def read_line(handle, max_bytes=65536):
+def _bytes_available(kernel32, handle):
+
+    available = wintypes.DWORD()
+
+    if not kernel32.PeekNamedPipe(
+        handle, None, 0, None, ctypes.byref(available), None
+    ):
+        # Almost always ERROR_BROKEN_PIPE: the other end has gone.
+        return None
+
+    return available.value
+
+
+def read_line(
+    handle,
+    max_bytes=65536,
+    timeout=None,
+    clock=None,
+    sleep=None,
+):
+    """Reads one newline-terminated message from a byte-mode pipe.
+
+    With timeout=None this blocks until the other end sends a newline or
+    closes. With a timeout (seconds), it only ever calls ReadFile once
+    PeekNamedPipe says data is already waiting, so it can never block
+    indefinitely on a peer that connects and then stays silent - it
+    raises PipeTimeoutError instead.
+    """
 
     kernel32 = _kernel32()
+    clock = clock or time.monotonic
+    sleep = sleep or time.sleep
+    deadline = None if timeout is None else clock() + timeout
     buffer = ctypes.create_string_buffer(8192)
     read = wintypes.DWORD()
     parts = []
+    total = 0
 
-    while sum(len(part) for part in parts) < max_bytes:
+    while total < max_bytes:
+
+        to_read = len(buffer)
+
+        if deadline is not None:
+
+            available = _bytes_available(kernel32, handle)
+
+            if available is None:
+                break
+
+            if available == 0:
+
+                if clock() >= deadline:
+                    raise PipeTimeoutError(
+                        "The pipe did not finish its message in time."
+                    )
+
+                sleep(READ_POLL_SECONDS)
+                continue
+
+            to_read = min(available, len(buffer))
 
         ok = kernel32.ReadFile(
             handle,
             buffer,
-            len(buffer),
+            to_read,
             ctypes.byref(read),
             None,
         )
@@ -124,6 +277,7 @@ def read_line(handle, max_bytes=65536):
             break
 
         parts.append(buffer.raw[: read.value])
+        total += read.value
 
         if b"\n" in parts[-1]:
             break
