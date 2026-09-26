@@ -2518,14 +2518,23 @@
         // restart) should sit at the top as normal - explicit either way,
         // since a returning WebView2 tab can otherwise keep whatever
         // scroll position it last had for this exact URL.
-        if (restartButtons.length > 0) {
-            restartButtons[0].scrollIntoView({
-                behavior: "instant",
-                block: "center",
-            });
-        } else {
-            window.scrollTo(0, 0);
-        }
+        //
+        // This has to run *after* the reopened-sections restore below,
+        // which deliberately defers its own scrollIntoView with
+        // setTimeout(fn, 0) so it can run once the page has settled -
+        // otherwise that later scroll silently wins and this one is lost.
+        // Scheduling this one from here, after that timer is already
+        // queued, guarantees it fires second and has the final say.
+        window.setTimeout(() => {
+            if (restartButtons.length > 0) {
+                restartButtons[0].scrollIntoView({
+                    behavior: "instant",
+                    block: "center",
+                });
+            } else {
+                window.scrollTo(0, 0);
+            }
+        }, 0);
 
         const setupNotice = document.getElementById("setup-notice");
 
