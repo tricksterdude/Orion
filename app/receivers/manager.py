@@ -5,6 +5,7 @@ from app.receivers.base import (
 )
 from app.receivers.denon_marantz import DenonMarantzReceiver
 from app.receivers.nad import NADReceiver
+from app.receivers.rotel import RotelReceiver
 from app.receivers.yamaha import YamahaReceiver
 
 
@@ -14,6 +15,7 @@ class ReceiverManager:
         DenonMarantzReceiver.adapter_id: DenonMarantzReceiver,
         YamahaReceiver.adapter_id: YamahaReceiver,
         NADReceiver.adapter_id: NADReceiver,
+        RotelReceiver.adapter_id: RotelReceiver,
     }
 
     def __init__(

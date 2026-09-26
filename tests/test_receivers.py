@@ -8,6 +8,7 @@ from app.receivers.base import (
 from app.receivers.denon_marantz import DenonMarantzReceiver
 from app.receivers.manager import ReceiverManager
 from app.receivers.nad import NADReceiver
+from app.receivers.rotel import RotelReceiver
 from app.receivers.yamaha import YamahaReceiver
 
 
@@ -426,6 +427,145 @@ assert any(
 )
 
 print("✓ NAD is offered as a receiver family too")
+
+
+rotel_connection = FakeConnection(
+    b"power=on!source=video3!volume=45!mute=off!dsp_mode=dolby_pliix_movie!"
+)
+rotel_addresses = []
+
+
+def rotel_connect(address, timeout):
+
+    rotel_addresses.append((address, timeout))
+    return rotel_connection
+
+
+rotel_receiver = RotelReceiver(
+    "192.168.1.90",
+    connection_factory=rotel_connect,
+    sleeper=lambda seconds: None,
+)
+rotel_status = rotel_receiver.status()
+
+assert rotel_addresses == [(("192.168.1.90", 9596), 0.75)]
+assert rotel_connection.sent == [
+    b"get_current_power!",
+    b"get_current_source!",
+    b"get_volume!",
+    b"get_mute_status!",
+    b"get_dsp_mode!",
+]
+assert rotel_status.available is True
+assert rotel_status.power == "on"
+assert rotel_status.selected_input == "video3"
+assert rotel_status.volume_db == 45.0
+assert rotel_status.muted is False
+assert rotel_status.sound_mode == "dolby_pliix_movie"
+assert rotel_status.capabilities.control is True
+
+print("✓ Rotel status read through the documented RSP-series ASCII protocol")
+
+rotel_receiver.set_power(True)
+rotel_receiver.select_input("bluetooth")
+rotel_receiver.set_muted(False)
+
+assert rotel_connection.sent[-3:] == [
+    b"power_on!",
+    b"bluetooth!",
+    b"mute_off!",
+]
+
+try:
+    rotel_receiver.select_input("video3!power_off")
+    raise AssertionError("Unsafe receiver input was accepted")
+except ReceiverConfigurationError:
+    pass
+
+try:
+    rotel_receiver.set_power("yes")
+    raise AssertionError("Invalid receiver power request was accepted")
+except ReceiverControlError:
+    pass
+
+print("✓ Rotel control commands are explicit and validated")
+
+# Rotel query words (e.g. "get_current_power!") never contain "=", while
+# every real reply is always "key=value!" - so an unanswered query
+# being echoed back verbatim can never be mistaken for a real value.
+# This still verifies that a real reply arriving alongside a harmless,
+# non-matching echo is parsed correctly.
+rotel_echoed_connection = ChunkedConnection(
+    [
+        b"get_current_source!power=on!volume=45!",
+        b"source=usb!mute=off!dsp_mode=stereo!",
+    ]
+)
+rotel_echoed_receiver = RotelReceiver(
+    "192.168.1.90",
+    connection_factory=lambda address, timeout: rotel_echoed_connection,
+    sleeper=lambda seconds: None,
+)
+rotel_echoed_status = rotel_echoed_receiver.status()
+
+assert rotel_echoed_status.selected_input == "usb"
+assert rotel_echoed_status.sound_mode == "stereo"
+
+print("✓ An echoed, unanswered Rotel query is never mistaken for real data")
+
+for invalid_host in (
+    "",
+    "http://receiver.local",
+    "receiver.local/path",
+    "bad host",
+    "example.com",
+    "8.8.8.8",
+):
+
+    try:
+
+        RotelReceiver(invalid_host)
+
+    except ReceiverConfigurationError:
+
+        pass
+
+    else:
+
+        raise AssertionError(
+            f"Invalid Rotel receiver host accepted: {invalid_host}"
+        )
+
+
+def rotel_unavailable(address, timeout):
+
+    raise OSError("Receiver offline")
+
+
+try:
+
+    RotelReceiver(
+        "192.168.1.90",
+        connection_factory=rotel_unavailable,
+    ).status()
+
+except ReceiverUnavailableError as error:
+
+    assert "read-only status request" in str(error)
+
+else:
+
+    raise AssertionError("An offline Rotel receiver did not fail safely")
+
+print("✓ Unsafe Rotel receiver addresses rejected")
+print("✓ Rotel network failures remain harmless")
+
+assert any(
+    option["id"] == "rotel"
+    for option in ReceiverManager.options()
+)
+
+print("✓ Rotel is offered as a receiver family too")
 
 
 for invalid_host in (
