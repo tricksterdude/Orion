@@ -47,6 +47,7 @@ class Bridge:
     def __init__(self):
         self.fail = False
         self.calls = []
+        self.upstream_content_type = "application/json"
 
     def fetch(self, subpath, query_string):
         self.calls.append((subpath, query_string))
@@ -57,7 +58,7 @@ class Bridge:
         return SimpleNamespace(
             body=b'{"streams":[]}',
             status_code=200,
-            content_type="application/json",
+            content_type=self.upstream_content_type,
         )
 
     @staticmethod
@@ -184,16 +185,56 @@ try:
 
     print("✓ Launch failures are visible and harmless")
 
+    # The bridge sends the user's own AIOStreams login upstream on
+    # every request, so another device on the network (network access
+    # switched on) must never reach it - not even for the manifest.
+    for remote_path in (
+        "/players/nuvio/bridge/manifest.json",
+        "/players/nuvio/bridge/stream/movie/tt123.json?extra=1",
+        "/players/nuvio/bridge/catalog/movie/top.json",
+    ):
+        remote = client.get(
+            remote_path,
+            environ_base={"REMOTE_ADDR": "192.168.1.50"},
+        )
+        assert remote.status_code == 403
+    assert bridge.calls == []
+
+    print("✓ The bridge refuses every request from another device")
+
     bridged = client.get(
         "/players/nuvio/bridge/stream/movie/tt123.json?extra=1"
     )
     assert bridged.status_code == 200
     assert bridged.get_json() == {"streams": []}
+    assert bridged.mimetype == "application/json"
     assert bridge.calls == [
         ("stream/movie/tt123.json", "extra=1")
     ]
     assert bridged.headers["Cache-Control"] == "no-store, max-age=0"
     assert bridged.headers["X-Content-Type-Options"] == "nosniff"
+
+    ipv6_local = client.get(
+        "/players/nuvio/bridge/manifest.json",
+        environ_base={"REMOTE_ADDR": "::1"},
+    )
+    assert ipv6_local.status_code == 200
+
+    print("✓ Nuvio on this PC still reaches the bridge")
+
+    # Whatever AIOStreams labels its response, StreamGaffer's own
+    # origin only ever serves it as JSON.
+    bridge.upstream_content_type = "text/html; charset=utf-8"
+    relabelled = client.get(
+        "/players/nuvio/bridge/manifest.json"
+    )
+    assert relabelled.status_code == 200
+    assert relabelled.mimetype == "application/json"
+    assert "html" not in relabelled.headers["Content-Type"]
+    assert relabelled.headers["X-Content-Type-Options"] == "nosniff"
+    bridge.upstream_content_type = "application/json"
+
+    print("✓ Bridge responses are always served as JSON")
 
     bridge.fail = True
     unavailable = client.get(

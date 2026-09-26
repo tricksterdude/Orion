@@ -3232,6 +3232,15 @@ def nuvio_bridge_enable_route():
 @home.get("/players/nuvio/bridge/<path:subpath>")
 def nuvio_bridge_route(subpath):
 
+    # Every request through this bridge is sent upstream carrying the
+    # user's own AIOStreams login (uuid + encrypted password), so the
+    # answers are streams backed by their own debrid account. Nuvio
+    # Desktop runs on this same PC and always reaches it at 127.0.0.1
+    # (see NuvioAIOStreamsBridge.manifest_url), so - like the tray
+    # routes - it is never offered to other devices, even when
+    # network access for Setup has been switched on.
+    _require_loopback_request()
+
     try:
         result = nuvio_bridge.fetch(
             subpath,
@@ -3248,10 +3257,14 @@ def nuvio_bridge_route(subpath):
             503,
         )
     else:
+        # Always JSON, whatever AIOStreams itself labelled it: this
+        # bridge only ever carries Stremio addon JSON, and passing an
+        # upstream type through could let other content render as a
+        # page on StreamGaffer's own local origin.
         response = Response(
             result.body,
             status=result.status_code,
-            content_type=result.content_type,
+            content_type="application/json",
         )
 
     response.headers["Cache-Control"] = (
