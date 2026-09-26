@@ -1,11 +1,14 @@
-import ipaddress
-import re
 import socket
 from urllib.parse import urlsplit
 
 import requests
 
 from app.local_configuration import local_configuration
+from app.network_address import (
+    PUBLIC_HOST,
+    host_address_problem,
+    is_local_network_url,
+)
 from app.media_server_identity import identify_media_server
 from app.secure_settings import SecureSettingsError, SecureSettingsStore
 
@@ -21,10 +24,6 @@ class JellyfinController:
     DEVICE_NAME = "StreamGaffer"
     DEVICE_ID = "orion-home-cinema"
     CLIENT_VERSION = "1.0"
-    HOST_PATTERN = re.compile(
-        r"^(?=.{1,253}$)(?!-)(?:[A-Za-z0-9-]{1,63}\.)*"
-        r"[A-Za-z0-9][A-Za-z0-9-]{0,62}$"
-    )
 
     # Jellyfin is a shared household server by design - /Sessions
     # returns every connected client, not just the one running on
@@ -65,7 +64,7 @@ class JellyfinController:
         return name
 
     @classmethod
-    def validate_host(cls, value):
+    def validate_host(cls, value, resolve=True):
 
         raw = str(value or "").strip()
 
@@ -95,27 +94,25 @@ class JellyfinController:
                 "192.168.1.50:8096."
             )
 
-        hostname = parsed.hostname
+        # A host name is resolved and checked too, not just a
+        # literal IP, so a name pointing at an internet server can't
+        # be used to send the stored key or password off the local
+        # network.
+        problem = host_address_problem(
+            parsed.hostname,
+            resolve=resolve,
+        )
 
-        try:
-            address = ipaddress.ip_address(hostname)
+        if problem == PUBLIC_HOST:
+            raise JellyfinConfigurationError(
+                "The Jellyfin server must use a local network "
+                "address."
+            )
 
-            if not (
-                address.is_private
-                or address.is_loopback
-                or address.is_link_local
-            ):
-                raise JellyfinConfigurationError(
-                    "The Jellyfin server must use a local network "
-                    "address."
-                )
-
-        except ValueError:
-
-            if not cls.HOST_PATTERN.fullmatch(hostname):
-                raise JellyfinConfigurationError(
-                    "Enter a valid Jellyfin server address."
-                )
+        if problem is not None:
+            raise JellyfinConfigurationError(
+                "Enter a valid Jellyfin server address."
+            )
 
         return raw
 
@@ -237,7 +234,10 @@ class JellyfinController:
 
         base_url = self._base_url()
 
-        if not base_url:
+        # Re-checked right before the stored key or password is sent:
+        # a saved host name may since have been re-pointed at an
+        # internet address.
+        if not base_url or not is_local_network_url(base_url):
             return None
 
         try:
