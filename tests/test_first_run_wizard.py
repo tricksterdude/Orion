@@ -323,10 +323,14 @@ try:
     assert 'name="receiver_power_control"' in page
     assert 'name="receiver_input_control"' in page
     assert 'name="receiver_unmute_control"' in page
+    assert "never changes anything on it" in page
+    assert "a manual change you make" in page
+    assert "is always respected" in page
     print(
         "✓ The wizard offers HDR and AVR coordination/actions, not just "
         "the connection fields"
     )
+    print("✓ ...and explains what each one actually does")
 
     denied = client.post("/first-run/finish", data={"token": "wrong"})
     assert denied.status_code == 403

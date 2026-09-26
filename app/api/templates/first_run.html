@@ -829,6 +829,13 @@
                                 {% if profile and profile.media.audio.receiver_control == 'automatic' %}selected{% endif %}
                             >Automatic — prepare and restore safely</option>
                         </select>
+                        <p class="hint">
+                            "Observe only" just reads the receiver's status - StreamGaffer
+                            never changes anything on it. "Automatic" additionally lets
+                            StreamGaffer make the specific changes you allow below (power,
+                            input, mute) when playback starts, and safely restore them
+                            afterwards.
+                        </p>
 
                         <label>Allowed automatic actions</label>
                         <div class="tile-list" id="receiver-actions">
@@ -863,6 +870,13 @@
                                 >
                             </label>
                         </div>
+                        <p class="hint">
+                            Only takes effect with Automatic selected above. Each one
+                            checked here is only ever changed when a film starts and
+                            safely put back afterwards - a manual change you make
+                            yourself during playback is always respected, and volume
+                            and listening mode are never touched.
+                        </p>
                         <p class="hint" id="receiver-actions-unsupported-hint" hidden>
                             The selected receiver doesn't support every action above;
                             unsupported ones are hidden.
