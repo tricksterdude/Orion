@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 from app.receivers.anthem import AnthemReceiver
+from app.receivers.arcam import ArcamReceiver
 from app.receivers.base import (
     ReceiverConfigurationError,
     ReceiverControlError,
@@ -707,6 +708,181 @@ assert any(
 )
 
 print("✓ Anthem is offered as a receiver family too")
+
+
+# _pack() builds the command-shaped frame (STR Zn Cc Dl Data ETR) this
+# adapter actually sends - it has no answer-code byte, so it can't be
+# reused to fabricate a fake reply. Real replies carry an extra Ac
+# byte (STR Zn Cc Ac Dl Data ETR), so tests build those directly here.
+def _arcam_reply(cc, data, ac=ArcamReceiver.AC_STATUS_UPDATE):
+
+    return (
+        ArcamReceiver.STR
+        + bytes([ArcamReceiver.ZONE, cc, ac, len(data)])
+        + data
+        + ArcamReceiver.ETR
+    )
+
+
+arcam_response = b"".join(
+    _arcam_reply(cc, bytes([value]))
+    for cc, value in (
+        (ArcamReceiver.CC_POWER, 0x01),
+        (ArcamReceiver.CC_VOLUME, 0x32),
+        (ArcamReceiver.CC_MUTE, 0x01),
+        (ArcamReceiver.CC_SOURCE, 0x08),
+    )
+)
+arcam_connection = FakeConnection(arcam_response)
+arcam_addresses = []
+
+
+def arcam_connect(address, timeout):
+
+    arcam_addresses.append((address, timeout))
+    return arcam_connection
+
+
+arcam_receiver = ArcamReceiver(
+    "192.168.1.110",
+    connection_factory=arcam_connect,
+)
+arcam_status = arcam_receiver.status()
+
+assert arcam_addresses == [(("192.168.1.110", 50000), 0.75)]
+assert arcam_connection.sent == [
+    ArcamReceiver._pack(cc, bytes([0xF0]))
+    for cc in (
+        ArcamReceiver.CC_POWER,
+        ArcamReceiver.CC_VOLUME,
+        ArcamReceiver.CC_MUTE,
+        ArcamReceiver.CC_SOURCE,
+    )
+]
+assert arcam_status.available is True
+assert arcam_status.power == "on"
+assert arcam_status.selected_input == "08"
+assert arcam_status.volume_db == 0x32
+# Arcam's MUTE byte is inverted (0x00=muted, 0x01=unmuted) - the fake
+# reply above used 0x01, so the receiver should read back unmuted.
+assert arcam_status.muted is False
+assert arcam_status.capabilities.control is True
+assert arcam_status.capabilities.mute is False
+
+print("✓ Arcam status read through the documented binary AVR protocol")
+
+arcam_receiver.set_power(True)
+arcam_receiver.select_input("0a")
+
+assert arcam_connection.sent[-2:] == [
+    ArcamReceiver._pack(
+        ArcamReceiver.CC_SIMULATE_RC5,
+        ArcamReceiver.RC5_POWER_ON,
+    ),
+    ArcamReceiver._pack(ArcamReceiver.CC_SOURCE, bytes([0x0A])),
+]
+
+try:
+    arcam_receiver.select_input("not-a-code")
+    raise AssertionError("Unsafe receiver input was accepted")
+except ReceiverConfigurationError:
+    pass
+
+try:
+    arcam_receiver.set_power("yes")
+    raise AssertionError("Invalid receiver power request was accepted")
+except ReceiverControlError:
+    pass
+
+print(
+    "✓ Arcam control commands accept a raw hex input code and reject "
+    "anything else, and power uses the documented stable RC5 code"
+)
+
+# Arcam's command frames (STR Zn Cc Dl Data ETR) and response frames
+# (STR Zn Cc Ac Dl Data ETR) have different byte layouts, so even if a
+# query were echoed back unanswered (not something Arcam's own spec
+# documents happening, unlike Onkyo/Yamaha's plain-text echoes), the
+# declared length byte would be read from the wrong offset and the
+# frame could never line up as a plausible status reply. The practical
+# risk this protocol does have is TCP splitting one frame across two
+# reads - this checks that a response frame arriving in two pieces is
+# still assembled and read correctly rather than lost or misread.
+power_reply = _arcam_reply(ArcamReceiver.CC_POWER, bytes([0x01]))
+arcam_split_connection = ChunkedConnection(
+    [
+        power_reply[:3],
+        power_reply[3:]
+        + _arcam_reply(ArcamReceiver.CC_VOLUME, bytes([0x20]))
+        + _arcam_reply(ArcamReceiver.CC_MUTE, bytes([0x00]))
+        + _arcam_reply(ArcamReceiver.CC_SOURCE, bytes([0x05])),
+    ]
+)
+arcam_split_receiver = ArcamReceiver(
+    "192.168.1.110",
+    connection_factory=lambda address, timeout: arcam_split_connection,
+)
+arcam_split_status = arcam_split_receiver.status()
+
+assert arcam_split_status.power == "on"
+assert arcam_split_status.selected_input == "05"
+assert arcam_split_status.muted is True
+
+print("✓ An Arcam response frame split across two TCP reads is still assembled correctly")
+
+for invalid_host in (
+    "",
+    "http://receiver.local",
+    "receiver.local/path",
+    "bad host",
+    "example.com",
+    "8.8.8.8",
+):
+
+    try:
+
+        ArcamReceiver(invalid_host)
+
+    except ReceiverConfigurationError:
+
+        pass
+
+    else:
+
+        raise AssertionError(
+            f"Invalid Arcam receiver host accepted: {invalid_host}"
+        )
+
+
+def arcam_unavailable(address, timeout):
+
+    raise OSError("Receiver offline")
+
+
+try:
+
+    ArcamReceiver(
+        "192.168.1.110",
+        connection_factory=arcam_unavailable,
+    ).status()
+
+except ReceiverUnavailableError as error:
+
+    assert "read-only status request" in str(error)
+
+else:
+
+    raise AssertionError("An offline Arcam receiver did not fail safely")
+
+print("✓ Unsafe Arcam receiver addresses rejected")
+print("✓ Arcam network failures remain harmless")
+
+assert any(
+    option["id"] == "arcam"
+    for option in ReceiverManager.options()
+)
+
+print("✓ Arcam is offered as a receiver family too")
 
 
 for invalid_host in (
