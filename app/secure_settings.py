@@ -21,6 +21,7 @@ class SecureSettingsStore:
     ANDROID_TV_CLIENT_CREDENTIALS = "android_tv.client_credentials"
     SAMSUNG_TIZEN_TOKEN = "samsung_tizen.token"
     ROKU_CONFIRMED = "roku.confirmed"
+    VIZIO_AUTH_TOKEN = "vizio_smartcast.auth_token"
     JELLYFIN_API_KEY = "jellyfin.api_key"
     EMBY_API_KEY = "emby.api_key"
     PLEX_TOKEN = "plex.token"
@@ -51,6 +52,10 @@ class SecureSettingsStore:
     # fixed, non-secret marker written once a connectivity check has
     # confirmed a real Roku TV answers at the configured address.
     ROKU_CONFIRMED_PATTERN = re.compile(r"^confirmed$")
+    # Vizio's SmartCast AUTH_TOKEN has no published fixed format -
+    # loosely bound (like Plex's token) to reject obvious garbage
+    # rather than matched against an exact shape.
+    VIZIO_AUTH_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
     JELLYFIN_KEY_PATTERN = re.compile(
         r"^[0-9a-f]{32}$",
         re.IGNORECASE,
@@ -79,6 +84,7 @@ class SecureSettingsStore:
         ANDROID_TV_CLIENT_CREDENTIALS,
         SAMSUNG_TIZEN_TOKEN,
         ROKU_CONFIRMED,
+        VIZIO_AUTH_TOKEN,
         JELLYFIN_API_KEY,
         EMBY_API_KEY,
         PLEX_TOKEN,
@@ -164,6 +170,14 @@ class SecureSettingsStore:
         ):
             raise SecureSettingsError(
                 "The Roku television pairing marker is invalid."
+            )
+
+        if (
+            key == cls.VIZIO_AUTH_TOKEN
+            and not cls.VIZIO_AUTH_TOKEN_PATTERN.fullmatch(value)
+        ):
+            raise SecureSettingsError(
+                "The Vizio television pairing token is invalid."
             )
 
         if (

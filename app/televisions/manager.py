@@ -9,6 +9,7 @@ from app.televisions.base import (
 from app.televisions.lg_webos import LGWebOSTelevision
 from app.televisions.roku import RokuTelevision
 from app.televisions.samsung_tizen import SamsungTizenTelevision
+from app.televisions.vizio import VizioSmartCastTelevision
 
 
 class TelevisionManager:
@@ -18,6 +19,7 @@ class TelevisionManager:
         AndroidTVTelevision.adapter_id: AndroidTVTelevision,
         SamsungTizenTelevision.adapter_id: SamsungTizenTelevision,
         RokuTelevision.adapter_id: RokuTelevision,
+        VizioSmartCastTelevision.adapter_id: VizioSmartCastTelevision,
     }
 
     def __init__(
