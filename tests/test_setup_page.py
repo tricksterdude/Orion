@@ -733,6 +733,33 @@ try:
         "The restart button should sit right next to Save changes, "
         "not at the top of the page"
     )
+    save_button_index = updated_page_html.index(
+        'id="setup-save-button"'
+    )
+    assert "hidden" in updated_page_html[
+        save_button_index:save_button_index + 80
+    ], "Save changes should start hidden right after a successful save"
+    assert 'data-auto-dismiss' not in updated_page_html, (
+        "A plain save confirmation should not auto-dismiss - only the "
+        "post-restart confirmation should"
+    )
+
+    restarted_page = client.get(
+        "/setup?setup_status=restarted&setup_message=Settings+confirmed."
+    ).get_data(as_text=True)
+    assert 'data-auto-dismiss="true"' in restarted_page
+    assert "Settings confirmed." in restarted_page
+    assert 'id="restart-orion-button-bottom"' not in restarted_page
+    save_hidden_index = restarted_page.index('id="setup-save-button"')
+    assert "hidden" not in restarted_page[
+        save_hidden_index:save_hidden_index + 80
+    ], "Save changes should be visible again on a plain page load"
+
+    print(
+        "✓ Save changes hides itself right after saving and the "
+        "post-restart confirmation auto-dismisses, without bringing "
+        "the restart button back"
+    )
 
     second_data = dict(setup_data)
     second_data["display_name"] = "Office monitor"

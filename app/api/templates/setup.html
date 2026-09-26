@@ -555,8 +555,10 @@
 
         {% if result %}
             <div
-                class="notice {% if result.status in ('updated', 'opened', 'pairing_code') %}notice-success{% else %}notice-error{% endif %}"
+                id="setup-notice"
+                class="notice {% if result.status in ('updated', 'restarted', 'opened', 'pairing_code') %}notice-success{% else %}notice-error{% endif %}"
                 role="status"
+                {% if result.status == 'restarted' %}data-auto-dismiss="true"{% endif %}
             >
                 <span id="setup-result-message">{{ result.message }}</span>
             </div>
@@ -2195,7 +2197,12 @@
                 </details>
 
                 <div class="actions">
-                    <button class="button" type="submit">
+                    <button
+                        class="button"
+                        type="submit"
+                        id="setup-save-button"
+                        {% if result and result.status == 'updated' %}hidden{% endif %}
+                    >
                         {% if onboarding and not onboarding.completed %}
                             Confirm setup
                         {% else %}
@@ -2500,12 +2507,45 @@
 
         // After a save, the button sits next to "Save changes" at the
         // bottom of the page - a plain page reload would otherwise land
-        // back at the top, undoing the point of moving it down here.
+        // back at the top, undoing the point of moving it down here. Any
+        // other load (a fresh visit, or landing back here after a
+        // restart) should sit at the top as normal - explicit either way,
+        // since a returning WebView2 tab can otherwise keep whatever
+        // scroll position it last had for this exact URL.
         if (restartButtons.length > 0) {
             restartButtons[0].scrollIntoView({
                 behavior: "instant",
                 block: "center",
             });
+        } else {
+            window.scrollTo(0, 0);
+        }
+
+        const setupNotice = document.getElementById("setup-notice");
+
+        if (setupNotice && setupNotice.dataset.autoDismiss === "true") {
+            window.setTimeout(() => {
+                setupNotice.style.transition = "opacity 0.4s ease";
+                setupNotice.style.opacity = "0";
+                window.setTimeout(() => setupNotice.remove(), 400);
+            }, 3000);
+        }
+
+        const setupSaveButton = document.getElementById(
+            "setup-save-button"
+        );
+        const setupForm = setupSaveButton
+            ? setupSaveButton.closest("form")
+            : null;
+
+        if (setupSaveButton && setupForm && setupSaveButton.hidden) {
+            const revealSaveButton = () => {
+                setupSaveButton.hidden = false;
+                setupForm.removeEventListener("input", revealSaveButton);
+                setupForm.removeEventListener("change", revealSaveButton);
+            };
+            setupForm.addEventListener("input", revealSaveButton);
+            setupForm.addEventListener("change", revealSaveButton);
         }
 
         restartButtons.forEach((restartButton) => {
@@ -2550,7 +2590,11 @@
                     const instanceUrl = (
                         "{{ url_for('home.runtime_instance_route') }}"
                     );
-                    const setupUrl = "{{ url_for('home.setup_route') }}";
+                    const setupUrl = (
+                        "{{ url_for('home.setup_route') }}"
+                        + "?setup_status=restarted&setup_message="
+                        + encodeURIComponent("Settings confirmed.")
+                    );
                     const deadline = Date.now() + 20000;
 
                     while (Date.now() < deadline) {
