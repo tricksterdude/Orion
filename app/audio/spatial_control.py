@@ -605,7 +605,7 @@ class SpatialAudioController:
 
             return False
 
-    def begin(self, request):
+    def begin(self, request, release_plain=False):
 
         target = self.target_for(request)
 
@@ -708,6 +708,21 @@ class SpatialAudioController:
                 target = self._normalise_guid(target)
 
                 if current == target:
+
+                    if release_plain:
+
+                        return {
+                            "status": "current",
+                            "changed": True,
+                            "target_guid": target,
+                            "device_name": endpoint.get("name"),
+                            "message": (
+                                "A different audio track in the same "
+                                "title needed the HDMI audio link "
+                                "refreshed, even though the Windows sound "
+                                "format stayed the same."
+                            ),
+                        }
 
                     return {
                         "status": "current",
@@ -919,7 +934,7 @@ class SpatialAudioController:
     def transition(self, request, release_plain=False):
 
         if not self.checkpoint_path.exists():
-            return self.begin(request)
+            return self.begin(request, release_plain=release_plain)
 
         target = self.target_for(request)
 
@@ -1033,6 +1048,19 @@ class SpatialAudioController:
                 target = self._normalise_guid(target)
 
                 if current == target:
+                    if release_plain:
+                        return {
+                            "status": "current",
+                            "changed": True,
+                            "target_guid": target,
+                            "device_name": endpoint.get("name"),
+                            "message": (
+                                "A different audio track in the same title "
+                                "needed the HDMI audio link refreshed, even "
+                                "though the Windows sound format stayed the "
+                                "same."
+                            ),
+                        }
                     return {
                         "status": "current",
                         "changed": False,

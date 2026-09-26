@@ -162,6 +162,38 @@ with TemporaryDirectory() as directory:
 
     print("✓ Guided mode and already-correct formats remain unchanged")
 
+    same_target_tools = FakeTools(DOLBY)
+    same_target_controller = SpatialAudioController(
+        configuration=FakeConfiguration(),
+        tools=same_target_tools,
+        checkpoint_path=checkpoint,
+    )
+    same_track = same_target_controller.transition(
+        SimpleNamespace(
+            audio_codec="Dolby Digital Plus",
+            immersive_audio="Dolby Atmos",
+        ),
+        release_plain=True,
+    )
+    assert same_track["status"] == "current"
+    assert same_track["changed"] is True
+    assert same_target_tools.changes == []
+
+    unchanged_track = same_target_controller.transition(
+        SimpleNamespace(
+            audio_codec="Dolby TrueHD",
+            immersive_audio="Dolby Atmos",
+        ),
+        release_plain=False,
+    )
+    assert unchanged_track["status"] == "current"
+    assert unchanged_track["changed"] is False
+
+    print(
+        "✓ A different track mapping to the same Windows sound format "
+        "still refreshes the HDMI audio link"
+    )
+
     for codec in (
         "DTS",
         "DTS-HD",
