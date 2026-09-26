@@ -503,7 +503,9 @@
                             <option value="streamgaffer" {% if not profile or profile.media.playback.emby_display_control|default('streamgaffer') == 'streamgaffer' %}selected{% endif %}>StreamGaffer (default)</option>
                             <option value="emby" {% if profile and profile.media.playback.emby_display_control|default('streamgaffer') == 'emby' %}selected{% endif %}>Emby</option>
                         </select>
-                        <p class="hint">In the Emby desktop app, open Settings → Display Control for the screen you use. Turn Emby's automatic refresh switching off when StreamGaffer is selected here, or on when Emby is selected. Automatic HDR is separate; this choice does not control it. The published Emby server session API does not expose these per-screen app settings.</p>
+                        <p class="hint">In the Emby desktop app, open Settings → Display Control for the screen you use. Turn Emby's automatic refresh switching off when StreamGaffer is selected here, or on when Emby is selected.</p>
+                        <p class="hint">Automatic HDR is separate; this choice does not control it.</p>
+                        <p class="hint">The published Emby server session API does not expose these per-screen app settings.</p>
                         <p class="hint">
                             Emby and Jellyfin both use port 8096 unless you change one. If both
                             run on this PC, give Emby its own port (for example 8097) and use
@@ -560,7 +562,10 @@
                         >
                         <p class="hint">
                             Like Kodi, VLC is a single-user local player, not a shared
-                            server. Start VLC with its web interface turned on and a
+                            server.
+                        </p>
+                        <p class="hint">
+                            Start VLC with its web interface turned on and a
                             password set (Tools &rarr; Preferences &rarr; Interface,
                             "Web"), then save the matching password on the Settings
                             page after finishing setup.
@@ -608,7 +613,10 @@
                             For MPC-BE, enable View &rarr; Options &rarr;
                             Webinterface &rarr; "Listen on Port" and use a
                             different port than MPC-HC if both run on this
-                            PC. <strong>Known limitation:</strong> MPC-BE
+                            PC.
+                        </p>
+                        <p class="hint">
+                            <strong>Known limitation:</strong> MPC-BE
                             never reports which audio track is selected -
                             worse than VLC on that point - so a mid-file
                             track switch is invisible to StreamGaffer.
@@ -638,9 +646,12 @@
                         <p class="hint">
                             <strong>PotPlayer is experimental and Windows-only.</strong>
                             It supports only the verified 26.08.19 build, one
-                            non-elevated instance, and a real local file. Its
-                            unofficial getter protocol cannot identify a changed
-                            audio track, so StreamGaffer reports the default track.
+                            non-elevated instance, and a real local file.
+                        </p>
+                        <p class="hint">
+                            Its unofficial getter protocol cannot identify a
+                            changed audio track, so StreamGaffer reports the
+                            default track.
                         </p>
                         <label class="tile">
                             <span class="tile-copy">
@@ -763,9 +774,11 @@
                             StreamGaffer will try to pair the television and connect to the
                             receiver as soon as you finish. If a television is selected above,
                             it will show its own on-screen prompt asking you to approve
-                            StreamGaffer - accept it there. Automatic AVR actions such as
-                            power or input control stay off by default and can be turned on
-                            later from Setup.
+                            StreamGaffer - accept it there.
+                        </p>
+                        <p class="hint">
+                            Automatic AVR actions such as power or input control stay off by
+                            default and can be turned on later from Setup.
                         </p>
 
                         <label for="spatial-control">Dolby Atmos / DTS:X switching</label>
