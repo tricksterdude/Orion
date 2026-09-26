@@ -719,6 +719,17 @@
                                 </label>
                             {% endfor %}
                         </div>
+                        <label class="tile">
+                            <span class="tile-copy">
+                                <strong>HDR-capable display</strong>
+                                <span>Turn this on if the screen above can show HDR.</span>
+                            </span>
+                            <input
+                                type="checkbox"
+                                name="hdr"
+                                {% if profile and profile.media.display.hdr %}checked{% endif %}
+                            >
+                        </label>
                         <div class="actions">
                             <button type="button" class="button-secondary button" data-back>Back</button>
                             <button type="button" class="button" data-next>Continue</button>
@@ -807,13 +818,61 @@
                             default output.
                         </p>
 
+                        <label for="receiver-control">AVR coordination</label>
+                        <select id="receiver-control" name="receiver_control">
+                            <option
+                                value="observe"
+                                {% if not profile or profile.media.audio.receiver_control != 'automatic' %}selected{% endif %}
+                            >Observe only — never change the AVR</option>
+                            <option
+                                value="automatic"
+                                {% if profile and profile.media.audio.receiver_control == 'automatic' %}selected{% endif %}
+                            >Automatic — prepare and restore safely</option>
+                        </select>
+
+                        <label>Allowed automatic actions</label>
+                        <div class="tile-list" id="receiver-actions">
+                            <label class="tile" data-capability="power">
+                                <span class="tile-copy">
+                                    <strong>Power on for playback</strong>
+                                </span>
+                                <input
+                                    type="checkbox"
+                                    name="receiver_power_control"
+                                    {% if profile and profile.media.audio.receiver_power_control %}checked{% endif %}
+                                >
+                            </label>
+                            <label class="tile" data-capability="selected_input">
+                                <span class="tile-copy">
+                                    <strong>Select the cinema input</strong>
+                                </span>
+                                <input
+                                    type="checkbox"
+                                    name="receiver_input_control"
+                                    {% if profile and profile.media.audio.receiver_input_control %}checked{% endif %}
+                                >
+                            </label>
+                            <label class="tile" data-capability="mute">
+                                <span class="tile-copy">
+                                    <strong>Unmute for playback</strong>
+                                </span>
+                                <input
+                                    type="checkbox"
+                                    name="receiver_unmute_control"
+                                    {% if profile and profile.media.audio.receiver_unmute_control %}checked{% endif %}
+                                >
+                            </label>
+                        </div>
+                        <p class="hint" id="receiver-actions-unsupported-hint" hidden>
+                            The selected receiver doesn't support every action above;
+                            unsupported ones are hidden.
+                        </p>
+
                         <p class="hint">
                             StreamGaffer will try to pair the television and connect to the
                             receiver as soon as you finish. If a television is selected above,
                             it will show its own on-screen prompt asking you to approve
-                            StreamGaffer - accept it there. Automatic AVR actions such as
-                            power or input control stay off by default and can be turned on
-                            later from Setup.
+                            StreamGaffer - accept it there.
                         </p>
 
                         <label for="spatial-control">Dolby Atmos / DTS:X switching</label>
@@ -1001,6 +1060,45 @@ recheckButton.disabled = false;
                 const inputStatus = document.getElementById("receiver-input-status");
                 const receiverAdapter = document.getElementById("receiver-adapter");
                 const receiverHost = document.getElementById("receiver-host");
+
+                const receiverCapabilities = {{ receiver_adapters | tojson }}.reduce(
+                    (map, adapter) => {
+                        map[adapter.id] = adapter.capabilities;
+                        return map;
+                    },
+                    {}
+                );
+
+                function updateReceiverActionVisibility() {
+                    const capabilities = receiverCapabilities[receiverAdapter.value] || null;
+                    let anyHidden = false;
+
+                    document.querySelectorAll(
+                        "#receiver-actions [data-capability]"
+                    ).forEach((row) => {
+                        const key = row.dataset.capability;
+                        const supported = (
+                            !capabilities || capabilities[key] !== false
+                        );
+
+                        row.hidden = !supported;
+
+                        if (!supported) {
+                            row.querySelector("input").checked = false;
+                            anyHidden = true;
+                        }
+                    });
+
+                    document.getElementById(
+                        "receiver-actions-unsupported-hint"
+                    ).hidden = !anyHidden;
+                }
+
+                receiverAdapter.addEventListener(
+                    "change",
+                    updateReceiverActionVisibility
+                );
+                updateReceiverActionVisibility();
 
                 if (inputDetectButton) {
                     inputDetectButton.addEventListener("click", async () => {

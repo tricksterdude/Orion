@@ -1174,6 +1174,9 @@ def first_run_finish_route():
         # collide with _media()'s active-profile-must-match check.
         current["media"]["active_display_profile_id"] = ""
 
+    current["media"]["display"]["hdr"] = (
+        request.form.get("hdr") == "on"
+    )
     current["media"]["display"]["television_adapter"] = (
         request.form.get("television_adapter", "none")
     )
@@ -1191,6 +1194,18 @@ def first_run_finish_route():
     )
     current["media"]["audio"]["receiver"] = (
         request.form.get("receiver", "")
+    )
+    current["media"]["audio"]["receiver_control"] = (
+        request.form.get("receiver_control", "observe")
+    )
+    current["media"]["audio"]["receiver_power_control"] = (
+        request.form.get("receiver_power_control") == "on"
+    )
+    current["media"]["audio"]["receiver_input_control"] = (
+        request.form.get("receiver_input_control") == "on"
+    )
+    current["media"]["audio"]["receiver_unmute_control"] = (
+        request.form.get("receiver_unmute_control") == "on"
     )
     current["media"]["audio"]["spatial_control"] = (
         request.form.get("spatial_control", "guided")
