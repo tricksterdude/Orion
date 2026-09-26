@@ -2208,7 +2208,7 @@
                             id="restart-orion-button-bottom"
                             class="button restart-orion-button"
                         >
-                            Restart StreamGaffer now
+                            Restart
                         </button>
                     {% endif %}
                     <span class="hint">
@@ -2498,6 +2498,16 @@
             ".restart-orion-button"
         );
 
+        // After a save, the button sits next to "Save changes" at the
+        // bottom of the page - a plain page reload would otherwise land
+        // back at the top, undoing the point of moving it down here.
+        if (restartButtons.length > 0) {
+            restartButtons[0].scrollIntoView({
+                behavior: "instant",
+                block: "center",
+            });
+        }
+
         restartButtons.forEach((restartButton) => {
             restartButton.addEventListener("click", async () => {
                 restartButtons.forEach((button) => {
@@ -2585,9 +2595,7 @@
                     );
                     restartButtons.forEach((button) => {
                         button.disabled = false;
-                        button.textContent = (
-                            "Restart StreamGaffer now"
-                        );
+                        button.textContent = "Restart";
                     });
                     return;
                 }
