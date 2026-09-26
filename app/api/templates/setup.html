@@ -410,7 +410,8 @@
             background: rgba(5, 10, 19, 0.25);
         }
 
-        .advanced.error-highlight {
+        .advanced.error-highlight,
+        .panel.error-highlight {
             border-color: var(--red);
             box-shadow: 0 0 0 1px var(--red);
         }
@@ -2597,7 +2598,9 @@
         if (setupNotice && setupNotice.dataset.errorSection) {
             const targetKey = setupNotice.dataset.errorSection.trim();
 
-            document.querySelectorAll("details.advanced").forEach(
+            document.querySelectorAll(
+                "details.advanced, details.panel"
+            ).forEach(
                 (details) => {
                     const key = detailsKey(details);
 

@@ -720,6 +720,25 @@ try:
         "so the page can open and highlight it"
     )
 
+    # "Display" is a top-level <details class="panel"> section (identified
+    # by its <h2>), not a nested <details class="advanced"> one like the
+    # AVR example above - proves the same data-error-section plumbing
+    # carries a panel-level section name through just as well.
+    panel_error_section_page = client.get(
+        "/setup?setup_status=failed"
+        "&setup_message=The+selected+display+profile+could+not+be+found."
+        "&setup_section=Display"
+    ).get_data(as_text=True)
+
+    assert (
+        'data-error-section="Display"' in panel_error_section_page
+    )
+
+    print(
+        "✓ A panel-level section (Display) is passed through the same "
+        "way as a nested advanced section"
+    )
+
     # The rejected save still parsed the rest of the form successfully -
     # everything the user typed elsewhere on the page must survive the
     # re-render, not just fall back to the last-saved profile.

@@ -124,13 +124,14 @@ class SetupProfileManager:
         )
 
     @staticmethod
-    def _text(value, label, maximum=80):
+    def _text(value, label, maximum=80, section=None):
 
         result = str(value or "").strip()
 
         if not result:
             raise SetupProfileError(
-                f"{label} is required."
+                f"{label} is required.",
+                section=section,
             )
 
         if len(result) > maximum or any(
@@ -138,24 +139,27 @@ class SetupProfileManager:
             for character in result
         ):
             raise SetupProfileError(
-                f"{label} is invalid."
+                f"{label} is invalid.",
+                section=section,
             )
 
         return result
 
     @staticmethod
-    def _number(value, label, minimum, maximum):
+    def _number(value, label, minimum, maximum, section=None):
 
         try:
             result = float(value)
         except (TypeError, ValueError):
             raise SetupProfileError(
-                f"{label} is invalid."
+                f"{label} is invalid.",
+                section=section,
             )
 
         if not minimum <= result <= maximum:
             raise SetupProfileError(
-                f"{label} is outside the supported range."
+                f"{label} is outside the supported range.",
+                section=section,
             )
 
         return int(result) if result.is_integer() else result
@@ -165,13 +169,15 @@ class SetupProfileManager:
 
         if not isinstance(display, dict):
             raise SetupProfileError(
-                "The display profile is invalid."
+                "The display profile is invalid.",
+                section="Display",
             )
 
         resolution = cls._text(
             display.get("resolution"),
             "Display resolution",
             maximum=20,
+            section="Display",
         )
         match = cls.RESOLUTION_PATTERN.fullmatch(
             resolution
@@ -182,14 +188,16 @@ class SetupProfileManager:
             for dimension in match.groups()
         ):
             raise SetupProfileError(
-                "Display resolution must look like 3840x2160."
+                "Display resolution must look like 3840x2160.",
+                section="Display",
             )
 
         hdr = display.get("hdr")
 
         if not isinstance(hdr, bool):
             raise SetupProfileError(
-                "The display profile contains an invalid HDR switch."
+                "The display profile contains an invalid HDR switch.",
+                section="Display",
             )
 
         try:
@@ -200,7 +208,10 @@ class SetupProfileManager:
                 )
             )
         except TelevisionConfigurationError as error:
-            raise SetupProfileError(str(error))
+            raise SetupProfileError(
+                str(error),
+                section="Read-only television monitoring",
+            )
 
         monitor_id = str(
             display.get("monitor_id") or ""
@@ -208,19 +219,22 @@ class SetupProfileManager:
 
         if not cls.MONITOR_ID_PATTERN.fullmatch(monitor_id):
             raise SetupProfileError(
-                "The selected display could not be recognised."
+                "The selected display could not be recognised.",
+                section="Display",
             )
 
         return {
             "name": cls._text(
                 display.get("name"),
                 "Display name",
+                section="Display",
             ),
             "desktop_refresh_rate": cls._number(
                 display.get("desktop_refresh_rate"),
                 "Desktop refresh rate",
                 20,
                 360,
+                section="Display",
             ),
             "hdr": hdr,
             "resolution": resolution,
@@ -237,12 +251,14 @@ class SetupProfileManager:
 
         if not isinstance(profiles, list):
             raise SetupProfileError(
-                "The saved display profiles are invalid."
+                "The saved display profiles are invalid.",
+                section="Display",
             )
 
         if len(profiles) > cls.MAX_DISPLAY_PROFILES:
             raise SetupProfileError(
-                "StreamGaffer supports up to 16 saved display profiles."
+                "StreamGaffer supports up to 16 saved display profiles.",
+                section="Display",
             )
 
         validated = []
@@ -252,7 +268,8 @@ class SetupProfileManager:
         for profile in profiles:
             if not isinstance(profile, dict):
                 raise SetupProfileError(
-                    "A saved display profile is invalid."
+                    "A saved display profile is invalid.",
+                    section="Display",
                 )
 
             identifier = str(
@@ -263,7 +280,8 @@ class SetupProfileManager:
                 identifier
             ):
                 raise SetupProfileError(
-                    "A saved display profile identifier is invalid."
+                    "A saved display profile identifier is invalid.",
+                    section="Display",
                 )
 
             display = cls._display(profile)
@@ -272,12 +290,14 @@ class SetupProfileManager:
 
             if identifier_key in identifiers:
                 raise SetupProfileError(
-                    "The profile contains a duplicate display profile."
+                    "The profile contains a duplicate display profile.",
+                    section="Display",
                 )
 
             if name_key in names:
                 raise SetupProfileError(
-                    "Saved display profile names must be unique."
+                    "Saved display profile names must be unique.",
+                    section="Display",
                 )
 
             identifiers.add(identifier_key)
@@ -346,21 +366,25 @@ class SetupProfileManager:
             value = playback[field]
             if isinstance(value, bool):
                 raise SetupProfileError(
-                    f"{label} must be a whole number of seconds."
+                    f"{label} must be a whole number of seconds.",
+                    section="Playback timing and recovery",
                 )
             try:
                 parsed = int(value)
             except (TypeError, ValueError, OverflowError):
                 raise SetupProfileError(
-                    f"{label} must be a whole number of seconds."
+                    f"{label} must be a whole number of seconds.",
+                    section="Playback timing and recovery",
                 )
             if str(value).strip() != str(parsed):
                 raise SetupProfileError(
-                    f"{label} must be a whole number of seconds."
+                    f"{label} must be a whole number of seconds.",
+                    section="Playback timing and recovery",
                 )
             if not 1 <= parsed <= maximum:
                 raise SetupProfileError(
-                    f"{label} must be between 1 and {maximum} seconds."
+                    f"{label} must be between 1 and {maximum} seconds.",
+                    section="Playback timing and recovery",
                 )
             grace_settings[field] = parsed
 
@@ -375,7 +399,10 @@ class SetupProfileManager:
                 )
             )
         except JellyfinConfigurationError as error:
-            raise SetupProfileError(str(error))
+            raise SetupProfileError(
+                str(error),
+                section="Player connection settings",
+            )
 
         try:
             emby_host = EmbyController.validate_host(
@@ -387,7 +414,10 @@ class SetupProfileManager:
                 )
             )
         except EmbyConfigurationError as error:
-            raise SetupProfileError(str(error))
+            raise SetupProfileError(
+                str(error),
+                section="Player connection settings",
+            )
 
         emby_display_control = playback.get(
             "emby_display_control",
@@ -398,7 +428,8 @@ class SetupProfileManager:
             or emby_display_control not in {"streamgaffer", "emby"}
         ):
             raise SetupProfileError(
-                "Choose who switches the display for Emby."
+                "Choose who switches the display for Emby.",
+                section="Player connection settings",
             )
 
         try:
@@ -411,7 +442,10 @@ class SetupProfileManager:
                 )
             )
         except PlexConfigurationError as error:
-            raise SetupProfileError(str(error))
+            raise SetupProfileError(
+                str(error),
+                section="Player connection settings",
+            )
 
         try:
             kodi_host = KodiController.validate_host(
@@ -423,28 +457,40 @@ class SetupProfileManager:
                 )
             )
         except KodiConfigurationError as error:
-            raise SetupProfileError(str(error))
+            raise SetupProfileError(
+                str(error),
+                section="Player connection settings",
+            )
 
         try:
             mpv_ipc = MpvController.validate_pipe(
                 playback.get("mpv_ipc")
             )
         except MpvConfigurationError as error:
-            raise SetupProfileError(str(error))
+            raise SetupProfileError(
+                str(error),
+                section="Player connection settings",
+            )
 
         try:
             vlc_host = VlcController.validate_host(
                 playback.get("vlc_host")
             )
         except VlcConfigurationError as error:
-            raise SetupProfileError(str(error))
+            raise SetupProfileError(
+                str(error),
+                section="Player connection settings",
+            )
 
         try:
             mpc_hc_port = MpcHcController.validate_port(
                 playback.get("mpc_hc_port")
             )
         except MpcHcConfigurationError as error:
-            raise SetupProfileError(str(error))
+            raise SetupProfileError(
+                str(error),
+                section="Player connection settings",
+            )
 
         mpc_hc_display_refresh_managed = playback.get(
             "mpc_hc_display_refresh_managed",
@@ -463,7 +509,8 @@ class SetupProfileManager:
             )
         ):
             raise SetupProfileError(
-                "The MPC-HC ownership switches are invalid."
+                "The MPC-HC ownership switches are invalid.",
+                section="Player connection settings",
             )
 
         try:
@@ -471,7 +518,10 @@ class SetupProfileManager:
                 playback.get("mpc_be_port")
             )
         except MpcBeConfigurationError as error:
-            raise SetupProfileError(str(error))
+            raise SetupProfileError(
+                str(error),
+                section="Player connection settings",
+            )
 
         mpc_be_display_refresh_managed = playback.get(
             "mpc_be_display_refresh_managed",
@@ -490,7 +540,8 @@ class SetupProfileManager:
             )
         ):
             raise SetupProfileError(
-                "The MPC-BE ownership switches are invalid."
+                "The MPC-BE ownership switches are invalid.",
+                section="Player connection settings",
             )
 
         potplayer_display_refresh_managed = playback.get(
@@ -507,7 +558,8 @@ class SetupProfileManager:
             )
         ):
             raise SetupProfileError(
-                "The PotPlayer ownership switches are invalid."
+                "The PotPlayer ownership switches are invalid.",
+                section="Player connection settings",
             )
 
         try:
@@ -521,7 +573,10 @@ class SetupProfileManager:
 
         except ReceiverConfigurationError as error:
 
-            raise SetupProfileError(str(error))
+            raise SetupProfileError(
+                str(error),
+                section="Network receiver monitoring and coordination",
+            )
 
         active_display = cls._display(display)
         display_profiles = cls._display_profiles(
@@ -537,7 +592,8 @@ class SetupProfileManager:
             )
         ):
             raise SetupProfileError(
-                "The active display profile identifier is invalid."
+                "The active display profile identifier is invalid.",
+                section="Display",
             )
 
         active_profile = next(
@@ -551,7 +607,8 @@ class SetupProfileManager:
 
         if active_display_profile_id and active_profile is None:
             raise SetupProfileError(
-                "The active display profile could not be found."
+                "The active display profile could not be found.",
+                section="Display",
             )
 
         if active_profile is not None:
@@ -563,7 +620,8 @@ class SetupProfileManager:
 
             if saved_display != active_display:
                 raise SetupProfileError(
-                    "The active display settings do not match the saved profile."
+                    "The active display settings do not match the saved profile.",
+                    section="Display",
                 )
 
         spatial_control = str(
@@ -576,7 +634,8 @@ class SetupProfileManager:
         }:
 
             raise SetupProfileError(
-                "The spatial-audio control mode is invalid."
+                "The spatial-audio control mode is invalid.",
+                section="Windows spatial-audio switching",
             )
 
         receiver_control = str(
@@ -589,7 +648,8 @@ class SetupProfileManager:
         }:
 
             raise SetupProfileError(
-                "The AVR coordination mode is invalid."
+                "The AVR coordination mode is invalid.",
+                section="Network receiver monitoring and coordination",
             )
 
         receiver_power_control = audio.get(
@@ -615,7 +675,8 @@ class SetupProfileManager:
         ):
 
             raise SetupProfileError(
-                "The AVR coordination switches are invalid."
+                "The AVR coordination switches are invalid.",
+                section="Network receiver monitoring and coordination",
             )
 
         receiver_input = str(
@@ -627,7 +688,8 @@ class SetupProfileManager:
             if receiver_control == "automatic":
 
                 raise SetupProfileError(
-                    "Configure a receiver before enabling automatic AVR coordination."
+                    "Configure a receiver before enabling automatic AVR coordination.",
+                    section="Network receiver monitoring and coordination",
                 )
 
             receiver_power_control = False
@@ -650,7 +712,10 @@ class SetupProfileManager:
 
                 except ReceiverConfigurationError as error:
 
-                    raise SetupProfileError(str(error))
+                    raise SetupProfileError(
+                        str(error),
+                        section="Network receiver monitoring and coordination",
+                    )
 
             # Never persist an automatic action the selected
             # receiver's own adapter doesn't actually support -
@@ -678,7 +743,8 @@ class SetupProfileManager:
         if receiver_input_control and not receiver_input:
 
             raise SetupProfileError(
-                "Enter the receiver input StreamGaffer should select."
+                "Enter the receiver input StreamGaffer should select.",
+                section="Network receiver monitoring and coordination",
             )
 
         if receiver_control == "automatic":
@@ -705,6 +771,7 @@ class SetupProfileManager:
                 "receiver": cls._text(
                     audio.get("receiver"),
                     "Audio receiver",
+                    section="Playback application and receiver",
                 ),
                 # Version 1 exported profiles may contain the old
                 # descriptive codec preference.  Normalise it because
@@ -723,6 +790,7 @@ class SetupProfileManager:
                 "player": cls._text(
                     playback.get("player"),
                     "Playback application",
+                    section="Playback application and receiver",
                 ),
                 "restore_desktop_after_playback": restore,
                 "nuvio_audio_keepalive_enabled": nuvio_audio_keepalive,
@@ -881,7 +949,8 @@ class SetupProfileManager:
 
         if not isinstance(providers, list):
             raise SetupProfileError(
-                "The playback-provider profile is invalid."
+                "The playback-provider profile is invalid.",
+                section="Playback monitoring",
             )
 
         selected = []
@@ -892,7 +961,8 @@ class SetupProfileManager:
             if name not in cls.SUPPORTED_PROVIDERS:
                 raise SetupProfileError(
                     "The playback connection "
-                    f"{name or 'unknown'} is not supported."
+                    f"{name or 'unknown'} is not supported.",
+                    section="Playback monitoring",
                 )
 
             if name not in selected:
@@ -1092,7 +1162,8 @@ class SetupProfileManager:
             raise SetupProfileError(
                 "Automatic spatial-audio switching needs SoundVolumeView "
                 "and SoundVolumeCommandLine installed first. Install them, "
-                "or choose Guided instead."
+                "or choose Guided instead.",
+                section="Windows spatial-audio switching",
             )
 
         backup = self._backup()

@@ -1482,12 +1482,14 @@ def setup_save_route():
 
             if not selected_profile_id:
                 raise SetupProfileError(
-                    "Choose a saved display profile to delete."
+                    "Choose a saved display profile to delete.",
+                    section="Display",
                 )
 
             if selected_profile_id == active_profile_id:
                 raise SetupProfileError(
-                    "Choose and save another display profile before deleting the active one."
+                    "Choose and save another display profile before deleting the active one.",
+                    section="Display",
                 )
 
             profiles = current["media"].get(
@@ -1502,7 +1504,8 @@ def setup_save_route():
 
             if len(remaining_profiles) == len(profiles):
                 raise SetupProfileError(
-                    "The selected display profile could not be found."
+                    "The selected display profile could not be found.",
+                    section="Display",
                 )
 
             current["media"]["display_profiles"] = (
@@ -1828,12 +1831,14 @@ def setup_save_route():
             raise SetupProfileError(
                 "Windows is duplicating that screen onto another monitor. "
                 "Choose Extend in Windows Display settings before saving "
-                "it as the cinema screen."
+                "it as the cinema screen.",
+                section="Display",
             )
 
         if display_profile_not_found:
             raise SetupProfileError(
-                "The selected display profile could not be found."
+                "The selected display profile could not be found.",
+                section="Display",
             )
 
         setup_profile_manager.save(profile)

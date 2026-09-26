@@ -142,12 +142,16 @@ with TemporaryDirectory() as directory:
             rejected["media"]["playback"][field] = invalid
             try:
                 manager.validate(rejected)
-            except SetupProfileError:
-                pass
+            except SetupProfileError as error:
+                assert error.section == "Playback timing and recovery"
             else:
                 raise AssertionError((field, invalid))
 
     print("✓ Grace waits are saved as bounded whole seconds")
+    print(
+        "✓ ...and name the Playback timing and recovery section "
+        "the fix belongs in"
+    )
 
     exported = manager.export_text()
     exported_data = json.loads(exported)
@@ -245,10 +249,15 @@ with TemporaryDirectory() as directory:
             raise AssertionError("A bad Emby address was accepted")
         except SetupProfileError as error:
             assert "Emby" in str(error)
+            assert error.section == "Player connection settings"
 
     assert "Emby" in SetupProfileManager.SUPPORTED_PROVIDERS
 
     print("✓ The Emby address is saved, checked and optional")
+    print(
+        "✓ ...and names the Player connection settings section "
+        "the fix belongs in"
+    )
 
     before_mpc_hc = json.loads(json.dumps(PROFILE))
     before_mpc_hc["media"]["playback"].pop("mpc_hc_port")
@@ -376,8 +385,17 @@ with TemporaryDirectory() as directory:
         raise AssertionError("Duplicate failover providers were accepted")
     except SetupProfileError as error:
         assert "different" in str(error)
+        # Provider failover spans both the Playback monitoring checkboxes
+        # and the Player connection settings preferred/backup selects -
+        # genuinely cross-cutting, so it deliberately names no section
+        # rather than guessing which one to highlight.
+        assert error.section is None
 
     print("✓ Provider failover requires two enabled, distinct providers")
+    print(
+        "✓ ...and deliberately names no section, since it spans more "
+        "than one"
+    )
 
     receiver_disabled = json.loads(json.dumps(PROFILE))
     receiver_disabled["media"]["audio"]["receiver_adapter"] = "none"
@@ -458,8 +476,13 @@ with TemporaryDirectory() as directory:
         raise AssertionError("Invalid spatial-audio control was accepted")
     except SetupProfileError as error:
         assert "spatial-audio" in str(error).casefold()
+        assert error.section == "Windows spatial-audio switching"
 
     print("✓ Spatial-audio automation is explicitly allow-listed")
+    print(
+        "✓ ...and names the Windows spatial-audio switching section "
+        "the fix belongs in"
+    )
 
     tools_missing_manager = SetupProfileManager(
         configuration=configuration,
@@ -514,6 +537,10 @@ with TemporaryDirectory() as directory:
         raise AssertionError("An invalid monitor identifier was accepted")
     except SetupProfileError as error:
         assert "display" in str(error).casefold()
+        # "Display" is a top-level <details class="panel"> section, not
+        # a nested <details class="advanced"> one - proves the section
+        # naming also covers panel-level fields, not just advanced ones.
+        assert error.section == "Display"
 
     selected_monitor = json.loads(json.dumps(PROFILE))
     selected_monitor["media"]["display"]["monitor_id"] = (
@@ -526,6 +553,31 @@ with TemporaryDirectory() as directory:
     )
 
     print("✓ A saved monitor identifier is validated and preserved")
+    print(
+        "✓ ...and names the Display panel section the fix belongs in"
+    )
+
+    invalid_television = json.loads(json.dumps(PROFILE))
+    invalid_television["media"]["display"]["television_adapter"] = (
+        "lg_webos"
+    )
+    invalid_television["media"]["display"]["television_host"] = (
+        "8.8.8.8"
+    )
+
+    try:
+        manager.validate(invalid_television)
+        raise AssertionError(
+            "A public television address was accepted"
+        )
+    except SetupProfileError as error:
+        assert "local network" in str(error).casefold()
+        assert error.section == "Read-only television monitoring"
+
+    print(
+        "✓ Television monitoring is restricted to local addresses, "
+        "and names the Read-only television monitoring section"
+    )
 
     profiled = json.loads(json.dumps(PROFILE))
     saved_display = {
@@ -652,6 +704,10 @@ with TemporaryDirectory() as directory:
         raise AssertionError("Invalid AVR coordination mode was accepted")
     except SetupProfileError as error:
         assert "coordination mode" in str(error).casefold()
+        assert (
+            error.section
+            == "Network receiver monitoring and coordination"
+        )
 
     no_actions = json.loads(json.dumps(PROFILE))
     no_actions["media"]["audio"]["receiver_power_control"] = False
@@ -683,6 +739,48 @@ with TemporaryDirectory() as directory:
         assert "local network" in str(error).casefold()
 
     print("✓ Receiver monitoring is restricted to local addresses")
+
+    blank_player = json.loads(json.dumps(PROFILE))
+    blank_player["media"]["playback"]["player"] = ""
+
+    try:
+        manager.validate(blank_player)
+        raise AssertionError("A blank playback application was accepted")
+    except SetupProfileError as error:
+        assert "required" in str(error).casefold()
+        assert error.section == "Playback application and receiver"
+
+    blank_receiver = json.loads(json.dumps(PROFILE))
+    blank_receiver["media"]["audio"]["receiver"] = ""
+
+    try:
+        manager.validate(blank_receiver)
+        raise AssertionError("A blank audio receiver name was accepted")
+    except SetupProfileError as error:
+        assert "required" in str(error).casefold()
+        assert error.section == "Playback application and receiver"
+
+    print(
+        "✓ The playback application and receiver name are required, "
+        "and name the Playback application and receiver section"
+    )
+
+    unsupported_provider = json.loads(json.dumps(PROFILE))
+    unsupported_provider["providers"] = ["NotARealConnection"]
+
+    try:
+        manager.validate(unsupported_provider)
+        raise AssertionError(
+            "An unsupported playback connection was accepted"
+        )
+    except SetupProfileError as error:
+        assert "not supported" in str(error).casefold()
+        assert error.section == "Playback monitoring"
+
+    print(
+        "✓ Playback monitoring only accepts supported connections, "
+        "and names the Playback monitoring section"
+    )
 
     imported = json.loads(exported)
     imported["media"]["display"]["name"] = "Imported display"
@@ -728,6 +826,23 @@ with TemporaryDirectory() as directory:
         assert "256 KB" in str(error)
 
     print("✓ Oversized profile imports are rejected")
+
+    unsupported_version = json.loads(json.dumps(PROFILE))
+    unsupported_version["version"] = 2
+
+    try:
+        manager.validate(unsupported_version)
+        raise AssertionError("An unsupported profile version was accepted")
+    except SetupProfileError as error:
+        assert "version" in str(error).casefold()
+        # A profile-shape problem like this isn't fixable by opening any
+        # one Setup section, so it deliberately names none.
+        assert error.section is None
+
+    print(
+        "✓ An unsupported profile version is rejected, naming no "
+        "single section since it isn't one field's fault"
+    )
 
 print()
 print("✓ Setup profile test passed")
