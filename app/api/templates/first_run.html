@@ -246,6 +246,21 @@
             color: var(--cyan);
         }
 
+        .detect-row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .detect-row input {
+            flex: 1;
+        }
+
+        .detect-row .button {
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+
         .button-link {
             border: 0;
             background: none;
@@ -437,7 +452,7 @@
                     </div>
                 </section>
 
-                <section class="panel" data-step="2" hidden>
+                <section class="panel" data-step="4" hidden>
                     <header class="panel-header">
                         <h2>Choose and connect players</h2>
                         <p>
@@ -667,7 +682,7 @@
 
                         <div class="actions">
                             <button type="button" class="button-secondary button" data-back>Back</button>
-                            <button type="button" class="button" data-next>Continue</button>
+                            <button type="submit" class="button">Finish setup</button>
                         </div>
                     </div>
                 </section>
@@ -704,6 +719,17 @@
                                 </label>
                             {% endfor %}
                         </div>
+                        <label class="tile">
+                            <span class="tile-copy">
+                                <strong>HDR-capable display</strong>
+                                <span>Turn this on if the screen above can show HDR.</span>
+                            </span>
+                            <input
+                                type="checkbox"
+                                name="hdr"
+                                {% if profile and profile.media.display.hdr %}checked{% endif %}
+                            >
+                        </label>
                         <div class="actions">
                             <button type="button" class="button-secondary button" data-back>Back</button>
                             <button type="button" class="button" data-next>Continue</button>
@@ -711,7 +737,7 @@
                     </div>
                 </section>
 
-                <section class="panel" data-step="4" hidden>
+                <section class="panel" data-step="2" hidden>
                     <header class="panel-header">
                         <h2>Connect optional equipment</h2>
                         <p>Both are optional and skippable. LG pairing is read-only monitoring - StreamGaffer cannot change the television's power, input or picture settings.</p>
@@ -759,13 +785,108 @@
                             placeholder="For example: 192.168.1.50"
                             value="{{ profile.media.audio.receiver_host if profile else '' }}"
                         >
+
+                        <label for="receiver-input">Cinema input (optional)</label>
+                        <div class="detect-row">
+                            <input
+                                id="receiver-input" name="receiver_input" type="text"
+                                maxlength="32"
+                                placeholder="For example: AUX1, TV or GAME"
+                                value="{{ profile.media.audio.receiver_input if profile else '' }}"
+                            >
+                            <button type="button" class="button-secondary button" id="receiver-input-detect">
+                                Detect
+                            </button>
+                        </div>
+                        <p class="hint" id="receiver-input-status" hidden></p>
+
+                        <label for="receiver">Receiver/output (optional)</label>
+                        <div class="detect-row">
+                            <input
+                                id="receiver" name="receiver" type="text"
+                                maxlength="80"
+                                value="{{ profile.media.audio.receiver if profile else '' }}"
+                            >
+                            <button type="button" class="button-secondary button" id="receiver-output-detect">
+                                Detect
+                            </button>
+                        </div>
+                        <p class="hint">
+                            Must exactly match the name of this device in Windows' own Sound
+                            settings (Settings → System → Sound → Output) - not a nickname.
+                            "Detect" fills in whatever Windows currently has set as the
+                            default output.
+                        </p>
+
+                        <label for="receiver-control">AVR coordination</label>
+                        <select id="receiver-control" name="receiver_control">
+                            <option
+                                value="observe"
+                                {% if not profile or profile.media.audio.receiver_control != 'automatic' %}selected{% endif %}
+                            >Observe only — never change the AVR</option>
+                            <option
+                                value="automatic"
+                                {% if profile and profile.media.audio.receiver_control == 'automatic' %}selected{% endif %}
+                            >Automatic — prepare and restore safely</option>
+                        </select>
+                        <p class="hint">
+                            "Observe only" just reads the receiver's status - StreamGaffer
+                            never changes anything on it. "Automatic" additionally lets
+                            StreamGaffer make the specific changes you allow below (power,
+                            input, mute) when playback starts, and safely restore them
+                            afterwards.
+                        </p>
+
+                        <label>Allowed automatic actions</label>
+                        <div class="tile-list" id="receiver-actions">
+                            <label class="tile" data-capability="power">
+                                <span class="tile-copy">
+                                    <strong>Power on for playback</strong>
+                                </span>
+                                <input
+                                    type="checkbox"
+                                    name="receiver_power_control"
+                                    {% if profile and profile.media.audio.receiver_power_control %}checked{% endif %}
+                                >
+                            </label>
+                            <label class="tile" data-capability="selected_input">
+                                <span class="tile-copy">
+                                    <strong>Select the cinema input</strong>
+                                </span>
+                                <input
+                                    type="checkbox"
+                                    name="receiver_input_control"
+                                    {% if profile and profile.media.audio.receiver_input_control %}checked{% endif %}
+                                >
+                            </label>
+                            <label class="tile" data-capability="mute">
+                                <span class="tile-copy">
+                                    <strong>Unmute for playback</strong>
+                                </span>
+                                <input
+                                    type="checkbox"
+                                    name="receiver_unmute_control"
+                                    {% if profile and profile.media.audio.receiver_unmute_control %}checked{% endif %}
+                                >
+                            </label>
+                        </div>
+                        <p class="hint">
+                            Only takes effect with Automatic selected above. Each one
+                            checked here is only ever changed when a film starts and
+                            safely put back afterwards - a manual change you make
+                            yourself during playback is always respected, and volume
+                            and listening mode are never touched.
+                        </p>
+                        <p class="hint" id="receiver-actions-unsupported-hint" hidden>
+                            The selected receiver doesn't support every action above;
+                            unsupported ones are hidden.
+                        </p>
+
                         <p class="hint">
                             StreamGaffer will try to pair the television and connect to the
                             receiver as soon as you finish. If a television is selected above,
                             it will show its own on-screen prompt asking you to approve
-                            StreamGaffer - accept it there. Automatic AVR actions such as
-                            power or input control stay off by default and can be turned on
-                            later from Setup.
+                            StreamGaffer - accept it there.
                         </p>
 
                         <label for="spatial-control">Dolby Atmos / DTS:X switching</label>
@@ -843,7 +964,7 @@
 
                         <div class="actions">
                             <button type="button" class="button-secondary button" data-back>Back</button>
-                            <button type="submit" class="button">Finish setup</button>
+                            <button type="button" class="button" data-next>Continue</button>
                         </div>
                     </div>
                 </section>
@@ -942,9 +1063,116 @@
                             // A failed check must never block the wizard.
                         }
 
-                        recheckButton.disabled = false;
-                        recheckButton.textContent = "Check again";
-                        renderSpatialMode();
+recheckButton.disabled = false;
+                            recheckButton.textContent = "Check again";
+                            renderSpatialMode();
+                    });
+                }
+
+                const inputField = document.getElementById("receiver-input");
+                const inputDetectButton = document.getElementById("receiver-input-detect");
+                const inputStatus = document.getElementById("receiver-input-status");
+                const receiverAdapter = document.getElementById("receiver-adapter");
+                const receiverHost = document.getElementById("receiver-host");
+
+                const receiverCapabilities = {{ receiver_adapters | tojson }}.reduce(
+                    (map, adapter) => {
+                        map[adapter.id] = adapter.capabilities;
+                        return map;
+                    },
+                    {}
+                );
+
+                function updateReceiverActionVisibility() {
+                    const capabilities = receiverCapabilities[receiverAdapter.value] || null;
+                    let anyHidden = false;
+
+                    document.querySelectorAll(
+                        "#receiver-actions [data-capability]"
+                    ).forEach((row) => {
+                        const key = row.dataset.capability;
+                        const supported = (
+                            !capabilities || capabilities[key] !== false
+                        );
+
+                        row.hidden = !supported;
+
+                        if (!supported) {
+                            row.querySelector("input").checked = false;
+                            anyHidden = true;
+                        }
+                    });
+
+                    document.getElementById(
+                        "receiver-actions-unsupported-hint"
+                    ).hidden = !anyHidden;
+                }
+
+                receiverAdapter.addEventListener(
+                    "change",
+                    updateReceiverActionVisibility
+                );
+                updateReceiverActionVisibility();
+
+                if (inputDetectButton) {
+                    inputDetectButton.addEventListener("click", async () => {
+                        inputDetectButton.disabled = true;
+                        inputDetectButton.textContent = "Detecting…";
+                        inputStatus.hidden = true;
+
+                        try {
+                            const params = new URLSearchParams({
+                                receiver_adapter: receiverAdapter.value,
+                                receiver_host: receiverHost.value,
+                            });
+                            const response = await fetch(
+                                "{{ url_for('home.receiver_input_check_route') }}?" + params,
+                                { cache: "no-store" }
+                            );
+                            const data = await response.json();
+
+                            if (data.selected_input) {
+                                inputField.value = data.selected_input;
+                            } else {
+                                inputStatus.textContent = (
+                                    data.error || "Couldn't detect the current input."
+                                );
+                                inputStatus.hidden = false;
+                            }
+                        } catch (error) {
+                            inputStatus.textContent = "Couldn't detect the current input.";
+                            inputStatus.hidden = false;
+                        }
+
+                        inputDetectButton.disabled = false;
+                        inputDetectButton.textContent = "Detect";
+                    });
+                }
+
+                const outputField = document.getElementById("receiver");
+                const outputDetectButton = document.getElementById("receiver-output-detect");
+
+                if (outputDetectButton) {
+                    outputDetectButton.addEventListener("click", async () => {
+                        outputDetectButton.disabled = true;
+                        outputDetectButton.textContent = "Detecting…";
+
+                        try {
+                            const response = await fetch(
+                                "{{ url_for('home.audio_output_check_route') }}",
+                                { cache: "no-store" }
+                            );
+                            const data = await response.json();
+
+                            if (data.name) {
+                                outputField.value = data.name;
+                            }
+                        } catch (error) {
+                            // A failed detect just leaves the field as it was.
+                        }
+
+                        outputDetectButton.disabled = false;
+                        outputDetectButton.textContent = "Detect";
                     });
                 }
 

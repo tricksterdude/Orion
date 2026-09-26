@@ -9,6 +9,7 @@ from app.receivers.base import (
 )
 from app.receivers.denon_marantz import DenonMarantzReceiver
 from app.receivers.manager import ReceiverManager
+from app.receivers.onkyo import OnkyoReceiver
 from app.receivers.sony import SonyReceiver
 from app.receivers.yamaha import YamahaReceiver
 
@@ -17,7 +18,6 @@ print("=" * 60)
 print("AV RECEIVER OBSERVATION TEST")
 print("=" * 60)
 print()
-
 
 class FakeConnection:
 
@@ -290,6 +290,209 @@ assert any(
 )
 
 print("✓ Yamaha is offered as a receiver family alongside Denon/Marantz")
+
+
+onkyo_response = b"".join(
+    OnkyoReceiver._pack("!1" + message)
+    for message in (
+        "PWR01",
+        "SLI10",
+        "AMT00",
+        "MVL50",
+        "LMD0C",
+    )
+)
+onkyo_connection = FakeConnection(onkyo_response)
+onkyo_addresses = []
+
+
+def onkyo_connect(address, timeout):
+
+    onkyo_addresses.append((address, timeout))
+    return onkyo_connection
+
+
+onkyo_receiver = OnkyoReceiver(
+    "192.168.1.70",
+    connection_factory=onkyo_connect,
+)
+onkyo_status = onkyo_receiver.status()
+
+assert onkyo_addresses == [(("192.168.1.70", 60128), 0.75)]
+assert onkyo_connection.sent == [
+    OnkyoReceiver._pack("!1" + query)
+    for query in OnkyoReceiver.QUERIES
+]
+assert onkyo_status.available is True
+assert onkyo_status.power == "on"
+assert onkyo_status.selected_input == "10"
+assert onkyo_status.volume_db == 0x50
+assert onkyo_status.muted is False
+assert onkyo_status.sound_mode == "0C"
+assert onkyo_status.capabilities.control is True
+
+print("✓ Onkyo/Pioneer/Integra status read through the documented eISCP protocol")
+
+onkyo_receiver.set_power(True)
+onkyo_receiver.select_input("bd")
+onkyo_receiver.select_input("55")
+onkyo_receiver.set_muted(False)
+
+assert onkyo_connection.sent[-4:] == [
+    OnkyoReceiver._pack("!1PWR01"),
+    OnkyoReceiver._pack("!1SLI10"),
+    OnkyoReceiver._pack("!1SLI55"),
+    OnkyoReceiver._pack("!1AMT00"),
+]
+
+try:
+    onkyo_receiver.select_input("not-a-code")
+    raise AssertionError("Unsafe receiver input was accepted")
+except ReceiverConfigurationError:
+    pass
+
+try:
+    onkyo_receiver.set_power("yes")
+    raise AssertionError("Invalid receiver power request was accepted")
+except ReceiverControlError:
+    pass
+
+print(
+    "✓ Onkyo control commands accept a raw hex input code or a known "
+    "alias, and reject anything else"
+)
+
+# An unanswered query can be echoed back verbatim ("!1SLIQSTN") before
+# the real reply arrives in a later chunk - the same class of bug the
+# Yamaha section above guards against, using Onkyo's own echo marker.
+onkyo_echoed_connection = ChunkedConnection(
+    [
+        OnkyoReceiver._pack("!1PWR01")
+        + OnkyoReceiver._pack("!1SLIQSTN")
+        + OnkyoReceiver._pack("!1AMT00")
+        + OnkyoReceiver._pack("!1MVL50")
+        + OnkyoReceiver._pack("!1LMDQSTN"),
+        OnkyoReceiver._pack("!1SLI23")
+        + OnkyoReceiver._pack("!1LMD0C"),
+    ]
+)
+onkyo_echoed_receiver = OnkyoReceiver(
+    "192.168.1.70",
+    connection_factory=lambda address, timeout: onkyo_echoed_connection,
+)
+onkyo_echoed_status = onkyo_echoed_receiver.status()
+
+assert onkyo_echoed_status.selected_input == "23"
+assert onkyo_echoed_status.sound_mode == "0C"
+
+print("✓ An echoed, unanswered Onkyo query is never mistaken for real data")
+
+for invalid_host in (
+    "",
+    "http://receiver.local",
+    "receiver.local/path",
+    "bad host",
+    "example.com",
+    "8.8.8.8",
+):
+
+    try:
+
+        OnkyoReceiver(invalid_host)
+
+    except ReceiverConfigurationError:
+
+        pass
+
+    else:
+
+        raise AssertionError(
+            f"Invalid Onkyo receiver host accepted: {invalid_host}"
+        )
+
+
+def onkyo_unavailable(address, timeout):
+
+    raise OSError("Receiver offline")
+
+
+try:
+
+    OnkyoReceiver(
+        "192.168.1.70",
+        connection_factory=onkyo_unavailable,
+    ).status()
+
+except ReceiverUnavailableError as error:
+
+    assert "read-only status request" in str(error)
+
+else:
+
+    raise AssertionError(
+        "An offline Onkyo receiver did not fail safely"
+    )
+
+print("✓ Unsafe Onkyo receiver addresses rejected")
+print("✓ Onkyo network failures remain harmless")
+
+assert any(
+    option["id"] == "onkyo"
+    for option in ReceiverManager.options()
+)
+
+print("✓ Onkyo/Pioneer/Integra is offered as a receiver family too")
+
+
+for invalid_host in (
+    "",
+    "http://receiver.local",
+    "receiver.local/path",
+    "bad host",
+    "example.com",
+    "8.8.8.8",
+):
+
+    try:
+
+        DenonMarantzReceiver(invalid_host)
+
+    except ReceiverConfigurationError:
+
+        pass
+
+    else:
+
+        raise AssertionError(
+            f"Invalid receiver host accepted: {invalid_host}"
+        )
+
+print("✓ Unsafe receiver addresses rejected")
+
+
+def unavailable(address, timeout):
+
+    raise OSError("Receiver offline")
+
+
+try:
+
+    DenonMarantzReceiver(
+        "192.168.1.50",
+        connection_factory=unavailable,
+    ).status()
+
+except ReceiverUnavailableError as error:
+
+    assert "read-only status request" in str(error)
+
+else:
+
+    raise AssertionError("An offline receiver did not fail safely")
+
+print("✓ Network failures remain harmless")
+
+
 
 
 class FakeSonyResponse:

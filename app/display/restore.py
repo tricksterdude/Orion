@@ -43,7 +43,7 @@ class DisplayRestore:
                 isinstance(desktop_refresh, bool)
                 or not isinstance(
                     desktop_refresh,
-                    int,
+                    (int, float),
                 )
                 or desktop_refresh <= 0
             )
@@ -51,7 +51,7 @@ class DisplayRestore:
 
             raise ValueError(
                 "Desktop refresh rate must be a "
-                "positive integer."
+                "positive number."
             )
 
         self.desktop_refresh = desktop_refresh

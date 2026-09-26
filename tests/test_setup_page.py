@@ -4,6 +4,11 @@ from pathlib import Path
 
 from app.api import routes
 from app.api.server import OrionAPIServer
+from app.receivers.base import (
+    ReceiverConfigurationError,
+    ReceiverUnavailableError,
+)
+from app.receivers.models import ReceiverCapabilities, ReceiverStatus
 from app.setup_profile import SetupProfileError
 
 
@@ -268,6 +273,8 @@ original_onboarding = routes.onboarding_assistant
 original_signal_stop = routes.signal_runtime_stop
 original_spawn_helper = routes.spawn_restart_helper
 original_schedule_stop = routes.schedule_runtime_stop
+original_receiver_manager = routes.receiver_manager
+original_audio_output_class = routes.WindowsAudioOutput
 
 manager = FakeProfileManager()
 routes.setup_profile_manager = manager
@@ -980,6 +987,152 @@ try:
         "reports success or failure plainly"
     )
 
+    class FakeDetectAdapter:
+
+        def __init__(self, status=None, error=None):
+
+            self.status_result = status
+            self.error = error
+
+        def status(self):
+
+            if self.error is not None:
+                raise self.error
+
+            return self.status_result
+
+    class FakeReceiverManagerForDetect:
+
+        def __init__(self, adapter=None, configuration_error=None):
+
+            self.adapter_instance = adapter
+            self.configuration_error = configuration_error
+            self.calls = []
+
+        @staticmethod
+        def validate_configuration(adapter_id, host):
+
+            selected = str(adapter_id or "none").strip()
+
+            if selected == "none":
+                return "none", ""
+
+            return selected, str(host or "").strip()
+
+        def adapter(self, adapter_id, host):
+
+            self.calls.append((adapter_id, host))
+
+            if self.configuration_error is not None:
+                raise self.configuration_error
+
+            return self.adapter_instance
+
+    detect_capabilities = ReceiverCapabilities(
+        power=True,
+        selected_input=True,
+        volume=True,
+        mute=True,
+        sound_mode=True,
+        signal_format=False,
+        control=True,
+    )
+
+    fake_detect_manager = FakeReceiverManagerForDetect(
+        adapter=FakeDetectAdapter(
+            status=ReceiverStatus(
+                adapter="denon_marantz",
+                name="Denon / Marantz",
+                host="192.168.1.50",
+                available=True,
+                capabilities=detect_capabilities,
+                selected_input="AUX1",
+            )
+        )
+    )
+    routes.receiver_manager = fake_detect_manager
+
+    detected = client.get(
+        "/setup/receiver-input-check"
+        "?receiver_adapter=denon_marantz&receiver_host=192.168.1.50"
+    )
+    assert detected.status_code == 200
+    assert detected.get_json() == {"selected_input": "AUX1"}
+    assert fake_detect_manager.calls == [("denon_marantz", "192.168.1.50")]
+
+    no_selection = client.get(
+        "/setup/receiver-input-check?receiver_adapter=none&receiver_host="
+    )
+    assert "error" in no_selection.get_json()
+
+    fake_detect_manager.adapter_instance = FakeDetectAdapter(
+        error=ReceiverUnavailableError(
+            "The receiver did not answer StreamGaffer's read-only "
+            "status request."
+        )
+    )
+    unreachable = client.get(
+        "/setup/receiver-input-check"
+        "?receiver_adapter=denon_marantz&receiver_host=192.168.1.50"
+    )
+    assert unreachable.status_code == 200
+    assert "error" in unreachable.get_json()
+
+    fake_detect_manager.configuration_error = ReceiverConfigurationError(
+        "The selected receiver family is not supported."
+    )
+    unsupported = client.get(
+        "/setup/receiver-input-check"
+        "?receiver_adapter=made-up&receiver_host=192.168.1.50"
+    )
+    assert "error" in unsupported.get_json()
+
+    print(
+        "✓ The wizard/Setup page can detect the receiver's current "
+        "input live, and a failure is reported plainly rather than "
+        "left blank silently"
+    )
+
+    class FakeAudioEndpoint:
+
+        def __init__(self, name):
+
+            self.name = name
+
+    class FakeAudioOutputForDetect:
+
+        def __init__(self, endpoint=None, raises=False):
+
+            self.endpoint = endpoint
+            self.raises = raises
+
+        def default_endpoint(self):
+
+            if self.raises:
+                raise RuntimeError("No default audio endpoint.")
+
+            return self.endpoint
+
+    routes.WindowsAudioOutput = lambda: FakeAudioOutputForDetect(
+        endpoint=FakeAudioEndpoint("DENON-AVR")
+    )
+
+    detected_audio = client.get("/setup/audio-output-check")
+    assert detected_audio.status_code == 200
+    assert detected_audio.get_json() == {"name": "DENON-AVR"}
+
+    routes.WindowsAudioOutput = lambda: FakeAudioOutputForDetect(
+        raises=True
+    )
+    failed_audio = client.get("/setup/audio-output-check")
+    assert failed_audio.status_code == 200
+    assert "error" in failed_audio.get_json()
+
+    print(
+        "✓ The wizard/Setup page can detect the current Windows audio "
+        "output device name live"
+    )
+
 finally:
     routes.setup_profile_manager = original_manager
     routes.DisplayAdapter = original_display
@@ -989,6 +1142,8 @@ finally:
     routes.signal_runtime_stop = original_signal_stop
     routes.spawn_restart_helper = original_spawn_helper
     routes.schedule_runtime_stop = original_schedule_stop
+    routes.receiver_manager = original_receiver_manager
+    routes.WindowsAudioOutput = original_audio_output_class
 
 print()
 print("✓ Orion setup page test passed")
