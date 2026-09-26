@@ -7,7 +7,10 @@ from app.televisions.base import (
     TelevisionUnavailableError,
 )
 from app.televisions.lg_webos import LGWebOSTelevision
+from app.televisions.pjlink import PJLinkProjector
+from app.televisions.roku import RokuTelevision
 from app.televisions.samsung_tizen import SamsungTizenTelevision
+from app.televisions.vizio import VizioSmartCastTelevision
 
 
 class TelevisionManager:
@@ -16,6 +19,9 @@ class TelevisionManager:
         LGWebOSTelevision.adapter_id: LGWebOSTelevision,
         AndroidTVTelevision.adapter_id: AndroidTVTelevision,
         SamsungTizenTelevision.adapter_id: SamsungTizenTelevision,
+        RokuTelevision.adapter_id: RokuTelevision,
+        VizioSmartCastTelevision.adapter_id: VizioSmartCastTelevision,
+        PJLinkProjector.adapter_id: PJLinkProjector,
     }
 
     def __init__(
