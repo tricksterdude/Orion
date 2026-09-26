@@ -7,6 +7,7 @@ from app.receivers.base import (
 )
 from app.receivers.denon_marantz import DenonMarantzReceiver
 from app.receivers.manager import ReceiverManager
+from app.receivers.nad import NADReceiver
 from app.receivers.yamaha import YamahaReceiver
 
 
@@ -287,6 +288,144 @@ assert any(
 )
 
 print("✓ Yamaha is offered as a receiver family alongside Denon/Marantz")
+
+
+nad_connection = FakeConnection(
+    b"Main.Power=On\rMain.Source=2\rMain.Volume=-22.5\rMain.Mute=Off\r"
+)
+nad_addresses = []
+
+
+def nad_connect(address, timeout):
+
+    nad_addresses.append((address, timeout))
+    return nad_connection
+
+
+nad_receiver = NADReceiver(
+    "192.168.1.80",
+    connection_factory=nad_connect,
+    sleeper=lambda seconds: None,
+)
+nad_status = nad_receiver.status()
+
+assert nad_addresses == [(("192.168.1.80", 53), 0.75)]
+assert nad_connection.sent == [
+    b"Main.Power=?\r",
+    b"Main.Source=?\r",
+    b"Main.Volume=?\r",
+    b"Main.Mute=?\r",
+]
+assert nad_status.available is True
+assert nad_status.power == "on"
+assert nad_status.selected_input == "2"
+assert nad_status.volume_db == -22.5
+assert nad_status.muted is False
+assert nad_status.sound_mode is None
+assert nad_status.capabilities.control is True
+assert nad_status.capabilities.sound_mode is False
+
+print("✓ NAD status read through the documented ASCII protocol")
+
+nad_receiver.set_power(True)
+nad_receiver.select_input("3")
+nad_receiver.set_muted(False)
+
+assert nad_connection.sent[-3:] == [
+    b"Main.Power=On\r",
+    b"Main.Source=3\r",
+    b"Main.Mute=Off\r",
+]
+
+try:
+    nad_receiver.select_input("3\rMain.Power=Off")
+    raise AssertionError("Unsafe receiver input was accepted")
+except ReceiverConfigurationError:
+    pass
+
+try:
+    nad_receiver.set_power("yes")
+    raise AssertionError("Invalid receiver power request was accepted")
+except ReceiverControlError:
+    pass
+
+print("✓ NAD control commands are explicit and validated")
+
+# An unanswered query can be echoed back verbatim ("Main.Power=?")
+# before the real reply arrives in a later chunk - the same class of
+# bug the Yamaha section above guards against, using NAD's own echo
+# shape.
+nad_echoed_connection = ChunkedConnection(
+    [
+        b"Main.Power=On\rMain.Source=?\rMain.Volume=-22.5\r",
+        b"Main.Mute=Off\rMain.Source=4\r",
+    ]
+)
+nad_echoed_receiver = NADReceiver(
+    "192.168.1.80",
+    connection_factory=lambda address, timeout: nad_echoed_connection,
+    sleeper=lambda seconds: None,
+)
+nad_echoed_status = nad_echoed_receiver.status()
+
+assert nad_echoed_status.selected_input == "4"
+assert nad_echoed_status.muted is False
+
+print("✓ An echoed, unanswered NAD query is never mistaken for real data")
+
+for invalid_host in (
+    "",
+    "http://receiver.local",
+    "receiver.local/path",
+    "bad host",
+    "example.com",
+    "8.8.8.8",
+):
+
+    try:
+
+        NADReceiver(invalid_host)
+
+    except ReceiverConfigurationError:
+
+        pass
+
+    else:
+
+        raise AssertionError(
+            f"Invalid NAD receiver host accepted: {invalid_host}"
+        )
+
+
+def nad_unavailable(address, timeout):
+
+    raise OSError("Receiver offline")
+
+
+try:
+
+    NADReceiver(
+        "192.168.1.80",
+        connection_factory=nad_unavailable,
+    ).status()
+
+except ReceiverUnavailableError as error:
+
+    assert "read-only status request" in str(error)
+
+else:
+
+    raise AssertionError("An offline NAD receiver did not fail safely")
+
+print("✓ Unsafe NAD receiver addresses rejected")
+print("✓ NAD network failures remain harmless")
+
+assert any(
+    option["id"] == "nad"
+    for option in ReceiverManager.options()
+)
+
+print("✓ NAD is offered as a receiver family too")
 
 
 for invalid_host in (
