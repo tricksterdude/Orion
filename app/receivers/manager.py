@@ -4,6 +4,7 @@ from app.receivers.base import (
     ReceiverUnavailableError,
 )
 from app.receivers.denon_marantz import DenonMarantzReceiver
+from app.receivers.sony import SonyReceiver
 from app.receivers.yamaha import YamahaReceiver
 
 
@@ -12,6 +13,7 @@ class ReceiverManager:
     ADAPTERS = {
         DenonMarantzReceiver.adapter_id: DenonMarantzReceiver,
         YamahaReceiver.adapter_id: YamahaReceiver,
+        SonyReceiver.adapter_id: SonyReceiver,
     }
 
     def __init__(
