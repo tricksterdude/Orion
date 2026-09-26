@@ -1,6 +1,5 @@
 from app.local_configuration import local_configuration
 from app.receivers.anthem import AnthemReceiver
-from app.receivers.arcam import ArcamReceiver
 from app.receivers.base import (
     ReceiverConfigurationError,
     ReceiverUnavailableError,
@@ -19,7 +18,6 @@ class ReceiverManager:
         NADReceiver.adapter_id: NADReceiver,
         RotelReceiver.adapter_id: RotelReceiver,
         AnthemReceiver.adapter_id: AnthemReceiver,
-        ArcamReceiver.adapter_id: ArcamReceiver,
     }
 
     def __init__(
