@@ -695,6 +695,30 @@ try:
 
     print("✓ Setup refuses to save a duplicated Windows display target")
 
+    error_section_page = client.get(
+        "/setup?setup_status=failed"
+        "&setup_message=Select+at+least+one+automatic+AVR+action."
+        "&setup_section=Network+receiver+monitoring+and+coordination"
+    ).get_data(as_text=True)
+
+    assert "Select at least one automatic AVR action." in (
+        error_section_page
+    )
+    assert (
+        'data-error-section="Network receiver monitoring and '
+        'coordination"' in error_section_page
+    )
+    assert "Highlighted below." in error_section_page, (
+        "The notice should point the user at the highlighted section - "
+        "the section itself is opened and marked by client-side script, "
+        "which this server-rendered check can't exercise"
+    )
+
+    print(
+        "✓ A validation error names the exact section it belongs to, "
+        "so the page can open and highlight it"
+    )
+
     # The rejected save still parsed the rest of the form successfully -
     # everything the user typed elsewhere on the page must survive the
     # re-render, not just fall back to the last-saved profile.

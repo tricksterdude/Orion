@@ -51,7 +51,16 @@ from app.televisions.manager import TelevisionManager
 
 
 class SetupProfileError(RuntimeError):
-    pass
+
+    def __init__(self, message, section=None):
+
+        super().__init__(message)
+
+        # The exact <summary> text of the Setup page section this
+        # validation failure belongs to, if known - lets the page
+        # open and highlight the right section instead of just
+        # showing an error with no indication of where to look.
+        self.section = section
 
 
 class SetupProfileManager:
@@ -683,7 +692,8 @@ class SetupProfileManager:
             ):
 
                 raise SetupProfileError(
-                    "Select at least one automatic AVR action."
+                    "Select at least one automatic AVR action.",
+                    section="Network receiver monitoring and coordination",
                 )
 
         return {

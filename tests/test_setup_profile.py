@@ -663,8 +663,15 @@ with TemporaryDirectory() as directory:
         raise AssertionError("Automatic AVR mode without actions was accepted")
     except SetupProfileError as error:
         assert "at least one" in str(error).casefold()
+        assert (
+            error.section
+            == "Network receiver monitoring and coordination"
+        )
 
     print("✓ AVR coordination requires explicit safe actions")
+    print(
+        "✓ ...and names the exact Setup section the fix belongs in"
+    )
 
     unsafe_receiver = json.loads(json.dumps(PROFILE))
     unsafe_receiver["media"]["audio"]["receiver_host"] = "example.com"

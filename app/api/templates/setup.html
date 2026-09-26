@@ -410,6 +410,11 @@
             background: rgba(5, 10, 19, 0.25);
         }
 
+        .advanced.error-highlight {
+            border-color: var(--red);
+            box-shadow: 0 0 0 1px var(--red);
+        }
+
         .advanced summary {
             display: block;
             margin-bottom: 20px;
@@ -559,8 +564,14 @@
                 class="notice {% if result.status in ('restarted', 'opened', 'pairing_code') %}notice-success{% else %}notice-error{% endif %}"
                 role="status"
                 {% if result.status == 'restarted' %}data-auto-dismiss="true"{% endif %}
+                {% if result.section %}data-error-section="{{ result.section }}"{% endif %}
             >
                 <span id="setup-result-message">{{ result.message }}</span>
+                {% if result.section %}
+                    <span class="hint">
+                        Highlighted below.
+                    </span>
+                {% endif %}
             </div>
         {% endif %}
 
@@ -2579,6 +2590,30 @@
         const restartButtons = document.querySelectorAll(
             ".restart-orion-button"
         );
+        const setupNotice = document.getElementById("setup-notice");
+
+        // A validation error can say exactly which section caused it (by
+        // that section's own <summary> text, the same lookup the
+        // reopened-sections restore below already uses) - open it and
+        // mark it so the user isn't left hunting through a long page for
+        // whatever went wrong.
+        let errorSection = null;
+
+        if (setupNotice && setupNotice.dataset.errorSection) {
+            const targetKey = setupNotice.dataset.errorSection.trim();
+
+            document.querySelectorAll("details.advanced").forEach(
+                (details) => {
+                    const key = detailsKey(details);
+
+                    if (key === targetKey) {
+                        details.open = true;
+                        details.classList.add("error-highlight");
+                        errorSection = details;
+                    }
+                }
+            );
+        }
 
         // After a save, the button sits next to "Save changes" at the
         // bottom of the page - a plain page reload would otherwise land
@@ -2586,7 +2621,8 @@
         // other load (a fresh visit, or landing back here after a
         // restart) should sit at the top as normal - explicit either way,
         // since a returning WebView2 tab can otherwise keep whatever
-        // scroll position it last had for this exact URL.
+        // scroll position it last had for this exact URL. A validation
+        // error naming a section takes priority over both.
         //
         // This has to run *after* the reopened-sections restore below,
         // which deliberately defers its own scrollIntoView with
@@ -2595,7 +2631,12 @@
         // Scheduling this one from here, after that timer is already
         // queued, guarantees it fires second and has the final say.
         window.setTimeout(() => {
-            if (restartButtons.length > 0) {
+            if (errorSection) {
+                errorSection.scrollIntoView({
+                    behavior: "instant",
+                    block: "center",
+                });
+            } else if (restartButtons.length > 0) {
                 restartButtons[0].scrollIntoView({
                     behavior: "instant",
                     block: "center",
@@ -2604,8 +2645,6 @@
                 window.scrollTo(0, 0);
             }
         }, 0);
-
-        const setupNotice = document.getElementById("setup-notice");
 
         if (setupNotice && setupNotice.dataset.autoDismiss === "true") {
             window.setTimeout(() => {
