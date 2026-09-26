@@ -27,8 +27,6 @@ from app.api.aiostreams_templates import (
 from app.api.container_updater import (
     ContainerUpdater,
 )
-from app.api.controllers.playback import PlaybackController
-from app.api.models import PlaybackRequest
 from app.api.optional_services import (
     OptionalServiceManager,
 )
@@ -111,7 +109,6 @@ def schedule_runtime_stop():
 
 
 home = Blueprint("home", __name__)
-playback = Blueprint("playback", __name__)
 history = Blueprint("history", __name__)
 
 PLAYBACK_MONITOR_LABELS = {
@@ -129,7 +126,6 @@ PLAYBACK_MONITOR_LABELS = {
     "PotPlayer": "PotPlayer — local getter-only Windows messages",
 }
 
-controller = PlaybackController()
 history_store = PlaybackHistory()
 service_status = ServiceStatus()
 container_update_status = ContainerUpdateStatus()
@@ -565,11 +561,6 @@ def _first_run_context(profile, profile_error, result=None):
         "settings_management_token": settings_management_token,
         "result": result,
     }
-
-
-def configure_playback_handler(handler):
-
-    controller.set_handler(handler)
 
 
 def _nuvio_bridge_readiness(nuvio_status=None):
@@ -3333,18 +3324,6 @@ def service_control_route(requested_slug, action):
             service_message=result["message"],
         )
     )
-
-
-@playback.post("/playback")
-def playback_route():
-
-    data = request.get_json(force=True)
-
-    controller.play(
-        PlaybackRequest(**data)
-    )
-
-    return {"status": "ok"}
 
 
 @history.get("/history")

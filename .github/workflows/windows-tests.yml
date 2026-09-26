@@ -97,6 +97,7 @@ jobs:
             "tests/test_cinema_checkup_page.py",
             "tests/test_setup_profile.py",
             "tests/test_network_access.py",
+            "tests/test_host_header_guard.py",
             "tests/test_network_address.py",
             "tests/test_setup_page.py",
             "tests/test_first_run_wizard.py",

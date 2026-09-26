@@ -1,12 +1,11 @@
 import mimetypes
 
-from flask import Flask
+from flask import Flask, Response, request
 
+from app.api.host_guard import host_header_allowed
 from app.api.routes import (
-    configure_playback_handler,
     history,
     home,
-    playback,
 )
 from app.local_configuration import local_configuration
 
@@ -37,8 +36,9 @@ class OrionAPIServer:
     # reaching Setup from another device (a phone/tablet) on the same
     # network. Never the default - see _bind_host().
     ALL_INTERFACES = "0.0.0.0"
+    PORT = 8765
 
-    def __init__(self, on_playback=None, configuration=None):
+    def __init__(self, configuration=None):
 
         self.app = Flask(__name__)
         self.app.jinja_env.filters["capitalised_name"] = (
@@ -46,11 +46,34 @@ class OrionAPIServer:
         )
         self.configuration = configuration or local_configuration
 
-        configure_playback_handler(on_playback)
+        # Whether the running server was actually bound to every
+        # interface. Only start() sets this, from the same decision it
+        # binds with, so the Host check can never be looser than the
+        # socket itself.
+        self.network_access_active = False
+
+        # Registered before any blueprint so it runs ahead of every
+        # route, static files included.
+        self.app.before_request(self._reject_unexpected_host)
 
         self.app.register_blueprint(home)
-        self.app.register_blueprint(playback)
         self.app.register_blueprint(history)
+
+    def _reject_unexpected_host(self):
+
+        # DNS-rebinding protection - see app/api/host_guard.py.
+        if host_header_allowed(
+            request.headers.get("Host"),
+            self.PORT,
+            network_access=self.network_access_active,
+        ):
+            return None
+
+        return Response(
+            "Bad Request: unrecognised Host header.",
+            status=400,
+            mimetype="text/plain",
+        )
 
     def _bind_host(self):
 
@@ -73,9 +96,14 @@ class OrionAPIServer:
 
     def start(self):
 
+        bind_host = self._bind_host()
+        self.network_access_active = (
+            bind_host == self.ALL_INTERFACES
+        )
+
         self.app.run(
-            host=self._bind_host(),
-            port=8765,
+            host=bind_host,
+            port=self.PORT,
             debug=False,
             use_reloader=False,
             # A container update's own subprocess calls can take up
