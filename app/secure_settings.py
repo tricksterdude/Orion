@@ -20,6 +20,7 @@ class SecureSettingsStore:
     LG_WEBOS_CLIENT_KEY = "lg_webos.client_key"
     ANDROID_TV_CLIENT_CREDENTIALS = "android_tv.client_credentials"
     SAMSUNG_TIZEN_TOKEN = "samsung_tizen.token"
+    ROKU_CONFIRMED = "roku.confirmed"
     JELLYFIN_API_KEY = "jellyfin.api_key"
     EMBY_API_KEY = "emby.api_key"
     PLEX_TOKEN = "plex.token"
@@ -46,6 +47,10 @@ class SecureSettingsStore:
     # The Samsung Tizen WebSocket API generates this token itself (an
     # 8-digit number) rather than accepting a client-chosen key.
     SAMSUNG_TIZEN_TOKEN_PATTERN = re.compile(r"^[0-9]{1,10}$")
+    # Roku's ECP has no real pairing credential to store - this is a
+    # fixed, non-secret marker written once a connectivity check has
+    # confirmed a real Roku TV answers at the configured address.
+    ROKU_CONFIRMED_PATTERN = re.compile(r"^confirmed$")
     JELLYFIN_KEY_PATTERN = re.compile(
         r"^[0-9a-f]{32}$",
         re.IGNORECASE,
@@ -73,6 +78,7 @@ class SecureSettingsStore:
         LG_WEBOS_CLIENT_KEY,
         ANDROID_TV_CLIENT_CREDENTIALS,
         SAMSUNG_TIZEN_TOKEN,
+        ROKU_CONFIRMED,
         JELLYFIN_API_KEY,
         EMBY_API_KEY,
         PLEX_TOKEN,
@@ -150,6 +156,14 @@ class SecureSettingsStore:
         ):
             raise SecureSettingsError(
                 "The Samsung television pairing token is invalid."
+            )
+
+        if (
+            key == cls.ROKU_CONFIRMED
+            and not cls.ROKU_CONFIRMED_PATTERN.fullmatch(value)
+        ):
+            raise SecureSettingsError(
+                "The Roku television pairing marker is invalid."
             )
 
         if (

@@ -7,6 +7,7 @@ from app.televisions.base import (
     TelevisionUnavailableError,
 )
 from app.televisions.lg_webos import LGWebOSTelevision
+from app.televisions.roku import RokuTelevision
 from app.televisions.samsung_tizen import SamsungTizenTelevision
 
 
@@ -16,6 +17,7 @@ class TelevisionManager:
         LGWebOSTelevision.adapter_id: LGWebOSTelevision,
         AndroidTVTelevision.adapter_id: AndroidTVTelevision,
         SamsungTizenTelevision.adapter_id: SamsungTizenTelevision,
+        RokuTelevision.adapter_id: RokuTelevision,
     }
 
     def __init__(
