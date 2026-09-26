@@ -283,7 +283,7 @@ class SetupProfileManager:
         return validated
 
     @classmethod
-    def _media(cls, document):
+    def _media(cls, document, resolve_host_names=False):
 
         if not isinstance(document, dict):
             raise SetupProfileError(
@@ -358,7 +358,8 @@ class SetupProfileManager:
 
         try:
             jellyfin_host = JellyfinController.validate_host(
-                playback.get("jellyfin_host")
+                playback.get("jellyfin_host"),
+                resolve=resolve_host_names,
             )
             jellyfin_device_name = (
                 JellyfinController.validate_device_name(
@@ -370,7 +371,8 @@ class SetupProfileManager:
 
         try:
             emby_host = EmbyController.validate_host(
-                playback.get("emby_host")
+                playback.get("emby_host"),
+                resolve=resolve_host_names,
             )
             emby_device_name = (
                 EmbyController.validate_device_name(
@@ -394,7 +396,8 @@ class SetupProfileManager:
 
         try:
             plex_host = PlexController.validate_host(
-                playback.get("plex_host")
+                playback.get("plex_host"),
+                resolve=resolve_host_names,
             )
             plex_device_name = (
                 PlexController.validate_device_name(
@@ -406,7 +409,8 @@ class SetupProfileManager:
 
         try:
             kodi_host = KodiController.validate_host(
-                playback.get("kodi_host")
+                playback.get("kodi_host"),
+                resolve=resolve_host_names,
             )
             kodi_username = (
                 KodiController.validate_username(
@@ -425,7 +429,8 @@ class SetupProfileManager:
 
         try:
             vlc_host = VlcController.validate_host(
-                playback.get("vlc_host")
+                playback.get("vlc_host"),
+                resolve=resolve_host_names,
             )
         except VlcConfigurationError as error:
             raise SetupProfileError(str(error))
@@ -946,7 +951,12 @@ class SetupProfileManager:
         }
 
     @classmethod
-    def validate(cls, profile):
+    def validate(cls, profile, resolve_host_names=False):
+        """resolve_host_names=True also looks up each player host
+        name and refuses one that points outside the local network.
+        Only save() asks for it: validate() also runs on every read
+        (snapshot()), which must not depend on DNS, and each player
+        re-checks its host right before sending a stored key."""
 
         if not isinstance(profile, dict):
             raise SetupProfileError(
@@ -966,7 +976,10 @@ class SetupProfileManager:
 
         return {
             "version": cls.VERSION,
-            "media": cls._media(profile.get("media")),
+            "media": cls._media(
+                profile.get("media"),
+                resolve_host_names=resolve_host_names,
+            ),
             "services": cls._services(
                 profile.get("services")
             ),
@@ -1066,7 +1079,10 @@ class SetupProfileManager:
 
     def save(self, profile, mark_complete=True):
 
-        validated = self.validate(profile)
+        validated = self.validate(
+            profile,
+            resolve_host_names=True,
+        )
 
         # Checked here, not inside validate()/_media(): validate() also
         # runs on every read (snapshot()), and an already-saved Automatic
