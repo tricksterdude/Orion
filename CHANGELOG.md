@@ -146,6 +146,13 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Removed
 
+- The legacy `POST /playback` API endpoint. Nothing in StreamGaffer called
+  it (every player/server is detected by its own provider), yet it accepted
+  unauthenticated JSON from any web page the user had open - or from the
+  network with Network access on - and a malformed field such as a text
+  `fps` could raise inside the playback-monitoring loop and stop monitoring
+  until a restart. Removed with its `PlaybackController` rather than
+  hardened. Found in an internal security review.
 - Cinema Scenes. It only ever wrapped the homepage's existing one-click
   player launch behind a saved name/room/content label, was off by default,
   and had no way to turn it on from the UI once it shipped (the section that
@@ -226,6 +233,14 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Fixed
 
+- Security: the local dashboard/API now refuses (HTTP 400) any request whose
+  `Host` header does not name this PC, closing a DNS-rebinding hole where a
+  malicious web page could point its own domain at 127.0.0.1, read pages
+  that embed StreamGaffer's per-process tokens, and use them on protected
+  routes (Setup save, Settings, service/container control, profile import).
+  Only `127.0.0.1`, `localhost` and `[::1]` on port 8765 are accepted by
+  default; with Network access switched on, this PC's own network addresses
+  (and computer name) are accepted too. Found in an internal security review.
 - Plex: switching audio tracks mid-file was invisible to StreamGaffer.
   Found live: the audio stream StreamGaffer read was whichever one came
   first in Plex's own stream list, not the one Plex marks selected, and

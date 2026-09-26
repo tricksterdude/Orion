@@ -133,9 +133,7 @@ class OrionRuntime:
         self.current_content_type = None
         self.last_request_received_at = None
 
-        self.api = OrionAPIServer(
-            self.playback_received
-        )
+        self.api = OrionAPIServer()
 
         self.providers = ProviderManager(
             self.media,
