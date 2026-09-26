@@ -1,7 +1,9 @@
 import json
+import socket
 import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from app.local_configuration import LocalConfiguration
 from app.setup_profile import (
@@ -249,6 +251,86 @@ with TemporaryDirectory() as directory:
     assert "Emby" in SetupProfileManager.SUPPORTED_PROVIDERS
 
     print("✓ The Emby address is saved, checked and optional")
+
+    # A player host name is resolved when saved - a name that points
+    # at the internet could otherwise receive the stored key - but a
+    # plain read of the saved profile never depends on DNS.
+    dns_answers = {
+        "media-box": ["192.168.1.50"],
+        "media.attacker.example": ["8.8.8.8"],
+    }
+
+    def fake_getaddrinfo(host, *_args, **_kwargs):
+
+        if host not in dns_answers:
+            raise socket.gaierror(11001, "No such host is known.")
+
+        return [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, 0))
+            for address in dns_answers[host]
+        ]
+
+    with patch(
+        "app.network_address.socket.getaddrinfo",
+        side_effect=fake_getaddrinfo,
+    ) as fake_dns:
+
+        for field, port in (
+            ("jellyfin_host", "8096"),
+            ("emby_host", "8097"),
+            ("plex_host", "32400"),
+            ("kodi_host", "8080"),
+            ("vlc_host", "8080"),
+        ):
+            before = manager.snapshot()
+            public_name = json.loads(json.dumps(before))
+            public_name["media"]["playback"][field] = (
+                f"media.attacker.example:{port}"
+            )
+
+            try:
+                manager.save(public_name)
+                raise AssertionError(
+                    f"{field} pointing at a public address was saved"
+                )
+            except SetupProfileError as error:
+                assert "local network" in str(error)
+
+            assert manager.snapshot() == before
+
+            local_name = json.loads(json.dumps(before))
+            local_name["media"]["playback"][field] = f"media-box:{port}"
+            manager.save(local_name)
+
+            assert manager.snapshot()["media"]["playback"][field] == (
+                f"media-box:{port}"
+            )
+
+        # The saved name is later re-pointed at the internet: reading
+        # the profile still works, with no lookup at all...
+        dns_answers["media-box"] = ["8.8.8.8"]
+        fake_dns.reset_mock()
+
+        assert manager.snapshot()["media"]["playback"]["vlc_host"] == (
+            "media-box:8080"
+        )
+        assert fake_dns.call_count == 0
+
+        # ...but saving it again is refused until it's corrected.
+        try:
+            manager.save(manager.snapshot())
+            raise AssertionError("A re-pointed host name was saved")
+        except SetupProfileError as error:
+            assert "local network" in str(error)
+
+        manager.save(PROFILE)
+
+    assert manager.snapshot() == PROFILE
+
+    print(
+        "✓ Player host names are resolved when saved, and refused if "
+        "they point outside the local network"
+    )
 
     before_mpc_hc = json.loads(json.dumps(PROFILE))
     before_mpc_hc["media"]["playback"].pop("mpc_hc_port")
