@@ -1,4 +1,5 @@
 from app.mpv_controller import (
+    MpvAccessDeniedError,
     MpvConfigurationError,
     MpvController,
     MpvIpcError,
@@ -129,5 +130,79 @@ idle = MpvController(
 assert idle.now_playing() is None
 
 print("mpv pipe names are checked and playback is read from the pipe")
+
+
+class DeniedClient:
+
+    def __enter__(self):
+        raise MpvAccessDeniedError("integrity mismatch")
+
+    def __exit__(self, exc_type, exc, traceback):
+        return False
+
+
+def denied_opener(_name):
+    return DeniedClient()
+
+
+class FakeBridge:
+
+    def __init__(self, responses):
+        self.responses = responses
+        self.requested = []
+
+    def request(self, op):
+        self.requested.append(op)
+        return self.responses[op]
+
+
+bridge = FakeBridge({"is_reachable": True, "now_playing": {"path": "a.mkv"}})
+elevated = MpvController(
+    configuration=MemoryConfiguration(r"\\.\pipe\mpv"),
+    opener=denied_opener,
+    elevated_bridge=bridge,
+)
+assert elevated.is_reachable() is True
+assert elevated.now_playing() == {"path": "a.mkv"}
+assert bridge.requested == ["is_reachable", "now_playing"]
+
+print(
+    "✓ A Mandatory Integrity Control mismatch falls back to the "
+    "elevated detection helper"
+)
+
+
+class MissingPipeClient(FakeClient):
+
+    def __enter__(self):
+        raise MpvIpcError("mpv is not listening on that pipe.")
+
+
+def missing_opener(_name):
+    return MissingPipeClient({})
+
+
+class UnusedBridge:
+
+    def request(self, op):
+        raise AssertionError(
+            "the elevated bridge must not be used when mpv simply "
+            "isn't running"
+        )
+
+
+not_running = MpvController(
+    configuration=MemoryConfiguration(r"\\.\pipe\mpv"),
+    opener=missing_opener,
+    elevated_bridge=UnusedBridge(),
+)
+assert not_running.is_reachable() is False
+assert not_running.now_playing() is None
+
+print(
+    "✓ Any other failure (mpv simply isn't running) is reported as "
+    "before, without ever invoking the elevated helper"
+)
+
 print()
 print("mpv controller test passed")

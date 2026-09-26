@@ -1,8 +1,15 @@
-import ctypes
 import json
 import re
 
 from app.local_configuration import local_configuration
+from app.windows_named_pipe import (
+    PipeAccessDeniedError,
+    PipeIpcError,
+    close_pipe,
+    open_pipe,
+    read_line,
+    write_pipe,
+)
 
 
 class MpvConfigurationError(RuntimeError):
@@ -11,6 +18,17 @@ class MpvConfigurationError(RuntimeError):
 
 class MpvIpcError(RuntimeError):
     pass
+
+
+class MpvAccessDeniedError(MpvIpcError):
+    """mpv's pipe exists but Windows denied the connection.
+
+    Almost always a Mandatory Integrity Control mismatch: mpv launched by
+    Stremio ends up at a higher integrity level than StreamGaffer itself,
+    and Windows blocks the "write up" connection. Callers use this to
+    decide whether to retry through the elevated detection helper instead
+    of just reporting mpv unreachable.
+    """
 
 
 class MpvController:
@@ -24,12 +42,26 @@ class MpvController:
         self,
         configuration=None,
         opener=None,
+        elevated_bridge=None,
     ):
 
         self.configuration = (
             configuration or local_configuration
         )
         self.opener = opener or NamedPipeClient
+        self._elevated_bridge = elevated_bridge
+
+    def _bridge(self):
+
+        # Imported lazily: app.mpv_privilege_bridge imports MpvController
+        # itself (to run detection from inside the elevated helper), so a
+        # module-level import here would be circular.
+        if self._elevated_bridge is None:
+            from app.mpv_privilege_bridge import ElevatedMpvBridge
+
+            self._elevated_bridge = ElevatedMpvBridge()
+
+        return self._elevated_bridge
 
     @classmethod
     def validate_pipe(cls, value):
@@ -76,6 +108,8 @@ class MpvController:
                 client.request(
                     ["get_property", "idle-active"]
                 )
+        except MpvAccessDeniedError:
+            return self._bridge().request("is_reachable") is True
         except Exception:
             return False
 
@@ -89,6 +123,8 @@ class MpvController:
         try:
             with self.opener(self.pipe_name()) as client:
                 return self._snapshot(client)
+        except MpvAccessDeniedError:
+            return self._bridge().request("now_playing")
         except Exception:
             return None
 
@@ -152,12 +188,18 @@ class NamedPipeClient:
 
     def __enter__(self):
 
-        self._handle = _open_pipe(self.name)
+        try:
+            self._handle = open_pipe(self.name)
+        except PipeAccessDeniedError as error:
+            raise MpvAccessDeniedError(str(error)) from error
+        except PipeIpcError as error:
+            raise MpvIpcError(str(error)) from error
+
         return self
 
     def __exit__(self, exc_type, exc, traceback):
 
-        _close_pipe(self._handle)
+        close_pipe(self._handle)
         self._handle = None
         return False
 
@@ -170,8 +212,12 @@ class NamedPipeClient:
             },
             ensure_ascii=False,
         ).encode("utf-8") + b"\n"
-        _write_pipe(self._handle, message)
-        raw = _read_line(self._handle)
+
+        try:
+            write_pipe(self._handle, message)
+            raw = read_line(self._handle)
+        except PipeIpcError as error:
+            raise MpvIpcError(str(error)) from error
 
         try:
             payload = json.loads(raw.decode("utf-8"))
@@ -199,113 +245,3 @@ def _optional_property(client, name):
         return client.request(["get_property", name])
     except MpvIpcError:
         return None
-
-
-def _kernel32():
-
-    kernel32 = ctypes.windll.kernel32
-    kernel32.CreateFileW.argtypes = [
-        ctypes.c_wchar_p,
-        ctypes.c_uint32,
-        ctypes.c_uint32,
-        ctypes.c_void_p,
-        ctypes.c_uint32,
-        ctypes.c_uint32,
-        ctypes.c_void_p,
-    ]
-    kernel32.CreateFileW.restype = ctypes.c_void_p
-    kernel32.WriteFile.argtypes = [
-        ctypes.c_void_p,
-        ctypes.c_char_p,
-        ctypes.c_uint32,
-        ctypes.POINTER(ctypes.c_uint32),
-        ctypes.c_void_p,
-    ]
-    kernel32.ReadFile.argtypes = [
-        ctypes.c_void_p,
-        ctypes.c_void_p,
-        ctypes.c_uint32,
-        ctypes.POINTER(ctypes.c_uint32),
-        ctypes.c_void_p,
-    ]
-    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
-    return kernel32
-
-
-def _open_pipe(name):
-
-    handle = _kernel32().CreateFileW(
-        name,
-        0x80000000 | 0x40000000,
-        0,
-        None,
-        3,
-        0,
-        None,
-    )
-    invalid = ctypes.c_void_p(-1).value
-
-    if not handle or handle == invalid:
-        raise MpvIpcError(
-            "mpv is not listening on that pipe."
-        )
-
-    return handle
-
-
-def _write_pipe(handle, data):
-
-    written = ctypes.c_uint32()
-    ok = _kernel32().WriteFile(
-        handle,
-        data,
-        len(data),
-        ctypes.byref(written),
-        None,
-    )
-
-    if not ok or written.value != len(data):
-        raise MpvIpcError(
-            "mpv did not accept the command."
-        )
-
-
-def _read_line(handle):
-
-    kernel32 = _kernel32()
-    buffer = ctypes.create_string_buffer(8192)
-    read = ctypes.c_uint32()
-    parts = []
-
-    while sum(len(part) for part in parts) < 65536:
-        ok = kernel32.ReadFile(
-            handle,
-            buffer,
-            len(buffer),
-            ctypes.byref(read),
-            None,
-        )
-
-        if not ok or read.value == 0:
-            break
-
-        parts.append(buffer.raw[: read.value])
-
-        if b"\n" in parts[-1]:
-            break
-
-    text = b"".join(parts)
-    line, _separator, _rest = text.partition(b"\n")
-
-    if not line:
-        raise MpvIpcError(
-            "mpv closed the pipe without a reply."
-        )
-
-    return line
-
-
-def _close_pipe(handle):
-
-    if handle:
-        _kernel32().CloseHandle(handle)
