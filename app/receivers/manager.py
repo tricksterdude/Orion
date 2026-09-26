@@ -1,10 +1,13 @@
 from app.local_configuration import local_configuration
+from app.receivers.anthem import AnthemReceiver
 from app.receivers.base import (
     ReceiverConfigurationError,
     ReceiverUnavailableError,
 )
 from app.receivers.denon_marantz import DenonMarantzReceiver
+from app.receivers.nad import NADReceiver
 from app.receivers.onkyo import OnkyoReceiver
+from app.receivers.rotel import RotelReceiver
 from app.receivers.yamaha import YamahaReceiver
 
 
@@ -14,6 +17,9 @@ class ReceiverManager:
         DenonMarantzReceiver.adapter_id: DenonMarantzReceiver,
         YamahaReceiver.adapter_id: YamahaReceiver,
         OnkyoReceiver.adapter_id: OnkyoReceiver,
+        NADReceiver.adapter_id: NADReceiver,
+        RotelReceiver.adapter_id: RotelReceiver,
+        AnthemReceiver.adapter_id: AnthemReceiver,
     }
 
     def __init__(

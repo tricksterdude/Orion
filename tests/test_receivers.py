@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+from app.receivers.anthem import AnthemReceiver
 from app.receivers.base import (
     ReceiverConfigurationError,
     ReceiverControlError,
@@ -7,14 +8,10 @@ from app.receivers.base import (
 )
 from app.receivers.denon_marantz import DenonMarantzReceiver
 from app.receivers.manager import ReceiverManager
+from app.receivers.nad import NADReceiver
 from app.receivers.onkyo import OnkyoReceiver
+from app.receivers.rotel import RotelReceiver
 from app.receivers.yamaha import YamahaReceiver
-
-
-print("=" * 60)
-print("AV RECEIVER OBSERVATION TEST")
-print("=" * 60)
-print()
 
 
 class FakeConnection:
@@ -440,6 +437,425 @@ assert any(
 )
 
 print("✓ Onkyo/Pioneer/Integra is offered as a receiver family too")
+
+
+
+
+nad_connection = FakeConnection(
+    b"Main.Power=On\rMain.Source=2\rMain.Volume=-22.5\rMain.Mute=Off\r"
+)
+nad_addresses = []
+
+
+def nad_connect(address, timeout):
+
+    nad_addresses.append((address, timeout))
+    return nad_connection
+
+
+nad_receiver = NADReceiver(
+    "192.168.1.80",
+    connection_factory=nad_connect,
+    sleeper=lambda seconds: None,
+)
+nad_status = nad_receiver.status()
+
+assert nad_addresses == [(("192.168.1.80", 53), 0.75)]
+assert nad_connection.sent == [
+    b"Main.Power=?\r",
+    b"Main.Source=?\r",
+    b"Main.Volume=?\r",
+    b"Main.Mute=?\r",
+]
+assert nad_status.available is True
+assert nad_status.power == "on"
+assert nad_status.selected_input == "2"
+assert nad_status.volume_db == -22.5
+assert nad_status.muted is False
+assert nad_status.sound_mode is None
+assert nad_status.capabilities.control is True
+assert nad_status.capabilities.sound_mode is False
+
+print("✓ NAD status read through the documented ASCII protocol")
+
+nad_receiver.set_power(True)
+nad_receiver.select_input("3")
+nad_receiver.set_muted(False)
+
+assert nad_connection.sent[-3:] == [
+    b"Main.Power=On\r",
+    b"Main.Source=3\r",
+    b"Main.Mute=Off\r",
+]
+
+try:
+    nad_receiver.select_input("3\rMain.Power=Off")
+    raise AssertionError("Unsafe receiver input was accepted")
+except ReceiverConfigurationError:
+    pass
+
+try:
+    nad_receiver.set_power("yes")
+    raise AssertionError("Invalid receiver power request was accepted")
+except ReceiverControlError:
+    pass
+
+print("✓ NAD control commands are explicit and validated")
+
+# An unanswered query can be echoed back verbatim ("Main.Power=?")
+# before the real reply arrives in a later chunk - the same class of
+# bug the Yamaha section above guards against, using NAD's own echo
+# shape.
+nad_echoed_connection = ChunkedConnection(
+    [
+        b"Main.Power=On\rMain.Source=?\rMain.Volume=-22.5\r",
+        b"Main.Mute=Off\rMain.Source=4\r",
+    ]
+)
+nad_echoed_receiver = NADReceiver(
+    "192.168.1.80",
+    connection_factory=lambda address, timeout: nad_echoed_connection,
+    sleeper=lambda seconds: None,
+)
+nad_echoed_status = nad_echoed_receiver.status()
+
+assert nad_echoed_status.selected_input == "4"
+assert nad_echoed_status.muted is False
+
+print("✓ An echoed, unanswered NAD query is never mistaken for real data")
+
+for invalid_host in (
+    "",
+    "http://receiver.local",
+    "receiver.local/path",
+    "bad host",
+    "example.com",
+    "8.8.8.8",
+):
+
+    try:
+
+        NADReceiver(invalid_host)
+
+    except ReceiverConfigurationError:
+
+        pass
+
+    else:
+
+        raise AssertionError(
+            f"Invalid NAD receiver host accepted: {invalid_host}"
+        )
+
+
+def nad_unavailable(address, timeout):
+
+    raise OSError("Receiver offline")
+
+
+try:
+
+    NADReceiver(
+        "192.168.1.80",
+        connection_factory=nad_unavailable,
+    ).status()
+
+except ReceiverUnavailableError as error:
+
+    assert "read-only status request" in str(error)
+
+else:
+
+    raise AssertionError("An offline NAD receiver did not fail safely")
+
+print("✓ Unsafe NAD receiver addresses rejected")
+print("✓ NAD network failures remain harmless")
+
+assert any(
+    option["id"] == "nad"
+    for option in ReceiverManager.options()
+)
+
+print("✓ NAD is offered as a receiver family too")
+
+
+rotel_connection = FakeConnection(
+    b"power=on!source=video3!volume=45!mute=off!dsp_mode=dolby_pliix_movie!"
+)
+rotel_addresses = []
+
+
+def rotel_connect(address, timeout):
+
+    rotel_addresses.append((address, timeout))
+    return rotel_connection
+
+
+rotel_receiver = RotelReceiver(
+    "192.168.1.90",
+    connection_factory=rotel_connect,
+    sleeper=lambda seconds: None,
+)
+rotel_status = rotel_receiver.status()
+
+assert rotel_addresses == [(("192.168.1.90", 9596), 0.75)]
+assert rotel_connection.sent == [
+    b"get_current_power!",
+    b"get_current_source!",
+    b"get_volume!",
+    b"get_mute_status!",
+    b"get_dsp_mode!",
+]
+assert rotel_status.available is True
+assert rotel_status.power == "on"
+assert rotel_status.selected_input == "video3"
+assert rotel_status.volume_db == 45.0
+assert rotel_status.muted is False
+assert rotel_status.sound_mode == "dolby_pliix_movie"
+assert rotel_status.capabilities.control is True
+
+print("✓ Rotel status read through the documented RSP-series ASCII protocol")
+
+rotel_receiver.set_power(True)
+rotel_receiver.select_input("bluetooth")
+rotel_receiver.set_muted(False)
+
+assert rotel_connection.sent[-3:] == [
+    b"power_on!",
+    b"bluetooth!",
+    b"mute_off!",
+]
+
+try:
+    rotel_receiver.select_input("video3!power_off")
+    raise AssertionError("Unsafe receiver input was accepted")
+except ReceiverConfigurationError:
+    pass
+
+try:
+    rotel_receiver.set_power("yes")
+    raise AssertionError("Invalid receiver power request was accepted")
+except ReceiverControlError:
+    pass
+
+print("✓ Rotel control commands are explicit and validated")
+
+# Rotel query words (e.g. "get_current_power!") never contain "=", while
+# every real reply is always "key=value!" - so an unanswered query
+# being echoed back verbatim can never be mistaken for a real value.
+# This still verifies that a real reply arriving alongside a harmless,
+# non-matching echo is parsed correctly.
+rotel_echoed_connection = ChunkedConnection(
+    [
+        b"get_current_source!power=on!volume=45!",
+        b"source=usb!mute=off!dsp_mode=stereo!",
+    ]
+)
+rotel_echoed_receiver = RotelReceiver(
+    "192.168.1.90",
+    connection_factory=lambda address, timeout: rotel_echoed_connection,
+    sleeper=lambda seconds: None,
+)
+rotel_echoed_status = rotel_echoed_receiver.status()
+
+assert rotel_echoed_status.selected_input == "usb"
+assert rotel_echoed_status.sound_mode == "stereo"
+
+print("✓ An echoed, unanswered Rotel query is never mistaken for real data")
+
+for invalid_host in (
+    "",
+    "http://receiver.local",
+    "receiver.local/path",
+    "bad host",
+    "example.com",
+    "8.8.8.8",
+):
+
+    try:
+
+        RotelReceiver(invalid_host)
+
+    except ReceiverConfigurationError:
+
+        pass
+
+    else:
+
+        raise AssertionError(
+            f"Invalid Rotel receiver host accepted: {invalid_host}"
+        )
+
+
+def rotel_unavailable(address, timeout):
+
+    raise OSError("Receiver offline")
+
+
+try:
+
+    RotelReceiver(
+        "192.168.1.90",
+        connection_factory=rotel_unavailable,
+    ).status()
+
+except ReceiverUnavailableError as error:
+
+    assert "read-only status request" in str(error)
+
+else:
+
+    raise AssertionError("An offline Rotel receiver did not fail safely")
+
+print("✓ Unsafe Rotel receiver addresses rejected")
+print("✓ Rotel network failures remain harmless")
+
+assert any(
+    option["id"] == "rotel"
+    for option in ReceiverManager.options()
+)
+
+print("✓ Rotel is offered as a receiver family too")
+
+
+anthem_connection = FakeConnection(
+    b"Z1POW1;Z1INP3;Z1VOL-50;Z1MUT0;Z1ALM07;"
+)
+anthem_addresses = []
+
+
+def anthem_connect(address, timeout):
+
+    anthem_addresses.append((address, timeout))
+    return anthem_connection
+
+
+anthem_receiver = AnthemReceiver(
+    "192.168.1.100",
+    connection_factory=anthem_connect,
+    sleeper=lambda seconds: None,
+)
+anthem_status = anthem_receiver.status()
+
+assert anthem_addresses == [(("192.168.1.100", 14999), 0.75)]
+assert anthem_connection.sent == [
+    b"Z1POW?;",
+    b"Z1INP?;",
+    b"Z1VOL?;",
+    b"Z1MUT?;",
+    b"Z1ALM?;",
+]
+assert anthem_status.available is True
+assert anthem_status.power == "on"
+assert anthem_status.selected_input == "3"
+assert anthem_status.volume_db == -50.0
+assert anthem_status.muted is False
+assert anthem_status.sound_mode == "07"
+assert anthem_status.capabilities.control is True
+
+print("✓ Anthem status read through the documented ANC protocol")
+
+anthem_receiver.set_power(True)
+anthem_receiver.select_input("5")
+anthem_receiver.set_muted(False)
+
+assert anthem_connection.sent[-3:] == [
+    b"Z1POW1;",
+    b"Z1INP5;",
+    b"Z1MUT0;",
+]
+
+try:
+    anthem_receiver.select_input("5;Z1POW0")
+    raise AssertionError("Unsafe receiver input was accepted")
+except ReceiverConfigurationError:
+    pass
+
+try:
+    anthem_receiver.set_power("yes")
+    raise AssertionError("Invalid receiver power request was accepted")
+except ReceiverControlError:
+    pass
+
+print("✓ Anthem control commands are explicit and validated")
+
+# An unanswered query can be echoed back verbatim ("Z1POW?", the "?"
+# left where a real value would be) before the real reply arrives in
+# a later chunk - the same class of bug the Yamaha section above
+# guards against, using Anthem's own echo shape. This is a genuine,
+# confirmed risk here: the reference anthemav library's own parser
+# would otherwise store the literal "?" as if it were real state.
+anthem_echoed_connection = ChunkedConnection(
+    [
+        b"Z1POW1;Z1INP?;Z1VOL-50;",
+        b"Z1MUT0;Z1INP6;Z1ALM02;",
+    ]
+)
+anthem_echoed_receiver = AnthemReceiver(
+    "192.168.1.100",
+    connection_factory=lambda address, timeout: anthem_echoed_connection,
+    sleeper=lambda seconds: None,
+)
+anthem_echoed_status = anthem_echoed_receiver.status()
+
+assert anthem_echoed_status.selected_input == "6"
+assert anthem_echoed_status.sound_mode == "02"
+
+print("✓ An echoed, unanswered Anthem query is never mistaken for real data")
+
+for invalid_host in (
+    "",
+    "http://receiver.local",
+    "receiver.local/path",
+    "bad host",
+    "example.com",
+    "8.8.8.8",
+):
+
+    try:
+
+        AnthemReceiver(invalid_host)
+
+    except ReceiverConfigurationError:
+
+        pass
+
+    else:
+
+        raise AssertionError(
+            f"Invalid Anthem receiver host accepted: {invalid_host}"
+        )
+
+
+def anthem_unavailable(address, timeout):
+
+    raise OSError("Receiver offline")
+
+
+try:
+
+    AnthemReceiver(
+        "192.168.1.100",
+        connection_factory=anthem_unavailable,
+    ).status()
+
+except ReceiverUnavailableError as error:
+
+    assert "read-only status request" in str(error)
+
+else:
+
+    raise AssertionError("An offline Anthem receiver did not fail safely")
+
+print("✓ Unsafe Anthem receiver addresses rejected")
+print("✓ Anthem network failures remain harmless")
+
+assert any(
+    option["id"] == "anthem"
+    for option in ReceiverManager.options()
+)
+
+print("✓ Anthem is offered as a receiver family too")
 
 
 for invalid_host in (
