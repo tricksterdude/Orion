@@ -297,6 +297,15 @@ try:
     assert "published Emby server session API does not expose" in page
     print("✓ The wizard renders all four steps with detected players and displays")
 
+    assert 'id="receiver-input"' in page
+    assert 'id="receiver-input-detect"' in page
+    assert 'id="receiver"' in page
+    assert 'id="receiver-output-detect"' in page
+    print(
+        "✓ The wizard offers Detect buttons for the cinema input and "
+        "the Windows audio output name, alongside the receiver's address"
+    )
+
     denied = client.post("/first-run/finish", data={"token": "wrong"})
     assert denied.status_code == 403
     assert fake_profile_manager.saved == []
@@ -345,6 +354,8 @@ try:
             "television_host": "192.168.1.40",
             "receiver_adapter": "denon_marantz",
             "receiver_host": "192.168.1.50",
+            "receiver_input": "AUX1",
+            "receiver": "DENON-AVR",
             "spatial_control": "automatic",
             "potplayer_display_refresh_managed": "on",
             "potplayer_audio_passthrough": "on",
@@ -362,6 +373,8 @@ try:
     assert saved["media"]["display"]["desktop_refresh_rate"] == 60
     assert saved["media"]["display"]["television_adapter"] == "lg_webos"
     assert saved["media"]["audio"]["receiver_adapter"] == "denon_marantz"
+    assert saved["media"]["audio"]["receiver_input"] == "AUX1"
+    assert saved["media"]["audio"]["receiver"] == "DENON-AVR"
     assert saved["media"]["audio"]["spatial_control"] == "automatic"
     assert fake_profile_manager.completed()
     assert saved["media"]["playback"][
