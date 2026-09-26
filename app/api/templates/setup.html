@@ -567,11 +567,6 @@
                 {% if result.section %}data-error-section="{{ result.section }}"{% endif %}
             >
                 <span id="setup-result-message">{{ result.message }}</span>
-                {% if result.section %}
-                    <span class="hint">
-                        Highlighted below.
-                    </span>
-                {% endif %}
             </div>
         {% endif %}
 
@@ -2622,7 +2617,10 @@
         // restart) should sit at the top as normal - explicit either way,
         // since a returning WebView2 tab can otherwise keep whatever
         // scroll position it last had for this exact URL. A validation
-        // error naming a section takes priority over both.
+        // error - section-tagged or not - always lands at the top too, so
+        // the message itself is the first thing seen; the tagged section
+        // is opened and outlined (above) for when the user reads "in the
+        // highlighted section below" and scrolls down to it themselves.
         //
         // This has to run *after* the reopened-sections restore below,
         // which deliberately defers its own scrollIntoView with
@@ -2631,12 +2629,7 @@
         // Scheduling this one from here, after that timer is already
         // queued, guarantees it fires second and has the final say.
         window.setTimeout(() => {
-            if (errorSection) {
-                errorSection.scrollIntoView({
-                    behavior: "instant",
-                    block: "center",
-                });
-            } else if (restartButtons.length > 0) {
+            if (!errorSection && restartButtons.length > 0) {
                 restartButtons[0].scrollIntoView({
                     behavior: "instant",
                     block: "center",

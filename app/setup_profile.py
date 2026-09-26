@@ -692,7 +692,8 @@ class SetupProfileManager:
             ):
 
                 raise SetupProfileError(
-                    "Select at least one automatic AVR action.",
+                    "Select at least one automatic AVR action in the "
+                    "highlighted section below.",
                     section="Network receiver monitoring and coordination",
                 )
 

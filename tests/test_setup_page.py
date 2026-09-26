@@ -697,21 +697,22 @@ try:
 
     error_section_page = client.get(
         "/setup?setup_status=failed"
-        "&setup_message=Select+at+least+one+automatic+AVR+action."
+        "&setup_message=Select+at+least+one+automatic+AVR+action+in+the"
+        "+highlighted+section+below."
         "&setup_section=Network+receiver+monitoring+and+coordination"
     ).get_data(as_text=True)
 
-    assert "Select at least one automatic AVR action." in (
-        error_section_page
+    assert (
+        "Select at least one automatic AVR action in the highlighted "
+        "section below." in error_section_page
+    ), (
+        "The message itself should say the section is highlighted - "
+        "the section itself is opened and marked by client-side script, "
+        "which this server-rendered check can't exercise"
     )
     assert (
         'data-error-section="Network receiver monitoring and '
         'coordination"' in error_section_page
-    )
-    assert "Highlighted below." in error_section_page, (
-        "The notice should point the user at the highlighted section - "
-        "the section itself is opened and marked by client-side script, "
-        "which this server-rendered check can't exercise"
     )
 
     print(
