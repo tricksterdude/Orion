@@ -1,10 +1,10 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
-    <title>Welcome Â· StreamGaffer</title>
+    <title>Welcome · StreamGaffer</title>
 
     <link
         rel="stylesheet"
@@ -518,7 +518,7 @@
                             <option value="streamgaffer" {% if not profile or profile.media.playback.emby_display_control|default('streamgaffer') == 'streamgaffer' %}selected{% endif %}>StreamGaffer (default)</option>
                             <option value="emby" {% if profile and profile.media.playback.emby_display_control|default('streamgaffer') == 'emby' %}selected{% endif %}>Emby</option>
                         </select>
-                        <p class="hint">In the Emby desktop app, open Settings â†’ Display Control for the screen you use. Turn Emby's automatic refresh switching off when StreamGaffer is selected here, or on when Emby is selected.</p>
+                        <p class="hint">In the Emby desktop app, open Settings → Display Control for the screen you use. Turn Emby's automatic refresh switching off when StreamGaffer is selected here, or on when Emby is selected.</p>
                         <p class="hint">Automatic HDR is separate; this choice does not control it.</p>
                         <p class="hint">The published Emby server session API does not expose these per-screen app settings.</p>
                         <p class="hint">
@@ -757,7 +757,7 @@
                         <p class="hint">
                             Without these addresses, StreamGaffer still switches your display's
                             refresh rate and HDR, and switches Dolby Atmos/DTS:X in Windows for
-                            you â€” none of that needs your TV's or receiver's address. What you
+                            you — none of that needs your TV's or receiver's address. What you
                             get by adding them is StreamGaffer talking to that equipment
                             directly: reading the television's status, and, if you turn it on
                             later in Setup, having the receiver power on, pick the right input
@@ -824,7 +824,7 @@
                         </div>
                         <p class="hint">
                             Must exactly match the name of this device in Windows' own Sound
-                            settings (Settings â†’ System â†’ Sound â†’ Output) - not a nickname.
+                            settings (Settings → System → Sound → Output) - not a nickname.
                             "Detect" fills in whatever Windows currently has set as the
                             default output.
                         </p>
@@ -834,11 +834,11 @@
                             <option
                                 value="observe"
                                 {% if not profile or profile.media.audio.receiver_control != 'automatic' %}selected{% endif %}
-                            >Observe only â€” never change the AVR</option>
+                            >Observe only — never change the AVR</option>
                             <option
                                 value="automatic"
                                 {% if profile and profile.media.audio.receiver_control == 'automatic' %}selected{% endif %}
-                            >Automatic â€” prepare and restore safely</option>
+                            >Automatic — prepare and restore safely</option>
                         </select>
                         <p class="hint">
                             "Observe only" just reads the receiver's status - StreamGaffer
@@ -905,11 +905,11 @@
                             <option
                                 value="automatic"
                                 {% if not profile_completed or profile.media.audio.spatial_control != 'guided' %}selected{% endif %}
-                            >Automatic (recommended) â€” StreamGaffer switches it for you</option>
+                            >Automatic (recommended) — StreamGaffer switches it for you</option>
                             <option
                                 value="guided"
                                 {% if profile_completed and profile.media.audio.spatial_control == 'guided' %}selected{% endif %}
-                            >Guided â€” StreamGaffer tells me, I switch it myself</option>
+                            >Guided — StreamGaffer tells me, I switch it myself</option>
                         </select>
 
                         <div id="spatial-automatic-details">
@@ -1057,7 +1057,7 @@
                 if (recheckButton) {
                     recheckButton.addEventListener("click", async () => {
                         recheckButton.disabled = true;
-                        recheckButton.textContent = "Checkingâ€¦";
+                        recheckButton.textContent = "Checking…";
 
                         try {
                             const response = await fetch(
@@ -1128,7 +1128,7 @@ recheckButton.disabled = false;
                 if (inputDetectButton) {
                     inputDetectButton.addEventListener("click", async () => {
                         inputDetectButton.disabled = true;
-                        inputDetectButton.textContent = "Detectingâ€¦";
+                        inputDetectButton.textContent = "Detecting…";
                         inputStatus.hidden = true;
 
                         try {
@@ -1166,7 +1166,7 @@ recheckButton.disabled = false;
                 if (outputDetectButton) {
                     outputDetectButton.addEventListener("click", async () => {
                         outputDetectButton.disabled = true;
-                        outputDetectButton.textContent = "Detectingâ€¦";
+                        outputDetectButton.textContent = "Detecting…";
 
                         try {
                             const response = await fetch(
