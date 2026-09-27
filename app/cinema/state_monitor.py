@@ -21,7 +21,9 @@ from app.cinema.state_observers import (
 from app.display.adapter import DisplayAdapter
 from app.display.controller import DisplayController
 from app.local_configuration import local_configuration
+from app.push_notifications import push_notifier as default_push_notifier
 from app.receivers.manager import ReceiverManager
+from app.secure_settings import SecureSettingsStore
 from app.televisions.manager import TelevisionManager
 
 
@@ -58,6 +60,8 @@ class CinemaStateMonitor:
         mismatch_observations=None,
         max_attempts=None,
         cooldown=None,
+        push_notifier=None,
+        secure_settings=None,
     ):
 
         self.display = display or DisplayAdapter()
@@ -89,6 +93,8 @@ class CinemaStateMonitor:
         self.cooldown = float(
             self.COOLDOWN_SECONDS if cooldown is None else cooldown
         )
+        self.push_notifier = push_notifier or default_push_notifier
+        self.secure_settings = secure_settings or SecureSettingsStore()
         self._lock = threading.RLock()
         self._generation = 0
         self._stop_event = None
@@ -504,6 +510,35 @@ class CinemaStateMonitor:
 
         return self._observers["television"].observe()
 
+    def _notify_if_receiver_disconnected(self, previous_status, new_status):
+
+        # Only a real drop mid-session is worth waking someone up for -
+        # not "not_monitored" (nothing was ever configured) and not a
+        # mere mismatch persisting as unavailable on a later poll.
+        if previous_status not in ("healthy", "mismatch"):
+            return
+
+        if new_status != "unavailable":
+            return
+
+        try:
+            fcm_token = self.secure_settings.get(
+                SecureSettingsStore.MOBILE_PUSH_TOKEN
+            )
+
+            if not fcm_token:
+                return
+
+            self.push_notifier.send(
+                fcm_token,
+                "StreamGaffer",
+                "The receiver disconnected during playback.",
+            )
+        except Exception:
+            # A failed notification must never interrupt the actual
+            # cinema-state observation this method is called from.
+            pass
+
     def _healing_summary(self):
 
         if not self._healing_active:
@@ -779,6 +814,9 @@ class CinemaStateMonitor:
                 return self.get()
             if generation is not None and generation != current_generation:
                 return self.get()
+            previous_receiver_status = self._state["components"].get(
+                "receiver", {}
+            ).get("status")
             intent = {
                 **self._intent,
                 "display": (
@@ -810,6 +848,10 @@ class CinemaStateMonitor:
             current_generation,
         )
         components["television"] = self._observe_television()
+        self._notify_if_receiver_disconnected(
+            previous_receiver_status,
+            components["receiver"]["status"],
+        )
         mismatches = sum(
             component["status"] == "mismatch"
             for component in components.values()
