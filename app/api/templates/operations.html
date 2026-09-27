@@ -445,7 +445,9 @@
                     generate a token.
                 </p>
             {% else %}
-                {% if mobile_api_status.token %}
+                {% if mobile_api_status.token and mobile_api_status.connected %}
+                    <p class="muted">A StreamGaffer app is connected with the current token. Regenerate to show the QR code and pair a different app - this disconnects the current one.</p>
+                {% elif mobile_api_status.token %}
                     <p class="muted">Scan this in the StreamGaffer app to connect, or enter the address and token by hand:</p>
                     {% if mobile_api_status.qr_data_uri %}
                         <img
@@ -464,7 +466,7 @@
                         <input id="mobile-api-token" type="text" value="{{ mobile_api_status.token }}" readonly aria-label="StreamGaffer mobile app token">
                         <button id="copy-mobile-api-token" type="button">Copy token</button>
                     </div>
-                    <p class="muted">Regenerating replaces this token (and the QR code) everywhere - any app already paired will need the new one.</p>
+                    <p class="muted">This disappears once an app connects with it. Regenerating replaces it (and the QR code) everywhere - any app already paired will need the new one.</p>
                 {% else %}
                     <p class="empty">No token generated yet.</p>
                 {% endif %}

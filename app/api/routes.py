@@ -743,14 +743,21 @@ def _mobile_api_status():
         SecureSettingsStore.MOBILE_API_TOKEN
     )
 
+    connected = bool(
+        secure_settings_store.get(
+            SecureSettingsStore.MOBILE_API_CONNECTED
+        )
+    )
+
     address = local_network_address()
 
     return {
         "enabled": enabled,
         "token": token,
+        "connected": connected,
         "qr_data_uri": (
             _mobile_api_pairing_qr(address, token)
-            if enabled and token and address
+            if enabled and token and address and not connected
             else None
         ),
     }
@@ -3404,6 +3411,12 @@ def mobile_api_token_generate_route():
         SecureSettingsStore.MOBILE_API_TOKEN,
         new_token,
     )
+    # A fresh token has never been used yet - show the QR/token again
+    # rather than leaving the panel looking like a still-connected old
+    # token was silently kept.
+    secure_settings_store.delete(
+        SecureSettingsStore.MOBILE_API_CONNECTED
+    )
 
     return redirect(
         url_for(
@@ -3447,6 +3460,18 @@ def _require_mobile_api_token():
 
     if not hmac.compare_digest(presented, stored_token):
         abort(403)
+
+    # First real, authenticated call from an app using this token -
+    # written once, not on every call, since a DPAPI re-encrypt on
+    # every status poll would be wasteful for a marker that never
+    # changes again until the token itself is regenerated.
+    if not secure_settings_store.get(
+        SecureSettingsStore.MOBILE_API_CONNECTED
+    ):
+        secure_settings_store.set(
+            SecureSettingsStore.MOBILE_API_CONNECTED,
+            "connected",
+        )
 
 
 @home.get("/api/mobile/status")

@@ -185,6 +185,17 @@ with TemporaryDirectory() as directory:
 
     print("✓ The mobile app token uses the same Windows-protected storage")
 
+    store.set(store.MOBILE_API_CONNECTED, "connected")
+    assert store.get(store.MOBILE_API_CONNECTED) == "connected"
+
+    try:
+        store.set(store.MOBILE_API_CONNECTED, "yes")
+        raise AssertionError("An arbitrary connected value was accepted")
+    except SecureSettingsError as error:
+        assert "connection marker" in str(error)
+
+    print("✓ The mobile app connected marker is a fixed value like Roku's")
+
     try:
         store.set(store.TMDB_API_KEY, "not-a-key")
         raise AssertionError("Invalid key was accepted")
@@ -210,6 +221,8 @@ with TemporaryDirectory() as directory:
     assert store.delete(store.KODI_PASSWORD)
     assert private_file.exists()
     assert store.delete(store.MOBILE_API_TOKEN)
+    assert private_file.exists()
+    assert store.delete(store.MOBILE_API_CONNECTED)
     assert not private_file.exists()
     assert not store.delete(store.TMDB_API_KEY)
 
