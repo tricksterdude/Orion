@@ -7,6 +7,7 @@ from app.api.models import PlaybackRequest
 from app.audio.spatial_control import SpatialAudioController
 from app.audio.windows_output import AudioEndpoint
 from app.display.mode import DisplayMode
+from app.now_playing_status import now_playing_status
 from app.playback.history import PlaybackHistory
 
 
@@ -197,6 +198,10 @@ with TemporaryDirectory() as temporary_directory:
         == history.current["session_id"]
     )
 
+    assert now_playing_status.get() == {"title": "The Matrix"}
+
+    print("✓ Attaching metadata publishes the title for the mobile app")
+
     print(
         "✓ A guided-mode recommendation is computed at session start "
         "and published for the dashboard/tray to read"
@@ -235,6 +240,9 @@ with TemporaryDirectory() as temporary_directory:
 
     assert saved is True
     assert history_path.exists()
+    assert now_playing_status.get() is None
+
+    print("✓ Finishing playback clears the mobile app's now-playing title")
 
     lines = history_path.read_text(
         encoding="utf-8"

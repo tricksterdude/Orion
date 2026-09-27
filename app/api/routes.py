@@ -73,6 +73,7 @@ from app.nuvio_controller import NuvioController
 from app.nuvio_bridge import nuvio_aiostreams_bridge
 from app.onboarding import OnboardingAssistant, OnboardingError
 from app.output_signal import OutputSignalReadModel
+from app.now_playing_status import now_playing_status
 from app.playback.history import PlaybackHistory
 from app.playback.grace import STOP_GRACE_FIELDS
 from app.playback.analysis_status import (
@@ -3573,6 +3574,7 @@ def mobile_api_status_route():
             "app": "StreamGaffer",
             "player": profile["media"]["playback"].get("player", ""),
             "runtime_instance_id": runtime_instance_id,
+            "now_playing": now_playing_status.get(),
         }
     )
     response.headers["Cache-Control"] = "no-store, max-age=0"
