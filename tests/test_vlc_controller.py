@@ -1,8 +1,61 @@
+import socket
+from unittest.mock import patch
+
 from app.vlc_controller import (
     VlcConfigurationError,
     VlcController,
 )
 from app.secure_settings import SecureSettingsStore
+
+
+# Stand-in DNS, so the host-name checks never depend on the real
+# network. A name that isn't listed fails to resolve, like a
+# switched-off "*.local" server.
+DNS_ANSWERS = {
+    "localhost": ["127.0.0.1", "::1"],
+    "media-box": ["192.168.1.50", "fe80::1%12"],
+    "media.attacker.example": ["8.8.8.8"],
+    "mixed.example": ["192.168.1.50", "8.8.8.8"],
+    # 8.8.8.8 written as a single decimal number, which Windows accepts
+    # as a host name.
+    "134744072": ["8.8.8.8"],
+}
+
+
+def fake_getaddrinfo(host, *_args, **_kwargs):
+
+    if host not in DNS_ANSWERS:
+        raise socket.gaierror(11001, "No such host is known.")
+
+    return [
+        (
+            socket.AF_INET6 if ":" in address else socket.AF_INET,
+            socket.SOCK_STREAM,
+            6,
+            "",
+            (address, 0),
+        )
+        for address in DNS_ANSWERS[host]
+    ]
+
+
+class RecordingSession:
+    """Records every request a controller tries to send (and fails
+    it), to prove whether a stored key or password left the PC."""
+
+    def __init__(self):
+
+        self.calls = []
+
+    def get(self, url, **kwargs):
+
+        self.calls.append((url, kwargs))
+        raise OSError("offline")
+
+    def post(self, url, **kwargs):
+
+        self.calls.append((url, kwargs))
+        raise OSError("offline")
 
 
 print("=" * 60)
@@ -92,6 +145,12 @@ assert unconfigured.is_configured() is False
 
 print("✓ A missing host means VLC is not configured")
 
+dns_lookup = patch(
+    "app.network_address.socket.getaddrinfo",
+    side_effect=fake_getaddrinfo,
+)
+fake_dns = dns_lookup.start()
+
 assert VlcController.validate_host("192.168.1.70") == "192.168.1.70"
 assert VlcController.validate_host("htpc.local") == "htpc.local"
 
@@ -110,6 +169,94 @@ except VlcConfigurationError:
 print(
     "✓ VLC's host is restricted to a safe local network address, "
     "same as Kodi"
+)
+
+SECRET = "vlc-test-password"
+
+# ---- Host names are resolved, not just shape-checked ---------------
+
+# Literal IPs are still checked directly (regression).
+assert VlcController.validate_host("127.0.0.1") == "127.0.0.1"
+assert VlcController.validate_host("10.0.0.5:8080") == "10.0.0.5:8080"
+
+try:
+    VlcController.validate_host("8.8.8.8:8080")
+    raise AssertionError("A public IP address was accepted")
+except VlcConfigurationError as error:
+    assert "local network" in str(error)
+
+# The security fix: a name used to pass on its shape alone, so one
+# pointing at an internet server could receive the stored secret.
+for public_name in (
+    "media.attacker.example:8080",
+    "https://media.attacker.example:8080",
+    "mixed.example:8080",
+    "134744072:8080",
+):
+    try:
+        VlcController.validate_host(public_name)
+        raise AssertionError(
+            f"A name resolving to a public address was accepted: "
+            f"{public_name}"
+        )
+    except VlcConfigurationError as error:
+        assert "local network" in str(error)
+
+# A name that resolves only to local addresses is still accepted.
+assert VlcController.validate_host("media-box:8080") == "media-box:8080"
+assert VlcController.validate_host("localhost:8080") == "localhost:8080"
+
+# A name that can't be resolved right now (a switched-off *.local
+# server) is still accepted - it is re-checked before any request.
+assert VlcController.validate_host("offline.local") == "offline.local"
+
+# Re-reading an already-saved profile checks the shape only, with no
+# DNS lookup on every read.
+fake_dns.reset_mock()
+assert VlcController.validate_host(
+    "media.attacker.example",
+    resolve=False,
+) == "media.attacker.example"
+assert fake_dns.call_count == 0
+
+print(
+    "✓ VLC's host name is resolved, and refused if it points "
+    "outside the local network"
+)
+
+
+def attempted_requests(host):
+
+    session = RecordingSession()
+    controller = VlcController(
+        configuration=FakeConfiguration(host=host),
+        secure_settings=FakeSecureSettings(password=SECRET),
+        session=session,
+    )
+    controller.is_reachable()
+
+    return session.calls
+
+
+# Checked again right before sending: a saved name that points (or has
+# since been re-pointed) outside the local network, or can't be
+# resolved at all, never receives the stored secret.
+assert attempted_requests("media.attacker.example:8080") == []
+assert attempted_requests("mixed.example:8080") == []
+assert attempted_requests("offline.local:8080") == []
+assert attempted_requests("8.8.8.8:8080") == []
+
+for local_host in ("media-box:8080", "192.168.1.50:8080"):
+    sent = attempted_requests(local_host)
+    assert len(sent) == 1
+    assert sent[0][0].startswith(f"http://{local_host}/")
+    assert SECRET in repr(sent[0][1])
+
+dns_lookup.stop()
+
+print(
+    "✓ VLC's stored secret is only ever sent to a host that "
+    "resolves to the local network"
 )
 
 no_auth_session = FakeSession(responses=[FakeResponse(200, {"state": "stopped"})])
