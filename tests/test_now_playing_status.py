@@ -15,9 +15,33 @@ print("✓ Nothing playing reports None, not an empty title")
 
 status.set("The Matrix")
 
-assert status.get() == {"title": "The Matrix"}
+assert status.get() == {
+    "title": "The Matrix",
+    "resolution": None,
+    "hdr": None,
+    "audio_format": None,
+}
 
-print("✓ Setting a title reports it back")
+print(
+    "✓ Setting just a title reports it back, with the format badges "
+    "null rather than absent"
+)
+
+status.set(
+    "Inception",
+    resolution="3840x2160",
+    dynamic_range="Dolby Vision",
+    immersive_audio="Dolby Atmos",
+)
+
+assert status.get() == {
+    "title": "Inception",
+    "resolution": "3840x2160",
+    "hdr": "Dolby Vision",
+    "audio_format": "Dolby Atmos",
+}
+
+print("✓ Setting the full format detail reports all of it back")
 
 status.set("  ")
 
@@ -25,12 +49,12 @@ assert status.get() is None
 
 print("✓ A blank title is treated the same as no title")
 
-status.set("Inception")
+status.set("Inception", resolution="3840x2160")
 status.clear()
 
 assert status.get() is None
 
-print("✓ Clearing removes the title again")
+print("✓ Clearing removes the title and every format badge")
 
 status.set(None)
 
