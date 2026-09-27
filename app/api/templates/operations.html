@@ -183,6 +183,25 @@
 
         .copy-row { display: flex; gap: 12px; margin-top: 12px; }
 
+        .actions-right {
+            display: flex;
+            justify-content: flex-end;
+            margin-top: 12px;
+        }
+
+        .panel-header.no-divider { border-bottom: none; }
+
+        .mobile-app-body { padding: 0 28px 28px; }
+
+        .status-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+        }
+
+        .status-row p { margin: 0; }
+
         .pairing-qr {
             display: block;
             margin-top: 12px;
@@ -431,50 +450,62 @@
         {% endif %}
 
         <section class="panel">
-            <header class="panel-header">
-                <div><span class="label">Mobile app</span><h2>Connect a StreamGaffer app</h2></div>
-                <span class="pill {% if mobile_api_status.enabled %}green{% else %}amber{% endif %}">
-                    {{ "Enabled" if mobile_api_status.enabled else "Off" }}
+            <header class="panel-header no-divider">
+                <div><span class="label">Mobile app</span><h2>Connect StreamGaffer Mobile</h2></div>
+                <span class="pill {% if mobile_api_status.connected or mobile_api_status.enabled %}green{% else %}amber{% endif %}">
+                    {{ "Connected" if mobile_api_status.connected else "Enabled" if mobile_api_status.enabled else "Off" }}
                 </span>
             </header>
-            {% if not mobile_api_status.enabled %}
-                <p class="empty">
-                    Turn on "Allow a StreamGaffer mobile app to connect" in
-                    Setup's Network access section first (network access
-                    itself must already be on too), then come back here to
-                    generate a token.
-                </p>
-            {% else %}
-                {% if mobile_api_status.token and mobile_api_status.connected %}
-                    <p class="muted">A StreamGaffer app is connected with the current token. Regenerate to show the QR code and pair a different app - this disconnects the current one.</p>
-                {% elif mobile_api_status.token %}
-                    <p class="muted">Scan this in the StreamGaffer app to connect, or enter the address and token by hand:</p>
-                    {% if mobile_api_status.qr_data_uri %}
-                        <img
-                            class="pairing-qr"
-                            src="{{ mobile_api_status.qr_data_uri }}"
-                            width="200"
-                            height="200"
-                            alt="QR code to pair the StreamGaffer mobile app - contains this PC's address and the token below"
-                        >
-                    {% endif %}
-                    <div class="copy-row">
-                        <input id="mobile-api-address" type="text" value="http://{{ local_network_address or '&lt;this PC&#39;s address&gt;' }}:8765" readonly aria-label="StreamGaffer address">
-                        <button id="copy-mobile-api-address" type="button">Copy address</button>
-                    </div>
-                    <div class="copy-row">
-                        <input id="mobile-api-token" type="text" value="{{ mobile_api_status.token }}" readonly aria-label="StreamGaffer mobile app token">
-                        <button id="copy-mobile-api-token" type="button">Copy token</button>
-                    </div>
-                    <p class="muted">This disappears once an app connects with it. Regenerating replaces it (and the QR code) everywhere - any app already paired will need the new one.</p>
+            <div class="mobile-app-body">
+                {% if not mobile_api_status.enabled %}
+                    <p class="muted">
+                        Turn on "Allow a StreamGaffer mobile app to connect" in
+                        Setup's Network access section first (network access
+                        itself must already be on too), then come back here to
+                        generate a token.
+                    </p>
                 {% else %}
-                    <p class="empty">No token generated yet.</p>
+                    {% if mobile_api_status.token and mobile_api_status.connected %}
+                        <div class="status-row">
+                            <p class="muted">A StreamGaffer app is connected with this token.</p>
+                            <form method="post" action="{{ url_for('home.mobile_api_token_generate_route') }}" onsubmit="return confirm('Regenerate the mobile app token? Any app using the current one will stop working until given the new one.');">
+                                <input type="hidden" name="token" value="{{ settings_management_token }}">
+                                <button type="submit">Regenerate token</button>
+                            </form>
+                        </div>
+                    {% elif mobile_api_status.token %}
+                        <p class="muted">Scan this in the StreamGaffer app to connect, or enter the address and token by hand:</p>
+                        {% if mobile_api_status.qr_data_uri %}
+                            <img
+                                class="pairing-qr"
+                                src="{{ mobile_api_status.qr_data_uri }}"
+                                width="200"
+                                height="200"
+                                alt="QR code to pair the StreamGaffer mobile app - contains this PC's address and the token below"
+                            >
+                        {% endif %}
+                        <div class="copy-row">
+                            <input id="mobile-api-address" type="text" value="http://{{ local_network_address or '&lt;this PC&#39;s address&gt;' }}:8765" readonly aria-label="StreamGaffer address">
+                            <button id="copy-mobile-api-address" type="button">Copy address</button>
+                        </div>
+                        <div class="copy-row">
+                            <input id="mobile-api-token" type="text" value="{{ mobile_api_status.token }}" readonly aria-label="StreamGaffer mobile app token">
+                            <button id="copy-mobile-api-token" type="button">Copy token</button>
+                        </div>
+                        <p class="muted">This disappears once an app connects with it. Regenerating replaces it (and the QR code) everywhere - any app already paired will need the new one.</p>
+                    {% else %}
+                        <p class="muted">No token generated yet.</p>
+                    {% endif %}
+                    {% if not mobile_api_status.connected %}
+                        <div class="actions-right">
+                            <form method="post" action="{{ url_for('home.mobile_api_token_generate_route') }}" onsubmit="return confirm('{{ 'Regenerate' if mobile_api_status.token else 'Generate' }} the mobile app token?{{ ' Any app using the current one will stop working until given the new one.' if mobile_api_status.token else '' }}');">
+                                <input type="hidden" name="token" value="{{ settings_management_token }}">
+                                <button type="submit">{{ "Regenerate token" if mobile_api_status.token else "Generate token" }}</button>
+                            </form>
+                        </div>
+                    {% endif %}
                 {% endif %}
-                <form method="post" action="{{ url_for('home.mobile_api_token_generate_route') }}" onsubmit="return confirm('{{ 'Regenerate' if mobile_api_status.token else 'Generate' }} the mobile app token?{{ ' Any app using the current one will stop working until given the new one.' if mobile_api_status.token else '' }}');">
-                    <input type="hidden" name="token" value="{{ settings_management_token }}">
-                    <button type="submit">{{ "Regenerate token" if mobile_api_status.token else "Generate token" }}</button>
-                </form>
-            {% endif %}
+            </div>
         </section>
 
         <section class="panel">
@@ -643,6 +674,30 @@
             wireCopyButton("copy-mobile-api-token", "mobile-api-token");
         })();
     </script>
+    {% if mobile_api_status.enabled and mobile_api_status.token and not mobile_api_status.connected %}
+        <script>
+            (() => {
+                // Waiting for a real app to pair - poll for that rather
+                // than leaving the QR/token showing indefinitely after
+                // it's already been used. Reload once connected so the
+                // server re-renders the panel normally, instead of
+                // duplicating that rendering logic here in JS.
+                const poll = setInterval(async () => {
+                    try {
+                        const response = await fetch(
+                            "{{ url_for('home.mobile_api_connection_status_route') }}",
+                            {cache: "no-store"}
+                        );
+                        const status = response.ok ? await response.json() : null;
+                        if (status && status.connected) {
+                            clearInterval(poll);
+                            window.location.reload();
+                        }
+                    } catch (error) {}
+                }, 4000);
+            })();
+        </script>
+    {% endif %}
     <script>
         (() => {
             const badge = document.querySelector(

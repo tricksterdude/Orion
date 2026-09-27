@@ -938,6 +938,23 @@ def spatial_audio_tools_status_route():
     return response
 
 
+@home.get("/operations/mobile-api/status")
+def mobile_api_connection_status_route():
+
+    # Read-only, no token needed - Operations polls this so the panel
+    # can show "Connected" (and hide the QR/token) as soon as a real
+    # app pairs, without the page needing a manual reload. Deliberately
+    # returns only the connected flag, never the token itself.
+    response = make_response(
+        {
+            "connected": _mobile_api_status()["connected"],
+        }
+    )
+    response.headers["Cache-Control"] = "no-store"
+
+    return response
+
+
 @home.get("/cinema-state/status")
 def cinema_state_status_route():
 
