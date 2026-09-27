@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Connect your phone · StreamGaffer</title>
+
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/design-tokens.css') }}"
+    >
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            min-height: 100vh;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background:
+                radial-gradient(
+                    circle at top right,
+                    rgba(56, 207, 255, 0.1),
+                    transparent 32rem
+                ),
+                var(--background);
+            color: var(--text);
+            font-family: Inter, Segoe UI, Arial, sans-serif;
+        }
+
+        button, input { font: inherit; }
+
+        .panel {
+            width: min(440px, calc(100% - 40px));
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 32px;
+            text-align: center;
+        }
+
+        h1 { margin: 0 0 8px; font-size: 22px; }
+
+        p.muted {
+            color: var(--muted);
+            margin: 0 0 24px;
+            line-height: 1.5;
+        }
+
+        .pairing-qr {
+            display: block;
+            margin: 0 auto 24px;
+            border-radius: 12px;
+            background: #fff;
+            padding: 12px;
+            max-width: 100%;
+            width: 240px;
+            height: auto;
+        }
+
+        .copy-row {
+            display: flex;
+            gap: 8px;
+            margin-top: 12px;
+            text-align: left;
+        }
+
+        .copy-row input {
+            flex: 1;
+            min-width: 0;
+            background: var(--surface-light);
+            border: 1px solid var(--border);
+            color: var(--text);
+            border-radius: 8px;
+            padding: 8px 10px;
+        }
+
+        .copy-row button {
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: transparent;
+            color: var(--text);
+            padding: 8px 12px;
+            cursor: pointer;
+        }
+
+        .skip {
+            display: inline-block;
+            margin-top: 28px;
+            color: var(--muted);
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="panel">
+        <h1>Connect your phone</h1>
+        <p class="muted">Scan this code with the StreamGaffer app to finish connecting.</p>
+
+        {% if qr_data_uri %}
+            <img
+                class="pairing-qr"
+                src="{{ qr_data_uri }}"
+                alt="QR code to pair the StreamGaffer mobile app - contains this PC's address and the token below"
+            >
+        {% endif %}
+
+        <div class="copy-row">
+            <input id="mobile-api-address" type="text" value="http://{{ local_network_address }}:8765" readonly aria-label="StreamGaffer address">
+            <button id="copy-mobile-api-address" type="button">Copy</button>
+        </div>
+        <div class="copy-row">
+            <input id="mobile-api-token" type="text" value="{{ mobile_api_token }}" readonly aria-label="StreamGaffer mobile app token">
+            <button id="copy-mobile-api-token" type="button">Copy</button>
+        </div>
+
+        <a class="skip" href="{{ url_for('home.home_route', skip_mobile_connect='1') }}">Skip for now - go to the dashboard</a>
+    </div>
+
+    <script>
+        (() => {
+            const wireCopyButton = (buttonId, inputId) => {
+                const button = document.getElementById(buttonId);
+                const input = document.getElementById(inputId);
+                if (!button || !input) return;
+                button.addEventListener("click", async () => {
+                    try {
+                        await navigator.clipboard.writeText(input.value);
+                    } catch (error) {
+                        input.select();
+                        document.execCommand("copy");
+                    }
+                    button.textContent = "Copied";
+                    setTimeout(() => { button.textContent = "Copy"; }, 2000);
+                });
+            };
+            wireCopyButton("copy-mobile-api-address", "mobile-api-address");
+            wireCopyButton("copy-mobile-api-token", "mobile-api-token");
+
+            // Waiting for a real app to pair - poll for that, then reload
+            // so the server sends the normal homepage instead of
+            // duplicating that decision here in JS.
+            const poll = setInterval(async () => {
+                try {
+                    const response = await fetch(
+                        "{{ url_for('home.mobile_api_connection_status_route') }}",
+                        {cache: "no-store"}
+                    );
+                    const status = response.ok ? await response.json() : null;
+                    if (status && status.connected) {
+                        clearInterval(poll);
+                        window.location.reload();
+                    }
+                } catch (error) {}
+            }, 4000);
+        })();
+    </script>
+</body>
+</html>
