@@ -56,10 +56,16 @@ class MpvController:
         # Imported lazily: app.mpv_privilege_bridge imports MpvController
         # itself (to run detection from inside the elevated helper), so a
         # module-level import here would be circular.
+        #
+        # One bridge for the whole process, not one per controller:
+        # several controllers exist at once (diagnostics, the mpv
+        # playback watcher), and each owning its own bridge meant each
+        # could launch its own helper and show its own UAC prompt, with
+        # a decline on one not stopping the others asking again.
         if self._elevated_bridge is None:
-            from app.mpv_privilege_bridge import ElevatedMpvBridge
+            from app.mpv_privilege_bridge import shared_elevated_bridge
 
-            self._elevated_bridge = ElevatedMpvBridge()
+            self._elevated_bridge = shared_elevated_bridge()
 
         return self._elevated_bridge
 

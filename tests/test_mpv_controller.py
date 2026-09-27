@@ -204,5 +204,53 @@ print(
     "before, without ever invoking the elevated helper"
 )
 
+import app.mpv_privilege_bridge as bridge_module
+from app.mpv_privilege_bridge import ElevatedMpvBridge, HelperLaunch
+
+prompts = []
+
+
+def declining_launcher():
+    prompts.append(1)
+    return HelperLaunch("declined", None)
+
+
+original_shared = bridge_module._shared_bridge
+bridge_module._shared_bridge = ElevatedMpvBridge(
+    launcher=declining_launcher,
+    sleep=lambda _seconds: None,
+)
+
+try:
+    # Two independent controllers, created the way the diagnostics page
+    # and the mpv playback watcher create theirs (no bridge passed in).
+    diagnostics_controller = MpvController(
+        configuration=MemoryConfiguration(r"\\.\pipe\mpv"),
+        opener=denied_opener,
+    )
+    watcher_controller = MpvController(
+        configuration=MemoryConfiguration(r"\\.\pipe\mpv"),
+        opener=denied_opener,
+    )
+
+    assert (
+        diagnostics_controller._bridge()
+        is watcher_controller._bridge()
+        is bridge_module.shared_elevated_bridge()
+    )
+
+    assert diagnostics_controller.is_reachable() is False
+    assert watcher_controller.is_reachable() is False
+    assert watcher_controller.now_playing() is None
+    assert diagnostics_controller.now_playing() is None
+    assert prompts == [1]
+finally:
+    bridge_module._shared_bridge = original_shared
+
+print(
+    "✓ Every controller shares one elevated bridge: one UAC prompt, and "
+    "one decline silences all of them"
+)
+
 print()
 print("mpv controller test passed")
