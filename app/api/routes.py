@@ -1,9 +1,14 @@
+import base64
 import hmac
+import io
+import json
 import re
 import secrets
 import threading
 import time
 from urllib.parse import urlsplit
+
+import qrcode
 
 from flask import (
     Blueprint,
@@ -715,7 +720,68 @@ def _dashboard_static_context():
         "recovery_status_token": recovery_status_token,
         "nuvio_bridge_status": nuvio_bridge_status,
         "cinema_checkup": cinema_checkup.latest(),
+        "mobile_api_status": _mobile_api_status(),
+        "local_network_address": local_network_address(),
+        "settings_management_token": settings_management_token,
     }
+
+
+def _mobile_api_status():
+
+    try:
+        profile = setup_profile_manager.snapshot()
+        enabled = bool(
+            profile["media"]["playback"].get(
+                "mobile_api_enabled",
+                False,
+            )
+        )
+    except Exception:
+        enabled = False
+
+    token = secure_settings_store.get(
+        SecureSettingsStore.MOBILE_API_TOKEN
+    )
+
+    connected = bool(
+        secure_settings_store.get(
+            SecureSettingsStore.MOBILE_API_CONNECTED
+        )
+    )
+
+    address = local_network_address()
+
+    return {
+        "enabled": enabled,
+        "token": token,
+        "connected": connected,
+        "qr_data_uri": (
+            _mobile_api_pairing_qr(address, token)
+            if enabled and token and address and not connected
+            else None
+        ),
+    }
+
+
+def _mobile_api_pairing_qr(address, token):
+
+    # A pairing QR carries nothing the plain-text address/token fields
+    # next to it don't already show - same exposure, just faster to
+    # get into a phone than typing a 43-character token by hand.
+    payload = json.dumps(
+        {
+            "address": f"{address}:8765",
+            "token": token,
+        }
+    )
+
+    image = qrcode.make(payload)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+
+    return "data:image/png;base64," + base64.b64encode(
+        buffer.getvalue()
+    ).decode("ascii")
 
 
 # Placeholder values for the live-check fields (service health, container
@@ -1708,6 +1774,12 @@ def setup_save_route():
                     "network_access_enabled": (
                         request.form.get(
                             "network_access_enabled"
+                        )
+                        == "on"
+                    ),
+                    "mobile_api_enabled": (
+                        request.form.get(
+                            "mobile_api_enabled"
                         )
                         == "on"
                     ),
@@ -3323,6 +3395,107 @@ def nuvio_bridge_enable_route():
             update_message=message,
         )
     )
+
+
+@home.post("/operations/mobile-api/generate-token")
+def mobile_api_token_generate_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    new_token = secrets.token_urlsafe(32)
+    secure_settings_store.set(
+        SecureSettingsStore.MOBILE_API_TOKEN,
+        new_token,
+    )
+    # A fresh token has never been used yet - show the QR/token again
+    # rather than leaving the panel looking like a still-connected old
+    # token was silently kept.
+    secure_settings_store.delete(
+        SecureSettingsStore.MOBILE_API_CONNECTED
+    )
+
+    return redirect(
+        url_for(
+            "home.operations_route",
+            update_status="updated",
+            update_message=(
+                "A new mobile app token was generated. Any "
+                "previously paired app must be given the new one."
+            ),
+        )
+    )
+
+
+def _require_mobile_api_token():
+
+    try:
+        profile = setup_profile_manager.snapshot()
+        playback = profile["media"]["playback"]
+        enabled = bool(
+            playback.get("mobile_api_enabled", False)
+        ) and bool(
+            playback.get("network_access_enabled", False)
+        )
+    except Exception:
+        enabled = False
+
+    stored_token = secure_settings_store.get(
+        SecureSettingsStore.MOBILE_API_TOKEN
+    )
+
+    if not enabled or not stored_token:
+        abort(403)
+
+    authorization = request.headers.get("Authorization", "")
+    prefix = "Bearer "
+    presented = (
+        authorization[len(prefix):]
+        if authorization.startswith(prefix)
+        else ""
+    )
+
+    if not hmac.compare_digest(presented, stored_token):
+        abort(403)
+
+    # First real, authenticated call from an app using this token -
+    # written once, not on every call, since a DPAPI re-encrypt on
+    # every status poll would be wasteful for a marker that never
+    # changes again until the token itself is regenerated.
+    if not secure_settings_store.get(
+        SecureSettingsStore.MOBILE_API_CONNECTED
+    ):
+        secure_settings_store.set(
+            SecureSettingsStore.MOBILE_API_CONNECTED,
+            "connected",
+        )
+
+
+@home.get("/api/mobile/status")
+def mobile_api_status_route():
+
+    # Deliberately not loopback-restricted - this is the one endpoint
+    # meant to be reached from another device on the network, gated
+    # instead by _require_mobile_api_token() (mobile_api_enabled,
+    # network_access_enabled, and a persistent bearer token all
+    # required together). host_guard.py's Host-header check still
+    # runs ahead of this like every other route.
+    _require_mobile_api_token()
+
+    profile = setup_profile_manager.snapshot()
+
+    response = jsonify(
+        {
+            "app": "StreamGaffer",
+            "player": profile["media"]["playback"].get("player", ""),
+            "runtime_instance_id": runtime_instance_id,
+        }
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
 
 
 @home.get("/players/nuvio/bridge/<path:subpath>")

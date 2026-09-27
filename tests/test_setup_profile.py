@@ -59,6 +59,7 @@ PROFILE = {
             "player": "Stremio",
             "restore_desktop_after_playback": True,
             "network_access_enabled": False,
+            "mobile_api_enabled": False,
             "nuvio_audio_keepalive_enabled": False,
             "state_healing_enabled": True,
             "jellyfin_host": "",
@@ -172,6 +173,7 @@ with TemporaryDirectory() as directory:
     legacy["media"]["playback"].pop("state_healing_enabled")
     legacy["media"]["playback"].pop("nuvio_audio_keepalive_enabled")
     legacy["media"]["playback"].pop("network_access_enabled")
+    legacy["media"]["playback"].pop("mobile_api_enabled")
     legacy["media"]["display"].pop("television_adapter")
     legacy["media"]["display"].pop("television_host")
     legacy.pop("provider_failover")
@@ -188,6 +190,7 @@ with TemporaryDirectory() as directory:
     assert migrated["media"]["playback"]["state_healing_enabled"] is False
     assert migrated["media"]["playback"]["nuvio_audio_keepalive_enabled"] is False
     assert migrated["media"]["playback"]["network_access_enabled"] is False
+    assert migrated["media"]["playback"]["mobile_api_enabled"] is False
     assert migrated["media"]["display"]["television_adapter"] == "none"
     assert migrated["media"]["display"]["television_host"] == ""
     assert migrated["media"]["display_profiles"] == []
@@ -724,6 +727,45 @@ with TemporaryDirectory() as directory:
     print(
         "✓ Network access is off by default and requires an explicit "
         "boolean opt-in"
+    )
+
+    invalid_mobile_api = json.loads(json.dumps(PROFILE))
+    invalid_mobile_api["media"]["playback"]["mobile_api_enabled"] = "yes"
+
+    try:
+        manager.validate(invalid_mobile_api)
+        raise AssertionError("A non-boolean mobile API opt-in was accepted")
+    except SetupProfileError as error:
+        assert "switches" in str(error).casefold()
+
+    mobile_api_without_network_access = json.loads(json.dumps(PROFILE))
+    mobile_api_without_network_access["media"]["playback"][
+        "network_access_enabled"
+    ] = False
+    mobile_api_without_network_access["media"]["playback"][
+        "mobile_api_enabled"
+    ] = True
+
+    try:
+        manager.validate(mobile_api_without_network_access)
+        raise AssertionError(
+            "Mobile API access was accepted without network access"
+        )
+    except SetupProfileError as error:
+        assert "network access" in str(error).casefold()
+
+    enabled_mobile_api = json.loads(json.dumps(PROFILE))
+    enabled_mobile_api["media"]["playback"]["network_access_enabled"] = True
+    enabled_mobile_api["media"]["playback"]["mobile_api_enabled"] = True
+    kept_mobile_api = manager.validate(enabled_mobile_api)["media"][
+        "playback"
+    ]["mobile_api_enabled"]
+
+    assert kept_mobile_api is True
+
+    print(
+        "✓ The mobile app API is off by default, needs an explicit "
+        "boolean opt-in, and requires network access to already be on"
     )
 
     invalid_coordination = json.loads(json.dumps(PROFILE))
