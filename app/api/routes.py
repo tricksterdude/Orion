@@ -1743,6 +1743,12 @@ def setup_save_route():
                         )
                         == "on"
                     ),
+                    "mobile_api_enabled": (
+                        request.form.get(
+                            "mobile_api_enabled"
+                        )
+                        == "on"
+                    ),
                     "nuvio_audio_keepalive_enabled": (
                         request.form.get(
                             "nuvio_audio_keepalive_enabled"

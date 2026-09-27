@@ -445,6 +445,8 @@ try:
     assert 'name="network_access_enabled"' in page
     assert "Allow Setup and the dashboard from other devices" in page
     assert "only turn this on for a network you trust" in page
+    assert 'name="mobile_api_enabled"' in page
+    assert "Allow a StreamGaffer mobile app to connect" in page
     detected_address = routes.local_network_address()
     if detected_address:
         assert (
@@ -532,6 +534,7 @@ try:
         "hdr": "on",
         "restore_desktop": "on",
         "network_access_enabled": "on",
+        "mobile_api_enabled": "on",
         "nuvio_audio_keepalive_enabled": "on",
         "episode_stop_grace_seconds": "45",
         "movie_stop_grace_seconds": "7",
@@ -675,6 +678,9 @@ try:
     ] is True
     assert manager.saved["media"]["playback"][
         "network_access_enabled"
+    ] is True
+    assert manager.saved["media"]["playback"][
+        "mobile_api_enabled"
     ] is True
 
     print("✓ Setup changes require a token and preserve services")
