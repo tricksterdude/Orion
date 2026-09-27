@@ -875,6 +875,7 @@
                             <form
                                 method="post"
                                 action="{{ url_for('home.aiostreams_template_update_route') }}"
+                                target="_blank"
                                 {% if template_status.requires_browser_unlock %}
                                     onsubmit="return confirm('AIOStreams 2.33 needs one safe browser unlock. On Confirm Import, choose OK (not Use This Template Now), then load your configuration. Continue?');"
                                 {% else %}

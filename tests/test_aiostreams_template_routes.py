@@ -156,6 +156,14 @@ try:
     assert "Update template" in page
     assert routes.template_update_token in page
 
+    update_form_start = page.index(
+        'action="/services/aiostreams/template/update"'
+    )
+    update_form_region = page[
+        max(0, update_form_start - 200) : update_form_start + 200
+    ]
+    assert 'target="_blank"' in update_form_region
+
     forbidden = client.post(
         "/services/aiostreams/template/update"
     )
