@@ -11,6 +11,7 @@ from app.audio.guidance_status import audio_guidance_status
 from app.audio.spatial_control import SpatialAudioController
 from app.audio.spatial_processors import SpatialAudioProcessors
 from app.audio.windows_output import WindowsAudioOutput
+from app.now_playing_status import now_playing_status
 from app.output_signal import OutputSignalReadModel
 from app.receivers.manager import ReceiverManager
 from app.technical.video_signal import VideoSignalVerifier
@@ -489,6 +490,15 @@ class PlaybackHistory:
             request
         )
         self._record_playback_source(request)
+
+        # Best-effort only, for the mobile app's status endpoint - must
+        # never interrupt playback history itself.
+        try:
+            now_playing_status.set(
+                getattr(request, "title", None)
+            )
+        except Exception:
+            pass
 
         # Recorded before the video-signal/television checks below, not
         # after: those can each take real time (a television status read
@@ -1127,6 +1137,11 @@ class PlaybackHistory:
 
         audio_restored = self.current.get("audio_restored")
         saved = self._append(self.current)
+
+        try:
+            now_playing_status.clear()
+        except Exception:
+            pass
 
         self.current = None
         self.started_monotonic = None

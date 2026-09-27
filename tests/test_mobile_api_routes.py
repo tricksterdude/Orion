@@ -145,8 +145,29 @@ try:
     body = response.get_json()
     assert body["app"] == "StreamGaffer"
     assert body["player"] == "Stremio"
+    assert body["now_playing"] is None
 
     print("✓ Enabled, network access on, and the right token succeeds")
+
+    routes.now_playing_status.set("Inception")
+
+    response = client.get(
+        "/api/mobile/status",
+        headers={"Authorization": "Bearer a-real-token-value-1234567890ab"},
+    )
+
+    assert response.get_json()["now_playing"] == {"title": "Inception"}
+
+    routes.now_playing_status.clear()
+
+    response = client.get(
+        "/api/mobile/status",
+        headers={"Authorization": "Bearer a-real-token-value-1234567890ab"},
+    )
+
+    assert response.get_json()["now_playing"] is None
+
+    print("✓ The status endpoint reports the current playback title, or null")
 
     assert fake_store.connected is True
     status_after_connect = routes._mobile_api_status()
