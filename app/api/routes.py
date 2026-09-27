@@ -715,6 +715,32 @@ def _dashboard_static_context():
         "recovery_status_token": recovery_status_token,
         "nuvio_bridge_status": nuvio_bridge_status,
         "cinema_checkup": cinema_checkup.latest(),
+        "mobile_api_status": _mobile_api_status(),
+        "local_network_address": local_network_address(),
+        "settings_management_token": settings_management_token,
+    }
+
+
+def _mobile_api_status():
+
+    try:
+        profile = setup_profile_manager.snapshot()
+        enabled = bool(
+            profile["media"]["playback"].get(
+                "mobile_api_enabled",
+                False,
+            )
+        )
+    except Exception:
+        enabled = False
+
+    token = secure_settings_store.get(
+        SecureSettingsStore.MOBILE_API_TOKEN
+    )
+
+    return {
+        "enabled": enabled,
+        "token": token,
     }
 
 
@@ -3323,6 +3349,89 @@ def nuvio_bridge_enable_route():
             update_message=message,
         )
     )
+
+
+@home.post("/operations/mobile-api/generate-token")
+def mobile_api_token_generate_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    new_token = secrets.token_urlsafe(32)
+    secure_settings_store.set(
+        SecureSettingsStore.MOBILE_API_TOKEN,
+        new_token,
+    )
+
+    return redirect(
+        url_for(
+            "home.operations_route",
+            update_status="updated",
+            update_message=(
+                "A new mobile app token was generated. Any "
+                "previously paired app must be given the new one."
+            ),
+        )
+    )
+
+
+def _require_mobile_api_token():
+
+    try:
+        profile = setup_profile_manager.snapshot()
+        playback = profile["media"]["playback"]
+        enabled = bool(
+            playback.get("mobile_api_enabled", False)
+        ) and bool(
+            playback.get("network_access_enabled", False)
+        )
+    except Exception:
+        enabled = False
+
+    stored_token = secure_settings_store.get(
+        SecureSettingsStore.MOBILE_API_TOKEN
+    )
+
+    if not enabled or not stored_token:
+        abort(403)
+
+    authorization = request.headers.get("Authorization", "")
+    prefix = "Bearer "
+    presented = (
+        authorization[len(prefix):]
+        if authorization.startswith(prefix)
+        else ""
+    )
+
+    if not hmac.compare_digest(presented, stored_token):
+        abort(403)
+
+
+@home.get("/api/mobile/status")
+def mobile_api_status_route():
+
+    # Deliberately not loopback-restricted - this is the one endpoint
+    # meant to be reached from another device on the network, gated
+    # instead by _require_mobile_api_token() (mobile_api_enabled,
+    # network_access_enabled, and a persistent bearer token all
+    # required together). host_guard.py's Host-header check still
+    # runs ahead of this like every other route.
+    _require_mobile_api_token()
+
+    profile = setup_profile_manager.snapshot()
+
+    response = jsonify(
+        {
+            "app": "StreamGaffer",
+            "player": profile["media"]["playback"].get("player", ""),
+            "runtime_instance_id": runtime_instance_id,
+        }
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
 
 
 @home.get("/players/nuvio/bridge/<path:subpath>")

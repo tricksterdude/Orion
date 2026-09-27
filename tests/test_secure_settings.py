@@ -172,6 +172,19 @@ with TemporaryDirectory() as directory:
 
     print("✓ Kodi passwords use the same Windows-protected storage")
 
+    mobile_api_token = "a" * 43
+    store.set(store.MOBILE_API_TOKEN, mobile_api_token)
+    assert store.get(store.MOBILE_API_TOKEN) == mobile_api_token
+    assert mobile_api_token not in private_file.read_text(encoding="utf-8")
+
+    try:
+        store.set(store.MOBILE_API_TOKEN, "too-short")
+        raise AssertionError("An implausibly short mobile API token was accepted")
+    except SecureSettingsError as error:
+        assert "mobile app token" in str(error)
+
+    print("✓ The mobile app token uses the same Windows-protected storage")
+
     try:
         store.set(store.TMDB_API_KEY, "not-a-key")
         raise AssertionError("Invalid key was accepted")
@@ -195,6 +208,8 @@ with TemporaryDirectory() as directory:
     assert store.delete(store.PLEX_TOKEN)
     assert private_file.exists()
     assert store.delete(store.KODI_PASSWORD)
+    assert private_file.exists()
+    assert store.delete(store.MOBILE_API_TOKEN)
     assert not private_file.exists()
     assert not store.delete(store.TMDB_API_KEY)
 
