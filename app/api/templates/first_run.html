@@ -314,7 +314,7 @@
     </style>
 </head>
 
-<body data-initial-step="{{ 4 if profile_error else 1 }}">
+<body data-initial-step="{{ 5 if profile_error else 1 }}">
     <main class="page">
         <p class="eyebrow">First-run setup</p>
         <h1>
@@ -336,6 +336,7 @@
                 <span class="step-dot" data-dot="2"></span>
                 <span class="step-dot" data-dot="3"></span>
                 <span class="step-dot" data-dot="4"></span>
+                <span class="step-dot" data-dot="5"></span>
             </div>
         {% endif %}
 
@@ -438,7 +439,7 @@
                 <section class="panel" data-step="1">
                     <header class="panel-header">
                         <h2>What StreamGaffer does</h2>
-                        <p>Four short steps, all skippable, none of them erase anything later.</p>
+                        <p>Five short steps, all skippable, none of them erase anything later.</p>
                     </header>
                     <div class="panel-body">
                         <p class="hint">
@@ -452,7 +453,7 @@
                     </div>
                 </section>
 
-                <section class="panel" data-step="4" hidden>
+                <section class="panel" data-step="5" hidden>
                     <header class="panel-header">
                         <h2>Choose and connect players</h2>
                         <p>
@@ -687,7 +688,7 @@
                     </div>
                 </section>
 
-                <section class="panel" data-step="3" hidden>
+                <section class="panel" data-step="4" hidden>
                     <header class="panel-header">
                         <h2>Pick the cinema display</h2>
                         <p>StreamGaffer switches this screen's mode during playback and restores it afterwards.</p>
@@ -962,6 +963,47 @@
                             or choose Guided instead.
                         </p>
 
+                        <div class="actions">
+                            <button type="button" class="button-secondary button" data-back>Back</button>
+                            <button type="button" class="button" data-next>Continue</button>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="panel" data-step="3" hidden>
+                    <header class="panel-header">
+                        <h2>Connect a mobile app</h2>
+                        <p>Optional and skippable. Lets a StreamGaffer phone app check status and help pair a TV.</p>
+                    </header>
+                    <div class="panel-body">
+                        <div class="tile-list">
+                            <label class="tile">
+                                <span class="tile-copy">
+                                    <strong>Allow Setup and the dashboard from other devices</strong>
+                                    <span>Needed for a phone or tablet to reach StreamGaffer at all.</span>
+                                </span>
+                                <input
+                                    type="checkbox"
+                                    name="network_access_enabled"
+                                    {% if profile and profile.media.playback.network_access_enabled %}checked{% endif %}
+                                >
+                            </label>
+                            <label class="tile">
+                                <span class="tile-copy">
+                                    <strong>Allow a StreamGaffer mobile app to connect</strong>
+                                    <span>Needs network access above turned on too.</span>
+                                </span>
+                                <input
+                                    type="checkbox"
+                                    name="mobile_api_enabled"
+                                    {% if profile and profile.media.playback.mobile_api_enabled %}checked{% endif %}
+                                >
+                            </label>
+                        </div>
+                        <p class="hint">
+                            After finishing this wizard: restart StreamGaffer,
+                            then open Operations to scan the app's connection code.
+                        </p>
                         <div class="actions">
                             <button type="button" class="button-secondary button" data-back>Back</button>
                             <button type="button" class="button" data-next>Continue</button>
