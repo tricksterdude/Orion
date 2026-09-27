@@ -2328,7 +2328,22 @@
         document.addEventListener(
             "click",
             (event) => {
-                if (event.target.closest("a[href]")) recordOpenSections();
+                const link = event.target.closest("a[href]");
+                if (!link) return;
+                // Only a same-page action link (e.g. "Find receivers on
+                // this network") should preserve open sections. A link
+                // that leaves for a different page (e.g. "Back to
+                // StreamGaffer") should not - so a later visit here
+                // starts fresh instead of reopening whatever was open
+                // before the user went off to another page entirely.
+                let samePage;
+                try {
+                    samePage = new URL(link.href, window.location.href)
+                        .pathname === window.location.pathname;
+                } catch (error) {
+                    samePage = false;
+                }
+                if (samePage) recordOpenSections();
             },
             true
         );
