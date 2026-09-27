@@ -149,14 +149,24 @@ try:
 
     print("✓ Enabled, network access on, and the right token succeeds")
 
-    routes.now_playing_status.set("Inception")
+    routes.now_playing_status.set(
+        "Inception",
+        resolution="3840x2160",
+        dynamic_range="Dolby Vision",
+        immersive_audio="Dolby Atmos",
+    )
 
     response = client.get(
         "/api/mobile/status",
         headers={"Authorization": "Bearer a-real-token-value-1234567890ab"},
     )
 
-    assert response.get_json()["now_playing"] == {"title": "Inception"}
+    assert response.get_json()["now_playing"] == {
+        "title": "Inception",
+        "resolution": "3840x2160",
+        "hdr": "Dolby Vision",
+        "audio_format": "Dolby Atmos",
+    }
 
     routes.now_playing_status.clear()
 
