@@ -1,9 +1,14 @@
+import base64
 import hmac
+import io
+import json
 import re
 import secrets
 import threading
 import time
 from urllib.parse import urlsplit
+
+import qrcode
 
 from flask import (
     Blueprint,
@@ -738,10 +743,38 @@ def _mobile_api_status():
         SecureSettingsStore.MOBILE_API_TOKEN
     )
 
+    address = local_network_address()
+
     return {
         "enabled": enabled,
         "token": token,
+        "qr_data_uri": (
+            _mobile_api_pairing_qr(address, token)
+            if enabled and token and address
+            else None
+        ),
     }
+
+
+def _mobile_api_pairing_qr(address, token):
+
+    # A pairing QR carries nothing the plain-text address/token fields
+    # next to it don't already show - same exposure, just faster to
+    # get into a phone than typing a 43-character token by hand.
+    payload = json.dumps(
+        {
+            "address": f"{address}:8765",
+            "token": token,
+        }
+    )
+
+    image = qrcode.make(payload)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+
+    return "data:image/png;base64," + base64.b64encode(
+        buffer.getvalue()
+    ).decode("ascii")
 
 
 # Placeholder values for the live-check fields (service health, container

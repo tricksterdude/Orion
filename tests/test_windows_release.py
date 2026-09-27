@@ -85,9 +85,10 @@ for dependency in (
     "aiofiles==25.1.0",
     "cryptography==50.0.1",
     "protobuf==7.36.2",
+    "qrcode==8.2",
 ):
     assert dependency in nuitka_lock
-assert nuitka_lock.count("--hash=sha256:") == 34
+assert nuitka_lock.count("--hash=sha256:") == 35
 assert ">=" not in nuitka_lock
 
 source = builder.read_text(encoding="utf-8-sig")
