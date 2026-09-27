@@ -1,0 +1,179 @@
+from app.api import routes
+from app.api.server import OrionAPIServer
+from app.secure_settings import SecureSettingsStore
+
+
+print("=" * 60)
+print("MOBILE PLAYERS ROUTE TEST")
+print("=" * 60)
+print()
+
+
+class Player:
+
+    def __init__(self, name, installed=True, ok=True):
+        self.name = name
+        self.installed = installed
+        self.ok = ok
+        self.launches = 0
+
+    def status(self):
+        return {
+            "state": "stopped" if self.installed else "unavailable",
+            "installed": self.installed,
+            "can_launch": self.installed,
+        }
+
+    def launch(self):
+        self.launches += 1
+        return {
+            "ok": self.ok,
+            "message": (
+                f"{self.name} launched."
+                if self.ok
+                else f"{self.name} could not be launched."
+            ),
+        }
+
+
+class FakeSecureSettingsStore:
+
+    def __init__(self, token=None):
+        self.token = token
+        self.connected = False
+
+    def get(self, key, default=None):
+        if key == SecureSettingsStore.MOBILE_API_TOKEN:
+            return self.token
+        if key == SecureSettingsStore.MOBILE_API_CONNECTED:
+            return "connected" if self.connected else None
+        return default
+
+    def set(self, key, value):
+        if key == SecureSettingsStore.MOBILE_API_TOKEN:
+            self.token = value
+        if key == SecureSettingsStore.MOBILE_API_CONNECTED:
+            self.connected = True
+
+
+def profile_with(mobile_api_enabled=True, network_access_enabled=True):
+    return {
+        "media": {
+            "playback": {
+                "player": "Stremio",
+                "network_access_enabled": network_access_enabled,
+                "mobile_api_enabled": mobile_api_enabled,
+            }
+        }
+    }
+
+
+original_stremio = routes.stremio_controller
+original_nuvio = routes.nuvio_controller
+original_mpc_hc = routes.mpc_hc_controller
+original_mpc_be = routes.mpc_be_controller
+original_receiver = routes.receiver_coordinator
+original_snapshot = routes.setup_profile_manager.snapshot
+original_store = routes.secure_settings_store
+
+stremio = Player("Stremio")
+nuvio = Player("Nuvio")
+mpc_hc = Player("MPC-HC")
+mpc_be = Player("MPC-BE", ok=False)
+
+routes.stremio_controller = stremio
+routes.nuvio_controller = nuvio
+routes.mpc_hc_controller = mpc_hc
+routes.mpc_be_controller = mpc_be
+routes.receiver_coordinator = type(
+    "R", (), {"begin": lambda self: {"status": "observe"}}
+)()
+
+fake_store = FakeSecureSettingsStore(token="a-real-token-value-1234567890ab")
+routes.secure_settings_store = fake_store
+routes.setup_profile_manager.snapshot = lambda: profile_with()
+
+try:
+
+    client = OrionAPIServer().app.test_client()
+    AUTH = {"Authorization": "Bearer a-real-token-value-1234567890ab"}
+
+    # --- Auth gating ---
+
+    response = client.get("/api/mobile/players")
+    assert response.status_code == 403
+
+    response = client.post("/api/mobile/players/stremio/launch")
+    assert response.status_code == 403
+    assert stremio.launches == 0
+
+    print("✓ Missing bearer token is refused for both routes")
+
+    # --- Catalog ---
+
+    response = client.get("/api/mobile/players", headers=AUTH)
+
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body["players"] == [
+        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True},
+        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True},
+        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True},
+        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True},
+    ]
+
+    print(
+        "✓ The catalog reports the same available/can_open flags the "
+        "PC homepage already uses"
+    )
+
+    # --- Successful launch ---
+
+    response = client.post(
+        "/api/mobile/players/stremio/launch", headers=AUTH
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["message"] == "Stremio launched."
+    assert stremio.launches == 1
+
+    print("✓ A known player launches and returns its result")
+
+    # --- Unknown player ---
+
+    response = client.post(
+        "/api/mobile/players/plex-desktop/launch", headers=AUTH
+    )
+
+    assert response.status_code == 404
+    assert "not available" in response.get_json()["error"]
+
+    print("✓ An unknown player id is refused with a 404, not a crash")
+
+    # --- Launch failure reported as 409, not a silent 200 ---
+
+    response = client.post(
+        "/api/mobile/players/mpc-be/launch", headers=AUTH
+    )
+
+    assert response.status_code == 409
+    assert response.get_json()["ok"] is False
+    assert mpc_be.launches == 1
+
+    print(
+        "✓ A player that failed to launch reports 409 with ok=false, "
+        "not a false-positive 200"
+    )
+
+finally:
+
+    routes.stremio_controller = original_stremio
+    routes.nuvio_controller = original_nuvio
+    routes.mpc_hc_controller = original_mpc_hc
+    routes.mpc_be_controller = original_mpc_be
+    routes.receiver_coordinator = original_receiver
+    routes.setup_profile_manager.snapshot = original_snapshot
+    routes.secure_settings_store = original_store
+
+print()
+print("✓ Mobile players route test passed")

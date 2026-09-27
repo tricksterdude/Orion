@@ -30,6 +30,10 @@ class SecureSettingsStore:
     VLC_PASSWORD = "vlc.password"
     MOBILE_API_TOKEN = "mobile_api.token"
     MOBILE_PUSH_TOKEN = "mobile_api.push_token"
+    MOBILE_NOTIFY_RECEIVER_DISCONNECT = (
+        "mobile_api.notify_receiver_disconnect"
+    )
+    MOBILE_NOTIFY_SESSION_RECAP = "mobile_api.notify_session_recap"
     TMDB_KEY_PATTERN = re.compile(
         r"^[0-9a-f]{32}$",
         re.IGNORECASE,
@@ -102,6 +106,10 @@ class SecureSettingsStore:
     # loosely bound like Plex/Vizio's own tokens above, just wide
     # enough to reject obvious garbage.
     MOBILE_PUSH_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_:.\-]{16,4096}$")
+    # Per-notification-type opt-outs - "on"/"off" rather than presence
+    # meaning true, since a preference genuinely needs both explicit
+    # states, not just "has this ever been set".
+    MOBILE_NOTIFY_PATTERN = re.compile(r"^(on|off)$")
     ALLOWED_KEYS = {
         TMDB_API_KEY,
         LG_WEBOS_CLIENT_KEY,
@@ -118,6 +126,8 @@ class SecureSettingsStore:
         MOBILE_API_TOKEN,
         MOBILE_API_CONNECTED,
         MOBILE_PUSH_TOKEN,
+        MOBILE_NOTIFY_RECEIVER_DISCONNECT,
+        MOBILE_NOTIFY_SESSION_RECAP,
     }
 
     def __init__(self, path=None, protector=None):
@@ -278,6 +288,18 @@ class SecureSettingsStore:
         ):
             raise SecureSettingsError(
                 "The mobile app push token is invalid."
+            )
+
+        if (
+            key
+            in {
+                cls.MOBILE_NOTIFY_RECEIVER_DISCONNECT,
+                cls.MOBILE_NOTIFY_SESSION_RECAP,
+            }
+            and not cls.MOBILE_NOTIFY_PATTERN.fullmatch(value)
+        ):
+            raise SecureSettingsError(
+                "A notification preference must be 'on' or 'off'."
             )
 
         return value
