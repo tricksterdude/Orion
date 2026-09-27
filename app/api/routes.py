@@ -776,6 +776,58 @@ def _mobile_api_pairing_qr(address, token):
     ).decode("ascii")
 
 
+def _ensure_mobile_api_token():
+
+    # Auto-provisions a token the first time it's needed (the wizard's
+    # own "Connect a mobile app" step never generates one) rather than
+    # requiring a separate manual "Generate token" click in Operations
+    # first. Regenerating an existing token remains a deliberate,
+    # explicit action there.
+    token = secure_settings_store.get(
+        SecureSettingsStore.MOBILE_API_TOKEN
+    )
+
+    if not token:
+        token = secrets.token_urlsafe(32)
+        secure_settings_store.set(
+            SecureSettingsStore.MOBILE_API_TOKEN,
+            token,
+        )
+
+    return token
+
+
+def _mobile_connect_pending():
+
+    # True only while there's an actual reason to interrupt the
+    # homepage with a "connect your phone" screen: the mobile app was
+    # turned on, network access is on too (both required for it to
+    # work at all), nothing has paired yet, and this PC's address can
+    # actually be shown - otherwise the screen would have nothing
+    # useful to offer and would just be a dead end.
+    try:
+        profile = setup_profile_manager.snapshot()
+        playback = profile["media"]["playback"]
+        enabled = bool(
+            playback.get("mobile_api_enabled", False)
+        ) and bool(
+            playback.get("network_access_enabled", False)
+        )
+    except Exception:
+        enabled = False
+
+    if not enabled:
+        return False
+
+    connected = bool(
+        secure_settings_store.get(
+            SecureSettingsStore.MOBILE_API_CONNECTED
+        )
+    )
+
+    return not connected and bool(local_network_address())
+
+
 # Placeholder values for the live-check fields (service health, container
 # updates, Docker discovery) that home_route skips computing synchronously.
 # home.html fetches the real values from dashboard_status_route after first
@@ -834,6 +886,20 @@ def home_route():
 
     if not setup_profile_manager.completed():
         return redirect(url_for("home.first_run_route"))
+
+    if (
+        request.args.get("skip_mobile_connect") != "1"
+        and _mobile_connect_pending()
+    ):
+        address = local_network_address()
+        token = _ensure_mobile_api_token()
+
+        return render_template(
+            "mobile_connect.html",
+            local_network_address=address,
+            mobile_api_token=token,
+            qr_data_uri=_mobile_api_pairing_qr(address, token),
+        )
 
     return render_template(
         "home.html",

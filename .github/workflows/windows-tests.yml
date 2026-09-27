@@ -103,6 +103,7 @@ jobs:
             "tests/test_mobile_tv_pairing_routes.py",
             "tests/test_mobile_push_routes.py",
             "tests/test_push_notifications.py",
+            "tests/test_mobile_connect_page.py",
             "tests/test_setup_page.py",
             "tests/test_first_run_wizard.py",
             "tests/test_provider_selection.py",
