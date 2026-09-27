@@ -17,11 +17,15 @@ class FakeSecureSettingsStore:
 
         self.token = token
         self.saved_tokens = []
+        self.connected = False
 
     def get(self, key, default=None):
 
         if key == SecureSettingsStore.MOBILE_API_TOKEN:
             return self.token
+
+        if key == SecureSettingsStore.MOBILE_API_CONNECTED:
+            return "connected" if self.connected else None
 
         return default
 
@@ -30,6 +34,18 @@ class FakeSecureSettingsStore:
         if key == SecureSettingsStore.MOBILE_API_TOKEN:
             self.token = value
             self.saved_tokens.append(value)
+
+        if key == SecureSettingsStore.MOBILE_API_CONNECTED:
+            self.connected = True
+
+    def delete(self, key):
+
+        if key == SecureSettingsStore.MOBILE_API_CONNECTED:
+            was_connected = self.connected
+            self.connected = False
+            return was_connected
+
+        return False
 
 
 def profile_with(mobile_api_enabled, network_access_enabled=True, player="Stremio"):
@@ -132,6 +148,16 @@ try:
 
     print("✓ Enabled, network access on, and the right token succeeds")
 
+    assert fake_store.connected is True
+    status_after_connect = routes._mobile_api_status()
+    assert status_after_connect["connected"] is True
+    assert status_after_connect["qr_data_uri"] is None
+
+    print(
+        "✓ A successful call marks the token connected, and the QR "
+        "stops showing once it has"
+    )
+
     # --- /operations/mobile-api/generate-token ---
 
     response = client.post("/operations/mobile-api/generate-token")
@@ -151,8 +177,12 @@ try:
     new_token = fake_store.saved_tokens[0]
     assert new_token != "a-real-token-value-1234567890ab"
     assert len(new_token) >= 32
+    assert fake_store.connected is False
 
-    print("✓ Generating a token with the right token stores a fresh one")
+    print(
+        "✓ Generating a token with the right token stores a fresh "
+        "one and resets the connected marker"
+    )
 
     response = client.get(
         "/api/mobile/status",

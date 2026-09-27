@@ -91,6 +91,12 @@ class SecureSettingsStore:
     # survive a restart (the routes.py per-purpose tokens do not),
     # which is why it lives here instead.
     MOBILE_API_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{32,64}$")
+    MOBILE_API_CONNECTED = "mobile_api.connected"
+    # Same fixed, non-secret marker idiom as Roku/PJLink above, but for
+    # "has a real app ever successfully used the current token" rather
+    # than device reachability. Cleared whenever the token is
+    # regenerated, since a fresh token has never been used yet.
+    MOBILE_API_CONNECTED_PATTERN = re.compile(r"^connected$")
     ALLOWED_KEYS = {
         TMDB_API_KEY,
         LG_WEBOS_CLIENT_KEY,
@@ -105,6 +111,7 @@ class SecureSettingsStore:
         KODI_PASSWORD,
         VLC_PASSWORD,
         MOBILE_API_TOKEN,
+        MOBILE_API_CONNECTED,
     }
 
     def __init__(self, path=None, protector=None):
@@ -249,6 +256,14 @@ class SecureSettingsStore:
         ):
             raise SecureSettingsError(
                 "The mobile app token is invalid."
+            )
+
+        if (
+            key == cls.MOBILE_API_CONNECTED
+            and not cls.MOBILE_API_CONNECTED_PATTERN.fullmatch(value)
+        ):
+            raise SecureSettingsError(
+                "The mobile app connection marker is invalid."
             )
 
         return value
