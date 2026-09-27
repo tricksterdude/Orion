@@ -674,6 +674,30 @@
             wireCopyButton("copy-mobile-api-token", "mobile-api-token");
         })();
     </script>
+    {% if mobile_api_status.enabled and mobile_api_status.token and not mobile_api_status.connected %}
+        <script>
+            (() => {
+                // Waiting for a real app to pair - poll for that rather
+                // than leaving the QR/token showing indefinitely after
+                // it's already been used. Reload once connected so the
+                // server re-renders the panel normally, instead of
+                // duplicating that rendering logic here in JS.
+                const poll = setInterval(async () => {
+                    try {
+                        const response = await fetch(
+                            "{{ url_for('home.mobile_api_connection_status_route') }}",
+                            {cache: "no-store"}
+                        );
+                        const status = response.ok ? await response.json() : null;
+                        if (status && status.connected) {
+                            clearInterval(poll);
+                            window.location.reload();
+                        }
+                    } catch (error) {}
+                }, 4000);
+            })();
+        </script>
+    {% endif %}
     <script>
         (() => {
             const badge = document.querySelector(
