@@ -2,6 +2,7 @@ androidtvremote2>=0.3.2
 Flask>=3.1.0
 Pillow>=11.0.0
 psutil>=7.0.0
+PyJWT>=2.15.0
 pystray>=0.19.5
 pywebview>=5.4
 qrcode>=8.2

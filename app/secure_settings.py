@@ -29,6 +29,7 @@ class SecureSettingsStore:
     KODI_PASSWORD = "kodi.password"
     VLC_PASSWORD = "vlc.password"
     MOBILE_API_TOKEN = "mobile_api.token"
+    MOBILE_PUSH_TOKEN = "mobile_api.push_token"
     TMDB_KEY_PATTERN = re.compile(
         r"^[0-9a-f]{32}$",
         re.IGNORECASE,
@@ -97,6 +98,10 @@ class SecureSettingsStore:
     # than device reachability. Cleared whenever the token is
     # regenerated, since a fresh token has never been used yet.
     MOBILE_API_CONNECTED_PATTERN = re.compile(r"^connected$")
+    # FCM device tokens have no published fixed format or length -
+    # loosely bound like Plex/Vizio's own tokens above, just wide
+    # enough to reject obvious garbage.
+    MOBILE_PUSH_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_:.\-]{16,4096}$")
     ALLOWED_KEYS = {
         TMDB_API_KEY,
         LG_WEBOS_CLIENT_KEY,
@@ -112,6 +117,7 @@ class SecureSettingsStore:
         VLC_PASSWORD,
         MOBILE_API_TOKEN,
         MOBILE_API_CONNECTED,
+        MOBILE_PUSH_TOKEN,
     }
 
     def __init__(self, path=None, protector=None):
@@ -264,6 +270,14 @@ class SecureSettingsStore:
         ):
             raise SecureSettingsError(
                 "The mobile app connection marker is invalid."
+            )
+
+        if (
+            key == cls.MOBILE_PUSH_TOKEN
+            and not cls.MOBILE_PUSH_TOKEN_PATTERN.fullmatch(value)
+        ):
+            raise SecureSettingsError(
+                "The mobile app push token is invalid."
             )
 
         return value

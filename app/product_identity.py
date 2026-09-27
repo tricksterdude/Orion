@@ -59,6 +59,10 @@ DATA_DIRECTORY_VARIABLES = (
     "STREAMGAFFER_DATA_DIR",
     "ORION_DATA_DIR",
 )
+FIREBASE_SERVICE_ACCOUNT_VARIABLES = (
+    "STREAMGAFFER_FIREBASE_CREDENTIALS",
+    "ORION_FIREBASE_CREDENTIALS",
+)
 SOUND_VOLUME_TOOL_DIRECTORIES = (
     Path("tools") / "SoundVolumeView",
     Path("tools") / "SoundVolumeCommandLine",
@@ -94,6 +98,11 @@ def docker_cli_override():
 def ffprobe_override():
 
     return environment_value(*FFPROBE_VARIABLES)
+
+
+def firebase_service_account_path():
+
+    return environment_value(*FIREBASE_SERVICE_ACCOUNT_VARIABLES)
 
 
 def dashboard_url():
