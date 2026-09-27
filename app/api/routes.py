@@ -3644,6 +3644,49 @@ def mobile_api_checkup_run_route():
     return response
 
 
+@home.get("/api/mobile/receiver/status")
+def mobile_api_receiver_status_route():
+
+    _require_mobile_api_token()
+
+    try:
+        adapter = receiver_manager.configured()
+    except ReceiverConfigurationError:
+        adapter = None
+
+    if adapter is None:
+        response = jsonify({"configured": False})
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    try:
+        status = adapter.status()
+    except (ReceiverUnavailableError, ReceiverControlError) as error:
+        response = jsonify(
+            {
+                "configured": True,
+                "available": False,
+                "error": str(error),
+            }
+        )
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    response = jsonify(
+        {
+            "configured": True,
+            "available": True,
+            "power": status.power,
+            "muted": status.muted,
+            "selected_input": status.selected_input,
+            "sound_mode": status.sound_mode,
+            "capabilities": status.capabilities.as_dict(),
+        }
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 @home.post("/api/mobile/receiver/control")
 def mobile_api_receiver_control_route():
 
@@ -3673,9 +3716,24 @@ def mobile_api_receiver_control_route():
         response.headers["Cache-Control"] = "no-store, max-age=0"
         return response
 
+    if action == "power" and not payload.get("value"):
+        response = jsonify(
+            {
+                "error": (
+                    "Powering the receiver off from the app is not "
+                    "supported - a TV wired through the receiver can "
+                    "lose picture entirely, with no way to recover "
+                    "remotely. Turn it off at the receiver itself."
+                )
+            }
+        )
+        response.status_code = 400
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
     try:
         if action == "power":
-            adapter.set_power(bool(payload.get("value")))
+            adapter.set_power(True)
         elif action == "mute":
             adapter.set_muted(bool(payload.get("value")))
         else:
