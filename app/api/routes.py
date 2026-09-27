@@ -84,6 +84,7 @@ from app.providers.failover import provider_failover_status
 from app.recovery_status import display_recovery_status
 from app.receivers.base import (
     ReceiverConfigurationError,
+    ReceiverControlError,
     ReceiverUnavailableError,
 )
 from app.receivers.manager import ReceiverManager
@@ -3637,6 +3638,82 @@ def mobile_api_checkup_run_route():
             "generated_at": snapshot["generated_at"],
             "counts": snapshot["counts"],
             "checks": snapshot["checks"],
+        }
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/api/mobile/receiver/control")
+def mobile_api_receiver_control_route():
+
+    _require_mobile_api_token()
+
+    payload = request.get_json(silent=True) or {}
+    action = str(payload.get("action") or "").strip()
+
+    if action not in {"power", "mute", "input"}:
+        response = jsonify(
+            {"error": "action must be one of: power, mute, input."}
+        )
+        response.status_code = 400
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    try:
+        adapter = receiver_manager.configured()
+    except ReceiverConfigurationError:
+        adapter = None
+
+    if adapter is None:
+        response = jsonify(
+            {"error": "No receiver is configured in Setup."}
+        )
+        response.status_code = 400
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    try:
+        if action == "power":
+            adapter.set_power(bool(payload.get("value")))
+        elif action == "mute":
+            adapter.set_muted(bool(payload.get("value")))
+        else:
+            profile = setup_profile_manager.snapshot()
+            target_input = str(
+                profile["media"]["audio"].get("receiver_input") or ""
+            ).strip()
+
+            if not target_input:
+                response = jsonify(
+                    {
+                        "error": (
+                            "No cinema input is configured in Setup."
+                        )
+                    }
+                )
+                response.status_code = 400
+                response.headers["Cache-Control"] = (
+                    "no-store, max-age=0"
+                )
+                return response
+
+            adapter.select_input(target_input)
+
+        status = adapter.status()
+    except (ReceiverControlError, ReceiverUnavailableError) as error:
+        response = jsonify({"error": str(error)})
+        response.status_code = 400
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    response = jsonify(
+        {
+            "power": status.power,
+            "muted": status.muted,
+            "selected_input": status.selected_input,
+            "sound_mode": status.sound_mode,
+            "capabilities": status.capabilities.as_dict(),
         }
     )
     response.headers["Cache-Control"] = "no-store, max-age=0"
