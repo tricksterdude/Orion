@@ -346,6 +346,10 @@ class SetupProfileManager:
             "network_access_enabled",
             False,
         )
+        mobile_api_enabled = playback.get(
+            "mobile_api_enabled",
+            False,
+        )
         if not all(
             isinstance(value, bool)
             for value in (
@@ -353,10 +357,16 @@ class SetupProfileManager:
                 state_healing,
                 nuvio_audio_keepalive,
                 network_access_enabled,
+                mobile_api_enabled,
             )
         ):
             raise SetupProfileError(
                 "The media profile contains invalid switches."
+            )
+
+        if mobile_api_enabled and not network_access_enabled:
+            raise SetupProfileError(
+                "Turn on network access before allowing the mobile app to connect."
             )
         grace_settings = {}
         for field, (label, _default, maximum) in STOP_GRACE_FIELDS.items():
@@ -801,6 +811,7 @@ class SetupProfileManager:
                 "nuvio_audio_keepalive_enabled": nuvio_audio_keepalive,
                 "state_healing_enabled": state_healing,
                 "network_access_enabled": network_access_enabled,
+                "mobile_api_enabled": mobile_api_enabled,
                 **grace_settings,
                 "jellyfin_host": jellyfin_host,
                 "jellyfin_device_name": jellyfin_device_name,

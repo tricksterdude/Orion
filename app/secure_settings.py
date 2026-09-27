@@ -28,6 +28,7 @@ class SecureSettingsStore:
     PLEX_TOKEN = "plex.token"
     KODI_PASSWORD = "kodi.password"
     VLC_PASSWORD = "vlc.password"
+    MOBILE_API_TOKEN = "mobile_api.token"
     TMDB_KEY_PATTERN = re.compile(
         r"^[0-9a-f]{32}$",
         re.IGNORECASE,
@@ -83,6 +84,13 @@ class SecureSettingsStore:
     # VLC's web interface password is likewise an arbitrary user-chosen
     # string with no published format.
     VLC_PASSWORD_PATTERN = re.compile(r"^[\x20-\x7E]{1,256}$")
+    # StreamGaffer's own credential for the mobile app, generated with
+    # secrets.token_urlsafe(32) - unlike every other key above, this
+    # authenticates a caller of StreamGaffer's own API rather than
+    # storing a credential for some other device/service. It must
+    # survive a restart (the routes.py per-purpose tokens do not),
+    # which is why it lives here instead.
+    MOBILE_API_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{32,64}$")
     ALLOWED_KEYS = {
         TMDB_API_KEY,
         LG_WEBOS_CLIENT_KEY,
@@ -96,6 +104,7 @@ class SecureSettingsStore:
         PLEX_TOKEN,
         KODI_PASSWORD,
         VLC_PASSWORD,
+        MOBILE_API_TOKEN,
     }
 
     def __init__(self, path=None, protector=None):
@@ -232,6 +241,14 @@ class SecureSettingsStore:
         ):
             raise SecureSettingsError(
                 "Enter a valid VLC web interface password."
+            )
+
+        if (
+            key == cls.MOBILE_API_TOKEN
+            and not cls.MOBILE_API_TOKEN_PATTERN.fullmatch(value)
+        ):
+            raise SecureSettingsError(
+                "The mobile app token is invalid."
             )
 
         return value

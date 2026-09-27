@@ -696,6 +696,22 @@
                                 from another device on the same network.
                             </p>
                         {% endif %}
+
+                        <label class="choice">
+                            <input
+                                type="checkbox"
+                                name="mobile_api_enabled"
+                                {% if profile.media.playback.mobile_api_enabled %}checked{% endif %}
+                            >
+                            Allow a StreamGaffer mobile app to connect
+                        </label>
+                        <p class="hint field-full">
+                            Off by default, and needs network access above
+                            turned on first. Turn this on to let a paired
+                            StreamGaffer mobile app read status from this PC
+                            over your home network. Generate or view the
+                            app's connection token from Operations.
+                        </p>
                     </div>
                 </details>
 
