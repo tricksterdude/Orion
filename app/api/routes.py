@@ -1293,6 +1293,12 @@ def first_run_finish_route():
     current["media"]["audio"]["spatial_control"] = (
         request.form.get("spatial_control", "guided")
     )
+    current["media"]["playback"]["network_access_enabled"] = (
+        request.form.get("network_access_enabled") == "on"
+    )
+    current["media"]["playback"]["mobile_api_enabled"] = (
+        request.form.get("mobile_api_enabled") == "on"
+    )
 
     try:
         setup_profile_manager.save(current, mark_complete=True)

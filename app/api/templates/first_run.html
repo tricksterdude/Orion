@@ -973,6 +973,30 @@
                             or choose Guided instead.
                         </p>
 
+                        <label class="tile">
+                            <span class="tile-copy">
+                                <strong>Allow Setup and the dashboard from other devices</strong>
+                                <span>Off by default. Needed for a phone or tablet to reach StreamGaffer at all.</span>
+                            </span>
+                            <input
+                                type="checkbox"
+                                name="network_access_enabled"
+                                {% if profile and profile.media.playback.network_access_enabled %}checked{% endif %}
+                            >
+                        </label>
+
+                        <label class="tile">
+                            <span class="tile-copy">
+                                <strong>Allow a StreamGaffer mobile app to connect</strong>
+                                <span>Needs network access above turned on too. Generate the app's connection QR code and token from Operations once setup is finished.</span>
+                            </span>
+                            <input
+                                type="checkbox"
+                                name="mobile_api_enabled"
+                                {% if profile and profile.media.playback.mobile_api_enabled %}checked{% endif %}
+                            >
+                        </label>
+
                         <div class="actions">
                             <button type="button" class="button-secondary button" data-back>Back</button>
                             <button type="button" class="button" data-next>Continue</button>
