@@ -98,7 +98,11 @@ from app.setup_profile import (
 )
 from app.stremio_controller import StremioController
 from app.system_diagnostics import SystemDiagnostics
-from app.televisions.base import TelevisionPairingError
+from app.televisions.android_tv import AndroidTVTelevision
+from app.televisions.base import (
+    TelevisionConfigurationError,
+    TelevisionPairingError,
+)
 from app.televisions.manager import TelevisionManager
 
 
@@ -3535,6 +3539,133 @@ def mobile_api_status_route():
             "runtime_instance_id": runtime_instance_id,
         }
     )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+# Holds the one adapter instance a mobile-initiated Android TV pairing
+# is in progress on, between the start and complete calls - the
+# adapter's own live queues/thread must be reused, not rebuilt, so
+# this can't just be re-derived from the request each time. Same
+# single-global-slot shape as TelevisionManager._pairing_adapter,
+# deliberately kept separate from it: that one always pairs whatever
+# television is already saved in Setup, while this one pairs a TV the
+# phone names on the spot, which usually isn't saved yet.
+_mobile_tv_pairing_adapter = None
+
+# Exact strings TelevisionPairingError/TelevisionConfigurationError
+# raise from app/televisions/android_tv.py - mapped to stable codes so
+# the mobile app can tell wrong-PIN apart from unreachable apart from
+# timeout, rather than pattern-matching English prose.
+_TV_PAIRING_ERROR_CODES = {
+    "A pairing attempt is already in progress.": "already_pairing",
+    "The Android TV did not start pairing in time.": "start_timeout",
+    "Could not reach the Android TV to start pairing.": "unreachable",
+    "Start pairing again before entering the code.": "not_started",
+    "That pairing code was not accepted.": "invalid_pin",
+    "Pairing timed out waiting for a code.": "tv_timeout",
+    "The Android TV did not respond to the pairing code in time.": (
+        "response_timeout"
+    ),
+    "The Android TV pairing request did not complete.": (
+        "connection_error"
+    ),
+}
+
+
+def _tv_pairing_error_response(error, status_code=502, error_code=None):
+
+    message = str(error)
+
+    response = jsonify(
+        {
+            "error_code": (
+                error_code
+                or _TV_PAIRING_ERROR_CODES.get(message, "pairing_failed")
+            ),
+            "error": message,
+        }
+    )
+    response.status_code = status_code
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/api/mobile/tv-pairing/start")
+def mobile_api_tv_pairing_start_route():
+
+    _require_mobile_api_token()
+
+    global _mobile_tv_pairing_adapter
+
+    payload = request.get_json(silent=True) or {}
+    tv_ip = str(payload.get("tv_ip") or "").strip()
+
+    if _mobile_tv_pairing_adapter is not None:
+        _mobile_tv_pairing_adapter.cancel_pairing()
+        _mobile_tv_pairing_adapter = None
+
+    try:
+        adapter = AndroidTVTelevision(tv_ip)
+        name, _mac = adapter.start_pairing()
+    except TelevisionConfigurationError as error:
+        return _tv_pairing_error_response(
+            error, status_code=400, error_code="invalid_address"
+        )
+    except TelevisionPairingError as error:
+        return _tv_pairing_error_response(error)
+
+    _mobile_tv_pairing_adapter = adapter
+
+    response = jsonify({"tv_name": name or "the television"})
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/api/mobile/tv-pairing/complete")
+def mobile_api_tv_pairing_complete_route():
+
+    _require_mobile_api_token()
+
+    global _mobile_tv_pairing_adapter
+
+    if _mobile_tv_pairing_adapter is None:
+        return _tv_pairing_error_response(
+            TelevisionPairingError(
+                "Start pairing again before entering the code."
+            ),
+            status_code=409,
+        )
+
+    adapter = _mobile_tv_pairing_adapter
+    _mobile_tv_pairing_adapter = None
+
+    payload = request.get_json(silent=True) or {}
+    pin = str(payload.get("pin") or "").strip()
+
+    try:
+        credentials = adapter.finish_pairing(pin)
+    except TelevisionPairingError as error:
+        return _tv_pairing_error_response(error)
+
+    try:
+        television_manager.secure_settings.set(
+            adapter.SECURE_SETTINGS_KEY, credentials
+        )
+
+        profile = setup_profile_manager.snapshot()
+        profile["media"]["display"]["television_adapter"] = (
+            adapter.adapter_id
+        )
+        profile["media"]["display"]["television_host"] = adapter.host
+        setup_profile_manager.save(
+            profile,
+            mark_complete=setup_profile_manager.completed(),
+        )
+    except (SecureSettingsError, SetupProfileError) as error:
+        return _tv_pairing_error_response(error, status_code=500)
+
+    response = jsonify({"paired": True, "tv_ip": adapter.host})
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 
