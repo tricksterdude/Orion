@@ -243,6 +243,31 @@ try:
         "couldn't be detected"
     )
 
+    # --- /operations/mobile-api/status (Operations page's own poll) ---
+
+    routes.local_network_address = lambda: "192.168.1.85"
+    fake_store.connected = False
+
+    response = client.get("/operations/mobile-api/status")
+
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body == {"connected": False}
+    assert "token" not in body
+
+    print(
+        "✓ Operations' own poll route reports connected=false and "
+        "never includes the token"
+    )
+
+    fake_store.connected = True
+
+    response = client.get("/operations/mobile-api/status")
+
+    assert response.get_json() == {"connected": True}
+
+    print("✓ Operations' own poll route reports connected=true once paired")
+
 finally:
 
     routes.setup_profile_manager.snapshot = original_snapshot

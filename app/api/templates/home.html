@@ -121,6 +121,9 @@
         .player-actions form { margin: 0; }
 
         .player-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
             min-height: 46px;
             padding: 11px 20px;
             border: 1px solid rgba(56, 207, 255, 0.48);
@@ -129,6 +132,7 @@
             color: var(--cyan);
             cursor: pointer;
             font-weight: 850;
+            text-decoration: none;
         }
 
         .player-button:hover { background: rgba(56, 207, 255, 0.22); }
@@ -612,7 +616,7 @@
         <div class="player-actions history-actions state-green" aria-label="Playback History">
             <span class="control-title">Playback History</span>
             <span class="control-status"><span class="dot"></span>{{ session_count }} recent session{% if session_count != 1 %}s{% endif %}</span>
-            <a class="player-button" href="{{ url_for('history.history_view_route') }}">View history →</a>
+            <a class="player-button" href="{{ url_for('history.history_view_route') }}">View history</a>
         </div>
 
         <footer>Private, local and ready when you are.</footer>
