@@ -505,18 +505,6 @@ def _safe_available_displays():
         return []
 
 
-def _first_run_receiver_adapters():
-
-    # Yamaha is code-complete but not yet verified against real
-    # hardware, so the beginner wizard offers Denon/Marantz only; the
-    # full Setup page still exposes every ReceiverManager adapter.
-    return [
-        adapter
-        for adapter in ReceiverManager.options()
-        if adapter["id"] == "denon_marantz"
-    ]
-
-
 def _suggested_player(profile, players):
 
     current_player = (
@@ -550,7 +538,7 @@ def _first_run_context(profile, profile_error, result=None):
         "suggested_player": _suggested_player(profile, players),
         "available_displays": _safe_available_displays(),
         "television_adapters": TelevisionManager.options(),
-        "receiver_adapters": _first_run_receiver_adapters(),
+        "receiver_adapters": ReceiverManager.options(),
         # The saved profile always has SOME spatial_control value (the
         # data model itself defaults to "guided"), so a virgin profile
         # can't be told apart from one that explicitly chose Guided by

@@ -70,7 +70,8 @@ The LG webOS integration is solid and well-tested on the LG C3. Natural next can
 ## 2a. Receivers — current status
 
 - **Denon/Marantz: done and proven.** It ran real receiver actions in live testing: power, input selection, mute, and sound-mode readout.
-- **Yamaha: built, but not verified against real hardware.** Unit tests cover the documented YNCA protocol and safe failures, but it should stay out of the beginner walkthrough until a real Yamaha owner confirms setup, observation, control, restoration, and failure handling.
+- **Yamaha, Onkyo/Pioneer/Integra, NAD, Rotel, Anthem, Sony (mainstream/Songpal): built, not yet verified against real hardware.** Unit tests cover each documented protocol and safe failures, but none has had a real owner confirm setup, observation, control, restoration, and failure handling.
+- **2026-09-27: all receiver brands now offered in the beginner walkthrough, not just Denon/Marantz.** Previously the walkthrough offered only hardware-verified brands and unverified ones were reachable through Setup only. Reversed so that wizard-specific integration bugs (capability-driven action hiding, AVR-coordination wiring, etc.) surface from the same one path every brand goes through, rather than only being exercised via Setup. This does not change the community-testing recruitment order in 2b below - it only changes what the wizard itself offers.
 
 ## 2b. Community testing plan
 
@@ -176,7 +177,7 @@ Closing the window ends only the viewer process, like closing a browser tab, and
 - `SetupProfileManager` stores setup completion in `data/profile/setup.json` as `completed`; the walkthrough extends this state rather than creating a competing flag.
 - `OnboardingAssistant` gathers safe first-run suggestions for display mode, Windows audio, local Docker services, Stremio/Nuvio status, and Denon/Marantz discovery.
 - `DisplayRegistry` and saved `monitor_id` logic enumerate connected screens and fail closed when a saved screen disappears or becomes ambiguous.
-- The setup page already has LG read-only pairing, Denon/Marantz and Yamaha configuration, receiver discovery, backups, validation, and recovery-conscious controls.
+- The setup page already has LG read-only pairing, every registered receiver adapter's configuration, receiver discovery, backups, validation, and recovery-conscious controls.
 - `CinemaCheckup` and `OutputSignalReadModel` distinguish requested state from independently observed output proof.
 
 ### Corrections preserved in the implementation
@@ -184,7 +185,7 @@ Closing the window ends only the viewer process, like closing a browser tab, and
 1. The home route sends incomplete setup to the walkthrough, and Settings can re-run it without erasing saved settings or credentials.
 2. `OnboardingAssistant` does **not** currently auto-detect and connect Jellyfin, Kodi, and Plex. Its direct installed-player catalogue covers Stremio, Nuvio and MPC-HC; it also discovers selected Docker services and Denon/Marantz receivers. Jellyfin/Kodi/Plex need guided manual connection until each has a trustworthy discovery mechanism.
 3. LG pairing remains explicitly described as read-only monitoring, not TV control.
-4. Yamaha is code-complete but lacks real-hardware verification. Keep it in advanced Settings, but leave it out of the beginner walkthrough until a controlled Yamaha test passes.
+4. Yamaha, Onkyo/Pioneer/Integra, NAD, Rotel, Anthem and Sony (mainstream/Songpal) are code-complete but lack real-hardware verification. As of 2026-09-27 they are offered in the beginner walkthrough alongside Denon/Marantz (see 2a) rather than held back for advanced Settings only, so integration bugs surface from the same path every brand goes through.
 5. No current supported adapter can prove final HDMI picture format or received audio format. A first-run test must not claim independently verified output today or present that missing capability as a fault.
 
 ### Implemented launch walkthrough: four solid steps
@@ -192,7 +193,7 @@ Closing the window ends only the viewer process, like closing a browser tab, and
 1. **Welcome** — explains that StreamGaffer watches playback, coordinates approved Windows/display/receiver changes, restores previous state, and reports only useful facts from the source, Windows, and configured devices.
 2. **Choose and connect players** — reuses `OnboardingAssistant` and the shared player/profile logic. It auto-suggests Stremio, Nuvio or MPC-HC only when genuinely detected, offers guided connection fields for Jellyfin, Kodi, and Plex, and never labels a manually entered or merely configured player as “found running.”
 3. **Pick the cinema display** — reuses `DisplayRegistry` and the saved stable monitor identity. With one display it explains the suggestion; with several it requires an explicit choice or “use Windows default.” It fails closed rather than guessing when a saved display is missing or ambiguous.
-4. **Connect optional equipment** — reuses LG read-only pairing and proven Denon/Marantz discovery/configuration. Both are skippable. Automatic AVR actions remain off by default and separate from the safe read-only connection test. Yamaha remains outside this beginner step until live verification is complete.
+4. **Connect optional equipment** — reuses LG read-only pairing and every registered `ReceiverManager` adapter, proven or not (see 2a). Both are skippable. Automatic AVR actions remain off by default and separate from the safe read-only connection test.
 
 Finishing step 4 stores the existing completion state and opens the normal dashboard. Settings includes **Run first-time walkthrough again**; it changes walkthrough state only and preserves saved settings, credentials, pairing keys, and profiles.
 
@@ -222,7 +223,7 @@ Keep the fifth step behind this gate: at least one supported hardware adapter mu
 6. **Complete** — Kodi reliability (PR `#113`). StreamGaffer detects Kodi's passthrough and native refresh-switching ownership through its existing remote-control connection, leaves Windows spatial audio alone while Kodi holds exclusive WASAPI output, records the audio track Kodi is actually playing, and makes no competing display switch or restore only when Kodi's own refresh switching is on (with it off, the default, StreamGaffer switches and restores automatically). Setup/Settings no longer present authentication-on with a blank Kodi password as valid. The owner re-ran real Kodi playback on the cinema setup and it passed.
 7. **Complete** — Capability-driven results (PRs `#114`, `#115` and the wording pass after them). Picture and audio components carry a plain `capable` flag derived only from the configured adapters. Playback History, Diagnostics, Cinema Checkup and the safe report show no verification lines, headings, rows or counted notes when the configured equipment cannot report the signal, and Cinema Checkup and Diagnostics say plain **Ready** / **Healthy** in that case (this deliberately replaces the older “honest Ready with notes” behaviour). With a capable device they show verified, unclear or could-not-read results, and preserve source analysis, requested changes, device-reported state, failures and restoration evidence. Covered by no-capability and fake-capable adapter tests. The next roadmap item is the Emby provider (section 1).
 8. **Not started** — Only after steps 5–7 pass, prepare and begin the narrow LG + Denon/Marantz community-testing round using the mechanics in section 2b: a tester spreadsheet, a plain-language expectations note, and clear instructions for sending the privacy-safe diagnostics export. An installer without the walkthrough must never be treated as a tester release.
-9. **Pending hardware** — Live-test Yamaha hardware, then decide whether to add Yamaha to the walkthrough.
+9. **Pending hardware** — Live-test Yamaha, Onkyo/Pioneer/Integra, NAD, Rotel, Anthem and Sony hardware as owners become available; each is already in the walkthrough (2026-09-27) rather than waiting on verification first.
 10. **Blocked by capability** — Add a genuinely verified test-run step only after a supported adapter can independently observe the final output signal.
 
 Tester findings that are real but remain separate follow-ups: identify the actual Plex version when titles are merged; treat an HTTP 401 as responding rather than offline where safe; replace unverified Jellyfin “player managed” claims with checked facts; validate FFprobe compatibility rather than mere presence; migrate the misleading `cinema.simulation` history field; warn when Dolby Vision source streams lack usable colour metadata instead of reporting an apparently healthy result with wrong colours; and prevent a hung player launch from blocking the tray menu for up to 180 seconds. Each belongs with its behaviour fix and regression/live-test evidence, not inside the Kodi or wording branches.
