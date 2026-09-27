@@ -371,7 +371,7 @@
             <p class="subtitle">Review services, discovery and controlled updates.</p>
 
             {% if update_result %}
-                <div class="result result-{{ update_result.status }}">{{ update_result.message }}</div>
+                <div class="result result-{{ update_result.status }}" id="update-result-banner">{{ update_result.message }}</div>
             {% endif %}
         </header>
 
@@ -506,7 +506,7 @@
                         <article class="item update-row">
                             <div><strong class="item-title">{{ container.name|capitalised_name }}</strong><span class="item-meta">{{ container.image }}</span></div>
                             {% if container.status == "available" %}
-                                <form method="post" action="{{ url_for('home.container_update_route', container_slug=container.slug) }}" onsubmit="return confirm('Update {{ container.name|capitalised_name }} now? StreamGaffer will back up its settings first.');">
+                                <form method="post" action="{{ url_for('home.container_update_route', container_slug=container.slug) }}" onsubmit="return confirmContainerUpdate(this, '{{ container.name|capitalised_name }}');">
                                     <input type="hidden" name="token" value="{{ container_update_token }}">
                                     <button class="update-button" type="submit">Update {{ container.name|capitalised_name }}</button>
                                 </form>
@@ -526,7 +526,31 @@
 
     {% if update_result %}
         <script>window.history.replaceState({}, document.title, window.location.pathname);</script>
+        <script>
+            (() => {
+                const banner = document.getElementById("update-result-banner");
+                if (!banner) return;
+                setTimeout(() => {
+                    banner.style.transition = "opacity 0.4s ease";
+                    banner.style.opacity = "0";
+                    setTimeout(() => { banner.hidden = true; }, 400);
+                }, 5000);
+            })();
+        </script>
     {% endif %}
+    <script>
+        function confirmContainerUpdate(form, name) {
+            if (!confirm(`Update ${name} now? StreamGaffer will back up its settings first.`)) {
+                return false;
+            }
+            const button = form.querySelector(".update-button");
+            if (button) {
+                button.disabled = true;
+                button.textContent = `Updating ${name}…`;
+            }
+            return true;
+        }
+    </script>
     <script src="{{ url_for('static', filename='js/collapsible-toggle.js') }}"></script>
     <script>
         (() => {
