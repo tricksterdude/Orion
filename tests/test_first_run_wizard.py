@@ -325,6 +325,17 @@ try:
         "the Windows audio output name, alongside the receiver's address"
     )
 
+    # Every registered receiver adapter is offered here, not just the
+    # hardware-verified ones - a deliberate 2026-09-27 reversal so
+    # wizard-specific bugs surface for every brand, not just Denon/Marantz.
+    assert "Yamaha" in page
+    assert "Onkyo / Pioneer / Integra" in page
+    assert "NAD" in page
+    assert "Rotel" in page
+    assert "Anthem" in page
+    assert "Sony (mainstream, Songpal - not ES)" in page
+    print("✓ The wizard offers every registered receiver brand, not just Denon/Marantz")
+
     assert 'name="hdr"' in page
     assert "HDR-capable display" in page
     assert 'id="receiver-control"' in page
