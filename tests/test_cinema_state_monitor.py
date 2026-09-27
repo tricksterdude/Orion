@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 from app.audio.spatial_control import SpatialAudioController
 from app.cinema.state_monitor import CinemaStateMonitor
+from app.secure_settings import SecureSettingsStore
 
 
 print("=" * 60)
@@ -335,5 +336,148 @@ assert monitor.get()["active"] is False
 
 print("✓ Observe-only receivers get no invented control target")
 print("✓ Monitoring ends before session restoration")
+
+
+class FakePushNotifier:
+
+    def __init__(self):
+        self.sent = []
+
+    def send(self, fcm_token, title, body):
+        self.sent.append((fcm_token, title, body))
+        return True
+
+
+class FailingPushNotifier:
+
+    def send(self, fcm_token, title, body):
+        raise RuntimeError("push send failed")
+
+
+class FakePushSecureSettings:
+
+    def __init__(self, token=None):
+        self.token = token
+
+    def get(self, key, default=None):
+        if key == SecureSettingsStore.MOBILE_PUSH_TOKEN:
+            return self.token
+        return default
+
+
+push_notifier = FakePushNotifier()
+push_settings = FakePushSecureSettings(
+    token="a-real-fcm-registration-token"
+)
+push_monitor = CinemaStateMonitor(
+    display=FakeDisplay(),
+    audio_output=FakeAudioOutput(),
+    spatial_audio=SimpleNamespace(tools=FakeSpatialTools()),
+    receiver_manager=FakeReceiverManager(),
+    television_manager=NoTelevisionManager(),
+    push_notifier=push_notifier,
+    secure_settings=push_settings,
+)
+
+push_monitor._notify_if_receiver_disconnected("healthy", "unavailable")
+assert len(push_notifier.sent) == 1
+assert push_notifier.sent[0][0] == "a-real-fcm-registration-token"
+assert push_notifier.sent[0][2] == (
+    "The receiver disconnected during playback."
+)
+
+push_monitor._notify_if_receiver_disconnected("mismatch", "unavailable")
+assert len(push_notifier.sent) == 2
+
+push_monitor._notify_if_receiver_disconnected("not_monitored", "unavailable")
+assert len(push_notifier.sent) == 2
+
+push_monitor._notify_if_receiver_disconnected("unavailable", "unavailable")
+assert len(push_notifier.sent) == 2
+
+push_monitor._notify_if_receiver_disconnected("healthy", "healthy")
+assert len(push_notifier.sent) == 2
+
+push_monitor._notify_if_receiver_disconnected("healthy", "mismatch")
+assert len(push_notifier.sent) == 2
+
+print(
+    "✓ A push fires only on a genuine healthy/mismatch -> unavailable "
+    "transition"
+)
+
+no_token_monitor = CinemaStateMonitor(
+    display=FakeDisplay(),
+    audio_output=FakeAudioOutput(),
+    spatial_audio=SimpleNamespace(tools=FakeSpatialTools()),
+    receiver_manager=FakeReceiverManager(),
+    television_manager=NoTelevisionManager(),
+    push_notifier=push_notifier,
+    secure_settings=FakePushSecureSettings(token=None),
+)
+no_token_monitor._notify_if_receiver_disconnected("healthy", "unavailable")
+assert len(push_notifier.sent) == 2
+
+print("✓ No push token configured means no notification is attempted")
+
+failing_monitor = CinemaStateMonitor(
+    display=FakeDisplay(),
+    audio_output=FakeAudioOutput(),
+    spatial_audio=SimpleNamespace(tools=FakeSpatialTools()),
+    receiver_manager=FakeReceiverManager(),
+    television_manager=NoTelevisionManager(),
+    push_notifier=FailingPushNotifier(),
+    secure_settings=push_settings,
+)
+failing_monitor._notify_if_receiver_disconnected("healthy", "unavailable")
+
+print("✓ A failing push notifier cannot interrupt cinema-state observation")
+
+integration_notifier = FakePushNotifier()
+integration_receiver = FakeReceiverManager()
+integration_monitor = CinemaStateMonitor(
+    display=FakeDisplay(),
+    audio_output=FakeAudioOutput(),
+    spatial_audio=SimpleNamespace(tools=FakeSpatialTools()),
+    receiver_manager=integration_receiver,
+    television_manager=NoTelevisionManager(),
+    push_notifier=integration_notifier,
+    secure_settings=FakePushSecureSettings(
+        token="a-real-fcm-registration-token"
+    ),
+)
+integration_monitor.begin(
+    receiver={"power": "on", "selected_input": "GAME", "muted": False},
+    background=False,
+)
+
+first_observation = integration_monitor.observe_once()
+assert first_observation["components"]["receiver"]["status"] == "healthy"
+assert integration_notifier.sent == []
+
+integration_receiver.result["available"] = False
+dropped = integration_monitor.observe_once()
+assert dropped["components"]["receiver"]["status"] == "unavailable"
+assert len(integration_notifier.sent) == 1
+
+still_dropped = integration_monitor.observe_once()
+assert still_dropped["components"]["receiver"]["status"] == "unavailable"
+assert len(integration_notifier.sent) == 1
+
+integration_receiver.result["available"] = True
+recovered = integration_monitor.observe_once()
+assert recovered["components"]["receiver"]["status"] == "healthy"
+assert len(integration_notifier.sent) == 1
+
+integration_receiver.result["available"] = False
+dropped_again = integration_monitor.observe_once()
+assert dropped_again["components"]["receiver"]["status"] == "unavailable"
+assert len(integration_notifier.sent) == 2
+
+print(
+    "✓ A real mid-session receiver drop triggers exactly one push per "
+    "drop, through the actual observe_once pipeline"
+)
+
 print()
 print("✓ Read-only cinema state monitor test passed")
