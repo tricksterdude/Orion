@@ -332,6 +332,12 @@ try:
     )
     print("✓ ...and explains what each one actually does")
 
+    assert 'name="network_access_enabled"' in page
+    assert "Allow Setup and the dashboard from other devices" in page
+    assert 'name="mobile_api_enabled"' in page
+    assert "Allow a StreamGaffer mobile app to connect" in page
+    print("✓ The wizard offers network access and the mobile app toggle too")
+
     denied = client.post("/first-run/finish", data={"token": "wrong"})
     assert denied.status_code == 403
     assert fake_profile_manager.saved == []
@@ -388,6 +394,8 @@ try:
             "receiver_input_control": "on",
             "receiver_unmute_control": "on",
             "spatial_control": "automatic",
+            "network_access_enabled": "on",
+            "mobile_api_enabled": "on",
             "potplayer_display_refresh_managed": "on",
             "potplayer_audio_passthrough": "on",
         },
@@ -412,6 +420,8 @@ try:
     assert saved["media"]["audio"]["receiver_input_control"] is True
     assert saved["media"]["audio"]["receiver_unmute_control"] is True
     assert saved["media"]["audio"]["spatial_control"] == "automatic"
+    assert saved["media"]["playback"]["network_access_enabled"] is True
+    assert saved["media"]["playback"]["mobile_api_enabled"] is True
     assert fake_profile_manager.completed()
     assert saved["media"]["playback"][
         "potplayer_display_refresh_managed"
