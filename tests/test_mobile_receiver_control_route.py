@@ -206,6 +206,35 @@ try:
         "state"
     )
 
+    # --- Power off is refused, not just omitted from the app's UI ---
+
+    adapter = FakeAdapter()
+    routes.receiver_manager = FakeReceiverManager(adapter)
+
+    response = client.post(
+        "/api/mobile/receiver/control",
+        headers=AUTH,
+        json={"action": "power", "value": False},
+    )
+
+    assert response.status_code == 400
+    assert "not supported" in response.get_json()["error"]
+    assert adapter.calls == []
+
+    response = client.post(
+        "/api/mobile/receiver/control",
+        headers=AUTH,
+        json={"action": "power"},
+    )
+
+    assert response.status_code == 400
+    assert adapter.calls == []
+
+    print(
+        "✓ Powering off is refused server-side, since a TV wired "
+        "through the receiver can be stranded with no way back"
+    )
+
     # --- Mute off ---
 
     adapter = FakeAdapter()
