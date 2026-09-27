@@ -251,6 +251,7 @@ try:
     assert 'data-step="2"' in page
     assert 'data-step="3"' in page
     assert 'data-step="4"' in page
+    assert 'data-step="5"' in page
     assert 'value="Stremio"' in page
     assert 'value="Nuvio Desktop"' in page
     assert 'value="MPC-HC"' in page
@@ -305,7 +306,15 @@ try:
     assert "Settings → Display Control" in page
     assert "automatic refresh switching off" in page
     assert "published Emby server session API does not expose" in page
-    print("✓ The wizard renders all four steps with detected players and displays")
+    print("✓ The wizard renders all five steps with detected players and displays")
+
+    assert "Connect a mobile app" in page
+    assert 'name="network_access_enabled"' in page
+    assert "Allow Setup and the dashboard from other devices" in page
+    assert 'name="mobile_api_enabled"' in page
+    assert "Allow a StreamGaffer mobile app to connect" in page
+    assert "open Operations to scan the app's connection code" in page
+    print("✓ The mobile app gets its own step, not a buried checkbox")
 
     assert 'id="receiver-input"' in page
     assert 'id="receiver-input-detect"' in page
