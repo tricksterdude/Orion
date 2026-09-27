@@ -1,3 +1,5 @@
+import base64
+
 from app.api import routes
 from app.api.server import OrionAPIServer
 from app.secure_settings import SecureSettingsStore
@@ -45,9 +47,11 @@ def profile_with(mobile_api_enabled, network_access_enabled=True, player="Stremi
 
 original_snapshot = routes.setup_profile_manager.snapshot
 original_store = routes.secure_settings_store
+original_address = routes.local_network_address
 
 fake_store = FakeSecureSettingsStore(token="a-real-token-value-1234567890ab")
 routes.secure_settings_store = fake_store
+routes.local_network_address = lambda: "192.168.1.85"
 
 try:
 
@@ -159,10 +163,61 @@ try:
 
     print("✓ The old token stops working the moment a new one is generated")
 
+    # --- Pairing QR code ---
+
+    fake_store.token = "a-real-token-value-1234567890ab"
+    routes.setup_profile_manager.snapshot = (
+        lambda: profile_with(mobile_api_enabled=True)
+    )
+
+    data_uri = routes._mobile_api_pairing_qr(
+        "192.168.1.85", "a-real-token-value-1234567890ab"
+    )
+
+    assert data_uri.startswith("data:image/png;base64,")
+    png_bytes = base64.b64decode(
+        data_uri.removeprefix("data:image/png;base64,")
+    )
+    assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+
+    print("✓ The pairing QR is a real PNG encoding the address and token")
+
+    status = routes._mobile_api_status()
+
+    assert status["enabled"] is True
+    assert status["qr_data_uri"].startswith("data:image/png;base64,")
+
+    print("✓ _mobile_api_status includes a QR once enabled with a token")
+
+    routes.setup_profile_manager.snapshot = (
+        lambda: profile_with(mobile_api_enabled=False)
+    )
+
+    status = routes._mobile_api_status()
+
+    assert status["qr_data_uri"] is None
+
+    print("✓ _mobile_api_status omits the QR when the mobile API is off")
+
+    routes.setup_profile_manager.snapshot = (
+        lambda: profile_with(mobile_api_enabled=True)
+    )
+    routes.local_network_address = lambda: None
+
+    status = routes._mobile_api_status()
+
+    assert status["qr_data_uri"] is None
+
+    print(
+        "✓ _mobile_api_status omits the QR when this PC's address "
+        "couldn't be detected"
+    )
+
 finally:
 
     routes.setup_profile_manager.snapshot = original_snapshot
     routes.secure_settings_store = original_store
+    routes.local_network_address = original_address
 
 print()
 print("✓ Mobile API route test passed")

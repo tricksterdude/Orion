@@ -183,6 +183,14 @@
 
         .copy-row { display: flex; gap: 12px; margin-top: 12px; }
 
+        .pairing-qr {
+            display: block;
+            margin-top: 12px;
+            padding: 12px;
+            background: #fff;
+            border-radius: 15px;
+        }
+
         input[type="text"] {
             min-width: 0;
             flex: 1;
@@ -438,7 +446,16 @@
                 </p>
             {% else %}
                 {% if mobile_api_status.token %}
-                    <p class="muted">Enter this address and token in the StreamGaffer app:</p>
+                    <p class="muted">Scan this in the StreamGaffer app to connect, or enter the address and token by hand:</p>
+                    {% if mobile_api_status.qr_data_uri %}
+                        <img
+                            class="pairing-qr"
+                            src="{{ mobile_api_status.qr_data_uri }}"
+                            width="200"
+                            height="200"
+                            alt="QR code to pair the StreamGaffer mobile app - contains this PC's address and the token below"
+                        >
+                    {% endif %}
                     <div class="copy-row">
                         <input id="mobile-api-address" type="text" value="http://{{ local_network_address or '&lt;this PC&#39;s address&gt;' }}:8765" readonly aria-label="StreamGaffer address">
                         <button id="copy-mobile-api-address" type="button">Copy address</button>
@@ -447,7 +464,7 @@
                         <input id="mobile-api-token" type="text" value="{{ mobile_api_status.token }}" readonly aria-label="StreamGaffer mobile app token">
                         <button id="copy-mobile-api-token" type="button">Copy token</button>
                     </div>
-                    <p class="muted">Regenerating replaces this token everywhere - any app already paired will need the new one.</p>
+                    <p class="muted">Regenerating replaces this token (and the QR code) everywhere - any app already paired will need the new one.</p>
                 {% else %}
                     <p class="empty">No token generated yet.</p>
                 {% endif %}
