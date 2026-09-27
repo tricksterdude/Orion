@@ -529,6 +529,14 @@ class CinemaStateMonitor:
             if not fcm_token:
                 return
 
+            if (
+                self.secure_settings.get(
+                    SecureSettingsStore.MOBILE_NOTIFY_RECEIVER_DISCONNECT
+                )
+                == "off"
+            ):
+                return
+
             self.push_notifier.send(
                 fcm_token,
                 "StreamGaffer",

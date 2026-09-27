@@ -356,12 +356,15 @@ class FailingPushNotifier:
 
 class FakePushSecureSettings:
 
-    def __init__(self, token=None):
+    def __init__(self, token=None, notify_receiver_disconnect=None):
         self.token = token
+        self.notify_receiver_disconnect = notify_receiver_disconnect
 
     def get(self, key, default=None):
         if key == SecureSettingsStore.MOBILE_PUSH_TOKEN:
             return self.token
+        if key == SecureSettingsStore.MOBILE_NOTIFY_RECEIVER_DISCONNECT:
+            return self.notify_receiver_disconnect
         return default
 
 
@@ -477,6 +480,30 @@ assert len(integration_notifier.sent) == 2
 print(
     "✓ A real mid-session receiver drop triggers exactly one push per "
     "drop, through the actual observe_once pipeline"
+)
+
+opted_out_notifier = FakePushNotifier()
+opted_out_monitor = CinemaStateMonitor(
+    display=FakeDisplay(),
+    audio_output=FakeAudioOutput(),
+    spatial_audio=SimpleNamespace(tools=FakeSpatialTools()),
+    receiver_manager=FakeReceiverManager(),
+    television_manager=NoTelevisionManager(),
+    push_notifier=opted_out_notifier,
+    secure_settings=FakePushSecureSettings(
+        token="a-real-fcm-registration-token",
+        notify_receiver_disconnect="off",
+    ),
+)
+opted_out_monitor._notify_if_receiver_disconnected(
+    "healthy", "unavailable"
+)
+
+assert opted_out_notifier.sent == []
+
+print(
+    "✓ Turning the receiver-disconnect preference off suppresses the "
+    "push even with a real token registered"
 )
 
 print()
