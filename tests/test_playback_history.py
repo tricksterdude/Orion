@@ -9,6 +9,7 @@ from app.audio.windows_output import AudioEndpoint
 from app.display.mode import DisplayMode
 from app.now_playing_status import now_playing_status
 from app.playback.history import PlaybackHistory
+from app.secure_settings import SecureSettingsStore
 
 
 print("=" * 60)
@@ -198,9 +199,17 @@ with TemporaryDirectory() as temporary_directory:
         == history.current["session_id"]
     )
 
-    assert now_playing_status.get() == {"title": "The Matrix"}
+    assert now_playing_status.get() == {
+        "title": "The Matrix",
+        "resolution": "3840x2160",
+        "hdr": "Dolby Vision",
+        "audio_format": "Dolby Atmos",
+    }
 
-    print("✓ Attaching metadata publishes the title for the mobile app")
+    print(
+        "✓ Attaching metadata publishes the title and format badges for "
+        "the mobile app"
+    )
 
     print(
         "✓ A guided-mode recommendation is computed at session start "
@@ -615,3 +624,87 @@ with TemporaryDirectory() as temporary_directory:
     assert history.read() == []
 
     print("✓ All playback history deleted")
+
+
+class FakePushNotifier:
+
+    def __init__(self):
+        self.sent = []
+
+    def send(self, fcm_token, title, body):
+        self.sent.append((fcm_token, title, body))
+        return True
+
+
+class FakePushSecureSettings:
+
+    def __init__(self, token=None):
+        self.token = token
+
+    def get(self, key, default=None):
+        if key == SecureSettingsStore.MOBILE_PUSH_TOKEN:
+            return self.token
+        return default
+
+
+with TemporaryDirectory() as push_temporary_directory:
+
+    push_notifier = FakePushNotifier()
+    push_history = PlaybackHistory(
+        Path(push_temporary_directory) / "playback_history.jsonl",
+        audio_output=FakeAudioOutput(),
+        spatial_processors=FakeSpatialProcessors(),
+        receiver_manager=FakeReceiverManager(),
+        video_signal=FakeVideoSignal(),
+        spatial_audio=SpatialAudioController(
+            configuration=FakeSpatialAudioConfiguration(),
+        ),
+        push_notifier=push_notifier,
+        secure_settings=FakePushSecureSettings(
+            token="a-real-fcm-registration-token"
+        ),
+    )
+
+    push_history.start()
+    push_history.attach_metadata(request)
+    push_history.started_monotonic -= 8880.0
+    push_history.finish(restored=True)
+
+    assert len(push_notifier.sent) == 1
+    fcm_token, push_title, push_body = push_notifier.sent[0]
+    assert fcm_token == "a-real-fcm-registration-token"
+    assert push_title == "StreamGaffer"
+    assert push_body == "You watched The Matrix - 2h 28m."
+
+    print("✓ A session recap push fires with the title and duration")
+
+    push_history.start()
+    push_history.attach_metadata(request)
+    push_history.finish(None, continued=True)
+
+    assert len(push_notifier.sent) == 1
+
+    print("✓ A handover to the next title does not send a recap push")
+
+    no_token_history = PlaybackHistory(
+        Path(push_temporary_directory) / "no_token_history.jsonl",
+        audio_output=FakeAudioOutput(),
+        spatial_processors=FakeSpatialProcessors(),
+        receiver_manager=FakeReceiverManager(),
+        video_signal=FakeVideoSignal(),
+        spatial_audio=SpatialAudioController(
+            configuration=FakeSpatialAudioConfiguration(),
+        ),
+        push_notifier=push_notifier,
+        secure_settings=FakePushSecureSettings(token=None),
+    )
+    no_token_history.start()
+    no_token_history.attach_metadata(request)
+    no_token_history.finish(restored=True)
+
+    assert len(push_notifier.sent) == 1
+
+    print("✓ No push token configured means no recap push is attempted")
+
+print()
+print("✓ Playback history test passed")

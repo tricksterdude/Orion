@@ -105,6 +105,7 @@ jobs:
             "tests/test_push_notifications.py",
             "tests/test_mobile_connect_page.py",
             "tests/test_now_playing_status.py",
+            "tests/test_mobile_checkup_route.py",
             "tests/test_setup_page.py",
             "tests/test_first_run_wizard.py",
             "tests/test_provider_selection.py",

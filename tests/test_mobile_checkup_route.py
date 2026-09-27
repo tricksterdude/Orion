@@ -1,0 +1,199 @@
+from app.api import routes
+from app.api.server import OrionAPIServer
+from app.cinema_checkup import CinemaCheckupError
+from app.secure_settings import SecureSettingsStore
+
+
+print("=" * 60)
+print("MOBILE CHECKUP ROUTE TEST")
+print("=" * 60)
+print()
+
+
+SNAPSHOT = {
+    "version": 3,
+    "generated_at": "2026-09-27T12:00:00+00:00",
+    "status": "warning",
+    "display_status": "warning",
+    "label": "Ready with notes",
+    "counts": {
+        "healthy": 10,
+        "warning": 1,
+        "action_required": 0,
+    },
+    "checks": [
+        {
+            "id": "desktop_baseline",
+            "category": "Picture",
+            "name": "Desktop restoration baseline",
+            "status": "warning",
+            "label": "Ready with notes",
+            "summary": "The current display mode differs from the baseline.",
+            "guidance": "Confirm the normal desktop mode in Setup.",
+            "detail": "3840x2160 at 23 Hz.",
+        },
+    ],
+    "notes_acknowledged": False,
+    "has_acknowledgeable_notes": True,
+}
+
+
+class FakeCheckup:
+
+    def __init__(self):
+
+        self.calls = []
+
+    def run(self, services=None, playback_active=False):
+
+        self.calls.append(
+            {
+                "services": services,
+                "playback_active": playback_active,
+            }
+        )
+
+        if playback_active:
+            raise CinemaCheckupError(
+                "Cinema Checkup cannot run during playback. Stop the "
+                "title and wait for StreamGaffer to restore the desktop "
+                "first."
+            )
+
+        return SNAPSHOT
+
+
+class FakeAudioGuidance:
+
+    def __init__(self):
+
+        self.active = False
+
+    def get(self):
+
+        return {"active": self.active}
+
+
+class FakeSecureSettingsStore:
+
+    def __init__(self, token=None):
+
+        self.token = token
+        self.connected = False
+
+    def get(self, key, default=None):
+
+        if key == SecureSettingsStore.MOBILE_API_TOKEN:
+            return self.token
+
+        if key == SecureSettingsStore.MOBILE_API_CONNECTED:
+            return "connected" if self.connected else None
+
+        return default
+
+    def set(self, key, value):
+
+        if key == SecureSettingsStore.MOBILE_API_TOKEN:
+            self.token = value
+
+        if key == SecureSettingsStore.MOBILE_API_CONNECTED:
+            self.connected = True
+
+
+def profile_with(mobile_api_enabled, network_access_enabled=True):
+
+    return {
+        "media": {
+            "playback": {
+                "player": "Stremio",
+                "network_access_enabled": network_access_enabled,
+                "mobile_api_enabled": mobile_api_enabled,
+            }
+        }
+    }
+
+
+original_checkup = routes.cinema_checkup
+original_audio_guidance = routes.audio_guidance_status
+original_service_get_all = routes.service_status.get_all
+original_snapshot = routes.setup_profile_manager.snapshot
+original_store = routes.secure_settings_store
+
+fake_checkup = FakeCheckup()
+fake_audio_guidance = FakeAudioGuidance()
+services = [{"name": "AIOStreams", "healthy": True}]
+fake_store = FakeSecureSettingsStore(token="a-real-token-value-1234567890ab")
+
+routes.cinema_checkup = fake_checkup
+routes.audio_guidance_status = fake_audio_guidance
+routes.service_status.get_all = lambda: services
+routes.setup_profile_manager.snapshot = (
+    lambda: profile_with(mobile_api_enabled=True)
+)
+routes.secure_settings_store = fake_store
+
+try:
+
+    client = OrionAPIServer().app.test_client()
+
+    response = client.post("/api/mobile/checkup/run")
+
+    assert response.status_code == 403
+    assert fake_checkup.calls == []
+
+    print("✓ Missing bearer token is refused before Cinema Checkup runs")
+
+    response = client.post(
+        "/api/mobile/checkup/run",
+        headers={
+            "Authorization": "Bearer a-real-token-value-1234567890ab"
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body["status"] == "warning"
+    assert body["label"] == "Ready with notes"
+    assert body["generated_at"] == "2026-09-27T12:00:00+00:00"
+    assert body["counts"] == SNAPSHOT["counts"]
+    assert body["checks"] == SNAPSHOT["checks"]
+    assert "version" not in body
+    assert "notes_acknowledged" not in body
+    assert fake_checkup.calls[-1] == {
+        "services": services,
+        "playback_active": False,
+    }
+
+    print(
+        "✓ A valid call runs Cinema Checkup and returns its result, "
+        "trimmed to the fields the app needs"
+    )
+
+    fake_audio_guidance.active = True
+
+    refused = client.post(
+        "/api/mobile/checkup/run",
+        headers={
+            "Authorization": "Bearer a-real-token-value-1234567890ab"
+        },
+    )
+
+    assert refused.status_code == 400
+    assert "cannot run during playback" in refused.get_json()["error"]
+    assert fake_checkup.calls[-1]["playback_active"] is True
+
+    print(
+        "✓ A checkup during playback is refused the same way the web "
+        "page's own route refuses it"
+    )
+
+finally:
+
+    routes.cinema_checkup = original_checkup
+    routes.audio_guidance_status = original_audio_guidance
+    routes.service_status.get_all = original_service_get_all
+    routes.setup_profile_manager.snapshot = original_snapshot
+    routes.secure_settings_store = original_store
+
+print()
+print("✓ Mobile checkup route test passed")

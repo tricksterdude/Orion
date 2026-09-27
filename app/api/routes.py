@@ -3612,6 +3612,37 @@ def mobile_api_push_register_route():
     return response
 
 
+@home.post("/api/mobile/checkup/run")
+def mobile_api_checkup_run_route():
+
+    _require_mobile_api_token()
+
+    try:
+        snapshot = cinema_checkup.run(
+            services=service_status.get_all(),
+            playback_active=bool(
+                audio_guidance_status.get().get("active")
+            ),
+        )
+    except CinemaCheckupError as error:
+        response = jsonify({"error": str(error)})
+        response.status_code = 400
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    response = jsonify(
+        {
+            "status": snapshot["status"],
+            "label": snapshot["label"],
+            "generated_at": snapshot["generated_at"],
+            "counts": snapshot["counts"],
+            "checks": snapshot["checks"],
+        }
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 # Holds the one adapter instance a mobile-initiated Android TV pairing
 # is in progress on, between the start and complete calls - the
 # adapter's own live queues/thread must be reused, not rebuilt, so

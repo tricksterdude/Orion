@@ -13,7 +13,9 @@ from app.audio.spatial_processors import SpatialAudioProcessors
 from app.audio.windows_output import WindowsAudioOutput
 from app.now_playing_status import now_playing_status
 from app.output_signal import OutputSignalReadModel
+from app.push_notifications import push_notifier as default_push_notifier
 from app.receivers.manager import ReceiverManager
+from app.secure_settings import SecureSettingsStore
 from app.technical.video_signal import VideoSignalVerifier
 from app.televisions.manager import TelevisionManager
 
@@ -36,6 +38,8 @@ class PlaybackHistory:
         television_manager=None,
         output_signal=None,
         spatial_audio=None,
+        push_notifier=None,
+        secure_settings=None,
     ):
 
         self.path = Path(path)
@@ -68,6 +72,8 @@ class PlaybackHistory:
         self.spatial_audio = (
             spatial_audio or SpatialAudioController()
         )
+        self.push_notifier = push_notifier or default_push_notifier
+        self.secure_settings = secure_settings or SecureSettingsStore()
         self._receiver_request = None
         self._receiver_attached_monotonic = None
         self._receiver_refreshed_monotonic = None
@@ -495,7 +501,12 @@ class PlaybackHistory:
         # never interrupt playback history itself.
         try:
             now_playing_status.set(
-                getattr(request, "title", None)
+                getattr(request, "title", None),
+                resolution=getattr(request, "resolution", None),
+                dynamic_range=getattr(request, "dynamic_range", None),
+                immersive_audio=getattr(
+                    request, "immersive_audio", None
+                ),
             )
         except Exception:
             pass
@@ -1102,6 +1113,49 @@ class PlaybackHistory:
 
             return
 
+    @staticmethod
+    def _format_duration(seconds):
+
+        if not seconds or seconds < 60:
+            return "less than a minute"
+
+        minutes = int(seconds // 60)
+        hours, minutes = divmod(minutes, 60)
+
+        if hours and minutes:
+            return f"{hours}h {minutes}m"
+
+        if hours:
+            return f"{hours}h"
+
+        return f"{minutes}m"
+
+    def _notify_session_ended(self, title, duration_seconds):
+
+        # Best-effort only, for the mobile app - a real stop was already
+        # recorded above regardless of whether this succeeds.
+        if not title:
+            return
+
+        try:
+            fcm_token = self.secure_settings.get(
+                SecureSettingsStore.MOBILE_PUSH_TOKEN
+            )
+
+            if not fcm_token:
+                return
+
+            self.push_notifier.send(
+                fcm_token,
+                "StreamGaffer",
+                (
+                    f"You watched {title} - "
+                    f"{self._format_duration(duration_seconds)}."
+                ),
+            )
+        except Exception:
+            pass
+
     def finish(self, restored, continued=False):
 
         if self.current is None:
@@ -1137,6 +1191,12 @@ class PlaybackHistory:
 
         audio_restored = self.current.get("audio_restored")
         saved = self._append(self.current)
+
+        if not continued:
+            self._notify_session_ended(
+                (self.current.get("playback") or {}).get("title"),
+                self.current.get("duration_seconds"),
+            )
 
         try:
             now_playing_status.clear()
