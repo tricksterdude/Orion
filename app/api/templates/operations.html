@@ -183,11 +183,10 @@
 
         .copy-row { display: flex; gap: 12px; margin-top: 12px; }
 
-        .panel-header-actions {
+        .actions-right {
             display: flex;
-            flex-direction: column;
-            align-items: flex-end;
-            gap: 12px;
+            justify-content: flex-end;
+            margin-top: 12px;
         }
 
         .pairing-qr {
@@ -439,18 +438,10 @@
 
         <section class="panel">
             <header class="panel-header">
-                <div><span class="label">Mobile app</span><h2>Connect a StreamGaffer app</h2></div>
-                <div class="panel-header-actions">
-                    <span class="pill {% if mobile_api_status.connected or mobile_api_status.enabled %}green{% else %}amber{% endif %}">
-                        {{ "Connected" if mobile_api_status.connected else "Enabled" if mobile_api_status.enabled else "Off" }}
-                    </span>
-                    {% if mobile_api_status.enabled %}
-                        <form method="post" action="{{ url_for('home.mobile_api_token_generate_route') }}" onsubmit="return confirm('{{ 'Regenerate' if mobile_api_status.token else 'Generate' }} the mobile app token?{{ ' Any app using the current one will stop working until given the new one.' if mobile_api_status.token else '' }}');">
-                            <input type="hidden" name="token" value="{{ settings_management_token }}">
-                            <button type="submit">{{ "Regenerate token" if mobile_api_status.token else "Generate token" }}</button>
-                        </form>
-                    {% endif %}
-                </div>
+                <div><span class="label">Mobile app</span><h2>Connect StreamGaffer Mobile</h2></div>
+                <span class="pill {% if mobile_api_status.connected or mobile_api_status.enabled %}green{% else %}amber{% endif %}">
+                    {{ "Connected" if mobile_api_status.connected else "Enabled" if mobile_api_status.enabled else "Off" }}
+                </span>
             </header>
             {% if not mobile_api_status.enabled %}
                 <p class="empty">
@@ -485,6 +476,12 @@
                 {% else %}
                     <p class="empty">No token generated yet.</p>
                 {% endif %}
+                <div class="actions-right">
+                    <form method="post" action="{{ url_for('home.mobile_api_token_generate_route') }}" onsubmit="return confirm('{{ 'Regenerate' if mobile_api_status.token else 'Generate' }} the mobile app token?{{ ' Any app using the current one will stop working until given the new one.' if mobile_api_status.token else '' }}');">
+                        <input type="hidden" name="token" value="{{ settings_management_token }}">
+                        <button type="submit">{{ "Regenerate token" if mobile_api_status.token else "Generate token" }}</button>
+                    </form>
+                </div>
             {% endif %}
         </section>
 
