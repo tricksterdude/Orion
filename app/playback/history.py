@@ -1145,6 +1145,14 @@ class PlaybackHistory:
             if not fcm_token:
                 return
 
+            if (
+                self.secure_settings.get(
+                    SecureSettingsStore.MOBILE_NOTIFY_SESSION_RECAP
+                )
+                == "off"
+            ):
+                return
+
             self.push_notifier.send(
                 fcm_token,
                 "StreamGaffer",

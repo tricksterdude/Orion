@@ -75,6 +75,10 @@ from app.onboarding import OnboardingAssistant, OnboardingError
 from app.output_signal import OutputSignalReadModel
 from app.now_playing_status import now_playing_status
 from app.playback.history import PlaybackHistory
+from app.push_notifications import (
+    PushNotificationError,
+    push_notifier,
+)
 from app.playback.grace import STOP_GRACE_FIELDS
 from app.playback.analysis_status import (
     playback_analysis_status,
@@ -3582,6 +3586,39 @@ def mobile_api_status_route():
     return response
 
 
+@home.get("/api/mobile/players")
+def mobile_api_players_route():
+
+    _require_mobile_api_token()
+
+    response = jsonify(
+        {"players": player_capability_registry.public_catalog()}
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/api/mobile/players/<player_id>/launch")
+def mobile_api_player_launch_route(player_id):
+
+    _require_mobile_api_token()
+
+    try:
+        result = player_capability_registry.launch(player_id)
+    except KeyError:
+        response = jsonify(
+            {"error": "That player is not available to launch."}
+        )
+        response.status_code = 404
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    response = jsonify(result)
+    response.status_code = 200 if result.get("ok") else 409
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 @home.post("/api/mobile/push/register")
 def mobile_api_push_register_route():
 
@@ -3609,6 +3646,110 @@ def mobile_api_push_register_route():
         return response
 
     response = jsonify({"registered": True})
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.get("/api/mobile/settings/notifications")
+def mobile_api_notification_settings_route():
+
+    _require_mobile_api_token()
+
+    response = jsonify(
+        {
+            "receiver_disconnect": (
+                secure_settings_store.get(
+                    SecureSettingsStore.MOBILE_NOTIFY_RECEIVER_DISCONNECT
+                )
+                != "off"
+            ),
+            "session_recap": (
+                secure_settings_store.get(
+                    SecureSettingsStore.MOBILE_NOTIFY_SESSION_RECAP
+                )
+                != "off"
+            ),
+        }
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/api/mobile/settings/notifications")
+def mobile_api_update_notification_settings_route():
+
+    _require_mobile_api_token()
+
+    payload = request.get_json(silent=True) or {}
+
+    try:
+        if "receiver_disconnect" in payload:
+            secure_settings_store.set(
+                SecureSettingsStore.MOBILE_NOTIFY_RECEIVER_DISCONNECT,
+                "on" if payload.get("receiver_disconnect") else "off",
+            )
+
+        if "session_recap" in payload:
+            secure_settings_store.set(
+                SecureSettingsStore.MOBILE_NOTIFY_SESSION_RECAP,
+                "on" if payload.get("session_recap") else "off",
+            )
+    except SecureSettingsError as error:
+        response = jsonify({"error": str(error)})
+        response.status_code = 400
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    response = jsonify(
+        {
+            "receiver_disconnect": (
+                secure_settings_store.get(
+                    SecureSettingsStore.MOBILE_NOTIFY_RECEIVER_DISCONNECT
+                )
+                != "off"
+            ),
+            "session_recap": (
+                secure_settings_store.get(
+                    SecureSettingsStore.MOBILE_NOTIFY_SESSION_RECAP
+                )
+                != "off"
+            ),
+        }
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/api/mobile/push/test")
+def mobile_api_push_test_route():
+
+    _require_mobile_api_token()
+
+    fcm_token = secure_settings_store.get(
+        SecureSettingsStore.MOBILE_PUSH_TOKEN
+    )
+
+    if not fcm_token:
+        response = jsonify(
+            {"error": "No push token is registered yet."}
+        )
+        response.status_code = 400
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    try:
+        push_notifier.send(
+            fcm_token,
+            "StreamGaffer",
+            "This is a test notification from StreamGaffer.",
+        )
+    except PushNotificationError as error:
+        response = jsonify({"error": str(error)})
+        response.status_code = 400
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    response = jsonify({"sent": True})
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 

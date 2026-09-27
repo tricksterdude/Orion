@@ -638,12 +638,15 @@ class FakePushNotifier:
 
 class FakePushSecureSettings:
 
-    def __init__(self, token=None):
+    def __init__(self, token=None, notify_session_recap=None):
         self.token = token
+        self.notify_session_recap = notify_session_recap
 
     def get(self, key, default=None):
         if key == SecureSettingsStore.MOBILE_PUSH_TOKEN:
             return self.token
+        if key == SecureSettingsStore.MOBILE_NOTIFY_SESSION_RECAP:
+            return self.notify_session_recap
         return default
 
 
@@ -705,6 +708,32 @@ with TemporaryDirectory() as push_temporary_directory:
     assert len(push_notifier.sent) == 1
 
     print("✓ No push token configured means no recap push is attempted")
+
+    opted_out_history = PlaybackHistory(
+        Path(push_temporary_directory) / "opted_out_history.jsonl",
+        audio_output=FakeAudioOutput(),
+        spatial_processors=FakeSpatialProcessors(),
+        receiver_manager=FakeReceiverManager(),
+        video_signal=FakeVideoSignal(),
+        spatial_audio=SpatialAudioController(
+            configuration=FakeSpatialAudioConfiguration(),
+        ),
+        push_notifier=push_notifier,
+        secure_settings=FakePushSecureSettings(
+            token="a-real-fcm-registration-token",
+            notify_session_recap="off",
+        ),
+    )
+    opted_out_history.start()
+    opted_out_history.attach_metadata(request)
+    opted_out_history.finish(restored=True)
+
+    assert len(push_notifier.sent) == 1
+
+    print(
+        "✓ Turning the session-recap preference off suppresses the "
+        "push even with a real token registered"
+    )
 
 print()
 print("✓ Playback history test passed")
