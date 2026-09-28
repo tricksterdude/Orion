@@ -81,6 +81,7 @@ class FakeProfileManager:
 class FakeAndroidTVTelevision:
 
     adapter_id = "android_tv"
+    PAIRING_REQUIRES_CODE = True
     SECURE_SETTINGS_KEY = SecureSettingsStore.ANDROID_TV_CLIENT_CREDENTIALS
 
     # Test-controlled behaviour, reset before each scenario.
@@ -118,11 +119,71 @@ class FakeAndroidTVTelevision:
         FakeAndroidTVTelevision.cancel_calls.append(self)
 
 
+class FakeLGWebOSTelevision:
+
+    adapter_id = "lg_webos"
+    PAIRING_REQUIRES_CODE = False
+    SECURE_SETTINGS_KEY = SecureSettingsStore.LG_WEBOS_CLIENT_KEY
+
+    next_pair_result = "client-key-abc123"
+    next_pair_error = None
+    instances = []
+
+    def __init__(self, host):
+        self.host = self.validate_host(host)
+        FakeLGWebOSTelevision.instances.append(self)
+
+    @classmethod
+    def validate_host(cls, value):
+        host = str(value or "").strip()
+        if not host:
+            raise TelevisionConfigurationError(
+                "Enter only the television's local IP address or host name."
+            )
+        return host
+
+    def pair(self):
+        if FakeLGWebOSTelevision.next_pair_error is not None:
+            raise FakeLGWebOSTelevision.next_pair_error
+        return FakeLGWebOSTelevision.next_pair_result
+
+
+class FakeSamsungTizenTelevision:
+
+    adapter_id = "samsung_tizen"
+    PAIRING_REQUIRES_CODE = False
+    SECURE_SETTINGS_KEY = SecureSettingsStore.SAMSUNG_TIZEN_TOKEN
+
+    next_pair_result = "94447234"
+    next_pair_error = None
+    instances = []
+
+    def __init__(self, host):
+        self.host = self.validate_host(host)
+        FakeSamsungTizenTelevision.instances.append(self)
+
+    @classmethod
+    def validate_host(cls, value):
+        host = str(value or "").strip()
+        if not host:
+            raise TelevisionConfigurationError(
+                "Enter only the television's local IP address or host name."
+            )
+        return host
+
+    def pair(self):
+        if FakeSamsungTizenTelevision.next_pair_error is not None:
+            raise FakeSamsungTizenTelevision.next_pair_error
+        return FakeSamsungTizenTelevision.next_pair_result
+
+
 original_store = routes.secure_settings_store
 original_snapshot = routes.setup_profile_manager.snapshot
 original_save = routes.setup_profile_manager.save
 original_completed = routes.setup_profile_manager.completed
 original_android_tv = routes.AndroidTVTelevision
+original_lg_webos = routes.LGWebOSTelevision
+original_samsung_tizen = routes.SamsungTizenTelevision
 original_television_secure_settings = routes.television_manager.secure_settings
 
 routes.secure_settings_store = FakeSecureSettingsStore()
@@ -131,6 +192,8 @@ routes.setup_profile_manager.snapshot = fake_profile_manager.snapshot
 routes.setup_profile_manager.save = fake_profile_manager.save
 routes.setup_profile_manager.completed = fake_profile_manager.completed
 routes.AndroidTVTelevision = FakeAndroidTVTelevision
+routes.LGWebOSTelevision = FakeLGWebOSTelevision
+routes.SamsungTizenTelevision = FakeSamsungTizenTelevision
 fake_television_secure_settings = FakeTelevisionSecureSettings()
 routes.television_manager.secure_settings = fake_television_secure_settings
 
@@ -203,7 +266,10 @@ try:
         headers=headers,
     )
     assert response.status_code == 200
-    assert response.get_json() == {"tv_name": "Living Room TV"}
+    assert response.get_json() == {
+        "requires_code": True,
+        "tv_name": "Living Room TV",
+    }
 
     print("✓ Starting pairing against a reachable TV returns its name")
 
@@ -284,6 +350,137 @@ try:
         "previous attempt instead of leaving it dangling"
     )
 
+    # --- unsupported tv_type ---
+
+    response = client.post(
+        "/api/mobile/tv-pairing/start",
+        json={"tv_ip": "192.168.1.40", "tv_type": "roku"},
+        headers=headers,
+    )
+    assert response.status_code == 400
+    assert response.get_json()["error_code"] == "unsupported_tv_type"
+
+    print(
+        "✓ A tv_type the mobile relay doesn't offer (e.g. Roku, desktop "
+        "Setup-only for now) is refused with error_code unsupported_tv_type"
+    )
+
+    # --- LG webOS: one blocking call, no /complete step ---
+
+    response = client.post(
+        "/api/mobile/tv-pairing/start",
+        json={"tv_ip": "192.168.1.50", "tv_type": "lg_webos"},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "requires_code": False,
+        "paired": True,
+        "tv_ip": "192.168.1.50",
+    }
+    assert (
+        fake_television_secure_settings.saved[
+            FakeLGWebOSTelevision.SECURE_SETTINGS_KEY
+        ]
+        == "client-key-abc123"
+    )
+    saved_profile = fake_profile_manager.saved[-1]
+    assert saved_profile["media"]["display"]["television_adapter"] == "lg_webos"
+    assert saved_profile["media"]["display"]["television_host"] == "192.168.1.50"
+
+    print(
+        "✓ LG webOS pairing completes in a single /start call - no typed "
+        "code, requires_code reports false, and the TV is saved into the "
+        "profile immediately"
+    )
+
+    # --- LG webOS: declined on the TV itself ---
+
+    FakeLGWebOSTelevision.next_pair_error = TelevisionPairingError(
+        "The LG television did not approve StreamGaffer's read-only monitor."
+    )
+    response = client.post(
+        "/api/mobile/tv-pairing/start",
+        json={"tv_ip": "192.168.1.50", "tv_type": "lg_webos"},
+        headers=headers,
+    )
+    assert response.status_code == 502
+    assert response.get_json()["error_code"] == "declined"
+    FakeLGWebOSTelevision.next_pair_error = None
+
+    print(
+        "✓ Declining the LG pairing prompt on the TV is refused with "
+        "error_code declined, distinct from unreachable"
+    )
+
+    # --- Samsung Tizen: same one-call shape, its own token format ---
+
+    response = client.post(
+        "/api/mobile/tv-pairing/start",
+        json={"tv_ip": "192.168.1.60", "tv_type": "samsung_tizen"},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "requires_code": False,
+        "paired": True,
+        "tv_ip": "192.168.1.60",
+    }
+    assert (
+        fake_television_secure_settings.saved[
+            FakeSamsungTizenTelevision.SECURE_SETTINGS_KEY
+        ]
+        == "94447234"
+    )
+    saved_profile = fake_profile_manager.saved[-1]
+    assert (
+        saved_profile["media"]["display"]["television_adapter"]
+        == "samsung_tizen"
+    )
+    assert saved_profile["media"]["display"]["television_host"] == "192.168.1.60"
+
+    print(
+        "✓ Samsung Tizen pairing follows the same one-call shape as LG, "
+        "confirmed live (24 September 2026) as a real on-screen Allow/Deny "
+        "prompt with an 8-digit token, not a typed code"
+    )
+
+    # --- Samsung Tizen: TV unreachable ---
+
+    FakeSamsungTizenTelevision.next_pair_error = TelevisionPairingError(
+        "The Samsung television did not answer StreamGaffer's read-only "
+        "connection."
+    )
+    response = client.post(
+        "/api/mobile/tv-pairing/start",
+        json={"tv_ip": "192.168.1.60", "tv_type": "samsung_tizen"},
+        headers=headers,
+    )
+    assert response.status_code == 502
+    assert response.get_json()["error_code"] == "unreachable"
+    FakeSamsungTizenTelevision.next_pair_error = None
+
+    print(
+        "✓ An unreachable Samsung TV is refused with error_code "
+        "unreachable, the same stable code Android TV and LG both use"
+    )
+
+    # --- tv_type omitted still defaults to Android TV, unchanged ---
+
+    response = client.post(
+        "/api/mobile/tv-pairing/start",
+        json={"tv_ip": "192.168.1.40"},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.get_json()["requires_code"] is True
+
+    print(
+        "✓ Omitting tv_type still defaults to Android TV's existing "
+        "two-step flow, so the already-built Android app keeps working "
+        "unchanged"
+    )
+
 finally:
 
     routes.secure_settings_store = original_store
@@ -291,6 +488,8 @@ finally:
     routes.setup_profile_manager.save = original_save
     routes.setup_profile_manager.completed = original_completed
     routes.AndroidTVTelevision = original_android_tv
+    routes.LGWebOSTelevision = original_lg_webos
+    routes.SamsungTizenTelevision = original_samsung_tizen
     routes.television_manager.secure_settings = original_television_secure_settings
     routes._mobile_tv_pairing_adapter = None
 
