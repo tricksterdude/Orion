@@ -87,6 +87,19 @@ CANDIDATE_MOTION_KEYS = [
     "motionSpeed",
     "clearMotion",
     "motionJudder",
+    # Round 3 (2026-09-28): these key names are now confirmed real by a
+    # third-party source (LGTVCompanion's command-line docs -
+    # github.com/JPersson77/LGTVCompanion), not guessed - truMotionMode,
+    # truMotionJudder, truMotionBlur, motionPro and motionProOLED are all
+    # genuine, settable LG webOS keys. motionProOLED (OLED-specific) is
+    # the one of these never tried yet; the others were already guessed
+    # and came back empty when read, consistent with LG's own developer
+    # forum saying getSystemSettings officially only reads back
+    # contrast/backlight/brightness/color - motion settings may simply be
+    # write-only via this API, not a naming miss.
+    "truMotionJudder",
+    "truMotionBlur",
+    "motionProOLED",
 ]
 
 
