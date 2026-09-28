@@ -109,6 +109,7 @@ jobs:
             "tests/test_mobile_diagnostics_export_route.py",
             "tests/test_mobile_history_route.py",
             "tests/test_mobile_tv_status_route.py",
+            "tests/test_mobile_operations_routes.py",
             "tests/test_mobile_receiver_control_route.py",
             "tests/test_mobile_receiver_status_route.py",
             "tests/test_mobile_players_routes.py",

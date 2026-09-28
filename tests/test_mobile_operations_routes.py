@@ -1,0 +1,220 @@
+from app.api import routes
+from app.api.server import OrionAPIServer
+from app.secure_settings import SecureSettingsStore
+
+
+print("=" * 60)
+print("MOBILE OPERATIONS ROUTES TEST")
+print("=" * 60)
+print()
+
+
+class FakeSecureSettingsStore:
+
+    def __init__(self, token=None):
+
+        self.token = token
+
+    def get(self, key, default=None):
+
+        if key == SecureSettingsStore.MOBILE_API_TOKEN:
+            return self.token
+
+        return default
+
+    def set(self, key, value):
+
+        if key == SecureSettingsStore.MOBILE_API_TOKEN:
+            self.token = value
+
+
+class FakeCinemaStateMonitor:
+
+    def __init__(self, state):
+
+        self.state = state
+
+    def get(self):
+
+        return self.state
+
+
+class FakeServiceStatus:
+
+    def __init__(self, services):
+
+        self._services = services
+
+    def get_all(self):
+
+        return self._services
+
+
+def profile_with(mobile_api_enabled, network_access_enabled=True):
+
+    return {
+        "media": {
+            "playback": {
+                "player": "Stremio",
+                "network_access_enabled": network_access_enabled,
+                "mobile_api_enabled": mobile_api_enabled,
+            }
+        }
+    }
+
+
+original_snapshot = routes.setup_profile_manager.snapshot
+original_store = routes.secure_settings_store
+original_spawn_helper = routes.spawn_restart_helper
+original_schedule_stop = routes.schedule_runtime_stop
+original_cinema_state_monitor = routes.cinema_state_monitor
+original_service_status = routes.service_status
+
+fake_store = FakeSecureSettingsStore(token="a-real-token-value-1234567890ab")
+
+routes.setup_profile_manager.snapshot = (
+    lambda: profile_with(mobile_api_enabled=True)
+)
+routes.secure_settings_store = fake_store
+
+try:
+
+    client = OrionAPIServer().app.test_client()
+    headers = {
+        "Authorization": "Bearer a-real-token-value-1234567890ab"
+    }
+
+    # --- restart ---
+
+    restart_calls = {"spawned": 0, "scheduled": 0}
+    routes.spawn_restart_helper = (
+        lambda: restart_calls.__setitem__(
+            "spawned", restart_calls["spawned"] + 1
+        )
+    )
+    routes.schedule_runtime_stop = (
+        lambda: restart_calls.__setitem__(
+            "scheduled", restart_calls["scheduled"] + 1
+        )
+    )
+
+    no_token_restart = client.post("/api/mobile/restart")
+
+    assert no_token_restart.status_code == 403
+    assert restart_calls == {"spawned": 0, "scheduled": 0}
+
+    print("✓ Restart is refused without a valid bearer token")
+
+    restart_response = client.post(
+        "/api/mobile/restart", headers=headers
+    )
+
+    assert restart_response.status_code == 200
+    assert restart_calls == {"spawned": 1, "scheduled": 1}
+    restart_body = restart_response.get_json()
+    assert restart_body["status"] == "restarting"
+    assert restart_body["previous_instance"] == routes.runtime_instance_id
+    assert "no-store" in restart_response.headers["Cache-Control"]
+
+    print(
+        "✓ A valid call triggers the same restart mechanism the "
+        "desktop Setup page uses"
+    )
+
+    # --- cinema state ---
+
+    routes.cinema_state_monitor = FakeCinemaStateMonitor(
+        {
+            "active": True,
+            "components": {
+                "display": {
+                    "status": "healthy",
+                    "message": "Matches the active-session target.",
+                }
+            },
+        }
+    )
+
+    no_token_state = client.get("/api/mobile/cinema-state")
+
+    assert no_token_state.status_code == 403
+
+    print("✓ Cinema state is refused without a valid bearer token")
+
+    state_response = client.get(
+        "/api/mobile/cinema-state", headers=headers
+    )
+
+    assert state_response.status_code == 200
+    state_body = state_response.get_json()
+    assert state_body["active"] is True
+    assert state_body["components"]["display"]["status"] == "healthy"
+    assert "no-store" in state_response.headers["Cache-Control"]
+
+    print(
+        "✓ A valid call returns the same live cinema-state observation "
+        "the desktop homepage already shows"
+    )
+
+    # --- services ---
+
+    routes.service_status = FakeServiceStatus(
+        [
+            {
+                "name": "AIOStreams",
+                "slug": "aiostreams",
+                "container": "aiostreams",
+                "port": 3500,
+                "url": "http://localhost:3500",
+                "healthy": True,
+                "status_code": 200,
+                "response_time": 0.02,
+            },
+            {
+                "name": "Jellyfin",
+                "slug": "jellyfin",
+                "container": "jellyfin",
+                "port": 8096,
+                "url": "http://localhost:8096",
+                "healthy": False,
+                "status_code": None,
+                "response_time": None,
+            },
+        ]
+    )
+
+    no_token_services = client.get("/api/mobile/services")
+
+    assert no_token_services.status_code == 403
+
+    print("✓ Services status is refused without a valid bearer token")
+
+    services_response = client.get(
+        "/api/mobile/services", headers=headers
+    )
+
+    assert services_response.status_code == 200
+    services_body = services_response.get_json()["services"]
+
+    assert services_body == [
+        {"name": "AIOStreams", "healthy": True},
+        {"name": "Jellyfin", "healthy": False},
+    ]
+    assert "no-store" in services_response.headers["Cache-Control"]
+
+    print(
+        "✓ Each service is trimmed to name and healthy only - no "
+        "container, port or URL detail leaks through"
+    )
+
+finally:
+
+    routes.setup_profile_manager.snapshot = original_snapshot
+    routes.secure_settings_store = original_store
+    routes.spawn_restart_helper = original_spawn_helper
+    routes.schedule_runtime_stop = original_schedule_stop
+    routes.cinema_state_monitor = original_cinema_state_monitor
+    routes.service_status = original_service_status
+
+print()
+print("✓ Mobile operations routes test passed")

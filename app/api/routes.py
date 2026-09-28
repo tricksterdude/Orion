@@ -3605,6 +3605,66 @@ def mobile_api_status_route():
     return response
 
 
+@home.post("/api/mobile/restart")
+def mobile_api_restart_route():
+
+    # Same underlying mechanism as the desktop Setup page's own restart
+    # control (/setup/restart) - just gated by the mobile bearer token
+    # instead of the desktop session token, so a stuck instance can be
+    # recovered from the phone without walking to the PC.
+    _require_mobile_api_token()
+
+    spawn_restart_helper()
+    schedule_runtime_stop()
+
+    response = jsonify(
+        {
+            "status": "restarting",
+            "previous_instance": runtime_instance_id,
+            "message": (
+                "StreamGaffer is restarting. This can take up to "
+                "fifteen seconds."
+            ),
+        }
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.get("/api/mobile/cinema-state")
+def mobile_api_cinema_state_route():
+
+    # Same read-only observation the desktop homepage's live poll
+    # already shows in plain view - no additional redaction needed,
+    # just the mobile bearer-token gate instead of the desktop's
+    # implicit local-network trust.
+    _require_mobile_api_token()
+
+    response = jsonify(cinema_state_monitor.get())
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.get("/api/mobile/services")
+def mobile_api_services_route():
+
+    _require_mobile_api_token()
+
+    response = jsonify(
+        {
+            "services": [
+                {
+                    "name": service["name"],
+                    "healthy": service["healthy"],
+                }
+                for service in service_status.get_all()
+            ],
+        }
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 def _mobile_history_entry(session):
 
     # A deliberately small, glanceable shape - the full session record
