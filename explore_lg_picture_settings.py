@@ -157,20 +157,37 @@ def probe():
 
             log_lines(["Connected and registered. Running probes...", ""], log_file)
 
+            # Probe 2 (an earlier version of this script) asked for all 15
+            # candidate keys in one request and got back a totally empty
+            # {} - including for "pictureMode", which works fine alone.
+            # That means the TV's getSystemSettings call is all-or-nothing:
+            # one unrecognized key in a request appears to blank the whole
+            # response, rather than returning just the keys it knows. So
+            # each candidate is now asked for on its own, one request per
+            # key, to stop a bad guess from hiding a good one.
             requests = [
                 (
                     "Baseline (what StreamGaffer normally asks for today)",
                     {"category": "picture", "keys": ["pictureMode"]},
                 ),
-                (
-                    "Candidate motion/judder/TruMotion-related keys",
-                    {"category": "picture", "keys": CANDIDATE_MOTION_KEYS},
-                ),
+            ]
+            individual_key_labels = []
+            for key in CANDIDATE_MOTION_KEYS:
+                if key == "pictureMode":
+                    continue
+                label = f"Candidate key on its own: {key}"
+                individual_key_labels.append(label)
+                requests.append(
+                    (label, {"category": "picture", "keys": [key]})
+                )
+            requests.append(
                 (
                     "Whole 'picture' category, no key filter at all",
                     {"category": "picture"},
-                ),
-            ]
+                )
+            )
+
+            found_anything = {}
 
             for request_id, (label, payload) in enumerate(requests, start=1):
                 log_lines([f"--- Probe {request_id}: {label} ---", f"Sent: {json.dumps(payload)}"], log_file)
@@ -189,8 +206,29 @@ def probe():
                         ],
                         log_file,
                     )
+                    if label in individual_key_labels and response.get("settings"):
+                        found_anything[label] = response["settings"]
                 except TelevisionUnavailableError as error:
                     log_lines([f"Error: {error}", ""], log_file)
+
+            log_lines(["--- Summary ---"], log_file)
+            if found_anything:
+                log_lines(
+                    ["These candidate keys returned an actual value:"], log_file
+                )
+                for label, settings in found_anything.items():
+                    log_lines([f"  {label}: {json.dumps(settings)}"], log_file)
+            else:
+                log_lines(
+                    [
+                        "None of the individual candidate keys returned a "
+                        "value - every one of them came back empty on its "
+                        "own, same as the baseline confirms 'pictureMode' "
+                        "does work when it's the key being asked for."
+                    ],
+                    log_file,
+                )
+            log_lines([""], log_file)
 
         except (TelevisionUnavailableError, TelevisionPairingError) as error:
             log_lines([f"Could not complete the probe: {error}"], log_file)
