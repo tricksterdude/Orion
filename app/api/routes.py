@@ -59,6 +59,7 @@ from app.display.selection import resolve_saved_display_target
 from app.display.switcher import DisplaySwitcher
 from app.emby_controller import EmbyController
 from app.jellyfin_controller import JellyfinController
+from app.kodi_controller import KodiController
 from app.lifecycle import (
     signal_runtime_stop,
     spawn_restart_helper,
@@ -68,6 +69,7 @@ from app.media_manager import MediaManager
 from app.media.title import friendly_media_title
 from app.mpc_hc_controller import MpcHcController
 from app.mpc_be_controller import MpcBeController
+from app.mpv_controller import MpvController
 from app.network_address import local_network_address
 from app.nuvio_controller import NuvioController
 from app.nuvio_bridge import nuvio_aiostreams_bridge
@@ -166,6 +168,10 @@ stremio_controller = StremioController()
 nuvio_controller = NuvioController()
 mpc_hc_controller = MpcHcController()
 mpc_be_controller = MpcBeController()
+mpv_controller = MpvController()
+kodi_controller = KodiController()
+jellyfin_controller = JellyfinController()
+emby_controller = EmbyController()
 nuvio_bridge = nuvio_aiostreams_bridge
 aiostreams_template_updates = (
     AIOStreamsTemplateUpdates()
@@ -3919,6 +3925,73 @@ def mobile_api_player_stop_route(player_id):
     response.status_code = 200 if result.get("ok") else 409
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
+
+
+# Track switching acts on the player actually doing the decoding, not on
+# where the stream came from - a Nuvio or AIOStreams title plays out
+# through this same mpv controller, so it is never listed separately
+# here. Only players with a real, source/docs-confirmed track-switch
+# command reach this dict; anything else is refused with a clear error
+# rather than silently doing nothing.
+_TRACK_SWITCH_CONTROLLERS = {
+    "mpv": lambda: mpv_controller,
+    "mpc-hc": lambda: mpc_hc_controller,
+    "mpc-be": lambda: mpc_be_controller,
+    "kodi": lambda: kodi_controller,
+    "jellyfin": lambda: jellyfin_controller,
+    "emby": lambda: emby_controller,
+}
+
+
+def _dispatch_track_switch(player_id, method_name):
+
+    controller_factory = _TRACK_SWITCH_CONTROLLERS.get(player_id)
+
+    if controller_factory is None:
+        response = jsonify(
+            {
+                "error": (
+                    "Switching tracks on this player isn't supported yet."
+                )
+            }
+        )
+        response.status_code = 404
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    payload = request.get_json(silent=True) or {}
+
+    if "index" not in payload:
+        response = jsonify({"error": "index is required."})
+        response.status_code = 400
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    controller = controller_factory()
+    ok = bool(
+        getattr(controller, method_name)(payload.get("index"))
+    )
+
+    response = jsonify({"ok": ok})
+    response.status_code = 200 if ok else 409
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/api/mobile/players/<player_id>/audio-track")
+def mobile_api_player_audio_track_route(player_id):
+
+    _require_mobile_api_token()
+
+    return _dispatch_track_switch(player_id, "set_audio_track")
+
+
+@home.post("/api/mobile/players/<player_id>/subtitle-track")
+def mobile_api_player_subtitle_track_route(player_id):
+
+    _require_mobile_api_token()
+
+    return _dispatch_track_switch(player_id, "set_subtitle_track")
 
 
 @home.post("/api/mobile/push/register")
