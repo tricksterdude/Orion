@@ -2648,8 +2648,7 @@ def diagnostics_route():
     )
 
 
-@home.get("/diagnostics/report")
-def diagnostics_report_route():
+def _combined_diagnostics_report_text():
 
     snapshot = system_diagnostics.run(
         services=service_status.get_all()
@@ -2683,6 +2682,14 @@ def diagnostics_report_route():
             "run. It can differ from the live checks above.\n"
         )
         report_text += cinema_checkup.report(checkup_snapshot)
+
+    return report_text
+
+
+@home.get("/diagnostics/report")
+def diagnostics_report_route():
+
+    report_text = _combined_diagnostics_report_text()
 
     response = Response(
         report_text,
@@ -3844,6 +3851,18 @@ def mobile_api_checkup_acknowledge_route():
         return response
 
     response = jsonify({"acknowledged": acknowledged})
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/api/mobile/diagnostics/export")
+def mobile_api_diagnostics_export_route():
+
+    _require_mobile_api_token()
+
+    response = jsonify(
+        {"report": _combined_diagnostics_report_text()}
+    )
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 
