@@ -35,10 +35,13 @@ class MpcHcController:
     # feed reports rather than a computed offset - confirmed live
     # (2026-09-28) that the audio and subtitle submenus don't share a
     # consistent layout, so no fixed base reliably lines up with every
-    # track. ID_SUBTITLES is the separate, fixed Play > Subtitles
-    # checkbox command that toggles subtitle display on/off,
-    # independent of which track is selected.
-    SUBTITLES_TOGGLE_COMMAND = 979
+    # track. ID_STREAM_SUB_ONOFF (956) is the separate, fixed command
+    # that toggles subtitle display on/off, independent of which track
+    # is selected - ID_SUBTITLES (979) is the top-level Play > Subtitles
+    # menu item itself, not a toggle; confirmed live (2026-09-28) that
+    # 979 hung indefinitely over the web command interface while 956
+    # responded immediately and genuinely toggled subtitles off.
+    SUBTITLES_TOGGLE_COMMAND = 956
 
     def __init__(
         self,

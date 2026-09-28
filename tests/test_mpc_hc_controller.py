@@ -417,13 +417,13 @@ disable_subtitle_controller = MpcHcController(
 )
 assert disable_subtitle_controller.set_subtitle_track(-1) is True
 assert len(disable_subtitle_session.calls) == 2
-assert "wm_command=979" in disable_subtitle_session.calls[1]["url"]
+assert "wm_command=956" in disable_subtitle_session.calls[1]["url"]
 
 print(
     "✓ Disabling subtitles (-1, this codebase's convention) checks "
     "whether they're actually showing first, then sends MPC-HC's real "
-    "ID_SUBTITLES toggle - never blind, since that command toggles "
-    "rather than sets"
+    "ID_STREAM_SUB_ONOFF toggle - never blind, since that command "
+    "toggles rather than sets"
 )
 
 subtitles_already_off_session = FakeSession(
