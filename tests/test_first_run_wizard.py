@@ -311,7 +311,7 @@ try:
     assert "published Emby server session API does not expose" in page
     print("✓ The wizard renders all five steps with detected players and displays")
 
-    assert "Connect a mobile app" in page
+    assert "Connect StreamGaffer mobile app" in page
     assert 'name="network_access_enabled"' in page
     assert "Allow Setup and the dashboard from other devices" in page
     assert 'name="mobile_api_enabled"' in page
