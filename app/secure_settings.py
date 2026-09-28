@@ -34,6 +34,12 @@ class SecureSettingsStore:
         "mobile_api.notify_receiver_disconnect"
     )
     MOBILE_NOTIFY_SESSION_RECAP = "mobile_api.notify_session_recap"
+    MOBILE_NOTIFY_CINEMA_MISMATCH = (
+        "mobile_api.notify_cinema_mismatch"
+    )
+    MOBILE_NOTIFY_SERVICE_UNHEALTHY = (
+        "mobile_api.notify_service_unhealthy"
+    )
     TMDB_KEY_PATTERN = re.compile(
         r"^[0-9a-f]{32}$",
         re.IGNORECASE,
@@ -128,6 +134,8 @@ class SecureSettingsStore:
         MOBILE_PUSH_TOKEN,
         MOBILE_NOTIFY_RECEIVER_DISCONNECT,
         MOBILE_NOTIFY_SESSION_RECAP,
+        MOBILE_NOTIFY_CINEMA_MISMATCH,
+        MOBILE_NOTIFY_SERVICE_UNHEALTHY,
     }
 
     def __init__(self, path=None, protector=None):
@@ -295,6 +303,8 @@ class SecureSettingsStore:
             in {
                 cls.MOBILE_NOTIFY_RECEIVER_DISCONNECT,
                 cls.MOBILE_NOTIFY_SESSION_RECAP,
+                cls.MOBILE_NOTIFY_CINEMA_MISMATCH,
+                cls.MOBILE_NOTIFY_SERVICE_UNHEALTHY,
             }
             and not cls.MOBILE_NOTIFY_PATTERN.fullmatch(value)
         ):

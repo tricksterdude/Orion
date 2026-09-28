@@ -356,15 +356,23 @@ class FailingPushNotifier:
 
 class FakePushSecureSettings:
 
-    def __init__(self, token=None, notify_receiver_disconnect=None):
+    def __init__(
+        self,
+        token=None,
+        notify_receiver_disconnect=None,
+        notify_cinema_mismatch=None,
+    ):
         self.token = token
         self.notify_receiver_disconnect = notify_receiver_disconnect
+        self.notify_cinema_mismatch = notify_cinema_mismatch
 
     def get(self, key, default=None):
         if key == SecureSettingsStore.MOBILE_PUSH_TOKEN:
             return self.token
         if key == SecureSettingsStore.MOBILE_NOTIFY_RECEIVER_DISCONNECT:
             return self.notify_receiver_disconnect
+        if key == SecureSettingsStore.MOBILE_NOTIFY_CINEMA_MISMATCH:
+            return self.notify_cinema_mismatch
         return default
 
 
@@ -504,6 +512,135 @@ assert opted_out_notifier.sent == []
 print(
     "✓ Turning the receiver-disconnect preference off suppresses the "
     "push even with a real token registered"
+)
+
+mismatch_push_monitor = CinemaStateMonitor(
+    display=FakeDisplay(),
+    audio_output=FakeAudioOutput(),
+    spatial_audio=SimpleNamespace(tools=FakeSpatialTools()),
+    receiver_manager=FakeReceiverManager(),
+    television_manager=NoTelevisionManager(),
+    push_notifier=push_notifier,
+    secure_settings=push_settings,
+)
+
+previous_all_healthy = {
+    "display": {"status": "healthy"},
+    "audio": {"status": "healthy"},
+    "receiver": {"status": "healthy"},
+}
+new_one_mismatched = {
+    "display": {"status": "mismatch"},
+    "audio": {"status": "healthy"},
+    "receiver": {"status": "healthy"},
+}
+
+sent_before = len(push_notifier.sent)
+mismatch_push_monitor._notify_if_cinema_mismatch(
+    previous_all_healthy, new_one_mismatched
+)
+assert len(push_notifier.sent) == sent_before + 1
+assert push_notifier.sent[-1][2] == (
+    "The display didn't switch as expected during playback."
+)
+
+mismatch_push_monitor._notify_if_cinema_mismatch(
+    new_one_mismatched, new_one_mismatched
+)
+assert len(push_notifier.sent) == sent_before + 1
+
+mismatch_push_monitor._notify_if_cinema_mismatch(
+    new_one_mismatched, previous_all_healthy
+)
+assert len(push_notifier.sent) == sent_before + 1
+
+print(
+    "✓ A cinema-state push fires only on a genuine transition into "
+    "mismatch, not while it persists or when it recovers"
+)
+
+no_token_mismatch_monitor = CinemaStateMonitor(
+    display=FakeDisplay(),
+    audio_output=FakeAudioOutput(),
+    spatial_audio=SimpleNamespace(tools=FakeSpatialTools()),
+    receiver_manager=FakeReceiverManager(),
+    television_manager=NoTelevisionManager(),
+    push_notifier=push_notifier,
+    secure_settings=FakePushSecureSettings(token=None),
+)
+no_token_mismatch_monitor._notify_if_cinema_mismatch(
+    previous_all_healthy, new_one_mismatched
+)
+assert len(push_notifier.sent) == sent_before + 1
+
+print(
+    "✓ No push token configured means no cinema-mismatch notification "
+    "is attempted either"
+)
+
+opted_out_mismatch_monitor = CinemaStateMonitor(
+    display=FakeDisplay(),
+    audio_output=FakeAudioOutput(),
+    spatial_audio=SimpleNamespace(tools=FakeSpatialTools()),
+    receiver_manager=FakeReceiverManager(),
+    television_manager=NoTelevisionManager(),
+    push_notifier=push_notifier,
+    secure_settings=FakePushSecureSettings(
+        token="a-real-fcm-registration-token",
+        notify_cinema_mismatch="off",
+    ),
+)
+opted_out_mismatch_monitor._notify_if_cinema_mismatch(
+    previous_all_healthy, new_one_mismatched
+)
+assert len(push_notifier.sent) == sent_before + 1
+
+print(
+    "✓ Turning the cinema-mismatch preference off suppresses the push "
+    "too, separately from the receiver-disconnect one"
+)
+
+integration_mismatch_notifier = FakePushNotifier()
+integration_mismatch_receiver = FakeReceiverManager()
+integration_mismatch_monitor = CinemaStateMonitor(
+    display=FakeDisplay(),
+    audio_output=FakeAudioOutput(),
+    spatial_audio=SimpleNamespace(tools=FakeSpatialTools()),
+    receiver_manager=integration_mismatch_receiver,
+    television_manager=NoTelevisionManager(),
+    push_notifier=integration_mismatch_notifier,
+    secure_settings=FakePushSecureSettings(
+        token="a-real-fcm-registration-token",
+        notify_cinema_mismatch="on",
+    ),
+)
+integration_mismatch_monitor.begin(
+    receiver={"power": "on", "selected_input": "GAME", "muted": False},
+    background=False,
+)
+
+assert integration_mismatch_monitor.observe_once()[
+    "components"
+]["receiver"]["status"] == "healthy"
+assert integration_mismatch_notifier.sent == []
+
+integration_mismatch_receiver.result.update(
+    power="standby", selected_input="TV", muted=True
+)
+first_real_mismatch = integration_mismatch_monitor.observe_once()
+assert (
+    first_real_mismatch["components"]["receiver"]["status"] == "mismatch"
+)
+assert len(integration_mismatch_notifier.sent) == 1
+
+still_mismatched = integration_mismatch_monitor.observe_once()
+assert still_mismatched["components"]["receiver"]["status"] == "mismatch"
+assert len(integration_mismatch_notifier.sent) == 1
+
+print(
+    "✓ A real mid-session mismatch triggers exactly one push, through "
+    "the actual observe_once pipeline, not one per poll while "
+    "uncorrected"
 )
 
 print()

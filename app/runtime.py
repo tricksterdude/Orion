@@ -2,6 +2,7 @@ import time
 from queue import Empty, Queue
 from threading import Event, Thread
 
+from app.api.routes import secure_settings_store, service_status
 from app.api.server import OrionAPIServer
 from app.audio.guidance_status import audio_guidance_status
 from app.audio.nuvio_keepalive import AudioKeepalive
@@ -22,6 +23,7 @@ from app.playback.history import PlaybackHistory
 from app.receivers.coordinator import ReceiverCoordinator
 from app.recovery.manager import PlaybackRecoveryManager
 from app.recovery_status import display_recovery_status
+from app.service_health_notifier import ServiceHealthNotifier
 
 
 class OrionRuntime:
@@ -134,6 +136,11 @@ class OrionRuntime:
         self.last_request_received_at = None
 
         self.api = OrionAPIServer()
+
+        self.service_health_notifier = ServiceHealthNotifier(
+            service_status=service_status,
+            secure_settings=secure_settings_store,
+        )
 
         self.providers = ProviderManager(
             self.media,
@@ -1562,6 +1569,7 @@ class OrionRuntime:
         print()
 
         self.providers.start()
+        self.service_health_notifier.start()
 
         startup_recovery = (
             self.playback_recovery.recover()
@@ -1652,5 +1660,6 @@ class OrionRuntime:
             self.clear_playback_requests()
             self.providers.reset()
             self.providers.stop()
+            self.service_health_notifier.stop()
 
             print("✓ StreamGaffer stopped")
