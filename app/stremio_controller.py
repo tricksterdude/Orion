@@ -417,32 +417,44 @@ class StremioController:
 
     def close(self):
 
-        # Includes stremio-shell-ng's own child processes (mpv among
-        # them, per _running_process_ids()), so closing Stremio this
-        # way doesn't orphan mpv still holding the audio device.
         process_ids = self._running_process_ids()
 
-        if not process_ids:
-            return {
-                "ok": False,
-                "message": "Stremio is not running.",
-            }
-
-        terminated = sum(
-            1
-            for process_id in process_ids
-            if self.process_terminator(process_id)
+        stremio_closed = (
+            sum(
+                1
+                for process_id in process_ids
+                if self.process_terminator(process_id)
+            )
+            > 0
         )
 
-        if terminated == 0:
+        # mpv, launched as Stremio's own external player, is not a
+        # child process of stremio-shell-ng - confirmed live
+        # (2026-09-28) that closing Stremio, by any means, StreamGaffer
+        # included, never stops it. Close it as its own explicit step
+        # rather than relying on it dying with Stremio.
+        mpv_closed = self.mpv.close()
+
+        if not stremio_closed and not mpv_closed:
             return {
                 "ok": False,
-                "message": "StreamGaffer could not close Stremio.",
+                "message": (
+                    "Stremio is not running."
+                    if not process_ids
+                    else "StreamGaffer could not close Stremio."
+                ),
             }
 
         self.audio_keepalive.stop()
 
+        if stremio_closed and mpv_closed:
+            message = "Stremio and its mpv playback were closed."
+        elif stremio_closed:
+            message = "Stremio was closed."
+        else:
+            message = "mpv playback was closed."
+
         return {
             "ok": True,
-            "message": "Stremio was closed.",
+            "message": message,
         }

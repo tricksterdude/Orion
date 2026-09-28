@@ -241,6 +241,14 @@ class NuvioPlaybackProvider(PlaybackProvider):
             )
 
         return PlaybackRequest(
+            # Nuvio's own detection never carries a real title, only
+            # technical file/stream metadata - the filename is the only
+            # thing to show for "what's playing" here, same as every
+            # other provider that only has a raw filename to go on.
+            # attach_metadata() already cleans a filename-shaped title
+            # up (e.g. "The.Matrix.1999.2160p.mkv" -> "The Matrix
+            # (1999)") whenever title == filename, exactly this case.
+            title=technical.get("filename"),
             content_type=(
                 "episode" if content_type == "series"
                 else "movie" if content_type == "movie"

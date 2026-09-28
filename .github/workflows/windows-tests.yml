@@ -114,6 +114,7 @@ jobs:
             "tests/test_mobile_receiver_status_route.py",
             "tests/test_mobile_players_routes.py",
             "tests/test_mobile_settings_routes.py",
+            "tests/test_service_health_notifier.py",
             "tests/test_setup_page.py",
             "tests/test_first_run_wizard.py",
             "tests/test_provider_selection.py",

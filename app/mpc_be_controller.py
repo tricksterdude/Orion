@@ -312,3 +312,69 @@ class MpcBeController:
             ],
             "audio_passthrough": settings["audio_passthrough"],
         }
+
+    @staticmethod
+    def _slave_track_index(position):
+
+        # MPC-BE's own slave protocol (mpcapi.h) is zero-based - "the
+        # 1st/2nd/3rd track" (the 1-based convention every other player
+        # here uses) has to be shifted down by one. Confirmed live
+        # (2026-09-28): position 3 did nothing (there was no 4th
+        # track), position 2 landed on the real 3rd track.
+        try:
+            position = int(position)
+        except (TypeError, ValueError):
+            return None
+
+        if position < 1:
+            return None
+
+        return position - 1
+
+    def set_audio_track(self, index):
+
+        # Only reachable over the same slave session now_playing()
+        # already needs for selected_audio_track() - variables.html
+        # itself has no track control, same as it has no track read.
+        session = self._active_slave_session()
+
+        if session is None or not session.is_connected():
+            return False
+
+        slave_index = self._slave_track_index(index)
+
+        if slave_index is None:
+            return False
+
+        try:
+            return bool(session.set_audio_track(slave_index))
+        except Exception:
+            return False
+
+    def set_subtitle_track(self, index):
+
+        session = self._active_slave_session()
+
+        if session is None or not session.is_connected():
+            return False
+
+        # -1 (this codebase's "off" convention) passes straight through
+        # untranslated - MPC-BE's own slave protocol already uses -1 to
+        # disable subtitles the same way (confirmed in mpcapi.h).
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            return False
+
+        if index == -1:
+            slave_index = -1
+        else:
+            slave_index = self._slave_track_index(index)
+
+            if slave_index is None:
+                return False
+
+        try:
+            return bool(session.set_subtitle_track(slave_index))
+        except Exception:
+            return False

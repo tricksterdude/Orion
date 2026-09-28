@@ -407,6 +407,50 @@ with TemporaryDirectory() as temporary_directory:
         "for the mobile app"
     )
 
+    # mpv's own media-title property strips the extension whenever a file
+    # has no embedded title tag - confirmed live (2026-09-28) against a
+    # real local session where title lacked ".mkv" while filename had it,
+    # for the exact same file. That must be cleaned up too, not just a
+    # byte-identical title/filename match.
+    extension_stripped_request = replace(
+        request,
+        title="The.Matrix.1999.2160p.BluRay",
+    )
+    history.start()
+    history.attach_metadata(extension_stripped_request)
+
+    assert now_playing_status.get()["title"] == "The Matrix (1999)"
+
+    history.finish(restored=True)
+
+    print(
+        "✓ A title that is the filename with its extension stripped "
+        "(mpv's own behaviour with no embedded title tag) is cleaned up "
+        "too"
+    )
+
+    # MPC-HC/MPC-BE/PotPlayer report title as the bare file name while
+    # filename carries the full path - confirmed live (2026-09-28) as
+    # "all files" showing raw and uncleaned through MPC-HC. Neither the
+    # exact match nor the extension-stripped stem match the full path,
+    # so the path's own bare name has to be checked too.
+    full_path_request = replace(
+        request,
+        title="The.Matrix.1999.2160p.BluRay.mkv",
+        filename=r"C:\Media\The.Matrix.1999.2160p.BluRay.mkv",
+    )
+    history.start()
+    history.attach_metadata(full_path_request)
+
+    assert now_playing_status.get()["title"] == "The Matrix (1999)"
+
+    history.finish(restored=True)
+
+    print(
+        "✓ A title that is the full path's own bare file name (MPC-HC/"
+        "MPC-BE/PotPlayer's own behaviour) is cleaned up too"
+    )
+
     # A real, already-clean title (not equal to the filename) must be
     # left exactly as reported - friendly_media_title() always re-cases
     # its result, which would otherwise mangle correct capitalisation

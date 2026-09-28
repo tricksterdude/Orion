@@ -197,6 +197,77 @@ try:
             "erroring"
         )
 
+        AUTH = {
+            "Authorization": "Bearer a-real-token-value-1234567890ab"
+        }
+
+        no_token_delete = client.post(
+            "/api/mobile/history/session-raw/delete"
+        )
+        assert no_token_delete.status_code == 403
+
+        print("✓ Missing bearer token is refused for delete too")
+
+        deleted = client.post(
+            "/api/mobile/history/session-raw/delete", headers=AUTH
+        )
+        assert deleted.status_code == 200
+        assert deleted.get_json()["ok"] is True
+
+        remaining = client.get(
+            "/api/mobile/history", headers=AUTH
+        ).get_json()["sessions"]
+        assert [entry["session_id"] for entry in remaining] == [
+            "session-clean"
+        ]
+
+        print(
+            "✓ Deleting a history entry actually removes it, confirmed "
+            "by re-reading the list afterwards"
+        )
+
+        already_gone = client.post(
+            "/api/mobile/history/session-raw/delete", headers=AUTH
+        )
+        assert already_gone.status_code == 404
+        assert already_gone.get_json()["ok"] is False
+
+        print(
+            "✓ Deleting an entry that's already gone is refused with "
+            "404, not a false-positive 200"
+        )
+
+        no_token_clear = client.post("/api/mobile/history/clear")
+        assert no_token_clear.status_code == 403
+
+        cleared = client.post("/api/mobile/history/clear", headers=AUTH)
+        assert cleared.status_code == 200
+        cleared_body = cleared.get_json()
+        assert cleared_body["ok"] is True
+        assert cleared_body["deleted_count"] == 1
+
+        empty = client.get(
+            "/api/mobile/history", headers=AUTH
+        ).get_json()["sessions"]
+        assert empty == []
+
+        print(
+            "✓ Clearing history removes every remaining entry and "
+            "reports how many were deleted"
+        )
+
+        already_empty = client.post(
+            "/api/mobile/history/clear", headers=AUTH
+        )
+        assert already_empty.status_code == 200
+        assert already_empty.get_json()["deleted_count"] == 0
+        assert "already empty" in already_empty.get_json()["message"]
+
+        print(
+            "✓ Clearing an already-empty history is a harmless no-op, "
+            "not an error"
+        )
+
 finally:
 
     routes.history_store = original_history_store

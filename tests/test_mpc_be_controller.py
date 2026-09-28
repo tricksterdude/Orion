@@ -116,11 +116,21 @@ print(
 
 class FakeSlaveSession:
 
-    def __init__(self, connected=True, track=(1, "TrueHD Atmos 7.1")):
+    def __init__(
+        self,
+        connected=True,
+        track=(1, "TrueHD Atmos 7.1"),
+        set_audio_result=True,
+        set_subtitle_result=True,
+    ):
 
         self.connected = connected
         self.track = track
         self.calls = 0
+        self.set_audio_result = set_audio_result
+        self.set_subtitle_result = set_subtitle_result
+        self.audio_track_set_to = None
+        self.subtitle_track_set_to = None
 
     def is_connected(self):
 
@@ -130,6 +140,16 @@ class FakeSlaveSession:
 
         self.calls += 1
         return self.track
+
+    def set_audio_track(self, index):
+
+        self.audio_track_set_to = index
+        return self.set_audio_result
+
+    def set_subtitle_track(self, index):
+
+        self.subtitle_track_set_to = index
+        return self.set_subtitle_result
 
 
 slave_session = FakeSlaveSession()
@@ -191,6 +211,82 @@ assert exploding_playing["selected_audio_name"] is None
 print(
     "✓ A slave-session failure never breaks ordinary playback detection - "
     "it just falls back to no audio-track information"
+)
+
+track_session = FakeSlaveSession()
+track_controller = MpcBeController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(FakeResponse(text=PLAYING_HTML)),
+    slave_session=track_session,
+)
+
+assert track_controller.set_audio_track(2) is True
+assert track_session.audio_track_set_to == 1
+
+assert track_controller.set_subtitle_track(3) is True
+assert track_session.subtitle_track_set_to == 2
+
+assert track_controller.set_subtitle_track(-1) is True
+assert track_session.subtitle_track_set_to == -1
+
+print(
+    "✓ set_audio_track()/set_subtitle_track() reach MPC-BE over the "
+    "same slave session now_playing()'s track read already uses, "
+    "translating the 1-based position (position 2 -> slave index 1) "
+    "into MPC-BE's own zero-based slave protocol - confirmed live "
+    "(2026-09-28) that sending the position unshifted picked the "
+    "wrong track, or no track at all past the end of the list; -1 "
+    "(subtitles off) passes through untranslated since MPC-BE's own "
+    "protocol already uses -1 the same way"
+)
+
+assert track_controller.set_audio_track(0) is False
+
+print(
+    "✓ Position 0 is refused rather than silently landing on the "
+    "wrong track - 1 is always the first track, never 0"
+)
+
+no_session_controller = MpcBeController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(FakeResponse(text=PLAYING_HTML)),
+    slave_session=FakeSlaveSession(connected=False),
+)
+assert no_session_controller.set_audio_track(1) is False
+assert no_session_controller.set_subtitle_track(1) is False
+
+print(
+    "✓ Track switching without a connected slave session is refused "
+    "plainly, not attempted"
+)
+
+
+class ExplodingTrackSession:
+
+    def is_connected(self):
+
+        return True
+
+    def set_audio_track(self, index):
+
+        raise OSError("SendMessageTimeoutW failed")
+
+    def set_subtitle_track(self, index):
+
+        raise OSError("SendMessageTimeoutW failed")
+
+
+exploding_track_controller = MpcBeController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(FakeResponse(text=PLAYING_HTML)),
+    slave_session=ExplodingTrackSession(),
+)
+assert exploding_track_controller.set_audio_track(1) is False
+assert exploding_track_controller.set_subtitle_track(1) is False
+
+print(
+    "✓ A slave-session failure while switching tracks is reported as "
+    "false, not a crash"
 )
 
 stopped_html = variables_html(

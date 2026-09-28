@@ -59,6 +59,7 @@ from app.display.selection import resolve_saved_display_target
 from app.display.switcher import DisplaySwitcher
 from app.emby_controller import EmbyController
 from app.jellyfin_controller import JellyfinController
+from app.kodi_controller import KodiController
 from app.lifecycle import (
     signal_runtime_stop,
     spawn_restart_helper,
@@ -68,6 +69,7 @@ from app.media_manager import MediaManager
 from app.media.title import friendly_media_title
 from app.mpc_hc_controller import MpcHcController
 from app.mpc_be_controller import MpcBeController
+from app.mpv_controller import MpvController
 from app.network_address import local_network_address
 from app.nuvio_controller import NuvioController
 from app.nuvio_bridge import nuvio_aiostreams_bridge
@@ -166,6 +168,10 @@ stremio_controller = StremioController()
 nuvio_controller = NuvioController()
 mpc_hc_controller = MpcHcController()
 mpc_be_controller = MpcBeController()
+mpv_controller = MpvController()
+kodi_controller = KodiController()
+jellyfin_controller = JellyfinController()
+emby_controller = EmbyController()
 nuvio_bridge = nuvio_aiostreams_bridge
 aiostreams_template_updates = (
     AIOStreamsTemplateUpdates()
@@ -3774,6 +3780,76 @@ def mobile_api_history_route():
     return response
 
 
+@home.post("/api/mobile/history/<session_id>/delete")
+def mobile_api_history_delete_route(session_id):
+
+    _require_mobile_api_token()
+
+    deleted = history_store.delete(session_id)
+
+    if deleted is True:
+        response = jsonify(
+            {"ok": True, "message": "The history entry was deleted."}
+        )
+        status_code = 200
+    elif deleted is False:
+        response = jsonify(
+            {
+                "ok": False,
+                "message": "That history entry no longer exists.",
+            }
+        )
+        status_code = 404
+    else:
+        response = jsonify(
+            {
+                "ok": False,
+                "message": (
+                    "StreamGaffer could not delete that history entry."
+                ),
+            }
+        )
+        status_code = 500
+
+    response.status_code = status_code
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/api/mobile/history/clear")
+def mobile_api_history_clear_route():
+
+    _require_mobile_api_token()
+
+    deleted_count = history_store.clear()
+
+    if deleted_count is None:
+        response = jsonify(
+            {
+                "ok": False,
+                "message": "StreamGaffer could not clear playback history.",
+            }
+        )
+        status_code = 500
+    else:
+        response = jsonify(
+            {
+                "ok": True,
+                "deleted_count": deleted_count,
+                "message": (
+                    "Playback history is already empty."
+                    if deleted_count == 0
+                    else f"Deleted {deleted_count} playback history entries."
+                ),
+            }
+        )
+        status_code = 200
+
+    response.status_code = status_code
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 @home.get("/api/mobile/players")
 def mobile_api_players_route():
 
@@ -3851,6 +3927,73 @@ def mobile_api_player_stop_route(player_id):
     return response
 
 
+# Track switching acts on the player actually doing the decoding, not on
+# where the stream came from - a Nuvio or AIOStreams title plays out
+# through this same mpv controller, so it is never listed separately
+# here. Only players with a real, source/docs-confirmed track-switch
+# command reach this dict; anything else is refused with a clear error
+# rather than silently doing nothing.
+_TRACK_SWITCH_CONTROLLERS = {
+    "mpv": lambda: mpv_controller,
+    "mpc-hc": lambda: mpc_hc_controller,
+    "mpc-be": lambda: mpc_be_controller,
+    "kodi": lambda: kodi_controller,
+    "jellyfin": lambda: jellyfin_controller,
+    "emby": lambda: emby_controller,
+}
+
+
+def _dispatch_track_switch(player_id, method_name):
+
+    controller_factory = _TRACK_SWITCH_CONTROLLERS.get(player_id)
+
+    if controller_factory is None:
+        response = jsonify(
+            {
+                "error": (
+                    "Switching tracks on this player isn't supported yet."
+                )
+            }
+        )
+        response.status_code = 404
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    payload = request.get_json(silent=True) or {}
+
+    if "index" not in payload:
+        response = jsonify({"error": "index is required."})
+        response.status_code = 400
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    controller = controller_factory()
+    ok = bool(
+        getattr(controller, method_name)(payload.get("index"))
+    )
+
+    response = jsonify({"ok": ok})
+    response.status_code = 200 if ok else 409
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/api/mobile/players/<player_id>/audio-track")
+def mobile_api_player_audio_track_route(player_id):
+
+    _require_mobile_api_token()
+
+    return _dispatch_track_switch(player_id, "set_audio_track")
+
+
+@home.post("/api/mobile/players/<player_id>/subtitle-track")
+def mobile_api_player_subtitle_track_route(player_id):
+
+    _require_mobile_api_token()
+
+    return _dispatch_track_switch(player_id, "set_subtitle_track")
+
+
 @home.post("/api/mobile/push/register")
 def mobile_api_push_register_route():
 
@@ -3882,27 +4025,34 @@ def mobile_api_push_register_route():
     return response
 
 
+_MOBILE_NOTIFICATION_KEYS = {
+    "receiver_disconnect": (
+        SecureSettingsStore.MOBILE_NOTIFY_RECEIVER_DISCONNECT
+    ),
+    "session_recap": SecureSettingsStore.MOBILE_NOTIFY_SESSION_RECAP,
+    "cinema_mismatch": (
+        SecureSettingsStore.MOBILE_NOTIFY_CINEMA_MISMATCH
+    ),
+    "service_unhealthy": (
+        SecureSettingsStore.MOBILE_NOTIFY_SERVICE_UNHEALTHY
+    ),
+}
+
+
+def _mobile_notification_settings():
+
+    return {
+        name: secure_settings_store.get(key) != "off"
+        for name, key in _MOBILE_NOTIFICATION_KEYS.items()
+    }
+
+
 @home.get("/api/mobile/settings/notifications")
 def mobile_api_notification_settings_route():
 
     _require_mobile_api_token()
 
-    response = jsonify(
-        {
-            "receiver_disconnect": (
-                secure_settings_store.get(
-                    SecureSettingsStore.MOBILE_NOTIFY_RECEIVER_DISCONNECT
-                )
-                != "off"
-            ),
-            "session_recap": (
-                secure_settings_store.get(
-                    SecureSettingsStore.MOBILE_NOTIFY_SESSION_RECAP
-                )
-                != "off"
-            ),
-        }
-    )
+    response = jsonify(_mobile_notification_settings())
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 
@@ -3915,39 +4065,18 @@ def mobile_api_update_notification_settings_route():
     payload = request.get_json(silent=True) or {}
 
     try:
-        if "receiver_disconnect" in payload:
-            secure_settings_store.set(
-                SecureSettingsStore.MOBILE_NOTIFY_RECEIVER_DISCONNECT,
-                "on" if payload.get("receiver_disconnect") else "off",
-            )
-
-        if "session_recap" in payload:
-            secure_settings_store.set(
-                SecureSettingsStore.MOBILE_NOTIFY_SESSION_RECAP,
-                "on" if payload.get("session_recap") else "off",
-            )
+        for name, key in _MOBILE_NOTIFICATION_KEYS.items():
+            if name in payload:
+                secure_settings_store.set(
+                    key, "on" if payload.get(name) else "off"
+                )
     except SecureSettingsError as error:
         response = jsonify({"error": str(error)})
         response.status_code = 400
         response.headers["Cache-Control"] = "no-store, max-age=0"
         return response
 
-    response = jsonify(
-        {
-            "receiver_disconnect": (
-                secure_settings_store.get(
-                    SecureSettingsStore.MOBILE_NOTIFY_RECEIVER_DISCONNECT
-                )
-                != "off"
-            ),
-            "session_recap": (
-                secure_settings_store.get(
-                    SecureSettingsStore.MOBILE_NOTIFY_SESSION_RECAP
-                )
-                != "off"
-            ),
-        }
-    )
+    response = jsonify(_mobile_notification_settings())
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 

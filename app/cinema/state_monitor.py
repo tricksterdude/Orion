@@ -547,6 +547,58 @@ class CinemaStateMonitor:
             # cinema-state observation this method is called from.
             pass
 
+    _MISMATCH_COMPONENT_LABELS = {
+        "display": "The display",
+        "audio": "Audio",
+        "receiver": "The receiver",
+        "television": "The television",
+    }
+
+    def _notify_if_cinema_mismatch(self, previous_components, new_components):
+
+        # Same discipline as _notify_if_receiver_disconnected: only a
+        # component newly going wrong is worth a notification - not one
+        # that was already reporting mismatch on the previous poll too,
+        # which would otherwise fire again every few seconds for as
+        # long as it stays uncorrected.
+        newly_mismatched = [
+            self._MISMATCH_COMPONENT_LABELS.get(name, name)
+            for name, component in new_components.items()
+            if (
+                component.get("status") == "mismatch"
+                and previous_components.get(name, {}).get("status")
+                != "mismatch"
+            )
+        ]
+
+        if not newly_mismatched:
+            return
+
+        try:
+            fcm_token = self.secure_settings.get(
+                SecureSettingsStore.MOBILE_PUSH_TOKEN
+            )
+
+            if not fcm_token:
+                return
+
+            if (
+                self.secure_settings.get(
+                    SecureSettingsStore.MOBILE_NOTIFY_CINEMA_MISMATCH
+                )
+                == "off"
+            ):
+                return
+
+            self.push_notifier.send(
+                fcm_token,
+                "StreamGaffer",
+                f"{', '.join(newly_mismatched)} didn't switch as "
+                "expected during playback.",
+            )
+        except Exception:
+            pass
+
     def _healing_summary(self):
 
         if not self._healing_active:
@@ -825,6 +877,7 @@ class CinemaStateMonitor:
             previous_receiver_status = self._state["components"].get(
                 "receiver", {}
             ).get("status")
+            previous_components = dict(self._state["components"])
             intent = {
                 **self._intent,
                 "display": (
@@ -860,6 +913,7 @@ class CinemaStateMonitor:
             previous_receiver_status,
             components["receiver"]["status"],
         )
+        self._notify_if_cinema_mismatch(previous_components, components)
         mismatches = sum(
             component["status"] == "mismatch"
             for component in components.values()

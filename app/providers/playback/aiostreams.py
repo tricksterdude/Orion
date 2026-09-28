@@ -304,6 +304,13 @@ class AIOStreamsPlaybackProvider(PlaybackProvider):
                     )
 
                 request = PlaybackRequest(
+                    # AIOStreams' own detection never carries a real
+                    # title either, only technical file/stream
+                    # metadata - same gap Nuvio's provider had, same
+                    # fix: fall back to the filename, which
+                    # attach_metadata() already cleans up into
+                    # something readable whenever title == filename.
+                    title=technical["filename"],
                     filename=technical["filename"],
                     resolution=resolution,
                     fps=technical["fps"],

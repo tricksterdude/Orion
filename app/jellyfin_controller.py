@@ -257,11 +257,30 @@ class JellyfinController:
         except ValueError:
             return None
 
+    def _post(self, path, body):
+
+        base_url = self._base_url()
+
+        if not base_url or not is_local_network_url(base_url):
+            return False
+
+        try:
+            response = self.session.post(
+                f"{base_url}{path}",
+                headers={"Authorization": self._auth_header()},
+                json=body,
+                timeout=self.REQUEST_TIMEOUT,
+            )
+        except Exception:
+            return False
+
+        return response.status_code in (200, 204)
+
     def is_reachable(self):
 
         return self._get("/Sessions") is not None
 
-    def now_playing(self):
+    def _local_session(self):
 
         sessions = self._get("/Sessions")
 
@@ -277,3 +296,83 @@ class JellyfinController:
                 return session
 
         return None
+
+    def now_playing(self):
+
+        return self._local_session()
+
+    @staticmethod
+    def _stream_index(session, stream_type, position):
+
+        # Jellyfin numbers every stream in a file - video, every audio
+        # track, every subtitle track - in one shared MediaStreams list,
+        # not separately per type. Confirmed live (2026-09-28): a real
+        # file's subtitle tracks sat at indexes 4/5/6, not 1/2/3, so
+        # "the 1st/2nd/3rd track of this type" (the convention every
+        # other player here already uses) has to be translated into
+        # Jellyfin's own combined index rather than sent as-is.
+        item = session.get("NowPlayingItem") or {}
+        streams = [
+            stream
+            for stream in (item.get("MediaStreams") or [])
+            if (
+                isinstance(stream, dict)
+                and stream.get("Type") == stream_type
+            )
+        ]
+
+        if position < 1 or position > len(streams):
+            return None
+
+        return streams[position - 1].get("Index")
+
+    def _send_track_command(self, name, stream_type, position):
+
+        try:
+            position = int(position)
+        except (TypeError, ValueError):
+            return False
+
+        session = self._local_session()
+
+        if session is None:
+            return False
+
+        session_id = session.get("Id")
+
+        if not session_id:
+            return False
+
+        if position == -1:
+            stream_index = -1
+        else:
+            stream_index = self._stream_index(
+                session, stream_type, position
+            )
+
+            if stream_index is None:
+                return False
+
+        # GeneralCommand.Arguments is a Dictionary<string, string> on
+        # Jellyfin's own side (confirmed in its server source) - the
+        # index has to travel as a string, not a JSON number.
+        return self._post(
+            f"/Sessions/{session_id}/Command",
+            {"Name": name, "Arguments": {"Index": str(stream_index)}},
+        )
+
+    def set_audio_track(self, index):
+
+        return self._send_track_command(
+            "SetAudioStreamIndex", "Audio", index
+        )
+
+    def set_subtitle_track(self, index):
+
+        # -1 (this codebase's "off" convention) passes straight through
+        # untranslated - Jellyfin's own subtitle stream index already
+        # uses -1 the same way. Any other position is translated like
+        # audio above.
+        return self._send_track_command(
+            "SetSubtitleStreamIndex", "Subtitle", index
+        )

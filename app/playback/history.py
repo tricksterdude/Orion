@@ -510,9 +510,30 @@ class PlaybackHistory:
             # left exactly as reported; friendly_media_title() always
             # re-cases its result, which would otherwise mangle an
             # already-good title's capitalisation.
+            #
+            # mpv itself never hands back the filename verbatim here - its
+            # own media-title property strips the extension whenever a
+            # file has no embedded title tag (confirmed live, 2026-09-28:
+            # a real session showed title without ".mkv" and filename
+            # with it, for the exact same file), so the filename's own
+            # extension-stripped stem is checked too, not just an exact
+            # byte match.
+            #
+            # MPC-HC's own request never matches either byte-for-byte
+            # form: its title is the bare file name MPC-HC itself
+            # reports ("Film.mkv"), while filename is the full path
+            # ("C:\Media\Film.mkv") - confirmed live, 2026-09-28, "all
+            # files" through MPC-HC showing raw/uncleaned. The path's
+            # own bare name is checked too, so a title that's really
+            # just "the file name, however that provider happened to
+            # report it" is always recognised.
             filename = getattr(request, "filename", None)
 
-            if title and filename and title == filename:
+            if title and filename and (
+                title == filename
+                or title == Path(filename).stem
+                or title == Path(filename).name
+            ):
                 title = friendly_media_title(filename) or title
 
             # Only Atmos/DTS:X tracks are "immersive" - a plain track

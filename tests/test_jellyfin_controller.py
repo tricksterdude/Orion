@@ -111,11 +111,15 @@ class FakeResponse:
 
 class FakeSession:
 
-    def __init__(self, response=None, error=None):
+    def __init__(
+        self, response=None, error=None, post_response=None
+    ):
 
         self.response = response
         self.error = error
+        self.post_response = post_response
         self.calls = []
+        self.post_calls = []
 
     def get(self, url, headers=None, timeout=None):
 
@@ -127,6 +131,22 @@ class FakeSession:
             raise self.error
 
         return self.response
+
+    def post(self, url, headers=None, json=None, timeout=None):
+
+        self.post_calls.append(
+            {
+                "url": url,
+                "headers": headers,
+                "json": json,
+                "timeout": timeout,
+            }
+        )
+
+        if self.error is not None:
+            raise self.error
+
+        return self.post_response
 
 
 KEY = "0123456789abcdef0123456789abcdef"
@@ -464,6 +484,127 @@ assert unauthorized_controller.is_reachable() is False
 print(
     "✓ A network error or bad response is treated as unreachable, "
     "never raised"
+)
+
+MEDIA_STREAMS = [
+    {"Index": 0, "Type": "Video"},
+    {"Index": 1, "Type": "Audio"},
+    {"Index": 2, "Type": "Audio"},
+    {"Index": 3, "Type": "Audio"},
+    {"Index": 4, "Type": "Subtitle"},
+    {"Index": 5, "Type": "Subtitle"},
+    {"Index": 6, "Type": "Subtitle"},
+]
+
+track_session = FakeSession(
+    response=FakeResponse(
+        200,
+        [
+            {
+                "Id": "session-abc123",
+                "Client": "Jellyfin Web",
+                "DeviceName": "Chrome",
+                "RemoteEndPoint": "127.0.0.1",
+                "NowPlayingItem": {
+                    "Name": "A Movie",
+                    "MediaStreams": MEDIA_STREAMS,
+                },
+            },
+        ],
+    ),
+    post_response=FakeResponse(204),
+)
+track_controller = JellyfinController(
+    configuration=FakeConfiguration(host="192.168.1.50:8096"),
+    secure_settings=FakeSecureSettings(key=KEY),
+    session=track_session,
+    hostname=lambda: "HTPC",
+)
+
+assert track_controller.set_audio_track(2) is True
+assert track_session.post_calls[0]["url"] == (
+    "http://192.168.1.50:8096/Sessions/session-abc123/Command"
+)
+assert track_session.post_calls[0]["json"] == {
+    "Name": "SetAudioStreamIndex",
+    "Arguments": {"Index": "2"},
+}
+
+print(
+    "✓ set_audio_track()/set_subtitle_track() find this PC's own "
+    "session, the same lookup now_playing() already uses, then send "
+    "Jellyfin's own real Sessions/{id}/Command with the index as a "
+    "string - Jellyfin's Arguments dictionary is string-only on its "
+    "own side"
+)
+
+# Confirmed live (2026-09-28): Jellyfin numbers every stream in a file
+# together (video, then every audio track, then every subtitle track),
+# not separately per type - a real file's 1st subtitle track sat at
+# combined index 4, not 1. "The 1st subtitle track" (the same 1-based
+# convention every other player here uses) must be translated into
+# that real combined index, not sent through as-is.
+assert track_controller.set_subtitle_track(1) is True
+assert track_session.post_calls[1]["json"] == {
+    "Name": "SetSubtitleStreamIndex",
+    "Arguments": {"Index": "4"},
+}
+
+assert track_controller.set_subtitle_track(-1) is True
+assert track_session.post_calls[2]["json"] == {
+    "Name": "SetSubtitleStreamIndex",
+    "Arguments": {"Index": "-1"},
+}
+
+print(
+    "✓ Subtitle position 1 is translated into Jellyfin's own combined "
+    "MediaStreams index (4, after 3 audio tracks) rather than sent "
+    "straight through, confirmed live against a real session where "
+    "sending 1 unchanged silently selected an audio track instead - "
+    "-1 (subtitles off) still passes through untranslated"
+)
+
+out_of_range_track_controller = JellyfinController(
+    configuration=FakeConfiguration(host="192.168.1.50:8096"),
+    secure_settings=FakeSecureSettings(key=KEY),
+    session=FakeSession(
+        response=FakeResponse(
+            200,
+            [
+                {
+                    "Id": "session-abc123",
+                    "DeviceName": "Chrome",
+                    "RemoteEndPoint": "127.0.0.1",
+                    "NowPlayingItem": {
+                        "Name": "A Movie",
+                        "MediaStreams": MEDIA_STREAMS,
+                    },
+                },
+            ],
+        ),
+        post_response=FakeResponse(204),
+    ),
+    hostname=lambda: "HTPC",
+)
+
+assert out_of_range_track_controller.set_subtitle_track(9) is False
+
+print(
+    "✓ A track position beyond what the file actually has is refused, "
+    "never sent as a guess"
+)
+
+no_session_track_controller = JellyfinController(
+    configuration=FakeConfiguration(host="192.168.1.50:8096"),
+    secure_settings=FakeSecureSettings(key=KEY),
+    session=FakeSession(response=FakeResponse(200, [])),
+)
+assert no_session_track_controller.set_audio_track(0) is False
+assert no_session_track_controller.set_subtitle_track(0) is False
+
+print(
+    "✓ Track switching with no identifiable local session is refused, "
+    "never attempted against someone else's session"
 )
 
 print()

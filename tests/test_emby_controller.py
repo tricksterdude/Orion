@@ -123,12 +123,20 @@ class FakeResponse:
 
 class FakeSession:
 
-    def __init__(self, response=None, error=None, by_path=None):
+    def __init__(
+        self,
+        response=None,
+        error=None,
+        by_path=None,
+        post_response=None,
+    ):
 
         self.response = response
         self.error = error
         self.by_path = by_path or {}
+        self.post_response = post_response
         self.calls = []
+        self.post_calls = []
 
     def get(self, url, headers=None, timeout=None):
 
@@ -144,6 +152,22 @@ class FakeSession:
                 return response
 
         return self.response
+
+    def post(self, url, headers=None, json=None, timeout=None):
+
+        self.post_calls.append(
+            {
+                "url": url,
+                "headers": headers,
+                "json": json,
+                "timeout": timeout,
+            }
+        )
+
+        if self.error is not None:
+            raise self.error
+
+        return self.post_response
 
 
 KEY = "0123456789abcdef0123456789abcdef"
@@ -461,6 +485,101 @@ not_a_list = make(
 assert not_a_list.now_playing() is None
 
 print("✓ A network error or bad reply is 'unreachable', never raised")
+
+# ---- Track switching -------------------------------------------------
+
+MEDIA_STREAMS = [
+    {"Index": 0, "Type": "Video"},
+    {"Index": 1, "Type": "Audio"},
+    {"Index": 2, "Type": "Audio"},
+    {"Index": 3, "Type": "Audio"},
+    {"Index": 4, "Type": "Subtitle"},
+    {"Index": 5, "Type": "Subtitle"},
+    {"Index": 6, "Type": "Subtitle"},
+]
+
+local_session = playing(
+    "A Movie",
+    Id="sess-1",
+    DeviceName="htpc",
+    RemoteEndPoint="127.0.0.1",
+)
+local_session["NowPlayingItem"]["MediaStreams"] = MEDIA_STREAMS
+
+track_session = FakeSession(
+    response=FakeResponse(200, [local_session]),
+    post_response=FakeResponse(204),
+)
+track_controller = make(session=track_session)
+
+assert track_controller.set_audio_track(2) is True
+assert track_session.post_calls[0]["url"] == (
+    "http://192.168.1.50:8097/Sessions/sess-1/Command"
+)
+assert track_session.post_calls[0]["json"] == {
+    "Name": "SetAudioStreamIndex",
+    "Arguments": {"Index": "2"},
+}
+assert track_session.post_calls[0]["headers"] == {"X-Emby-Token": KEY}
+
+print(
+    "✓ set_audio_track() posts Jellyfin's own GeneralCommand shape "
+    "(command name in the body, Index as a string) - Emby's own "
+    "published docs describe a URL-path command with Index as a real "
+    "number instead, but confirmed live (2026-09-28) that this server "
+    "version silently accepts that request and does nothing with it; "
+    "GeneralCommand is what actually moves PlayState.AudioStreamIndex"
+)
+
+# Emby shares Jellyfin's own combined MediaStreams numbering (video,
+# then every audio track, then every subtitle track, all in one list) -
+# "the 1st subtitle track" has to be translated into that combined
+# index (4, after 3 audio tracks), confirmed live for both servers.
+assert track_controller.set_subtitle_track(1) is True
+assert track_session.post_calls[1]["json"] == {
+    "Name": "SetSubtitleStreamIndex",
+    "Arguments": {"Index": "4"},
+}
+
+assert track_controller.set_subtitle_track(-1) is True
+assert track_session.post_calls[2]["json"] == {
+    "Name": "SetSubtitleStreamIndex",
+    "Arguments": {"Index": "-1"},
+}
+
+print(
+    "✓ set_subtitle_track() translates a track position into Emby's "
+    "own combined MediaStreams index the same way, and still passes "
+    "-1 (subtitles off) through untranslated - confirmed live that -1 "
+    "turns subtitles off natively, same as Jellyfin"
+)
+
+assert track_controller.set_subtitle_track(9) is False
+
+print(
+    "✓ A track position beyond what the file actually has is refused, "
+    "never sent as a guess"
+)
+
+no_session_controller = make(
+    session=FakeSession(response=FakeResponse(200, []))
+)
+assert no_session_controller.set_audio_track(1) is False
+
+print(
+    "✓ Track switching with no local session found is reported as "
+    "false, not a crash"
+)
+
+unreachable_track_controller = make(
+    session=FakeSession(error=OSError("offline"))
+)
+assert unreachable_track_controller.set_audio_track(1) is False
+assert unreachable_track_controller.set_subtitle_track(1) is False
+
+print(
+    "✓ Track switching while Emby is unreachable is reported as false"
+)
 
 # ---- Stream lookup ---------------------------------------------------
 

@@ -300,7 +300,26 @@ class EmbyController:
 
         return self._get(f"/Users/{user_id}/Items/{item_id}")
 
-    def now_playing(self):
+    def _post(self, path, body):
+
+        base_url = self._base_url()
+
+        if not base_url or not is_local_network_url(base_url):
+            return False
+
+        try:
+            response = self.session.post(
+                f"{base_url}{path}",
+                headers=self._headers(),
+                json=body,
+                timeout=self.REQUEST_TIMEOUT,
+            )
+        except Exception:
+            return False
+
+        return response.status_code in (200, 204)
+
+    def _local_session(self):
 
         sessions = self._get("/Sessions")
 
@@ -316,3 +335,89 @@ class EmbyController:
                 return session
 
         return None
+
+    def now_playing(self):
+
+        return self._local_session()
+
+    @staticmethod
+    def _stream_index(session, stream_type, position):
+
+        # Emby shares Jellyfin's own data model here: every stream in a
+        # file - video, every audio track, every subtitle track - is
+        # numbered together in one combined MediaStreams list, not
+        # separately per type (confirmed live for Jellyfin, 2026-09-28;
+        # Emby's own Item/MediaStreams shape is documented identically,
+        # not yet separately confirmed live). "The 1st/2nd/3rd track of
+        # this type" (the convention every other player here uses) is
+        # translated into that combined index rather than sent as-is.
+        item = session.get("NowPlayingItem") or {}
+        streams = [
+            stream
+            for stream in (item.get("MediaStreams") or [])
+            if (
+                isinstance(stream, dict)
+                and stream.get("Type") == stream_type
+            )
+        ]
+
+        if position < 1 or position > len(streams):
+            return None
+
+        return streams[position - 1].get("Index")
+
+    def _send_track_command(self, name, stream_type, position):
+
+        try:
+            position = int(position)
+        except (TypeError, ValueError):
+            return False
+
+        session = self._local_session()
+
+        if session is None:
+            return False
+
+        session_id = session.get("Id")
+
+        if not session_id:
+            return False
+
+        if position == -1:
+            stream_index = -1
+        else:
+            stream_index = self._stream_index(
+                session, stream_type, position
+            )
+
+            if stream_index is None:
+                return False
+
+        # Emby's own published docs (dev.emby.media/doc/restapi/
+        # Remote-Control.html) describe a URL-path command with Index as
+        # a real JSON number - confirmed live (2026-09-28) that this
+        # server version silently accepts that request (200/204) and
+        # does nothing with it. Jellyfin's own GeneralCommand shape
+        # (command name in the body, Index as a string) is what this
+        # server actually applies, confirmed live by watching
+        # PlayState.AudioStreamIndex genuinely change.
+        return self._post(
+            f"/Sessions/{session_id}/Command",
+            {"Name": name, "Arguments": {"Index": str(stream_index)}},
+        )
+
+    def set_audio_track(self, index):
+
+        return self._send_track_command(
+            "SetAudioStreamIndex", "Audio", index
+        )
+
+    def set_subtitle_track(self, index):
+
+        # -1 (this codebase's "off" convention) passes straight through
+        # untranslated - Emby's own docs confirm -1 turns subtitles off
+        # the same way. Any other position is translated like audio
+        # above.
+        return self._send_track_command(
+            "SetSubtitleStreamIndex", "Subtitle", index
+        )

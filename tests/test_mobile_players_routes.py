@@ -26,6 +26,16 @@ class Player:
         self.launches = 0
         self.close_ok = close_ok
         self.closes = 0
+        self.audio_calls = []
+        self.subtitle_calls = []
+
+    def set_audio_track(self, index):
+        self.audio_calls.append(index)
+        return True
+
+    def set_subtitle_track(self, index):
+        self.subtitle_calls.append(index)
+        return True
 
     def status(self):
         return {
@@ -56,6 +66,24 @@ class Player:
                 else f"StreamGaffer could not close {self.name}."
             ),
         }
+
+
+class TrackPlayer:
+
+    def __init__(self, name, audio_ok=True, subtitle_ok=True):
+        self.name = name
+        self.audio_ok = audio_ok
+        self.subtitle_ok = subtitle_ok
+        self.audio_calls = []
+        self.subtitle_calls = []
+
+    def set_audio_track(self, index):
+        self.audio_calls.append(index)
+        return self.audio_ok
+
+    def set_subtitle_track(self, index):
+        self.subtitle_calls.append(index)
+        return self.subtitle_ok
 
 
 class FakeSecureSettingsStore:
@@ -94,6 +122,10 @@ original_stremio = routes.stremio_controller
 original_nuvio = routes.nuvio_controller
 original_mpc_hc = routes.mpc_hc_controller
 original_mpc_be = routes.mpc_be_controller
+original_mpv = routes.mpv_controller
+original_kodi = routes.kodi_controller
+original_jellyfin = routes.jellyfin_controller
+original_emby = routes.emby_controller
 original_receiver = routes.receiver_coordinator
 original_snapshot = routes.setup_profile_manager.snapshot
 original_store = routes.secure_settings_store
@@ -102,11 +134,19 @@ stremio = Player("Stremio")
 nuvio = Player("Nuvio")
 mpc_hc = Player("MPC-HC")
 mpc_be = Player("MPC-BE", ok=False)
+mpv = TrackPlayer("mpv")
+kodi = TrackPlayer("Kodi")
+jellyfin = TrackPlayer("Jellyfin")
+emby = TrackPlayer("Emby", audio_ok=False)
 
 routes.stremio_controller = stremio
 routes.nuvio_controller = nuvio
 routes.mpc_hc_controller = mpc_hc
 routes.mpc_be_controller = mpc_be
+routes.mpv_controller = mpv
+routes.kodi_controller = kodi
+routes.jellyfin_controller = jellyfin
+routes.emby_controller = emby
 routes.receiver_coordinator = type(
     "R", (), {"begin": lambda self: {"status": "observe"}}
 )()
@@ -270,12 +310,101 @@ try:
         "its own separate live test"
     )
 
+    # --- Track switching ---
+
+    no_token_track = client.post("/api/mobile/players/mpv/audio-track")
+    assert no_token_track.status_code == 403
+    assert mpv.audio_calls == []
+
+    print("✓ Missing bearer token is refused for track switching too")
+
+    response = client.post(
+        "/api/mobile/players/mpv/audio-track",
+        headers=AUTH,
+        json={"index": 2},
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["ok"] is True
+    assert mpv.audio_calls == [2]
+
+    response = client.post(
+        "/api/mobile/players/kodi/subtitle-track",
+        headers=AUTH,
+        json={"index": -1},
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["ok"] is True
+    assert kodi.subtitle_calls == [-1]
+
+    response = client.post(
+        "/api/mobile/players/jellyfin/audio-track",
+        headers=AUTH,
+        json={"index": 1},
+    )
+
+    assert response.status_code == 200
+    assert jellyfin.audio_calls == [1]
+
+    print(
+        "✓ mpv, Kodi and Jellyfin all switch tracks through the same "
+        "player-scoped route, dispatched to each one's own controller"
+    )
+
+    response = client.post(
+        "/api/mobile/players/emby/audio-track",
+        headers=AUTH,
+        json={"index": 3},
+    )
+
+    assert response.status_code == 409
+    assert response.get_json()["ok"] is False
+
+    print(
+        "✓ A track switch the player itself refused reports 409 with "
+        "ok=false, not a false-positive 200"
+    )
+
+    response = client.post(
+        "/api/mobile/players/mpv/audio-track",
+        headers=AUTH,
+        json={},
+    )
+
+    assert response.status_code == 400
+    assert "index is required" in response.get_json()["error"]
+    assert mpv.audio_calls == [2]
+
+    print(
+        "✓ A missing index is refused with a 400 before touching any "
+        "controller, not silently defaulted"
+    )
+
+    response = client.post(
+        "/api/mobile/players/plex/audio-track",
+        headers=AUTH,
+        json={"index": 0},
+    )
+
+    assert response.status_code == 404
+    assert "isn't supported" in response.get_json()["error"]
+
+    print(
+        "✓ A player not on the track-switch allow-list (Plex has no "
+        "track-switch API at all) is refused with a clear error"
+    )
+
 finally:
 
     routes.stremio_controller = original_stremio
     routes.nuvio_controller = original_nuvio
     routes.mpc_hc_controller = original_mpc_hc
     routes.mpc_be_controller = original_mpc_be
+    routes.mpv_controller = original_mpv
+    routes.kodi_controller = original_kodi
+    routes.jellyfin_controller = original_jellyfin
+    routes.emby_controller = original_emby
     routes.receiver_coordinator = original_receiver
     routes.setup_profile_manager.snapshot = original_snapshot
     routes.secure_settings_store = original_store

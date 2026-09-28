@@ -24,13 +24,34 @@ BRIDGE_PIPE = r"\\.\pipe\streamgaffer-mpv-bridge"
 HELPER_EXECUTABLE_NAME = "mpv_elevation_helper.exe"
 
 # Any process that talks to the bridge - including a compromised
-# Medium-integrity one - can only ever ask one of these two read-only
-# questions. Neither the command mpv runs nor the pipe it's asked about
-# ever comes from the caller: both are read from local_configuration by
+# Medium-integrity one - can only ever ask for one of these fixed
+# operations, never a caller-supplied command. "close" and the two
+# set_*_track ops are the non-read-only entries: the worst any of them
+# lets a caller do is quit mpv or switch its current track, always the
+# same single hardcoded IPC command shape every time - "close" never
+# takes a parameter at all, and the two track ops only ever accept a
+# plain integer index, validated (via int()) on both sides before it
+# ever reaches mpv. There is no op that lets a caller choose the mpv
+# property being set or the command being run - only StreamGaffer's own
+# code decides that, the same as every op here. Neither the pipe being
+# asked about nor which property a track op targets ever comes from
+# the caller: the pipe is read from local_configuration by
 # MpvController itself, the same source the unelevated detection path
 # already trusts. This is what keeps the elevated helper from being a
 # generic "run anything as admin" bridge.
-WHITELISTED_OPS = frozenset({"is_reachable", "now_playing"})
+WHITELISTED_OPS = frozenset(
+    {
+        "is_reachable",
+        "now_playing",
+        "close",
+        "set_audio_track",
+        "set_subtitle_track",
+    }
+)
+
+# Ops that carry a plain integer parameter (the track index) - every
+# other whitelisted op ignores whatever is sent as a parameter.
+_PARAMETERISED_OPS = frozenset({"set_audio_track", "set_subtitle_track"})
 
 ERROR_CANCELLED = 1223
 
@@ -143,14 +164,25 @@ class ElevatedMpvBridge:
         self._helper = None
         self._lock = threading.Lock()
 
-    def request(self, op):
+    def request(self, op, param=None):
 
         if not _is_whitelisted_op(op):
             raise ValueError(
                 f"Unsupported elevated mpv operation: {op!r}"
             )
 
-        response = self._send(op)
+        if op in _PARAMETERISED_OPS:
+            try:
+                param = int(param)
+            except (TypeError, ValueError):
+                raise ValueError(
+                    f"{op} needs a plain integer track index, "
+                    f"got {param!r}"
+                )
+        else:
+            param = None
+
+        response = self._send(op, param)
 
         if response is _BUSY:
             return None
@@ -170,7 +202,7 @@ class ElevatedMpvBridge:
             if helper is None or not helper.is_alive():
                 return None
 
-            response = self._send(op)
+            response = self._send(op, param)
 
             if response is _BUSY:
                 return None
@@ -180,7 +212,7 @@ class ElevatedMpvBridge:
 
         return None
 
-    def _send(self, op):
+    def _send(self, op, param=None):
 
         helper = self._helper
 
@@ -190,7 +222,9 @@ class ElevatedMpvBridge:
             return _NO_RESPONSE
 
         try:
-            payload = self.transact(self.pipe_name, op, helper.pid)
+            payload = self.transact(
+                self.pipe_name, op, helper.pid, param
+            )
         except PipeBusyError:
             return _BUSY
         except (PipeIpcError, UnicodeError, json.JSONDecodeError):
@@ -273,7 +307,7 @@ class NoFurtherElevation:
     """
 
     @staticmethod
-    def request(op):
+    def request(op, param=None):
 
         return None
 
@@ -285,7 +319,7 @@ def _json_line(payload):
     ).encode("utf-8") + b"\n"
 
 
-def _default_transact(pipe_name, op, expected_server_pid):
+def _default_transact(pipe_name, op, expected_server_pid, param=None):
 
     handle = open_pipe(
         pipe_name, busy_timeout=BRIDGE_BUSY_WAIT_SECONDS
@@ -304,7 +338,9 @@ def _default_transact(pipe_name, op, expected_server_pid):
                 f"({expected_server_pid})."
             )
 
-        write_pipe(handle, _json_line({"op": op}))
+        write_pipe(
+            handle, _json_line({"op": op, "param": param})
+        )
         raw = read_line(handle, timeout=BRIDGE_REPLY_TIMEOUT_SECONDS)
     finally:
         close_pipe(handle)
@@ -317,6 +353,9 @@ def _handle_request(raw, controller_factory):
     try:
         payload = json.loads(raw.decode("utf-8"))
         op = payload.get("op") if isinstance(payload, dict) else None
+        param = (
+            payload.get("param") if isinstance(payload, dict) else None
+        )
     except (UnicodeError, json.JSONDecodeError):
         return _json_line({"error": "bad_request"})
 
@@ -328,6 +367,19 @@ def _handle_request(raw, controller_factory):
 
         if op == "is_reachable":
             return _json_line({"data": controller.is_reachable()})
+
+        if op == "close":
+            return _json_line({"data": controller.close()})
+
+        if op == "set_audio_track":
+            return _json_line(
+                {"data": controller.set_audio_track(param)}
+            )
+
+        if op == "set_subtitle_track":
+            return _json_line(
+                {"data": controller.set_subtitle_track(param)}
+            )
 
         return _json_line({"data": controller.now_playing()})
     except Exception as error:

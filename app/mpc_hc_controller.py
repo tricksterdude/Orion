@@ -28,6 +28,21 @@ class MpcHcController:
     PROCESS_NAMES = {"mpc-hc.exe", "mpc-hc64.exe"}
     VERSION_PATTERN = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:\.|$)")
 
+    # MPC-HC's own command IDs (src/mpc-hc/resource.h), sent to its web
+    # interface's /command.html?wm_command=<id> - a raw pass-through to
+    # its normal menu system, not an endpoint of its own for tracks.
+    # Track selection uses the real per-track "id" MPC-HC's own status
+    # feed reports rather than a computed offset - confirmed live
+    # (2026-09-28) that the audio and subtitle submenus don't share a
+    # consistent layout, so no fixed base reliably lines up with every
+    # track. ID_STREAM_SUB_ONOFF (956) is the separate, fixed command
+    # that toggles subtitle display on/off, independent of which track
+    # is selected - ID_SUBTITLES (979) is the top-level Play > Subtitles
+    # menu item itself, not a toggle; confirmed live (2026-09-28) that
+    # 979 hung indefinitely over the web command interface while 956
+    # responded immediately and genuinely toggled subtitles off.
+    SUBTITLES_TOGGLE_COMMAND = 956
+
     def __init__(
         self,
         configuration=None,
@@ -167,6 +182,115 @@ class MpcHcController:
             f"{self._playback_settings()['port']}"
             "/status.json"
         )
+
+    def _command_url(self, wm_command):
+
+        return (
+            "http://127.0.0.1:"
+            f"{self._playback_settings()['port']}"
+            f"/command.html?wm_command={wm_command}"
+        )
+
+    def _send_command(self, wm_command):
+
+        try:
+            response = self.session.get(
+                self._command_url(wm_command),
+                timeout=self.REQUEST_TIMEOUT,
+            )
+        except Exception:
+            return False
+
+        return response.status_code == 200
+
+    @staticmethod
+    def _track_command_id(document, kind, position):
+
+        # MPC-HC's audio and subtitle submenus are NOT always a clean
+        # consecutive block starting at a fixed base id - confirmed
+        # live (2026-09-28) that while audio tracks sat at exactly
+        # base+1/+2/+3, the subtitle submenu had extra items (styling/
+        # forced/no-subtitles entries) before the real language tracks,
+        # putting them at base+6/+7/+8 instead of base+1/+2/+3. Reading
+        # the real wm_command id MPC-HC itself reports for that track,
+        # rather than computing an assumed offset, is correct
+        # regardless of how many other items share that submenu.
+        tracks = (document.get(kind) or {}).get("tracks")
+
+        if (
+            not isinstance(tracks, list)
+            or position < 1
+            or position > len(tracks)
+            or not isinstance(tracks[position - 1], dict)
+        ):
+            return None
+
+        command_id = tracks[position - 1].get("id")
+
+        return command_id if isinstance(command_id, int) else None
+
+    def set_audio_track(self, index):
+
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            return False
+
+        if index < 1:
+            return False
+
+        document = self._read_status()
+
+        if document is None:
+            return False
+
+        command_id = self._track_command_id(document, "audio", index)
+
+        if command_id is None:
+            return False
+
+        return self._send_command(command_id)
+
+    def set_subtitle_track(self, index):
+
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            return False
+
+        document = self._read_status()
+
+        if document is None:
+            return False
+
+        if index < 0:
+            # ID_SUBTITLES toggles display on/off rather than setting
+            # it - sending it while subtitles are already off would
+            # turn them back on, the opposite of what -1 (this
+            # codebase's "disable" convention) means. Only toggle when
+            # they're actually showing right now.
+            active = (document.get("subtitle") or {}).get("active")
+            currently_shown = (
+                isinstance(active, int)
+                and not isinstance(active, bool)
+                and active >= 0
+            )
+
+            return (
+                self._send_command(self.SUBTITLES_TOGGLE_COMMAND)
+                if currently_shown
+                else True
+            )
+
+        if index < 1:
+            return False
+
+        command_id = self._track_command_id(document, "subtitle", index)
+
+        if command_id is None:
+            return False
+
+        return self._send_command(command_id)
 
     @classmethod
     def _valid_status(cls, document):

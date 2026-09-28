@@ -92,9 +92,11 @@ try:
     assert response.get_json() == {
         "receiver_disconnect": True,
         "session_recap": True,
+        "cinema_mismatch": True,
+        "service_unhealthy": True,
     }
 
-    print("✓ Both notification types default to on until explicitly set")
+    print("✓ All four notification types default to on until explicitly set")
 
     # --- Turn one off ---
 
@@ -108,6 +110,8 @@ try:
     assert response.get_json() == {
         "receiver_disconnect": False,
         "session_recap": True,
+        "cinema_mismatch": True,
+        "service_unhealthy": True,
     }
     assert (
         fake_store.values[
@@ -138,6 +142,34 @@ try:
     assert response.get_json()["receiver_disconnect"] is True
 
     print("✓ A preference can be turned back on")
+
+    # --- The two new preference types work the same way ---
+
+    response = client.post(
+        "/api/mobile/settings/notifications",
+        headers=AUTH,
+        json={"cinema_mismatch": False, "service_unhealthy": False},
+    )
+    assert response.status_code == 200
+    assert response.get_json()["cinema_mismatch"] is False
+    assert response.get_json()["service_unhealthy"] is False
+    assert (
+        fake_store.values[
+            SecureSettingsStore.MOBILE_NOTIFY_CINEMA_MISMATCH
+        ]
+        == "off"
+    )
+    assert (
+        fake_store.values[
+            SecureSettingsStore.MOBILE_NOTIFY_SERVICE_UNHEALTHY
+        ]
+        == "off"
+    )
+
+    print(
+        "✓ Cinema-mismatch and service-unhealthy preferences can be "
+        "set independently of the original two"
+    )
 
     # --- Test push: no token registered ---
 

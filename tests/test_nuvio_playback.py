@@ -148,6 +148,8 @@ assert request.content_type == "movie"
 assert request.fps == 23.976
 assert request.resolution == "3840x2160"
 assert request.immersive_audio == "Dolby Atmos"
+assert request.title == "Cinema.Test.mkv"
+assert request.filename == "Cinema.Test.mkv"
 
 print("✓ Exact bridged selection is converted into cinema metadata")
 
@@ -304,8 +306,17 @@ with tempfile.TemporaryDirectory() as tmp:
     assert wait_for(lambda: len(recovered_requests) == 1)
     recovered_request = recovered_requests[0]
     assert recovered_request.filename == "Cinema.Test.mkv"
+    assert recovered_request.title == "Cinema.Test.mkv"
     assert recovered_request.immersive_audio == "Dolby Atmos"
     recovering_provider.stop()
+
+    print(
+        "✓ Nuvio's own detection never has a real title, only "
+        "technical file metadata - the filename is set as the title "
+        "too, so Now Playing (title == filename triggers "
+        "attach_metadata()'s existing filename cleanup) shows "
+        "something instead of nothing"
+    )
 
     print(
         "✓ An already-playing Nuvio session is rejoined from a "
