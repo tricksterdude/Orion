@@ -128,14 +128,24 @@ assert catalog == [
         "name": "Stremio",
         "available": False,
         "can_open": False,
+        "running": False,
     },
     {
         "id": "nuvio",
         "name": "Nuvio",
         "available": True,
         "can_open": True,
+        "running": False,
     },
 ]
+
+nuvio.current_status["running"] = True
+running_catalog = registry.public_catalog()
+assert running_catalog[1]["running"] is True
+
+nuvio.current_status["running"] = False
+
+print("✓ The public catalog reports whether a player is actually running")
 
 print("✓ Homepage and tray receive privacy-safe player capabilities")
 

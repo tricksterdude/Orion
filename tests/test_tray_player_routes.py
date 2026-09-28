@@ -86,19 +86,19 @@ try:
     assert document["players"] == [
         {
             "id": "stremio", "name": "Stremio",
-            "available": True, "can_open": True,
+            "available": True, "can_open": True, "running": False,
         },
         {
             "id": "nuvio", "name": "Nuvio",
-            "available": True, "can_open": True,
+            "available": True, "can_open": True, "running": False,
         },
         {
             "id": "mpc-hc", "name": "MPC-HC",
-            "available": True, "can_open": True,
+            "available": True, "can_open": True, "running": False,
         },
         {
             "id": "mpc-be", "name": "MPC-BE",
-            "available": True, "can_open": True,
+            "available": True, "can_open": True, "running": False,
         },
     ]
 

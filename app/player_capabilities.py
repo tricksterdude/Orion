@@ -202,6 +202,7 @@ class PlayerCapabilityRegistry:
                 "name": player["name"],
                 "available": player["available"],
                 "can_open": player["can_open"],
+                "running": player["running"],
             }
             for player in self.snapshot()
         ]

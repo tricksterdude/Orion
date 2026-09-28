@@ -185,6 +185,7 @@ try:
     }
     assert players_by_id["stremio"]["can_open"] is True
     assert players_by_id["nuvio"]["can_open"] is True
+    assert players_by_id["stremio"]["running"] is False
 
     # A player's launch button is only rendered with its enabled/disabled
     # state from the initial page render - this endpoint is what the
@@ -203,6 +204,23 @@ try:
         assert refreshed_by_id["stremio"]["can_open"] is False
     finally:
         routes.stremio_controller = home_stremio
+
+    # The homepage's own JS swaps a launch button's label to "Running"
+    # using this same running flag - a real player being open must be
+    # distinguishable from merely being installed and idle.
+    original_stremio = routes.stremio_controller
+    routes.stremio_controller = type(
+        "RunningStremio", (), {"status": lambda self: {"state": "ready", "can_launch": True, "running": True}}
+    )()
+    try:
+        running_status = client.get("/players/status")
+        running_by_id = {
+            player["id"]: player
+            for player in running_status.json["player_capabilities"]
+        }
+        assert running_by_id["stremio"]["running"] is True
+    finally:
+        routes.stremio_controller = original_stremio
 
     print("✓ Player launch buttons can refresh their state live, not just on page load")
 

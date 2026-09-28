@@ -702,7 +702,18 @@
                     const form = document.querySelector(`.player-actions form[data-player-id="${player.id}"]`);
                     const button = form && form.querySelector("button");
                     if (!button || button.dataset.submitting === "true") return;
-                    button.disabled = !player.can_open;
+
+                    if (!button.dataset.launchLabel) {
+                        button.dataset.launchLabel = button.textContent;
+                    }
+
+                    if (player.running) {
+                        button.textContent = "Running";
+                        button.disabled = true;
+                    } else {
+                        button.textContent = button.dataset.launchLabel;
+                        button.disabled = !player.can_open;
+                    }
                 });
             };
 
