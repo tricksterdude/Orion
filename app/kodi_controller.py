@@ -254,9 +254,16 @@ class KodiController:
         except (TypeError, ValueError):
             return False
 
+        if index < 1:
+            return False
+
+        # Kodi's own JSON-RPC "stream" index is zero-based, unlike the
+        # 1-based "Nth track" convention every other player here uses -
+        # confirmed live (2026-09-28) that sending position 1 unshifted
+        # landed on the real 2nd track.
         result = self._call(
             "Player.SetAudioStream",
-            {"playerid": playerid, "stream": index},
+            {"playerid": playerid, "stream": index - 1},
         )
 
         return result is not None
@@ -278,7 +285,14 @@ class KodiController:
         # which one is selected, so -1 (the convention every other
         # controller in this codebase uses for "off") maps to Kodi's own
         # "off" rather than a stream index.
-        subtitle = "off" if index < 0 else index
+        if index < 0:
+            subtitle = "off"
+        else:
+            if index < 1:
+                return False
+
+            # Same zero-based shift as set_audio_track() above.
+            subtitle = index - 1
 
         result = self._call(
             "Player.SetSubtitle",

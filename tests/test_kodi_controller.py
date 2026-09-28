@@ -528,12 +528,15 @@ assert audio_track_session.calls[1]["json"]["method"] == (
 )
 assert audio_track_session.calls[1]["json"]["params"] == {
     "playerid": 1,
-    "stream": 2,
+    "stream": 1,
 }
 
 print(
     "✓ set_audio_track() finds the active video player then sends "
-    "Kodi's own real Player.SetAudioStream call"
+    "Kodi's own real Player.SetAudioStream call, shifting the 1-based "
+    "position down by one for Kodi's own zero-based stream index - "
+    "confirmed live (2026-09-28) that sending it unshifted landed on "
+    "the wrong track"
 )
 
 subtitle_track_session = SequencedSession(
@@ -552,13 +555,14 @@ subtitle_track_controller = KodiController(
 assert subtitle_track_controller.set_subtitle_track(1) is True
 assert subtitle_track_session.calls[1]["json"]["params"] == {
     "playerid": 1,
-    "subtitle": 1,
+    "subtitle": 0,
     "enable": True,
 }
 
 print(
     "✓ set_subtitle_track() enables subtitles at the same time as "
-    "selecting one, since Kodi treats them as a separate on/off switch"
+    "selecting one, since Kodi treats them as a separate on/off switch "
+    "- same zero-based shift as set_audio_track()"
 )
 
 disable_subtitle_session = SequencedSession(
