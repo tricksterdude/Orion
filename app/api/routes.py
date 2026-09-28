@@ -3830,6 +3830,24 @@ def mobile_api_checkup_run_route():
     return response
 
 
+@home.post("/api/mobile/checkup/acknowledge")
+def mobile_api_checkup_acknowledge_route():
+
+    _require_mobile_api_token()
+
+    try:
+        acknowledged = cinema_checkup.acknowledge_notes()
+    except CinemaCheckupError as error:
+        response = jsonify({"error": str(error)})
+        response.status_code = 400
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    response = jsonify({"acknowledged": acknowledged})
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 @home.get("/api/mobile/receiver/status")
 def mobile_api_receiver_status_route():
 

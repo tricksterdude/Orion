@@ -44,6 +44,9 @@ class FakeCheckup:
 
         self.calls = []
         self.cached = None
+        self.acknowledge_result = True
+        self.acknowledge_error = None
+        self.acknowledge_calls = 0
 
     def run(self, services=None, playback_active=False):
 
@@ -66,6 +69,15 @@ class FakeCheckup:
     def latest(self):
 
         return self.cached
+
+    def acknowledge_notes(self):
+
+        self.acknowledge_calls += 1
+
+        if self.acknowledge_error is not None:
+            raise self.acknowledge_error
+
+        return self.acknowledge_result
 
 
 class FakeAudioGuidance:
@@ -240,6 +252,69 @@ try:
     print(
         "✓ The status route reads the last saved result without "
         "re-running Cinema Checkup, for a live Home screen tile"
+    )
+
+    no_token_acknowledge = client.post("/api/mobile/checkup/acknowledge")
+
+    assert no_token_acknowledge.status_code == 403
+    assert fake_checkup.acknowledge_calls == 0
+
+    print("✓ Missing bearer token is refused for the acknowledge route too")
+
+    acknowledged_response = client.post(
+        "/api/mobile/checkup/acknowledge",
+        headers={
+            "Authorization": "Bearer a-real-token-value-1234567890ab"
+        },
+    )
+
+    assert acknowledged_response.status_code == 200
+    assert acknowledged_response.get_json() == {"acknowledged": True}
+    assert fake_checkup.acknowledge_calls == 1
+    assert "no-store" in acknowledged_response.headers["Cache-Control"]
+
+    print(
+        "✓ A valid call marks Cinema Checkup's notes as read, same as "
+        "the desktop page's own button"
+    )
+
+    fake_checkup.acknowledge_result = False
+
+    nothing_to_acknowledge = client.post(
+        "/api/mobile/checkup/acknowledge",
+        headers={
+            "Authorization": "Bearer a-real-token-value-1234567890ab"
+        },
+    )
+
+    assert nothing_to_acknowledge.status_code == 200
+    assert nothing_to_acknowledge.get_json() == {"acknowledged": False}
+
+    print(
+        "✓ Acknowledging when there is nothing to acknowledge is not "
+        "treated as an error"
+    )
+
+    fake_checkup.acknowledge_error = CinemaCheckupError(
+        "Run Cinema Checkup before marking notes as read."
+    )
+
+    failed_acknowledge = client.post(
+        "/api/mobile/checkup/acknowledge",
+        headers={
+            "Authorization": "Bearer a-real-token-value-1234567890ab"
+        },
+    )
+
+    assert failed_acknowledge.status_code == 400
+    assert (
+        "before marking notes as read"
+        in failed_acknowledge.get_json()["error"]
+    )
+
+    print(
+        "✓ Acknowledging before Cinema Checkup has ever run is refused "
+        "with a clear error, not a crash"
     )
 
 finally:
