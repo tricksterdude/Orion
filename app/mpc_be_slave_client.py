@@ -43,6 +43,7 @@ CMD_GETAUDIOTRACKS = 0xA0003001
 CMD_GETNOWPLAYING = 0xA0003002
 CMD_GETCURRENTPOSITION = 0xA0003004
 CMD_GETVERSION = 0xA0003006
+CMD_TOGGLEFULLSCREEN = 0xA0004000
 
 WM_COPYDATA = 0x004A
 HWND_MESSAGE = -3
@@ -453,7 +454,6 @@ class MpcBeSlaveSession:
                     str(executable),
                     "/slave",
                     str(int(self._hwnd)),
-                    "/fullscreen",
                 ],
                 creationflags=getattr(
                     subprocess, "CREATE_NO_WINDOW", 0
@@ -473,18 +473,20 @@ class MpcBeSlaveSession:
                 "MPC-BE did not report its handshake in time."
             )
 
+        # Confirmed live (2026-09-28) that MPC-BE's own "/fullscreen"
+        # CLI switch does nothing in slave mode. CMD_TOGGLEFULLSCREEN is
+        # the one lever this WM_COPYDATA channel actually has, so it is
+        # sent right after the handshake - there is no CMD_OPENFILE in
+        # this protocol for a later "file just loaded" moment to hook
+        # instead.
+        self.toggle_fullscreen()
+
         return True
 
-    def _request(self, command_id, response_command_id, param="", timeout=None):
+    def _send(self, command_id, param=""):
 
         if self._hwnd is None or self._mpc_hwnd is None:
-            return None
-
-        event = threading.Event()
-
-        with self._lock:
-            self._events[response_command_id] = event
-            self._responses.pop(response_command_id, None)
+            return False
 
         text = (param or "") + "\x00"
         encoded = text.encode("utf-16-le")
@@ -514,7 +516,20 @@ class MpcBeSlaveSession:
             ctypes.byref(result),
         )
 
-        if not sent:
+        return bool(sent)
+
+    def _request(self, command_id, response_command_id, param="", timeout=None):
+
+        if self._hwnd is None or self._mpc_hwnd is None:
+            return None
+
+        event = threading.Event()
+
+        with self._lock:
+            self._events[response_command_id] = event
+            self._responses.pop(response_command_id, None)
+
+        if not self._send(command_id, param):
             return None
 
         deadline = (
@@ -526,6 +541,14 @@ class MpcBeSlaveSession:
 
         with self._lock:
             return self._responses.get(response_command_id)
+
+    def toggle_fullscreen(self):
+
+        # CMD_TOGGLEFULLSCREEN (mpcapi.h) is fire-and-forget - MPC-BE
+        # sends no reply to it, unlike the CMD_GET* commands above, so
+        # this only confirms the message was delivered, not that the
+        # toggle actually happened.
+        return self._send(CMD_TOGGLEFULLSCREEN)
 
     def selected_audio_track(self, timeout=None):
 

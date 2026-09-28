@@ -255,6 +255,81 @@ with TemporaryDirectory() as temporary_directory:
 
     print("✓ Active metadata endpoint detected")
 
+    not_running_controller = StremioController(
+        probe=FakeProbe(),
+        process_iter=lambda attributes: [],
+        process_launcher=launch,
+        executable=executable,
+        window_activator=activator,
+        audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(),
+        mpv_controller=FakeMpv(),
+    )
+
+    not_running_close = not_running_controller.close()
+
+    assert not_running_close["ok"] is False
+    assert "not running" in not_running_close["message"]
+
+    print("✓ Closing Stremio when it isn't running is refused plainly")
+
+    terminated_ids = []
+    close_audio_keepalive = FakeAudioKeepalive()
+    closeable_controller = StremioController(
+        probe=FakeProbe(),
+        process_iter=(
+            lambda attributes: [running_process]
+        ),
+        process_launcher=launch,
+        executable=executable,
+        window_activator=activator,
+        audio_keepalive=close_audio_keepalive,
+        configuration=FakeConfiguration(),
+        mpv_controller=FakeMpv(),
+        process_terminator=(
+            lambda process_id: terminated_ids.append(process_id)
+            or True
+        ),
+    )
+
+    close_result = closeable_controller.close()
+
+    assert close_result == {
+        "ok": True,
+        "message": "Stremio was closed.",
+    }
+    assert terminated_ids == [654]
+    assert close_audio_keepalive.stops == 1
+
+    print(
+        "✓ Closing a running Stremio terminates its process (and any "
+        "children, such as mpv) and stops the audio keepalive"
+    )
+
+    failed_close_controller = StremioController(
+        probe=FakeProbe(),
+        process_iter=(
+            lambda attributes: [running_process]
+        ),
+        process_launcher=launch,
+        executable=executable,
+        window_activator=activator,
+        audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(),
+        mpv_controller=FakeMpv(),
+        process_terminator=lambda process_id: False,
+    )
+
+    failed_close = failed_close_controller.close()
+
+    assert failed_close["ok"] is False
+    assert "could not close" in failed_close["message"]
+
+    print(
+        "✓ A termination failure is reported plainly, not claimed as "
+        "success"
+    )
+
     class InaccessibleExecutable:
 
         def is_file(self):

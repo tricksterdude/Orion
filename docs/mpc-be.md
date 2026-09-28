@@ -552,3 +552,43 @@ practical note already recorded above: MPC-BE does not enforce
 single-instance, so a second process launches independently rather than
 being refused) and item 6 (elevation/UIPI) remain the only genuinely open
 items, and are edge cases rather than blockers to normal use.
+
+## Fullscreen on launch - 28 September 2026
+
+Stremio, Nuvio, and MPC-HC all launch StreamGaffer-controlled playback in
+fullscreen already (MPC-HC via a plain `/fullscreen` CLI switch on its own
+Popen call). MPC-BE was given the same `/fullscreen` switch on its
+slave-mode launch line first, as the obvious equivalent - confirmed live,
+twice, with a real file actually playing through the normal StreamGaffer
+flow (not just a bare `connect()` with no file loaded), that it does
+nothing in slave mode.
+
+Read MPC-BE's own source directly
+(`Aleksoid1978/MPC-BE`, `src/apps/mplayerc/mpcapi.h`) rather than guessing
+further from the CLI-switch list, and found a second, genuinely real
+host-to-MPC command that had gone unused so far:
+`CMD_TOGGLEFULLSCREEN = 0xA0004000`, alongside the `CMD_GET*` family this
+codebase already sends. Unlike those, it is fire-and-forget - MPC-BE sends
+no `0x5xxxxxxx` reply to it, so `_request()`'s response-event-wait logic
+doesn't fit it; a plain `_send()` helper was factored out of `_request()`
+(same `SendMessageTimeoutW`/`WM_COPYDATA` construction, no
+`threading.Event` wait) and `toggle_fullscreen()` built on top of it.
+
+There is no `CMD_OPENFILE` anywhere in this WM_COPYDATA protocol - the
+slave-mode channel never receives a file path at all; MPC-BE's actual file
+loading happens some other way, outside this channel entirely (this
+channel is a supplementary audio-track/state getter layered on top of the
+primary `variables.html`-based detection, per the design note at the top of
+this document). That means there is no "file just loaded" event inside this
+codebase to hook a toggle to. `toggle_fullscreen()` is instead called once,
+right after `connect()`'s handshake succeeds, and the useless `/fullscreen`
+CLI switch was removed from the slave-mode launch line since it was
+confirmed to do nothing there.
+
+**Not yet live-verified** - this is protocol-logic-tested only (a fake
+`user32.SendMessageTimeoutW` confirms the right command ID goes out over
+WM_COPYDATA once connected, and that a send failure is reported honestly),
+matching this file's established distinction between the parsing/protocol
+layer (unit-testable) and the live Win32 message-loop mechanics (not,
+without a real MPC-BE process). Needs the same live real-file test the
+`/fullscreen` CLI switch was given before this is relied on.

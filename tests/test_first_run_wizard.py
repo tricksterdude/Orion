@@ -179,15 +179,31 @@ class FakeAdapter:
 
 
 class FakeTelevisionManager:
-    def __init__(self, outcome="success"):
+    def __init__(self, outcome="success", requires_code=False):
         self.outcome = outcome
+        self.requires_code = requires_code
         self.pair_calls = 0
+        self.start_pairing_calls = 0
+        self.pending = False
 
     def pair(self):
         self.pair_calls += 1
         if self.outcome == "success":
             return True
         raise TelevisionPairingError("The television did not respond.")
+
+    def pairing_requires_code(self):
+        return self.requires_code
+
+    def start_pairing(self):
+        self.start_pairing_calls += 1
+        if self.outcome == "success":
+            self.pending = True
+            return ("Living Room TV", "aa:bb:cc")
+        raise TelevisionPairingError("The television did not respond.")
+
+    def pairing_pending(self):
+        return self.pending
 
     def configured(self):
         return FakeAdapter()
@@ -316,7 +332,7 @@ try:
     assert "Allow Setup and the dashboard from other devices" in page
     assert 'name="mobile_api_enabled"' in page
     assert "Allow a StreamGaffer mobile app to connect" in page
-    assert "open Operations to scan the app's connection code" in page
+    assert "the next time you open the dashboard" in page
     print("✓ The mobile app gets its own step, not a buried checkbox")
 
     assert 'id="receiver-input"' in page
@@ -471,6 +487,57 @@ try:
     assert "The television did not respond." in failing_page
     assert "Could not reach the receiver." in failing_page
     print("✓ TV pairing and receiver connection failures are shown, not hidden")
+
+    fake_profile_manager._completed = False
+    routes.television_manager = FakeTelevisionManager(requires_code=True)
+    routes.receiver_manager = FakeReceiverManager()
+
+    code_submission = client.post(
+        "/first-run/finish",
+        data={
+            "token": routes.settings_management_token,
+            "television_adapter": "android_tv",
+            "television_host": "192.168.1.60",
+        },
+    )
+    assert code_submission.status_code == 200
+    code_page = code_submission.get_data(as_text=True)
+    assert routes.television_manager.pair_calls == 0
+    assert routes.television_manager.start_pairing_calls == 1
+    assert "Action needed" in code_page
+    assert "Watch Living Room TV" in code_page
+    assert "own screen for a pairing code" in code_page
+    assert "/setup" in code_page
+
+    print(
+        "✓ A television needing a typed code (e.g. Android TV) starts "
+        "pairing instead of the single-call pair() that always fails "
+        "for it, and points at Setup instead of trying to collect the "
+        "code on this same page - since the television's own pairing "
+        "screen can cover up this window if they're the same display"
+    )
+
+    fake_profile_manager._completed = False
+    routes.television_manager = FakeTelevisionManager(
+        outcome="failure", requires_code=True
+    )
+
+    code_failure_submission = client.post(
+        "/first-run/finish",
+        data={
+            "token": routes.settings_management_token,
+            "television_adapter": "android_tv",
+            "television_host": "192.168.1.60",
+        },
+    )
+    code_failure_page = code_failure_submission.get_data(as_text=True)
+    assert "The television did not respond." in code_failure_page
+    assert "Action needed" not in code_failure_page
+
+    print(
+        "✓ A code-requiring television that fails to even start pairing "
+        "is shown as a real failure, not a false 'Action needed'"
+    )
 
     routes.television_manager = FakeTelevisionManager()
     routes.receiver_manager = FakeReceiverManager()

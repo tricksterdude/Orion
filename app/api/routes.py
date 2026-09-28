@@ -109,7 +109,9 @@ from app.televisions.base import (
     TelevisionConfigurationError,
     TelevisionPairingError,
 )
+from app.televisions.lg_webos import LGWebOSTelevision
 from app.televisions.manager import TelevisionManager
+from app.televisions.samsung_tizen import SamsungTizenTelevision
 
 
 RESTART_STOP_DELAY_SECONDS = 0.4
@@ -566,6 +568,7 @@ def _first_run_context(profile, profile_error, result=None):
             spatial_audio_controller.tools.folder_paths()
         ),
         "settings_management_token": settings_management_token,
+        "local_network_address": local_network_address(),
         "result": result,
     }
 
@@ -1384,30 +1387,67 @@ def first_run_finish_route():
     television_result = None
 
     if current["media"]["display"]["television_adapter"] != "none":
-        try:
-            television_manager.pair()
-            paired_adapter = television_manager.configured()
-            paired_adapter_name = (
-                paired_adapter.adapter_name
-                if paired_adapter is not None
-                else "television"
-            )
-            television_result = {
-                "status": "paired",
-                "message": (
-                    f"The {paired_adapter_name} television approved "
-                    "StreamGaffer's read-only monitor. StreamGaffer "
-                    "cannot change its power, input or picture settings."
-                ),
-            }
-        except (
-            TelevisionPairingError,
-            SecureSettingsError,
-        ) as error:
-            television_result = {
-                "status": "failed",
-                "message": str(error),
-            }
+        configured_adapter = television_manager.configured()
+        configured_adapter_name = (
+            configured_adapter.adapter_name
+            if configured_adapter is not None
+            else "television"
+        )
+
+        # Android TV (and anything else needing a typed code) cannot be
+        # paired with a single call the way LG/Samsung can - calling
+        # pair() on one of these always fails immediately, so it never
+        # belongs here. Worse, this television is very often the same
+        # screen the wizard itself is displayed on, and the moment the
+        # television shows its own on-screen pairing code it takes over
+        # that whole screen - the wizard window (and Setup, and anything
+        # else on this PC) becomes invisible for as long as that pairing
+        # request is open. A code box on THIS page would be unreachable
+        # exactly when it's needed, so this only starts the pairing and
+        # points at Setup (which shows the same box, reachable from any
+        # other device) instead of trying to collect the code here.
+        if television_manager.pairing_requires_code():
+            try:
+                name, _mac = television_manager.start_pairing()
+                television_result = {
+                    "status": "pairing_code",
+                    "tv_name": configured_adapter_name,
+                    "message": (
+                        f"Watch {name or 'the television'}'s own screen "
+                        "for a pairing code."
+                    ),
+                }
+            except (
+                TelevisionPairingError,
+                SecureSettingsError,
+            ) as error:
+                television_result = {
+                    "status": "failed",
+                    "tv_name": configured_adapter_name,
+                    "message": str(error),
+                }
+        else:
+            try:
+                television_manager.pair()
+                television_result = {
+                    "status": "paired",
+                    "tv_name": configured_adapter_name,
+                    "message": (
+                        f"The {configured_adapter_name} television "
+                        "approved StreamGaffer's read-only monitor. "
+                        "StreamGaffer cannot change its power, input or "
+                        "picture settings."
+                    ),
+                }
+            except (
+                TelevisionPairingError,
+                SecureSettingsError,
+            ) as error:
+                television_result = {
+                    "status": "failed",
+                    "tv_name": configured_adapter_name,
+                    "message": str(error),
+                }
 
     receiver_result = None
 
@@ -1582,6 +1622,7 @@ def _render_setup_page(
             television_paired=_television_paired(),
             television_pairing_code_pending=(
                 result_status == "pairing_code"
+                or television_manager.pairing_pending()
             ),
             spatial_audio_setup=spatial_audio_controller.status(),
             spatial_audio_tools_folders=(
@@ -3766,6 +3807,50 @@ def mobile_api_player_launch_route(player_id):
     return response
 
 
+@home.post("/api/mobile/players/<player_id>/stop")
+def mobile_api_player_stop_route(player_id):
+
+    _require_mobile_api_token()
+
+    # Deliberately an allow-list, enforced here rather than left to the
+    # client - each player only joins once its own resume-on-hard-kill
+    # behavior has actually been tested live, not assumed to match
+    # another player's. Stremio: streamed debrid content barely
+    # resumes reliably even on a graceful stop (the streaming URL
+    # itself regenerates each session), so a hard kill costs little
+    # real resume state. MPC-HC: confirmed live (2026-09-28) that it
+    # saves its resume position as it goes, so a hard kill doesn't
+    # cost it anything either. MPC-BE and Nuvio each have their own
+    # separate, still-untested resume behavior and stay refused with a
+    # clear error rather than silently doing nothing, so this boundary
+    # can't be bypassed by a client that forgets to check.
+    if player_id == "stremio":
+        controller = stremio_controller
+    elif player_id == "mpc-hc":
+        controller = mpc_hc_controller
+    else:
+        controller = None
+
+    if controller is None:
+        response = jsonify(
+            {
+                "error": (
+                    "Stopping this player remotely isn't supported yet."
+                )
+            }
+        )
+        response.status_code = 404
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    result = controller.close()
+
+    response = jsonify(result)
+    response.status_code = 200 if result.get("ok") else 409
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 @home.post("/api/mobile/push/register")
 def mobile_api_push_register_route():
 
@@ -4214,7 +4299,50 @@ _TV_PAIRING_ERROR_CODES = {
     "The Android TV pairing request did not complete.": (
         "connection_error"
     ),
+    # LG webOS (app/televisions/lg_webos.py) and Samsung Tizen
+    # (app/televisions/samsung_tizen.py) - both a single blocking
+    # pair() call, no typed code, so these are all raised from one
+    # request rather than split across start/complete like Android TV.
+    "The LG television did not answer StreamGaffer's read-only connection.": (
+        "unreachable"
+    ),
+    "The LG television did not approve StreamGaffer's read-only monitor.": (
+        "declined"
+    ),
+    "The LG television pairing request did not complete.": (
+        "connection_error"
+    ),
+    "The Samsung television did not answer StreamGaffer's read-only connection.": (
+        "unreachable"
+    ),
+    "The Samsung television did not respond in time.": "tv_timeout",
+    "The Samsung television closed the connection.": "connection_error",
+    "The Samsung television declined StreamGaffer's pairing request.": (
+        "declined"
+    ),
+    "The Samsung television did not send a valid pairing token.": (
+        "connection_error"
+    ),
+    "The Samsung television pairing request did not complete.": (
+        "connection_error"
+    ),
 }
+
+
+def _mobile_tv_adapters():
+
+    # The mobile pairing relay only offers brands that are actually
+    # physically verified (see docs/televisions.md) - not every adapter
+    # TelevisionManager knows about (e.g. Roku, Vizio, PJLink are
+    # desktop Setup-only for now). Read the module-level names rather
+    # than capturing the classes at import time, so tests can swap
+    # routes.AndroidTVTelevision etc. for a fake the same way the rest
+    # of this module already does.
+    return {
+        AndroidTVTelevision.adapter_id: AndroidTVTelevision,
+        LGWebOSTelevision.adapter_id: LGWebOSTelevision,
+        SamsungTizenTelevision.adapter_id: SamsungTizenTelevision,
+    }
 
 
 def _tv_pairing_error_response(error, status_code=502, error_code=None):
@@ -4235,6 +4363,21 @@ def _tv_pairing_error_response(error, status_code=502, error_code=None):
     return response
 
 
+def _save_paired_television(adapter, credentials):
+
+    television_manager.secure_settings.set(
+        adapter.SECURE_SETTINGS_KEY, credentials
+    )
+
+    profile = setup_profile_manager.snapshot()
+    profile["media"]["display"]["television_adapter"] = adapter.adapter_id
+    profile["media"]["display"]["television_host"] = adapter.host
+    setup_profile_manager.save(
+        profile,
+        mark_complete=setup_profile_manager.completed(),
+    )
+
+
 @home.post("/api/mobile/tv-pairing/start")
 def mobile_api_tv_pairing_start_route():
 
@@ -4244,13 +4387,55 @@ def mobile_api_tv_pairing_start_route():
 
     payload = request.get_json(silent=True) or {}
     tv_ip = str(payload.get("tv_ip") or "").strip()
+    tv_type = str(payload.get("tv_type") or AndroidTVTelevision.adapter_id)
+
+    adapter_class = _mobile_tv_adapters().get(tv_type)
+
+    if adapter_class is None:
+        return _tv_pairing_error_response(
+            TelevisionConfigurationError(
+                "That television type isn't supported yet."
+            ),
+            status_code=400,
+            error_code="unsupported_tv_type",
+        )
 
     if _mobile_tv_pairing_adapter is not None:
         _mobile_tv_pairing_adapter.cancel_pairing()
         _mobile_tv_pairing_adapter = None
 
+    # LG/Samsung have no typed code - pair() is one blocking call (up
+    # to their own pairing_timeout) that waits for the user to press
+    # Allow on the TV's own remote, so there is no second /complete
+    # step for them: a success here is already a finished pairing.
+    if not getattr(adapter_class, "PAIRING_REQUIRES_CODE", False):
+        try:
+            adapter = adapter_class(tv_ip)
+            credentials = adapter.pair()
+        except TelevisionConfigurationError as error:
+            return _tv_pairing_error_response(
+                error, status_code=400, error_code="invalid_address"
+            )
+        except TelevisionPairingError as error:
+            return _tv_pairing_error_response(error)
+
+        try:
+            _save_paired_television(adapter, credentials)
+        except (SecureSettingsError, SetupProfileError) as error:
+            return _tv_pairing_error_response(error, status_code=500)
+
+        response = jsonify(
+            {
+                "requires_code": False,
+                "paired": True,
+                "tv_ip": adapter.host,
+            }
+        )
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
     try:
-        adapter = AndroidTVTelevision(tv_ip)
+        adapter = adapter_class(tv_ip)
         name, _mac = adapter.start_pairing()
     except TelevisionConfigurationError as error:
         return _tv_pairing_error_response(
@@ -4261,7 +4446,9 @@ def mobile_api_tv_pairing_start_route():
 
     _mobile_tv_pairing_adapter = adapter
 
-    response = jsonify({"tv_name": name or "the television"})
+    response = jsonify(
+        {"requires_code": True, "tv_name": name or "the television"}
+    )
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 
@@ -4293,19 +4480,7 @@ def mobile_api_tv_pairing_complete_route():
         return _tv_pairing_error_response(error)
 
     try:
-        television_manager.secure_settings.set(
-            adapter.SECURE_SETTINGS_KEY, credentials
-        )
-
-        profile = setup_profile_manager.snapshot()
-        profile["media"]["display"]["television_adapter"] = (
-            adapter.adapter_id
-        )
-        profile["media"]["display"]["television_host"] = adapter.host
-        setup_profile_manager.save(
-            profile,
-            mark_complete=setup_profile_manager.completed(),
-        )
+        _save_paired_television(adapter, credentials)
     except (SecureSettingsError, SetupProfileError) as error:
         return _tv_pairing_error_response(error, status_code=500)
 

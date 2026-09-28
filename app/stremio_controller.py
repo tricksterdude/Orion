@@ -24,6 +24,7 @@ class StremioController:
         audio_keepalive=None,
         configuration=None,
         mpv_controller=None,
+        process_terminator=None,
     ):
 
         self.probe = probe or StremioProbe()
@@ -46,11 +47,23 @@ class StremioController:
             mpv_controller
             or MpvController(configuration=self.configuration)
         )
+        self.process_terminator = (
+            process_terminator or self._default_terminate
+        )
         self.executable = (
             Path(executable)
             if executable is not None
             else self.stremio_path()
         )
+
+    @staticmethod
+    def _default_terminate(process_id):
+
+        try:
+            psutil.Process(process_id).terminate()
+            return True
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            return False
 
     def _mpv_provider_configured(self):
 
@@ -400,4 +413,36 @@ class StremioController:
                     )
                 )
             ),
+        }
+
+    def close(self):
+
+        # Includes stremio-shell-ng's own child processes (mpv among
+        # them, per _running_process_ids()), so closing Stremio this
+        # way doesn't orphan mpv still holding the audio device.
+        process_ids = self._running_process_ids()
+
+        if not process_ids:
+            return {
+                "ok": False,
+                "message": "Stremio is not running.",
+            }
+
+        terminated = sum(
+            1
+            for process_id in process_ids
+            if self.process_terminator(process_id)
+        )
+
+        if terminated == 0:
+            return {
+                "ok": False,
+                "message": "StreamGaffer could not close Stremio.",
+            }
+
+        self.audio_keepalive.stop()
+
+        return {
+            "ok": True,
+            "message": "Stremio was closed.",
         }

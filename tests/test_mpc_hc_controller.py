@@ -1,5 +1,6 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
 from app.mpc_hc_controller import (
     MpcHcConfigurationError,
@@ -224,6 +225,60 @@ with TemporaryDirectory() as directory:
 print(
     "✓ MPC-HC is launched in fullscreen, since StreamGaffer never "
     "leaves that to whatever its own setting happens to be"
+)
+
+not_running_close = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(error=OSError("not listening")),
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+).close()
+
+assert not_running_close["ok"] is False
+assert "not running" in not_running_close["message"]
+
+print("✓ Closing MPC-HC when it isn't running is refused plainly")
+
+running_process = SimpleNamespace(
+    info={"name": "mpc-hc64.exe", "pid": 777}
+)
+
+terminated_ids = []
+closeable = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(error=OSError("not listening")),
+    process_iter=lambda _fields: [running_process],
+    executable=Path("missing.exe"),
+    process_terminator=(
+        lambda process_id: terminated_ids.append(process_id) or True
+    ),
+)
+
+close_result = closeable.close()
+
+assert close_result == {"ok": True, "message": "MPC-HC was closed."}
+assert terminated_ids == [777]
+
+print(
+    "✓ Closing a running MPC-HC terminates its process - confirmed "
+    "live (2026-09-28) that a hard kill doesn't cost it the resume "
+    "position it saves as it goes"
+)
+
+failed_close = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(error=OSError("not listening")),
+    process_iter=lambda _fields: [running_process],
+    executable=Path("missing.exe"),
+    process_terminator=lambda process_id: False,
+).close()
+
+assert failed_close["ok"] is False
+assert "could not close" in failed_close["message"]
+
+print(
+    "✓ A termination failure is reported plainly, not claimed as "
+    "success"
 )
 
 print()

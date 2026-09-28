@@ -37,6 +37,7 @@ class MpcHcController:
         process_launcher=None,
         executable=None,
         window_activator=None,
+        process_terminator=None,
     ):
 
         self.configuration = configuration or local_configuration
@@ -51,11 +52,23 @@ class MpcHcController:
         self.window_activator = (
             window_activator or WindowsWindowActivator()
         )
+        self.process_terminator = (
+            process_terminator or self._default_terminate
+        )
         self.executable = (
             Path(executable)
             if executable is not None
             else self.installed_path(self.environment)
         )
+
+    @staticmethod
+    def _default_terminate(process_id):
+
+        try:
+            psutil.Process(process_id).terminate()
+            return True
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            return False
 
     @classmethod
     def validate_port(cls, value):
@@ -409,4 +422,35 @@ class MpcHcController:
                     "interface before using automatic cinema switching."
                 )
             ),
+        }
+
+    def close(self):
+
+        # Confirmed live (2026-09-28): unlike Stremio's streamed
+        # content, MPC-HC saves its resume position as it goes rather
+        # than only on a graceful exit, so a hard kill here does not
+        # cost the "remember file position" feature anything.
+        process_ids = self._running_process_ids()
+
+        if not process_ids:
+            return {
+                "ok": False,
+                "message": "MPC-HC is not running.",
+            }
+
+        terminated = sum(
+            1
+            for process_id in process_ids
+            if self.process_terminator(process_id)
+        )
+
+        if terminated == 0:
+            return {
+                "ok": False,
+                "message": "StreamGaffer could not close MPC-HC.",
+            }
+
+        return {
+            "ok": True,
+            "message": "MPC-HC was closed.",
         }

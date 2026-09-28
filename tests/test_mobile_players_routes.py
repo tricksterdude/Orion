@@ -11,12 +11,21 @@ print()
 
 class Player:
 
-    def __init__(self, name, installed=True, ok=True, running=False):
+    def __init__(
+        self,
+        name,
+        installed=True,
+        ok=True,
+        running=False,
+        close_ok=True,
+    ):
         self.name = name
         self.installed = installed
         self.ok = ok
         self.running = running
         self.launches = 0
+        self.close_ok = close_ok
+        self.closes = 0
 
     def status(self):
         return {
@@ -34,6 +43,17 @@ class Player:
                 f"{self.name} launched."
                 if self.ok
                 else f"{self.name} could not be launched."
+            ),
+        }
+
+    def close(self):
+        self.closes += 1
+        return {
+            "ok": self.close_ok,
+            "message": (
+                f"{self.name} was closed."
+                if self.close_ok
+                else f"StreamGaffer could not close {self.name}."
             ),
         }
 
@@ -181,6 +201,73 @@ try:
     print(
         "✓ A player that failed to launch reports 409 with ok=false, "
         "not a false-positive 200"
+    )
+
+    # --- Stop is allow-listed, enforced server-side ---
+
+    no_token_stop = client.post("/api/mobile/players/stremio/stop")
+    assert no_token_stop.status_code == 403
+    assert stremio.closes == 0
+
+    print("✓ Missing bearer token is refused for the stop route too")
+
+    response = client.post(
+        "/api/mobile/players/stremio/stop", headers=AUTH
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["message"] == "Stremio was closed."
+    assert stremio.closes == 1
+
+    print("✓ Stopping Stremio closes it and returns its result")
+
+    stremio.close_ok = False
+
+    failed_stop = client.post(
+        "/api/mobile/players/stremio/stop", headers=AUTH
+    )
+
+    assert failed_stop.status_code == 409
+    assert failed_stop.get_json()["ok"] is False
+    assert stremio.closes == 2
+
+    print(
+        "✓ A close failure reports 409 with ok=false, not a "
+        "false-positive 200"
+    )
+
+    for other_id in ("nuvio", "mpc-be", "plex-desktop"):
+
+        refused_stop = client.post(
+            f"/api/mobile/players/{other_id}/stop", headers=AUTH
+        )
+
+        assert refused_stop.status_code == 404
+        assert "isn't supported" in refused_stop.get_json()["error"]
+
+    assert nuvio.closes == 0
+    assert mpc_be.closes == 0
+    # Still 2 from the Stremio-only calls above - never touched again
+    # by any of the refused attempts.
+    assert stremio.closes == 2
+
+    print(
+        "✓ Stopping a player not on the allow-list is refused with a "
+        "clear error, enforced server-side - not silently no-op'd, "
+        "and not left for the client to gate on its own"
+    )
+
+    mpc_hc_stop = client.post(
+        "/api/mobile/players/mpc-hc/stop", headers=AUTH
+    )
+
+    assert mpc_hc_stop.status_code == 200
+    assert mpc_hc_stop.get_json()["message"] == "MPC-HC was closed."
+    assert mpc_hc.closes == 1
+
+    print(
+        "✓ MPC-HC is also on the stop allow-list, confirmed safe by "
+        "its own separate live test"
     )
 
 finally:
