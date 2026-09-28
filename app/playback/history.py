@@ -11,6 +11,7 @@ from app.audio.guidance_status import audio_guidance_status
 from app.audio.spatial_control import SpatialAudioController
 from app.audio.spatial_processors import SpatialAudioProcessors
 from app.audio.windows_output import WindowsAudioOutput
+from app.media.title import friendly_media_title
 from app.now_playing_status import now_playing_status
 from app.output_signal import OutputSignalReadModel
 from app.push_notifications import push_notifier as default_push_notifier
@@ -500,8 +501,22 @@ class PlaybackHistory:
         # Best-effort only, for the mobile app's status endpoint - must
         # never interrupt playback history itself.
         try:
+            title = getattr(request, "title", None)
+
+            # Some providers (mpv, when it has no proper media title) fall
+            # back to the raw filename as the title - dotted/underscored,
+            # with resolution and codec tags still in it. Only clean that
+            # up when the title actually is the filename; a real title is
+            # left exactly as reported; friendly_media_title() always
+            # re-cases its result, which would otherwise mangle an
+            # already-good title's capitalisation.
+            filename = getattr(request, "filename", None)
+
+            if title and filename and title == filename:
+                title = friendly_media_title(filename) or title
+
             now_playing_status.set(
-                getattr(request, "title", None),
+                title,
                 resolution=getattr(request, "resolution", None),
                 dynamic_range=getattr(request, "dynamic_range", None),
                 immersive_audio=getattr(
