@@ -332,7 +332,7 @@ try:
     assert "Allow Setup and the dashboard from other devices" in page
     assert 'name="mobile_api_enabled"' in page
     assert "Allow a StreamGaffer mobile app to connect" in page
-    assert "open Operations to scan the app's connection code" in page
+    assert "the next time you open the dashboard" in page
     print("✓ The mobile app gets its own step, not a buried checkbox")
 
     assert 'id="receiver-input"' in page
