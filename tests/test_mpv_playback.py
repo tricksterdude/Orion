@@ -128,6 +128,79 @@ controller.payload = None
 assert wait_for(lambda: stopped)
 provider.stop()
 
+print(
+    "✓ A playback loss that stays empty across multiple polls is "
+    "treated as a real stop"
+)
+
+
+class BlipController:
+    # mpv genuinely reports no selected audio track for a moment during
+    # an in-file track switch, not just when playback actually stops -
+    # this simulates that one-poll blip: the third poll returns nothing,
+    # every other poll returns the same steady payload.
+
+    def __init__(self, steady_payload):
+
+        self.steady_payload = steady_payload
+        self.calls = 0
+        self.configured = True
+        self.reachable = True
+
+    def is_configured(self):
+
+        return self.configured
+
+    def is_reachable(self):
+
+        return self.reachable
+
+    def now_playing(self):
+
+        self.calls += 1
+        return None if self.calls == 3 else self.steady_payload
+
+
+blip_payload = {
+    "path": MOVIE,
+    "title": "A Movie",
+    "filename": "a-movie.mkv",
+    "fps": 23.976,
+    "video": {},
+    "tracks": {"audio": {"id": 1, "codec": "truehd"}},
+    "track_list": [
+        {
+            "id": 1,
+            "type": "audio",
+            "codec": "truehd",
+            "selected": True,
+            "ff-index": 1,
+        },
+    ],
+}
+blip_controller = BlipController(blip_payload)
+blip_started = []
+blip_stopped = []
+blip_provider = MpvPlaybackProvider(
+    session=None,
+    on_playback=blip_started.append,
+    on_stopped=lambda: blip_stopped.append(True),
+    controller=blip_controller,
+    probe=FakeProbe(probe.result),
+    poll_seconds=0.05,
+)
+blip_provider.start()
+
+assert wait_for(lambda: blip_controller.calls >= 8)
+assert blip_stopped == []
+
+blip_provider.stop()
+
+print(
+    "✓ A single momentary empty poll mid-switch is not mistaken for a "
+    "real stop, so it can't trigger the runtime's stop-grace delay"
+)
+
 fallback = []
 blind = MpvPlaybackProvider(
     session=None,
