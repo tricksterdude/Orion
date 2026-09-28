@@ -195,5 +195,36 @@ with TemporaryDirectory() as directory:
 
 print("✓ An installed player with its web interface off gets safe setup help")
 
+with TemporaryDirectory() as directory:
+    executable = Path(directory) / "mpc-hc64.exe"
+    executable.write_bytes(b"test")
+    launches = []
+
+    def launch(command, **options):
+        launches.append((command, options))
+
+        class FakeProcess:
+            pid = 4242
+
+        return FakeProcess()
+
+    launchable = MpcHcController(
+        configuration=FakeConfiguration(),
+        session=FakeSession(error=OSError("not listening")),
+        process_iter=lambda _fields: [],
+        process_launcher=launch,
+        executable=executable,
+    )
+
+    result = launchable.launch()
+
+    assert result["ok"] is True
+    assert launches[0][0] == [str(executable), "/fullscreen"]
+
+print(
+    "✓ MPC-HC is launched in fullscreen, since StreamGaffer never "
+    "leaves that to whatever its own setting happens to be"
+)
+
 print()
 print("✓ MPC-HC controller test passed")
