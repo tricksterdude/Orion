@@ -24,13 +24,18 @@ BRIDGE_PIPE = r"\\.\pipe\streamgaffer-mpv-bridge"
 HELPER_EXECUTABLE_NAME = "mpv_elevation_helper.exe"
 
 # Any process that talks to the bridge - including a compromised
-# Medium-integrity one - can only ever ask one of these two read-only
-# questions. Neither the command mpv runs nor the pipe it's asked about
-# ever comes from the caller: both are read from local_configuration by
-# MpvController itself, the same source the unelevated detection path
-# already trusts. This is what keeps the elevated helper from being a
-# generic "run anything as admin" bridge.
-WHITELISTED_OPS = frozenset({"is_reachable", "now_playing"})
+# Medium-integrity one - can only ever ask for one of these fixed
+# operations, never a caller-supplied command. "close" is the one
+# non-read-only entry: the worst it lets a caller do is quit mpv, the
+# same single hardcoded IPC command ["quit"] every time - never
+# anything caller-chosen. Neither the command mpv runs nor the pipe
+# it's asked about ever comes from the caller: both are read from
+# local_configuration by MpvController itself, the same source the
+# unelevated detection path already trusts. This is what keeps the
+# elevated helper from being a generic "run anything as admin" bridge.
+WHITELISTED_OPS = frozenset(
+    {"is_reachable", "now_playing", "close"}
+)
 
 ERROR_CANCELLED = 1223
 
@@ -328,6 +333,9 @@ def _handle_request(raw, controller_factory):
 
         if op == "is_reachable":
             return _json_line({"data": controller.is_reachable()})
+
+        if op == "close":
+            return _json_line({"data": controller.close()})
 
         return _json_line({"data": controller.now_playing()})
     except Exception as error:

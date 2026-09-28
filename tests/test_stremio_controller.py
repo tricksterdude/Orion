@@ -64,13 +64,20 @@ class FakeConfiguration:
 
 class FakeMpv:
 
-    def __init__(self, reachable=False):
+    def __init__(self, reachable=False, close_ok=False):
 
         self.reachable = reachable
+        self.close_ok = close_ok
+        self.close_calls = 0
 
     def is_reachable(self):
 
         return self.reachable
+
+    def close(self):
+
+        self.close_calls += 1
+        return self.close_ok
 
 
 with TemporaryDirectory() as temporary_directory:
@@ -302,8 +309,8 @@ with TemporaryDirectory() as temporary_directory:
     assert close_audio_keepalive.stops == 1
 
     print(
-        "✓ Closing a running Stremio terminates its process (and any "
-        "children, such as mpv) and stops the audio keepalive"
+        "✓ Closing a running Stremio (with mpv not playing) terminates "
+        "its process and stops the audio keepalive"
     )
 
     failed_close_controller = StremioController(
@@ -328,6 +335,65 @@ with TemporaryDirectory() as temporary_directory:
     print(
         "✓ A termination failure is reported plainly, not claimed as "
         "success"
+    )
+
+    mpv_playing_fake = FakeMpv(close_ok=True)
+    both_close_audio_keepalive = FakeAudioKeepalive()
+    both_closeable_controller = StremioController(
+        probe=FakeProbe(),
+        process_iter=(
+            lambda attributes: [running_process]
+        ),
+        process_launcher=launch,
+        executable=executable,
+        window_activator=activator,
+        audio_keepalive=both_close_audio_keepalive,
+        configuration=FakeConfiguration(),
+        mpv_controller=mpv_playing_fake,
+        process_terminator=lambda process_id: True,
+    )
+
+    both_close_result = both_closeable_controller.close()
+
+    assert both_close_result == {
+        "ok": True,
+        "message": "Stremio and its mpv playback were closed.",
+    }
+    assert mpv_playing_fake.close_calls == 1
+    assert both_close_audio_keepalive.stops == 1
+
+    print(
+        "✓ Closing Stremio while mpv is playing also closes mpv - "
+        "confirmed live (2026-09-28) that mpv, launched as Stremio's "
+        "external player, is never a child process of Stremio and "
+        "does not die with it on its own"
+    )
+
+    orphaned_mpv_fake = FakeMpv(close_ok=True)
+    orphaned_mpv_controller = StremioController(
+        probe=FakeProbe(),
+        process_iter=lambda attributes: [],
+        process_launcher=launch,
+        executable=executable,
+        window_activator=activator,
+        audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(),
+        mpv_controller=orphaned_mpv_fake,
+    )
+
+    orphaned_mpv_close = orphaned_mpv_controller.close()
+
+    assert orphaned_mpv_close == {
+        "ok": True,
+        "message": "mpv playback was closed.",
+    }
+    assert orphaned_mpv_fake.close_calls == 1
+
+    print(
+        "✓ Stremio already closed by some other means (e.g. the user "
+        "closing its window directly) but mpv left playing is still "
+        "fixed - closing mpv alone is reported as a real success, not "
+        "a false 'Stremio is not running'"
     )
 
     class InaccessibleExecutable:

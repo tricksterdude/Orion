@@ -134,6 +134,21 @@ class MpvController:
         except Exception:
             return None
 
+    def close(self):
+
+        if not self.is_configured():
+            return False
+
+        try:
+            with self.opener(self.pipe_name()) as client:
+                client.request(["quit"])
+        except MpvAccessDeniedError:
+            return self._bridge().request("close") is True
+        except Exception:
+            return False
+
+        return True
+
     @staticmethod
     def _snapshot(client):
 

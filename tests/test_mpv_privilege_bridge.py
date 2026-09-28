@@ -105,8 +105,8 @@ for not_a_string in ([], {"op": "is_reachable"}, None, 1):
         pass
 
 print(
-    "✓ Only the whitelisted read-only ops are accepted "
-    "(and a non-string op is a clean ValueError, not a TypeError)"
+    "✓ Only the whitelisted ops are accepted (and a non-string op is "
+    "a clean ValueError, not a TypeError)"
 )
 
 calls = []
@@ -129,8 +129,14 @@ assert direct.request("is_reachable") is True
 assert launches == [1]
 assert direct.request("is_reachable") is True
 assert direct.request("now_playing") is True
+assert direct.request("close") is True
 assert launches == [1]
-assert calls == ["is_reachable", "is_reachable", "now_playing"]
+assert calls == [
+    "is_reachable",
+    "is_reachable",
+    "now_playing",
+    "close",
+]
 
 print(
     "✓ The helper is launched once; after that it answers without "
@@ -360,10 +366,18 @@ print(
 
 class StubController:
 
-    def __init__(self, reachable=True, playing=None, raise_error=None):
+    def __init__(
+        self,
+        reachable=True,
+        playing=None,
+        closed=True,
+        raise_error=None,
+    ):
         self.reachable = reachable
         self.playing = playing
+        self.closed = closed
         self.raise_error = raise_error
+        self.close_calls = 0
 
     def is_reachable(self):
         if self.raise_error:
@@ -374,6 +388,12 @@ class StubController:
         if self.raise_error:
             raise self.raise_error
         return self.playing
+
+    def close(self):
+        if self.raise_error:
+            raise self.raise_error
+        self.close_calls += 1
+        return self.closed
 
 
 def factory_for(controller):
@@ -392,7 +412,19 @@ playing_response = _handle_request(
 )
 assert playing_response == _json_line({"data": {"path": "a.mkv"}})
 
-print("✓ Whitelisted requests are answered from a fresh mpv detection")
+close_controller = StubController(closed=True)
+close_response = _handle_request(
+    _json_line({"op": "close"}),
+    factory_for(close_controller),
+)
+assert close_response == _json_line({"data": True})
+assert close_controller.close_calls == 1
+
+print(
+    "✓ Whitelisted requests are answered from a fresh mpv detection, "
+    "including close - the one non-read-only op, always the fixed "
+    "quit command, never anything the caller supplies"
+)
 
 rejected_response = _handle_request(
     _json_line({"op": "shutdown"}),

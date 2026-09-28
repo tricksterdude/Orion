@@ -204,6 +204,76 @@ print(
     "before, without ever invoking the elevated helper"
 )
 
+
+class QuitTrackingClient:
+
+    def __init__(self, succeed=True):
+        self.succeed = succeed
+        self.sent = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        return False
+
+    def request(self, command):
+        self.sent.append(command)
+        if not self.succeed:
+            raise MpvIpcError("mpv did not answer.")
+        return "success"
+
+
+quit_client = QuitTrackingClient()
+closeable = MpvController(
+    configuration=MemoryConfiguration(r"\\.\pipe\mpv"),
+    opener=lambda _name: quit_client,
+)
+assert closeable.close() is True
+assert quit_client.sent == [["quit"]]
+
+print(
+    "✓ close() sends mpv's own real IPC quit command, the same "
+    "channel already used to read status - not a process kill, so "
+    "the save-position-on-quit resume this session confirmed "
+    "actually working stays intact"
+)
+
+not_configured_close = MpvController(
+    configuration=MemoryConfiguration("")
+)
+assert not_configured_close.close() is False
+
+print("✓ close() on an unconfigured mpv pipe is refused plainly, not a crash")
+
+failing_quit_client = QuitTrackingClient(succeed=False)
+failing_close = MpvController(
+    configuration=MemoryConfiguration(r"\\.\pipe\mpv"),
+    opener=lambda _name: failing_quit_client,
+)
+assert failing_close.close() is False
+
+print(
+    "✓ A quit command mpv doesn't answer is reported as a plain "
+    "failure, not a crash"
+)
+
+close_bridge = FakeBridge({"close": True})
+elevated_close = MpvController(
+    configuration=MemoryConfiguration(r"\\.\pipe\mpv"),
+    opener=denied_opener,
+    elevated_bridge=close_bridge,
+)
+assert elevated_close.close() is True
+assert close_bridge.requested == ["close"]
+
+print(
+    "✓ close() falls back to the elevated helper on the same "
+    "Mandatory Integrity Control mismatch is_reachable()/now_playing() "
+    "already handle - mpv launched by Stremio commonly runs elevated "
+    "relative to StreamGaffer"
+)
+
 import app.mpv_privilege_bridge as bridge_module
 from app.mpv_privilege_bridge import ElevatedMpvBridge, HelperLaunch
 
