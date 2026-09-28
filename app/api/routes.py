@@ -3605,6 +3605,74 @@ def mobile_api_status_route():
     return response
 
 
+def _mobile_history_entry(session):
+
+    # A deliberately small, glanceable shape - the full session record
+    # (audio/receiver/display diagnostics, timeline events, raw
+    # technical fields) is desktop-only; dumping all of that at the
+    # phone would flood the screen with more than anyone glancing at a
+    # watch history actually wants.
+    playback = session.get("playback") or {}
+
+    title = playback.get("title")
+    filename = playback.get("filename")
+
+    # Some providers fall back to the raw filename as the title when
+    # they have no proper media title of their own - same cleanup as
+    # the "now playing" status, applied per history entry, since the
+    # saved record itself was never cleaned up at write time.
+    if title and filename and title == filename:
+        title = friendly_media_title(filename) or title
+
+    # Only Atmos/DTS:X tracks are "immersive" - a plain track (Dolby
+    # Digital, DTS-HD Master Audio, TrueHD, ...) is real audio
+    # StreamGaffer already identified, not a gap, so this falls back to
+    # the plain codec label rather than showing nothing.
+    audio_format = (
+        playback.get("immersive_audio")
+        or playback.get("audio_codec")
+    )
+
+    return {
+        "session_id": session.get("session_id"),
+        "title": title,
+        "resolution": playback.get("resolution"),
+        "hdr": playback.get("dynamic_range"),
+        "audio_format": audio_format,
+        "started_at": session.get("started_at"),
+        "duration_seconds": session.get("duration_seconds"),
+        "player": playback.get("source"),
+    }
+
+
+@home.get("/api/mobile/history")
+def mobile_api_history_route():
+
+    _require_mobile_api_token()
+
+    requested_limit = request.args.get("limit", "15")
+
+    try:
+        limit = int(requested_limit)
+    except ValueError:
+        limit = 15
+
+    limit = max(1, min(limit, 15))
+
+    sessions = history_store.read(limit=limit)
+
+    response = jsonify(
+        {
+            "sessions": [
+                _mobile_history_entry(session)
+                for session in sessions
+            ],
+        }
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 @home.get("/api/mobile/players")
 def mobile_api_players_route():
 
@@ -3862,6 +3930,64 @@ def mobile_api_diagnostics_export_route():
 
     response = jsonify(
         {"report": _combined_diagnostics_report_text()}
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+def _normalise_television_power(raw_power):
+
+    # Each TV family reports power in its own native vocabulary (LG's
+    # real webOS states like "Active"/"Suspend", Android TV's plain
+    # "on"/"off"); Samsung reports none at all. Normalised to the same
+    # "on"/"standby" the receiver status route already uses, so the
+    # mobile app never needs brand-specific parsing. Anything not
+    # recognised is left as None rather than guessed.
+    text = str(raw_power or "").strip().lower()
+
+    if not text:
+        return None
+
+    if "standby" in text or "suspend" in text or text == "off":
+        return "standby"
+
+    if "active" in text or text == "on":
+        return "on"
+
+    return None
+
+
+@home.get("/api/mobile/tv/status")
+def mobile_api_tv_status_route():
+
+    _require_mobile_api_token()
+
+    observed = television_manager.observe()
+
+    if observed is None:
+        response = jsonify({"configured": False})
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    if not observed.get("available"):
+        response = jsonify(
+            {
+                "configured": True,
+                "available": False,
+                "error": observed.get("error"),
+            }
+        )
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    response = jsonify(
+        {
+            "configured": True,
+            "available": True,
+            "power": _normalise_television_power(
+                observed.get("power")
+            ),
+        }
     )
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response

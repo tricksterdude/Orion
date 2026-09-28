@@ -515,13 +515,20 @@ class PlaybackHistory:
             if title and filename and title == filename:
                 title = friendly_media_title(filename) or title
 
+            # Only Atmos/DTS:X tracks are "immersive" - a plain track
+            # (Dolby Digital, DTS-HD Master Audio, TrueHD, ...) is real
+            # audio StreamGaffer already identified, not a gap, so the
+            # mobile badge falls back to the plain codec label rather
+            # than showing nothing.
+            audio_format = getattr(
+                request, "immersive_audio", None
+            ) or getattr(request, "audio_codec", None)
+
             now_playing_status.set(
                 title,
                 resolution=getattr(request, "resolution", None),
                 dynamic_range=getattr(request, "dynamic_range", None),
-                immersive_audio=getattr(
-                    request, "immersive_audio", None
-                ),
+                immersive_audio=audio_format,
             )
         except Exception:
             pass
