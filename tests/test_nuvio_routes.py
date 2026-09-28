@@ -152,6 +152,7 @@ try:
     assert "update_status=updated" in location
     assert "Nuvio+Desktop+launched" in location
     assert "bridge" in location
+    assert "update_player_id=nuvio" in location
 
     print("✓ Nuvio launches through a protected homepage action")
 

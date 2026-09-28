@@ -656,8 +656,6 @@ def _dashboard_static_context():
         limit=15
     )
 
-    update_result = None
-
     update_status = request.args.get(
         "update_status"
     )
@@ -666,12 +664,9 @@ def _dashboard_static_context():
         "update_message"
     )
 
-    if update_status and update_message:
-
-        update_result = {
-            "status": update_status,
-            "message": update_message,
-        }
+    update_player_id = request.args.get(
+        "update_player_id"
+    )
 
     player_capabilities = (
         player_capability_registry.snapshot()
@@ -680,6 +675,19 @@ def _dashboard_static_context():
         player["id"]: player
         for player in player_capabilities
     }
+
+    update_result = None
+
+    if update_status and update_message:
+
+        update_result = {
+            "status": update_status,
+            "message": update_message,
+        }
+
+        if update_player_id in players_by_id:
+            update_result["player_id"] = update_player_id
+
     stremio_status = players_by_id["stremio"]
     nuvio_status = players_by_id["nuvio"]
     nuvio_bridge_status = (
@@ -3286,6 +3294,7 @@ def stremio_launch_route():
                     else "failed"
                 ),
                 update_message=result["message"],
+                update_player_id="stremio",
             )
         )
 
@@ -3329,6 +3338,7 @@ def nuvio_launch_route():
                 else "failed"
             ),
             update_message=result["message"],
+            update_player_id="nuvio",
         )
     )
 
@@ -3358,6 +3368,7 @@ def mpc_hc_launch_route():
                 else "failed"
             ),
             update_message=result["message"],
+            update_player_id="mpc-hc",
         )
     )
 
@@ -3387,6 +3398,7 @@ def mpc_be_launch_route():
                 else "failed"
             ),
             update_message=result["message"],
+            update_player_id="mpc-be",
         )
     )
 
