@@ -423,6 +423,26 @@ with TemporaryDirectory() as temporary_directory:
         "the same cleanup path is available"
     )
 
+    # A plain track (no Atmos/DTS:X component) is real audio StreamGaffer
+    # already identified, not a gap - the badge must show that plain
+    # codec label rather than going blank, since a blank badge reads as
+    # "something is wrong" to a user even though nothing actually is.
+    plain_audio_request = replace(
+        request,
+        immersive_audio=None,
+    )
+    history.start()
+    history.attach_metadata(plain_audio_request)
+
+    assert now_playing_status.get()["audio_format"] == "truehd"
+
+    history.finish(restored=True)
+
+    print(
+        "✓ A plain (non-immersive) audio track shows its real codec "
+        "label instead of no badge at all"
+    )
+
     history.start()
 
     history.attach_metadata(request)

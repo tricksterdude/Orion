@@ -90,6 +90,7 @@ try:
                 "filename": "The.Matrix.1999.2160p.BluRay.mkv",
                 "resolution": "3840x2160",
                 "dynamic_range": "HDR10",
+                "audio_codec": "DTS-HD Master Audio",
                 "immersive_audio": None,
                 "source": "mpv",
             },
@@ -160,6 +161,13 @@ try:
         print(
             "✓ A title that is actually just the raw filename is "
             "cleaned up the same way the current-playback status is"
+        )
+
+        assert raw_entry["audio_format"] == "DTS-HD Master Audio"
+
+        print(
+            "✓ A plain (non-immersive) track shows its real codec "
+            "label instead of no badge at all"
         )
 
         limited = client.get(

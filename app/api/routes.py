@@ -3624,12 +3624,21 @@ def _mobile_history_entry(session):
     if title and filename and title == filename:
         title = friendly_media_title(filename) or title
 
+    # Only Atmos/DTS:X tracks are "immersive" - a plain track (Dolby
+    # Digital, DTS-HD Master Audio, TrueHD, ...) is real audio
+    # StreamGaffer already identified, not a gap, so this falls back to
+    # the plain codec label rather than showing nothing.
+    audio_format = (
+        playback.get("immersive_audio")
+        or playback.get("audio_codec")
+    )
+
     return {
         "session_id": session.get("session_id"),
         "title": title,
         "resolution": playback.get("resolution"),
         "hdr": playback.get("dynamic_range"),
-        "audio_format": playback.get("immersive_audio"),
+        "audio_format": audio_format,
         "started_at": session.get("started_at"),
         "duration_seconds": session.get("duration_seconds"),
         "player": playback.get("source"),
