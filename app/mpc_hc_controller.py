@@ -209,13 +209,17 @@ class MpcHcController:
         if index < 1:
             return False
 
-        # ID_AUDIO_SUBITEM_START itself is the FIRST track (confirmed
-        # live, 2026-09-28: MPC-HC's own status.json reports the
-        # already-playing default track as active: 0). The 1-based "Nth
-        # track" convention every other player here uses has to be
-        # shifted down by one to land on the right submenu item.
+        # ID_AUDIO_SUBITEM_START + index, index counted from 1 - not 0.
+        # Confirmed live (2026-09-28) by directly mapping wm_command
+        # offsets to MPC-HC's own reported active track: offset 3
+        # selected the real 3rd track (active: 2), so the relationship
+        # is active = offset - 1, meaning position 1 (this codebase's
+        # 1-based convention) already lines up with offset 1 - no shift
+        # needed. An earlier version of this method subtracted 1 first,
+        # based on a hastier reading that turned out wrong - confirmed
+        # live to land one track off.
         return self._send_command(
-            self.AUDIO_TRACK_COMMAND_BASE + index - 1
+            self.AUDIO_TRACK_COMMAND_BASE + index
         )
 
     def set_subtitle_track(self, index):
@@ -252,9 +256,9 @@ class MpcHcController:
         if index < 1:
             return False
 
-        # Same 1-based-to-0-based shift as set_audio_track() above.
+        # No shift needed, same as set_audio_track() above.
         return self._send_command(
-            self.SUBTITLE_TRACK_COMMAND_BASE + index - 1
+            self.SUBTITLE_TRACK_COMMAND_BASE + index
         )
 
     @classmethod

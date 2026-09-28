@@ -307,16 +307,17 @@ audio_track_controller = MpcHcController(
 )
 assert audio_track_controller.set_audio_track(2) is True
 assert audio_track_session.calls[0]["url"] == (
-    "http://127.0.0.1:24680/command.html?wm_command=2201"
+    "http://127.0.0.1:24680/command.html?wm_command=2202"
 )
 
 print(
     "✓ set_audio_track() sends MPC-HC's own real wm_command for that "
     "track's position in its audio submenu (ID_AUDIO_SUBITEM_START + "
-    "index, confirmed in MPC-HC's own source) - shifted down by one "
-    "since position 1 (the 1-based convention every other player here "
-    "uses) is ID_AUDIO_SUBITEM_START + 0, confirmed live (2026-09-28) "
-    "that the already-playing default track reports as active: 0"
+    "index, confirmed in MPC-HC's own source), index counted from 1 - "
+    "confirmed live (2026-09-28) by directly mapping wm_command "
+    "offsets to MPC-HC's own reported active track: offset 3 selected "
+    "the real 3rd track, so position 1 already lines up with offset 1, "
+    "no shift needed"
 )
 
 subtitle_track_session = FakeSession(FakeResponse(status_code=200))
@@ -328,13 +329,12 @@ subtitle_track_controller = MpcHcController(
 )
 assert subtitle_track_controller.set_subtitle_track(1) is True
 assert subtitle_track_session.calls[0]["url"] == (
-    "http://127.0.0.1:24680/command.html?wm_command=2300"
+    "http://127.0.0.1:24680/command.html?wm_command=2301"
 )
 
 print(
     "✓ set_subtitle_track() does the same for the subtitle submenu "
-    "(ID_SUBTITLES_SUBITEM_START + index), same one-based-to-zero-"
-    "based shift"
+    "(ID_SUBTITLES_SUBITEM_START + index)"
 )
 
 assert audio_track_controller.set_audio_track(0) is False
