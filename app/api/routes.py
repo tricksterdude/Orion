@@ -3926,6 +3926,64 @@ def mobile_api_diagnostics_export_route():
     return response
 
 
+def _normalise_television_power(raw_power):
+
+    # Each TV family reports power in its own native vocabulary (LG's
+    # real webOS states like "Active"/"Suspend", Android TV's plain
+    # "on"/"off"); Samsung reports none at all. Normalised to the same
+    # "on"/"standby" the receiver status route already uses, so the
+    # mobile app never needs brand-specific parsing. Anything not
+    # recognised is left as None rather than guessed.
+    text = str(raw_power or "").strip().lower()
+
+    if not text:
+        return None
+
+    if "standby" in text or "suspend" in text or text == "off":
+        return "standby"
+
+    if "active" in text or text == "on":
+        return "on"
+
+    return None
+
+
+@home.get("/api/mobile/tv/status")
+def mobile_api_tv_status_route():
+
+    _require_mobile_api_token()
+
+    observed = television_manager.observe()
+
+    if observed is None:
+        response = jsonify({"configured": False})
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    if not observed.get("available"):
+        response = jsonify(
+            {
+                "configured": True,
+                "available": False,
+                "error": observed.get("error"),
+            }
+        )
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    response = jsonify(
+        {
+            "configured": True,
+            "available": True,
+            "power": _normalise_television_power(
+                observed.get("power")
+            ),
+        }
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 @home.get("/api/mobile/receiver/status")
 def mobile_api_receiver_status_route():
 
