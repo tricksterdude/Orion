@@ -221,14 +221,30 @@ track_controller = MpcBeController(
 )
 
 assert track_controller.set_audio_track(2) is True
-assert track_session.audio_track_set_to == 2
+assert track_session.audio_track_set_to == 1
+
+assert track_controller.set_subtitle_track(3) is True
+assert track_session.subtitle_track_set_to == 2
 
 assert track_controller.set_subtitle_track(-1) is True
 assert track_session.subtitle_track_set_to == -1
 
 print(
     "✓ set_audio_track()/set_subtitle_track() reach MPC-BE over the "
-    "same slave session now_playing()'s track read already uses"
+    "same slave session now_playing()'s track read already uses, "
+    "translating the 1-based position (position 2 -> slave index 1) "
+    "into MPC-BE's own zero-based slave protocol - confirmed live "
+    "(2026-09-28) that sending the position unshifted picked the "
+    "wrong track, or no track at all past the end of the list; -1 "
+    "(subtitles off) passes through untranslated since MPC-BE's own "
+    "protocol already uses -1 the same way"
+)
+
+assert track_controller.set_audio_track(0) is False
+
+print(
+    "✓ Position 0 is refused rather than silently landing on the "
+    "wrong track - 1 is always the first track, never 0"
 )
 
 no_session_controller = MpcBeController(
