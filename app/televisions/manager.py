@@ -86,6 +86,13 @@ class TelevisionManager:
             and getattr(adapter, "PAIRING_REQUIRES_CODE", False)
         )
 
+    def pairing_pending(self):
+        # Live state, not a one-off flag from a single request/response -
+        # so a page reached later, or from a different device (e.g. a
+        # phone opening the same page while the TV itself is showing the
+        # code), still correctly shows the pending code entry.
+        return self._pairing_adapter is not None
+
     def pair(self):
         adapter = self.configured()
         if adapter is None:

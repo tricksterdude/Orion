@@ -368,19 +368,86 @@
                         {% if result.television %}
                             <div class="result-item">
                                 <div>
-                                    <strong>LG television</strong>
+                                    <strong>{{ result.television.tv_name or 'Television' }}</strong>
                                     <span>{{ result.television.message }}</span>
                                 </div>
                                 {% if result.television.status == 'paired' %}
                                     <span class="chip chip-ok">Paired</span>
+                                {% elif result.television.status == 'pairing_code' %}
+                                    <span class="chip chip-neutral">Action needed</span>
                                 {% else %}
                                     <span class="chip chip-fail">Failed</span>
                                 {% endif %}
                             </div>
+                            {% if result.television.status == 'pairing_code' %}
+                                <p class="hint">
+                                    This kind of television doesn't use an on-screen
+                                    "Allow" prompt - it shows a short pairing code
+                                    instead, and that code appears <strong>on the
+                                    television itself</strong>, not in StreamGaffer.
+                                </p>
+                                <p class="hint">
+                                    Showing that code on the TV can also cover up
+                                    whatever StreamGaffer window you're looking at
+                                    right now, including this one, since they may be
+                                    the same screen. If that happens, finish pairing
+                                    from a different screen instead:
+                                </p>
+                                <p class="hint">
+                                    On a phone, tablet or laptop that's connected to
+                                    the <strong>same home network</strong> as this
+                                    computer, open its web browser (Safari, Chrome,
+                                    Edge - whatever it already has) and type this
+                                    address into the address bar at the top, exactly
+                                    as shown, then press Go/Enter:
+                                </p>
+                                {% if local_network_address %}
+                                    <p class="hint">
+                                        <code>http://{{ local_network_address }}:8765/setup</code>
+                                    </p>
+                                {% else %}
+                                    <p class="hint">
+                                        StreamGaffer couldn't work out this PC's own
+                                        network address just now. Check this PC's
+                                        Wi-Fi/network connection, or try again from
+                                        Setup once it's connected.
+                                    </p>
+                                {% endif %}
+                                <p class="hint">
+                                    No app or account is needed for this - it's a
+                                    plain web page StreamGaffer serves from this PC
+                                    to any device on the same network. The pairing
+                                    code box will be waiting there for you to type
+                                    the code into. If you already have the
+                                    StreamGaffer mobile app connected, its own
+                                    television pairing screen does the same thing.
+                                </p>
+                                {% if profile.media.playback.network_access_enabled %}
+                                    <p class="hint">
+                                        If you just switched on <strong>Allow Setup
+                                        and the dashboard from other devices</strong>
+                                        in this same wizard, that only takes effect
+                                        after StreamGaffer restarts - same as
+                                        Connect StreamGaffer mobile app above. Restart
+                                        StreamGaffer first, then that address will
+                                        work from your phone.
+                                    </p>
+                                {% else %}
+                                    <p class="hint">
+                                        This also needs <strong>Allow Setup and the
+                                        dashboard from other devices</strong> turned
+                                        on (Connect StreamGaffer mobile app, above)
+                                        and StreamGaffer restarted - it wasn't
+                                        turned on this time. Turn it on from Setup,
+                                        restart StreamGaffer, then try that address
+                                        again.
+                                    </p>
+                                {% endif %}
+                            {% endif %}
                         {% else %}
                             <div class="result-item">
                                 <div>
-                                    <strong>LG television</strong>
+                                    <strong>Television</strong>
                                     <span>Not set up. Add it any time from Setup.</span>
                                 </div>
                                 <span class="chip chip-neutral">Skipped</span>

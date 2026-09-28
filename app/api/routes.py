@@ -568,6 +568,7 @@ def _first_run_context(profile, profile_error, result=None):
             spatial_audio_controller.tools.folder_paths()
         ),
         "settings_management_token": settings_management_token,
+        "local_network_address": local_network_address(),
         "result": result,
     }
 
@@ -1386,30 +1387,67 @@ def first_run_finish_route():
     television_result = None
 
     if current["media"]["display"]["television_adapter"] != "none":
-        try:
-            television_manager.pair()
-            paired_adapter = television_manager.configured()
-            paired_adapter_name = (
-                paired_adapter.adapter_name
-                if paired_adapter is not None
-                else "television"
-            )
-            television_result = {
-                "status": "paired",
-                "message": (
-                    f"The {paired_adapter_name} television approved "
-                    "StreamGaffer's read-only monitor. StreamGaffer "
-                    "cannot change its power, input or picture settings."
-                ),
-            }
-        except (
-            TelevisionPairingError,
-            SecureSettingsError,
-        ) as error:
-            television_result = {
-                "status": "failed",
-                "message": str(error),
-            }
+        configured_adapter = television_manager.configured()
+        configured_adapter_name = (
+            configured_adapter.adapter_name
+            if configured_adapter is not None
+            else "television"
+        )
+
+        # Android TV (and anything else needing a typed code) cannot be
+        # paired with a single call the way LG/Samsung can - calling
+        # pair() on one of these always fails immediately, so it never
+        # belongs here. Worse, this television is very often the same
+        # screen the wizard itself is displayed on, and the moment the
+        # television shows its own on-screen pairing code it takes over
+        # that whole screen - the wizard window (and Setup, and anything
+        # else on this PC) becomes invisible for as long as that pairing
+        # request is open. A code box on THIS page would be unreachable
+        # exactly when it's needed, so this only starts the pairing and
+        # points at Setup (which shows the same box, reachable from any
+        # other device) instead of trying to collect the code here.
+        if television_manager.pairing_requires_code():
+            try:
+                name, _mac = television_manager.start_pairing()
+                television_result = {
+                    "status": "pairing_code",
+                    "tv_name": configured_adapter_name,
+                    "message": (
+                        f"Watch {name or 'the television'}'s own screen "
+                        "for a pairing code."
+                    ),
+                }
+            except (
+                TelevisionPairingError,
+                SecureSettingsError,
+            ) as error:
+                television_result = {
+                    "status": "failed",
+                    "tv_name": configured_adapter_name,
+                    "message": str(error),
+                }
+        else:
+            try:
+                television_manager.pair()
+                television_result = {
+                    "status": "paired",
+                    "tv_name": configured_adapter_name,
+                    "message": (
+                        f"The {configured_adapter_name} television "
+                        "approved StreamGaffer's read-only monitor. "
+                        "StreamGaffer cannot change its power, input or "
+                        "picture settings."
+                    ),
+                }
+            except (
+                TelevisionPairingError,
+                SecureSettingsError,
+            ) as error:
+                television_result = {
+                    "status": "failed",
+                    "tv_name": configured_adapter_name,
+                    "message": str(error),
+                }
 
     receiver_result = None
 
@@ -1584,6 +1622,7 @@ def _render_setup_page(
             television_paired=_television_paired(),
             television_pairing_code_pending=(
                 result_status == "pairing_code"
+                or television_manager.pairing_pending()
             ),
             spatial_audio_setup=spatial_audio_controller.status(),
             spatial_audio_tools_folders=(
