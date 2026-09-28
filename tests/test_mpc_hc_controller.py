@@ -307,13 +307,16 @@ audio_track_controller = MpcHcController(
 )
 assert audio_track_controller.set_audio_track(2) is True
 assert audio_track_session.calls[0]["url"] == (
-    "http://127.0.0.1:24680/command.html?wm_command=2202"
+    "http://127.0.0.1:24680/command.html?wm_command=2201"
 )
 
 print(
     "✓ set_audio_track() sends MPC-HC's own real wm_command for that "
     "track's position in its audio submenu (ID_AUDIO_SUBITEM_START + "
-    "index, confirmed in MPC-HC's own source)"
+    "index, confirmed in MPC-HC's own source) - shifted down by one "
+    "since position 1 (the 1-based convention every other player here "
+    "uses) is ID_AUDIO_SUBITEM_START + 0, confirmed live (2026-09-28) "
+    "that the already-playing default track reports as active: 0"
 )
 
 subtitle_track_session = FakeSession(FakeResponse(status_code=200))
@@ -325,12 +328,21 @@ subtitle_track_controller = MpcHcController(
 )
 assert subtitle_track_controller.set_subtitle_track(1) is True
 assert subtitle_track_session.calls[0]["url"] == (
-    "http://127.0.0.1:24680/command.html?wm_command=2301"
+    "http://127.0.0.1:24680/command.html?wm_command=2300"
 )
 
 print(
     "✓ set_subtitle_track() does the same for the subtitle submenu "
-    "(ID_SUBTITLES_SUBITEM_START + index)"
+    "(ID_SUBTITLES_SUBITEM_START + index), same one-based-to-zero-"
+    "based shift"
+)
+
+assert audio_track_controller.set_audio_track(0) is False
+assert subtitle_track_controller.set_subtitle_track(0) is False
+
+print(
+    "✓ Position 0 is refused rather than silently landing on the "
+    "wrong track - 1 is always the first track, never 0"
 )
 
 subtitles_showing = dict(PLAYING, subtitle={"active": 0, "tracks": []})
@@ -380,8 +392,8 @@ unreachable_track_controller = MpcHcController(
     process_iter=lambda _fields: [],
     executable=Path("missing.exe"),
 )
-assert unreachable_track_controller.set_audio_track(0) is False
-assert unreachable_track_controller.set_subtitle_track(0) is False
+assert unreachable_track_controller.set_audio_track(1) is False
+assert unreachable_track_controller.set_subtitle_track(1) is False
 
 print(
     "✓ Track switching while MPC-HC's web interface is unreachable is "
