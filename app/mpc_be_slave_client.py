@@ -577,6 +577,33 @@ class MpcBeSlaveSession:
 
         return selected_audio_track(payload)
 
+    def audio_track_names(self, timeout=None):
+
+        payload = self._request(
+            CMD_GETAUDIOTRACKS, CMD_LISTAUDIOTRACKS, timeout=timeout
+        )
+
+        if payload is None:
+            return []
+
+        names, _active_index = parse_audio_tracks(payload)
+        return names
+
+    def subtitle_track_names(self, timeout=None):
+
+        # CMD_LISTSUBTITLETRACKS's payload shares CMD_LISTAUDIOTRACKS's
+        # own format (mpcapi.h) - one parameter per track name, then the
+        # active index - so the same parser applies.
+        payload = self._request(
+            CMD_GETSUBTITLETRACKS, CMD_LISTSUBTITLETRACKS, timeout=timeout
+        )
+
+        if payload is None:
+            return []
+
+        names, _active_index = parse_audio_tracks(payload)
+        return names
+
     def is_connected(self):
 
         if self._hwnd is None or self._mpc_hwnd is None:

@@ -571,6 +571,74 @@ print(
     "false, not a crash"
 )
 
+LABELLED_MEDIA_STREAMS = [
+    {"Index": 0, "Type": "Video"},
+    {
+        "Index": 1,
+        "Type": "Audio",
+        "DisplayTitle": "English - Dolby TrueHD Atmos 7.1 - Default",
+        "Language": "eng",
+    },
+    {
+        "Index": 2,
+        "Type": "Audio",
+        "DisplayTitle": "English - Dolby Digital 5.1",
+        "Language": "eng",
+    },
+    {
+        "Index": 4,
+        "Type": "Subtitle",
+        "DisplayTitle": "English (SDH)",
+        "Language": "eng",
+    },
+    {
+        "Index": 5,
+        "Type": "Subtitle",
+        "DisplayTitle": "Spanish",
+        "Language": "spa",
+    },
+]
+
+labelled_session = playing(
+    "A Movie",
+    Id="sess-2",
+    DeviceName="htpc",
+    RemoteEndPoint="127.0.0.1",
+)
+labelled_session["NowPlayingItem"]["MediaStreams"] = LABELLED_MEDIA_STREAMS
+
+tracks_controller = make(
+    session=FakeSession(response=FakeResponse(200, [labelled_session]))
+)
+listed = tracks_controller.tracks()
+
+assert listed["audio"] == [
+    {
+        "index": 1,
+        "label": "English - Dolby TrueHD Atmos 7.1 - Default",
+    },
+    {"index": 2, "label": "English - Dolby Digital 5.1"},
+]
+assert listed["subtitle"] == [
+    {"index": 1, "label": "English (SDH)"},
+    {"index": 2, "label": "Spanish"},
+]
+
+print(
+    "✓ tracks() lists every real track with its own DisplayTitle, "
+    "re-numbered from Emby's combined MediaStreams index to the same "
+    "1-based position set_audio_track()/set_subtitle_track() expect"
+)
+
+no_session_tracks_controller = make(
+    session=FakeSession(response=FakeResponse(200, []))
+)
+assert no_session_tracks_controller.tracks() is None
+
+print(
+    "✓ tracks() with no local session found is None, not a crash"
+)
+
 unreachable_track_controller = make(
     session=FakeSession(error=OSError("offline"))
 )

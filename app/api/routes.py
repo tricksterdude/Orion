@@ -3994,6 +3994,46 @@ def mobile_api_player_subtitle_track_route(player_id):
     return _dispatch_track_switch(player_id, "set_subtitle_track")
 
 
+@home.get("/api/mobile/players/<player_id>/tracks")
+def mobile_api_player_tracks_route(player_id):
+
+    _require_mobile_api_token()
+
+    controller_factory = _TRACK_SWITCH_CONTROLLERS.get(player_id)
+
+    if controller_factory is None:
+        response = jsonify(
+            {
+                "error": (
+                    "Listing tracks for this player isn't supported yet."
+                )
+            }
+        )
+        response.status_code = 404
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    controller = controller_factory()
+    tracks = controller.tracks()
+
+    if tracks is None:
+        response = jsonify(
+            {
+                "error": (
+                    "No active session was found for this player."
+                )
+            }
+        )
+        response.status_code = 409
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    response = jsonify(tracks)
+    response.status_code = 200
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 @home.post("/api/mobile/push/register")
 def mobile_api_push_register_route():
 

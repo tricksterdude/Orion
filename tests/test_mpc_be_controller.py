@@ -122,6 +122,8 @@ class FakeSlaveSession:
         track=(1, "TrueHD Atmos 7.1"),
         set_audio_result=True,
         set_subtitle_result=True,
+        audio_names=None,
+        subtitle_names=None,
     ):
 
         self.connected = connected
@@ -131,6 +133,8 @@ class FakeSlaveSession:
         self.set_subtitle_result = set_subtitle_result
         self.audio_track_set_to = None
         self.subtitle_track_set_to = None
+        self.audio_names = audio_names or []
+        self.subtitle_names = subtitle_names or []
 
     def is_connected(self):
 
@@ -150,6 +154,14 @@ class FakeSlaveSession:
 
         self.subtitle_track_set_to = index
         return self.set_subtitle_result
+
+    def audio_track_names(self):
+
+        return self.audio_names
+
+    def subtitle_track_names(self):
+
+        return self.subtitle_names
 
 
 slave_session = FakeSlaveSession()
@@ -287,6 +299,44 @@ assert exploding_track_controller.set_subtitle_track(1) is False
 print(
     "✓ A slave-session failure while switching tracks is reported as "
     "false, not a crash"
+)
+
+tracks_session = FakeSlaveSession(
+    audio_names=["English TrueHD Atmos 7.1", "English AC3 5.1"],
+    subtitle_names=["English (SDH)", "Spanish", "French"],
+)
+tracks_controller = MpcBeController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(FakeResponse(text=PLAYING_HTML)),
+    slave_session=tracks_session,
+)
+listed = tracks_controller.tracks()
+
+assert listed["audio"] == [
+    {"index": 1, "label": "English TrueHD Atmos 7.1"},
+    {"index": 2, "label": "English AC3 5.1"},
+]
+assert listed["subtitle"] == [
+    {"index": 1, "label": "English (SDH)"},
+    {"index": 2, "label": "Spanish"},
+    {"index": 3, "label": "French"},
+]
+
+print(
+    "✓ tracks() lists every real track name over the slave session, "
+    "with the same 1-based position set_audio_track()/"
+    "set_subtitle_track() expect"
+)
+
+no_session_tracks_controller = MpcBeController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(FakeResponse(text=PLAYING_HTML)),
+    slave_session=FakeSlaveSession(connected=False),
+)
+assert no_session_tracks_controller.tracks() is None
+
+print(
+    "✓ tracks() without a connected slave session is None, not a crash"
 )
 
 stopped_html = variables_html(

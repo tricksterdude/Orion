@@ -134,6 +134,49 @@ class MpvController:
         except Exception:
             return None
 
+    def tracks(self):
+
+        snapshot = self.now_playing()
+
+        if snapshot is None:
+            return None
+
+        track_list = snapshot.get("track_list") or []
+
+        def labelled(track_type):
+
+            filtered = [
+                track
+                for track in track_list
+                if isinstance(track, dict) and track.get("type") == track_type
+            ]
+
+            entries = []
+
+            for position, track in enumerate(filtered, start=1):
+                title = str(track.get("title") or "").strip()
+                lang = str(track.get("lang") or "").strip()
+                codec = str(track.get("codec") or "").strip()
+
+                # mpv's own track-list rarely carries a real "title" for
+                # a file with no embedded track names - lang/codec is
+                # the best available label in that case.
+                label = title or " ".join(
+                    part for part in (lang, codec) if part
+                )
+
+                if not label:
+                    continue
+
+                entries.append({"index": position, "label": label})
+
+            return entries
+
+        return {
+            "audio": labelled("audio"),
+            "subtitle": labelled("sub"),
+        }
+
     def close(self):
 
         if not self.is_configured():

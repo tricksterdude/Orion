@@ -70,12 +70,19 @@ class Player:
 
 class TrackPlayer:
 
-    def __init__(self, name, audio_ok=True, subtitle_ok=True):
+    def __init__(
+        self,
+        name,
+        audio_ok=True,
+        subtitle_ok=True,
+        track_list=None,
+    ):
         self.name = name
         self.audio_ok = audio_ok
         self.subtitle_ok = subtitle_ok
         self.audio_calls = []
         self.subtitle_calls = []
+        self.track_list = track_list
 
     def set_audio_track(self, index):
         self.audio_calls.append(index)
@@ -84,6 +91,9 @@ class TrackPlayer:
     def set_subtitle_track(self, index):
         self.subtitle_calls.append(index)
         return self.subtitle_ok
+
+    def tracks(self):
+        return self.track_list
 
 
 class FakeSecureSettingsStore:
@@ -394,6 +404,59 @@ try:
         "✓ A player not on the track-switch allow-list (Plex has no "
         "track-switch API at all) is refused with a clear error"
     )
+
+    # --- Listing tracks ---
+
+    mpv.track_list = {
+        "audio": [
+            {"index": 1, "label": "English TrueHD 7.1"},
+            {"index": 2, "label": "English AC3 5.1"},
+        ],
+        "subtitle": [{"index": 1, "label": "English (SDH)"}],
+    }
+
+    response = client.get(
+        "/api/mobile/players/mpv/tracks", headers=AUTH
+    )
+
+    assert response.status_code == 200
+    assert response.get_json() == mpv.track_list
+
+    print(
+        "✓ Listing tracks returns each type's real labelled tracks for "
+        "a supported player"
+    )
+
+    kodi.track_list = None
+
+    response = client.get(
+        "/api/mobile/players/kodi/tracks", headers=AUTH
+    )
+
+    assert response.status_code == 409
+    assert "No active session" in response.get_json()["error"]
+
+    print(
+        "✓ Listing tracks with no active session is refused with a "
+        "409, not a false-positive empty list"
+    )
+
+    response = client.get(
+        "/api/mobile/players/plex/tracks", headers=AUTH
+    )
+
+    assert response.status_code == 404
+    assert "isn't supported" in response.get_json()["error"]
+
+    print(
+        "✓ Listing tracks for a player not on the allow-list is "
+        "refused with a clear error, same as switching"
+    )
+
+    no_token_tracks = client.get("/api/mobile/players/mpv/tracks")
+    assert no_token_tracks.status_code == 403
+
+    print("✓ Missing bearer token is refused for listing tracks too")
 
 finally:
 

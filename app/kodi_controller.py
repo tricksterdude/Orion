@@ -305,6 +305,43 @@ class KodiController:
 
         return result is not None
 
+    def tracks(self):
+
+        playerid = self._video_playerid()
+
+        if playerid is None:
+            return None
+
+        properties = self._call(
+            "Player.GetProperties",
+            {
+                "playerid": playerid,
+                "properties": ["audiostreams", "subtitles"],
+            },
+        )
+
+        if not isinstance(properties, dict):
+            return None
+
+        def labelled(streams):
+
+            if not isinstance(streams, list):
+                return []
+
+            return [
+                {
+                    "index": position,
+                    "label": str(stream.get("name") or "").strip(),
+                }
+                for position, stream in enumerate(streams, start=1)
+                if isinstance(stream, dict) and stream.get("name")
+            ]
+
+        return {
+            "audio": labelled(properties.get("audiostreams")),
+            "subtitle": labelled(properties.get("subtitles")),
+        }
+
     def now_playing(self):
 
         playerid = self._video_playerid()

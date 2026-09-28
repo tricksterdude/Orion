@@ -340,6 +340,43 @@ class EmbyController:
 
         return self._local_session()
 
+    def tracks(self):
+
+        session = self._local_session()
+
+        if session is None:
+            return None
+
+        def labelled(stream_type):
+
+            item = session.get("NowPlayingItem") or {}
+            streams = [
+                stream
+                for stream in (item.get("MediaStreams") or [])
+                if (
+                    isinstance(stream, dict)
+                    and stream.get("Type") == stream_type
+                )
+            ]
+
+            return [
+                {
+                    "index": position,
+                    "label": str(
+                        stream.get("DisplayTitle")
+                        or stream.get("Language")
+                        or ""
+                    ).strip(),
+                }
+                for position, stream in enumerate(streams, start=1)
+                if stream.get("DisplayTitle") or stream.get("Language")
+            ]
+
+        return {
+            "audio": labelled("Audio"),
+            "subtitle": labelled("Subtitle"),
+        }
+
     @staticmethod
     def _stream_index(session, stream_type, position):
 
