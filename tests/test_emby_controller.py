@@ -488,12 +488,23 @@ print("✓ A network error or bad reply is 'unreachable', never raised")
 
 # ---- Track switching -------------------------------------------------
 
+MEDIA_STREAMS = [
+    {"Index": 0, "Type": "Video"},
+    {"Index": 1, "Type": "Audio"},
+    {"Index": 2, "Type": "Audio"},
+    {"Index": 3, "Type": "Audio"},
+    {"Index": 4, "Type": "Subtitle"},
+    {"Index": 5, "Type": "Subtitle"},
+    {"Index": 6, "Type": "Subtitle"},
+]
+
 local_session = playing(
     "A Movie",
     Id="sess-1",
     DeviceName="htpc",
     RemoteEndPoint="127.0.0.1",
 )
+local_session["NowPlayingItem"]["MediaStreams"] = MEDIA_STREAMS
 
 track_session = FakeSession(
     response=FakeResponse(200, [local_session]),
@@ -516,19 +527,37 @@ print(
     "unlike Jellyfin's string-keyed GeneralCommand"
 )
 
+# Emby shares Jellyfin's own combined MediaStreams numbering (video,
+# then every audio track, then every subtitle track, all in one list) -
+# "the 1st subtitle track" has to be translated into that combined
+# index (4, after 3 audio tracks), the same fix confirmed live against
+# a real Jellyfin session, not yet separately confirmed live for Emby.
+assert track_controller.set_subtitle_track(1) is True
+assert track_session.post_calls[1]["json"] == {
+    "Arguments": {"Index": 4}
+}
+
 assert track_controller.set_subtitle_track(-1) is True
-assert track_session.post_calls[1]["url"] == (
+assert track_session.post_calls[2]["url"] == (
     "http://192.168.1.50:8097/Sessions/sess-1/Command/"
     "SetSubtitleStreamIndex"
 )
-assert track_session.post_calls[1]["json"] == {
+assert track_session.post_calls[2]["json"] == {
     "Arguments": {"Index": -1}
 }
 
 print(
-    "✓ set_subtitle_track() does the same for SetSubtitleStreamIndex - "
-    "Emby's own docs confirm -1 turns subtitles off natively, no "
-    "special-casing needed"
+    "✓ set_subtitle_track() translates a track position into Emby's "
+    "own combined MediaStreams index the same way, and still passes "
+    "-1 (subtitles off) through untranslated - Emby's own docs confirm "
+    "-1 turns subtitles off natively"
+)
+
+assert track_controller.set_subtitle_track(9) is False
+
+print(
+    "✓ A track position beyond what the file actually has is refused, "
+    "never sent as a guess"
 )
 
 no_session_controller = make(

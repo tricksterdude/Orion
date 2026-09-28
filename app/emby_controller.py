@@ -340,10 +340,36 @@ class EmbyController:
 
         return self._local_session()
 
-    def _send_command(self, name, index):
+    @staticmethod
+    def _stream_index(session, stream_type, position):
+
+        # Emby shares Jellyfin's own data model here: every stream in a
+        # file - video, every audio track, every subtitle track - is
+        # numbered together in one combined MediaStreams list, not
+        # separately per type (confirmed live for Jellyfin, 2026-09-28;
+        # Emby's own Item/MediaStreams shape is documented identically,
+        # not yet separately confirmed live). "The 1st/2nd/3rd track of
+        # this type" (the convention every other player here uses) is
+        # translated into that combined index rather than sent as-is.
+        item = session.get("NowPlayingItem") or {}
+        streams = [
+            stream
+            for stream in (item.get("MediaStreams") or [])
+            if (
+                isinstance(stream, dict)
+                and stream.get("Type") == stream_type
+            )
+        ]
+
+        if position < 1 or position > len(streams):
+            return None
+
+        return streams[position - 1].get("Index")
+
+    def _send_track_command(self, name, stream_type, position):
 
         try:
-            index = int(index)
+            position = int(position)
         except (TypeError, ValueError):
             return False
 
@@ -357,22 +383,37 @@ class EmbyController:
         if not session_id:
             return False
 
+        if position == -1:
+            stream_index = -1
+        else:
+            stream_index = self._stream_index(
+                session, stream_type, position
+            )
+
+            if stream_index is None:
+                return False
+
         # Unlike Jellyfin's GeneralCommand (Dictionary<string, string>),
         # Emby's own documented API (dev.emby.media/doc/restapi/
         # Remote-Control.html) puts the command name in the URL path
         # itself and sends Index as a real JSON number, not a string.
         return self._post(
             f"/Sessions/{session_id}/Command/{name}",
-            {"Arguments": {"Index": index}},
+            {"Arguments": {"Index": stream_index}},
         )
 
     def set_audio_track(self, index):
 
-        return self._send_command("SetAudioStreamIndex", index)
+        return self._send_track_command(
+            "SetAudioStreamIndex", "Audio", index
+        )
 
     def set_subtitle_track(self, index):
 
-        # Emby's own docs explicitly confirm -1 turns subtitles off,
-        # the same convention already used elsewhere in this codebase -
-        # no special-casing needed here.
-        return self._send_command("SetSubtitleStreamIndex", index)
+        # -1 (this codebase's "off" convention) passes straight through
+        # untranslated - Emby's own docs confirm -1 turns subtitles off
+        # the same way. Any other position is translated like audio
+        # above.
+        return self._send_track_command(
+            "SetSubtitleStreamIndex", "Subtitle", index
+        )
