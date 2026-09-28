@@ -220,6 +220,20 @@ class StremioController:
                     ),
                 }
 
+            if self._mpv_provider_configured():
+
+                return {
+                    "state": "restart_required",
+                    "ready": False,
+                    "can_launch": False,
+                    "message": (
+                        "Stremio is running, but mpv isn't currently "
+                        "running, so StreamGaffer can't detect its "
+                        "playback right now. Start or resume playback "
+                        "in Stremio to restore detection."
+                    ),
+                }
+
             return {
                 "state": "restart_required",
                 "ready": False,

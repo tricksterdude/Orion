@@ -177,8 +177,36 @@ with TemporaryDirectory() as temporary_directory:
     )
     assert running_controller.launch()["ok"] is False
     assert len(launches) == 1
+    assert "turn on External" in running_status["message"]
 
     print("✓ Running Stremio is never terminated silently")
+
+    mpv_configured_but_stopped_controller = StremioController(
+        probe=FakeProbe(),
+        process_iter=(
+            lambda attributes: [running_process]
+        ),
+        process_launcher=launch,
+        executable=executable,
+        window_activator=activator,
+        audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(providers=["mpv"]),
+        mpv_controller=FakeMpv(reachable=False),
+    )
+
+    mpv_stopped_status = (
+        mpv_configured_but_stopped_controller.status()
+    )
+
+    assert mpv_stopped_status["state"] == "restart_required"
+    assert mpv_stopped_status["ready"] is False
+    assert "mpv isn't currently running" in mpv_stopped_status["message"]
+    assert "turn on External" not in mpv_stopped_status["message"]
+
+    print(
+        "✓ mpv configured but not currently running gets a distinct "
+        "message from mpv never being set up at all"
+    )
 
     mpv_running_controller = StremioController(
         probe=FakeProbe(),

@@ -860,13 +860,49 @@ try:
         services=services
     )
 
-    assert any(
-        check["id"] == "stremio"
-        and check["status"] == "action_required"
+    broken_stremio_check = next(
+        check
         for check in broken_stremio_snapshot["checks"]
+        if check["id"] == "stremio"
     )
 
+    assert broken_stremio_check["status"] == "action_required"
+    assert "turn on External" in broken_stremio_check["guidance"]
+
     print("✓ Stremio opened without detection is identified")
+
+    stremio_mpv_configured_but_stopped = build_diagnostics(
+        root,
+        stremio=FakeStremio(
+            running=True,
+            ready=False,
+        ),
+        mpv=FakeMpv(reachable=False),
+        configuration=FakeConfiguration(providers=["mpv"]),
+    )
+
+    stremio_mpv_stopped_snapshot = (
+        stremio_mpv_configured_but_stopped.run(services=services)
+    )
+
+    stremio_mpv_stopped_check = next(
+        check
+        for check in stremio_mpv_stopped_snapshot["checks"]
+        if check["id"] == "stremio"
+    )
+
+    assert stremio_mpv_stopped_check["status"] == "action_required"
+    assert "isn't currently running" in (
+        stremio_mpv_stopped_check["summary"]
+    )
+    assert "turn on External" not in (
+        stremio_mpv_stopped_check["guidance"]
+    )
+
+    print(
+        "✓ mpv configured but not currently running gets a distinct "
+        "message from mpv never being set up at all"
+    )
 
     stremio_via_mpv = build_diagnostics(
         root,
