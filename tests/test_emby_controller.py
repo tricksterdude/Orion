@@ -514,43 +514,44 @@ track_controller = make(session=track_session)
 
 assert track_controller.set_audio_track(2) is True
 assert track_session.post_calls[0]["url"] == (
-    "http://192.168.1.50:8097/Sessions/sess-1/Command/"
-    "SetAudioStreamIndex"
+    "http://192.168.1.50:8097/Sessions/sess-1/Command"
 )
-assert track_session.post_calls[0]["json"] == {"Arguments": {"Index": 2}}
+assert track_session.post_calls[0]["json"] == {
+    "Name": "SetAudioStreamIndex",
+    "Arguments": {"Index": "2"},
+}
 assert track_session.post_calls[0]["headers"] == {"X-Emby-Token": KEY}
 
 print(
-    "✓ set_audio_track() posts Emby's own SetAudioStreamIndex command, "
-    "with the command name in the URL path and Index as a real number - "
-    "confirmed against Emby's own documented Remote-Control API, "
-    "unlike Jellyfin's string-keyed GeneralCommand"
+    "✓ set_audio_track() posts Jellyfin's own GeneralCommand shape "
+    "(command name in the body, Index as a string) - Emby's own "
+    "published docs describe a URL-path command with Index as a real "
+    "number instead, but confirmed live (2026-09-28) that this server "
+    "version silently accepts that request and does nothing with it; "
+    "GeneralCommand is what actually moves PlayState.AudioStreamIndex"
 )
 
 # Emby shares Jellyfin's own combined MediaStreams numbering (video,
 # then every audio track, then every subtitle track, all in one list) -
 # "the 1st subtitle track" has to be translated into that combined
-# index (4, after 3 audio tracks), the same fix confirmed live against
-# a real Jellyfin session, not yet separately confirmed live for Emby.
+# index (4, after 3 audio tracks), confirmed live for both servers.
 assert track_controller.set_subtitle_track(1) is True
 assert track_session.post_calls[1]["json"] == {
-    "Arguments": {"Index": 4}
+    "Name": "SetSubtitleStreamIndex",
+    "Arguments": {"Index": "4"},
 }
 
 assert track_controller.set_subtitle_track(-1) is True
-assert track_session.post_calls[2]["url"] == (
-    "http://192.168.1.50:8097/Sessions/sess-1/Command/"
-    "SetSubtitleStreamIndex"
-)
 assert track_session.post_calls[2]["json"] == {
-    "Arguments": {"Index": -1}
+    "Name": "SetSubtitleStreamIndex",
+    "Arguments": {"Index": "-1"},
 }
 
 print(
     "✓ set_subtitle_track() translates a track position into Emby's "
     "own combined MediaStreams index the same way, and still passes "
-    "-1 (subtitles off) through untranslated - Emby's own docs confirm "
-    "-1 turns subtitles off natively"
+    "-1 (subtitles off) through untranslated - confirmed live that -1 "
+    "turns subtitles off natively, same as Jellyfin"
 )
 
 assert track_controller.set_subtitle_track(9) is False

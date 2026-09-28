@@ -393,13 +393,17 @@ class EmbyController:
             if stream_index is None:
                 return False
 
-        # Unlike Jellyfin's GeneralCommand (Dictionary<string, string>),
-        # Emby's own documented API (dev.emby.media/doc/restapi/
-        # Remote-Control.html) puts the command name in the URL path
-        # itself and sends Index as a real JSON number, not a string.
+        # Emby's own published docs (dev.emby.media/doc/restapi/
+        # Remote-Control.html) describe a URL-path command with Index as
+        # a real JSON number - confirmed live (2026-09-28) that this
+        # server version silently accepts that request (200/204) and
+        # does nothing with it. Jellyfin's own GeneralCommand shape
+        # (command name in the body, Index as a string) is what this
+        # server actually applies, confirmed live by watching
+        # PlayState.AudioStreamIndex genuinely change.
         return self._post(
-            f"/Sessions/{session_id}/Command/{name}",
-            {"Arguments": {"Index": stream_index}},
+            f"/Sessions/{session_id}/Command",
+            {"Name": name, "Arguments": {"Index": str(stream_index)}},
         )
 
     def set_audio_track(self, index):
