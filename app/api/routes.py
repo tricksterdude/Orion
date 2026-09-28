@@ -3766,6 +3766,39 @@ def mobile_api_push_test_route():
     return response
 
 
+@home.get("/api/mobile/checkup/status")
+def mobile_api_checkup_status_route():
+
+    _require_mobile_api_token()
+
+    snapshot = cinema_checkup.latest()
+
+    if snapshot is None:
+        response = jsonify(
+            {
+                "status": "not_run",
+                "label": "Not run yet",
+                "generated_at": None,
+                "counts": {},
+                "checks": [],
+            }
+        )
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    response = jsonify(
+        {
+            "status": snapshot["status"],
+            "label": snapshot["label"],
+            "generated_at": snapshot["generated_at"],
+            "counts": snapshot["counts"],
+            "checks": snapshot["checks"],
+        }
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 @home.post("/api/mobile/checkup/run")
 def mobile_api_checkup_run_route():
 

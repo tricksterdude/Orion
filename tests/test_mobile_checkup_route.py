@@ -43,6 +43,7 @@ class FakeCheckup:
     def __init__(self):
 
         self.calls = []
+        self.cached = None
 
     def run(self, services=None, playback_active=False):
 
@@ -61,6 +62,10 @@ class FakeCheckup:
             )
 
         return SNAPSHOT
+
+    def latest(self):
+
+        return self.cached
 
 
 class FakeAudioGuidance:
@@ -185,6 +190,56 @@ try:
     print(
         "✓ A checkup during playback is refused the same way the web "
         "page's own route refuses it"
+    )
+
+    no_token_status = client.get("/api/mobile/checkup/status")
+
+    assert no_token_status.status_code == 403
+
+    print("✓ Missing bearer token is refused for the status route too")
+
+    not_run_status = client.get(
+        "/api/mobile/checkup/status",
+        headers={
+            "Authorization": "Bearer a-real-token-value-1234567890ab"
+        },
+    )
+
+    assert not_run_status.status_code == 200
+    not_run_body = not_run_status.get_json()
+    assert not_run_body["status"] == "not_run"
+    assert not_run_body["label"] == "Not run yet"
+    assert not_run_body["generated_at"] is None
+    assert not_run_body["counts"] == {}
+    assert not_run_body["checks"] == []
+    assert len(fake_checkup.calls) == 2
+
+    print(
+        "✓ A phone asking before any checkup has ever run gets a plain "
+        "'not run yet' answer, not an error"
+    )
+
+    fake_checkup.cached = SNAPSHOT
+
+    cached_status = client.get(
+        "/api/mobile/checkup/status",
+        headers={
+            "Authorization": "Bearer a-real-token-value-1234567890ab"
+        },
+    )
+
+    assert cached_status.status_code == 200
+    cached_body = cached_status.get_json()
+    assert cached_body["status"] == "warning"
+    assert cached_body["label"] == "Ready with notes"
+    assert cached_body["generated_at"] == "2026-09-27T12:00:00+00:00"
+    assert cached_body["counts"] == SNAPSHOT["counts"]
+    assert cached_body["checks"] == SNAPSHOT["checks"]
+    assert "no-store" in cached_status.headers["Cache-Control"]
+
+    print(
+        "✓ The status route reads the last saved result without "
+        "re-running Cinema Checkup, for a live Home screen tile"
     )
 
 finally:
