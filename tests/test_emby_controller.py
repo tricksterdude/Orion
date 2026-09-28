@@ -123,12 +123,20 @@ class FakeResponse:
 
 class FakeSession:
 
-    def __init__(self, response=None, error=None, by_path=None):
+    def __init__(
+        self,
+        response=None,
+        error=None,
+        by_path=None,
+        post_response=None,
+    ):
 
         self.response = response
         self.error = error
         self.by_path = by_path or {}
+        self.post_response = post_response
         self.calls = []
+        self.post_calls = []
 
     def get(self, url, headers=None, timeout=None):
 
@@ -144,6 +152,22 @@ class FakeSession:
                 return response
 
         return self.response
+
+    def post(self, url, headers=None, json=None, timeout=None):
+
+        self.post_calls.append(
+            {
+                "url": url,
+                "headers": headers,
+                "json": json,
+                "timeout": timeout,
+            }
+        )
+
+        if self.error is not None:
+            raise self.error
+
+        return self.post_response
 
 
 KEY = "0123456789abcdef0123456789abcdef"
@@ -461,6 +485,71 @@ not_a_list = make(
 assert not_a_list.now_playing() is None
 
 print("✓ A network error or bad reply is 'unreachable', never raised")
+
+# ---- Track switching -------------------------------------------------
+
+local_session = playing(
+    "A Movie",
+    Id="sess-1",
+    DeviceName="htpc",
+    RemoteEndPoint="127.0.0.1",
+)
+
+track_session = FakeSession(
+    response=FakeResponse(200, [local_session]),
+    post_response=FakeResponse(204),
+)
+track_controller = make(session=track_session)
+
+assert track_controller.set_audio_track(2) is True
+assert track_session.post_calls[0]["url"] == (
+    "http://192.168.1.50:8097/Sessions/sess-1/Command/"
+    "SetAudioStreamIndex"
+)
+assert track_session.post_calls[0]["json"] == {"Arguments": {"Index": 2}}
+assert track_session.post_calls[0]["headers"] == {"X-Emby-Token": KEY}
+
+print(
+    "✓ set_audio_track() posts Emby's own SetAudioStreamIndex command, "
+    "with the command name in the URL path and Index as a real number - "
+    "confirmed against Emby's own documented Remote-Control API, "
+    "unlike Jellyfin's string-keyed GeneralCommand"
+)
+
+assert track_controller.set_subtitle_track(-1) is True
+assert track_session.post_calls[1]["url"] == (
+    "http://192.168.1.50:8097/Sessions/sess-1/Command/"
+    "SetSubtitleStreamIndex"
+)
+assert track_session.post_calls[1]["json"] == {
+    "Arguments": {"Index": -1}
+}
+
+print(
+    "✓ set_subtitle_track() does the same for SetSubtitleStreamIndex - "
+    "Emby's own docs confirm -1 turns subtitles off natively, no "
+    "special-casing needed"
+)
+
+no_session_controller = make(
+    session=FakeSession(response=FakeResponse(200, []))
+)
+assert no_session_controller.set_audio_track(1) is False
+
+print(
+    "✓ Track switching with no local session found is reported as "
+    "false, not a crash"
+)
+
+unreachable_track_controller = make(
+    session=FakeSession(error=OSError("offline"))
+)
+assert unreachable_track_controller.set_audio_track(1) is False
+assert unreachable_track_controller.set_subtitle_track(1) is False
+
+print(
+    "✓ Track switching while Emby is unreachable is reported as false"
+)
 
 # ---- Stream lookup ---------------------------------------------------
 

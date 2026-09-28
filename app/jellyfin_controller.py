@@ -257,11 +257,30 @@ class JellyfinController:
         except ValueError:
             return None
 
+    def _post(self, path, body):
+
+        base_url = self._base_url()
+
+        if not base_url or not is_local_network_url(base_url):
+            return False
+
+        try:
+            response = self.session.post(
+                f"{base_url}{path}",
+                headers={"Authorization": self._auth_header()},
+                json=body,
+                timeout=self.REQUEST_TIMEOUT,
+            )
+        except Exception:
+            return False
+
+        return response.status_code in (200, 204)
+
     def is_reachable(self):
 
         return self._get("/Sessions") is not None
 
-    def now_playing(self):
+    def _local_session(self):
 
         sessions = self._get("/Sessions")
 
@@ -277,3 +296,47 @@ class JellyfinController:
                 return session
 
         return None
+
+    def now_playing(self):
+
+        return self._local_session()
+
+    def _send_general_command(self, name, index):
+
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            return False
+
+        session = self._local_session()
+
+        if session is None:
+            return False
+
+        session_id = session.get("Id")
+
+        if not session_id:
+            return False
+
+        # GeneralCommand.Arguments is a Dictionary<string, string> on
+        # Jellyfin's own side (confirmed in its server source) - the
+        # index has to travel as a string, not a JSON number.
+        return self._post(
+            f"/Sessions/{session_id}/Command",
+            {"Name": name, "Arguments": {"Index": str(index)}},
+        )
+
+    def set_audio_track(self, index):
+
+        return self._send_general_command(
+            "SetAudioStreamIndex", index
+        )
+
+    def set_subtitle_track(self, index):
+
+        # Jellyfin's own subtitle stream index already uses -1 for "no
+        # subtitle" - the same convention this codebase uses elsewhere,
+        # so no special-casing needed here.
+        return self._send_general_command(
+            "SetSubtitleStreamIndex", index
+        )

@@ -300,7 +300,26 @@ class EmbyController:
 
         return self._get(f"/Users/{user_id}/Items/{item_id}")
 
-    def now_playing(self):
+    def _post(self, path, body):
+
+        base_url = self._base_url()
+
+        if not base_url or not is_local_network_url(base_url):
+            return False
+
+        try:
+            response = self.session.post(
+                f"{base_url}{path}",
+                headers=self._headers(),
+                json=body,
+                timeout=self.REQUEST_TIMEOUT,
+            )
+        except Exception:
+            return False
+
+        return response.status_code in (200, 204)
+
+    def _local_session(self):
 
         sessions = self._get("/Sessions")
 
@@ -316,3 +335,44 @@ class EmbyController:
                 return session
 
         return None
+
+    def now_playing(self):
+
+        return self._local_session()
+
+    def _send_command(self, name, index):
+
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            return False
+
+        session = self._local_session()
+
+        if session is None:
+            return False
+
+        session_id = session.get("Id")
+
+        if not session_id:
+            return False
+
+        # Unlike Jellyfin's GeneralCommand (Dictionary<string, string>),
+        # Emby's own documented API (dev.emby.media/doc/restapi/
+        # Remote-Control.html) puts the command name in the URL path
+        # itself and sends Index as a real JSON number, not a string.
+        return self._post(
+            f"/Sessions/{session_id}/Command/{name}",
+            {"Arguments": {"Index": index}},
+        )
+
+    def set_audio_track(self, index):
+
+        return self._send_command("SetAudioStreamIndex", index)
+
+    def set_subtitle_track(self, index):
+
+        # Emby's own docs explicitly confirm -1 turns subtitles off,
+        # the same convention already used elsewhere in this codebase -
+        # no special-casing needed here.
+        return self._send_command("SetSubtitleStreamIndex", index)
