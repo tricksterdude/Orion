@@ -193,7 +193,7 @@ try:
     # so it must reflect changes that happen after the page was served.
     home_stremio = routes.stremio_controller
     routes.stremio_controller = type(
-        "LiveStremio", (), {"status": lambda self: {"state": "restart_required", "can_launch": False}}
+        "LiveStremio", (), {"status": lambda self: {"state": "unavailable", "can_launch": False}}
     )()
     try:
         refreshed_status = client.get("/players/status")

@@ -148,7 +148,7 @@ class PlayerCapabilityRegistry:
             and (
                 status.get("can_launch")
                 or status.get("ready")
-                or status.get("running")
+                or running
             )
         )
 
