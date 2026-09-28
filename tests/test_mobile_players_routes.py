@@ -203,7 +203,7 @@ try:
         "not a false-positive 200"
     )
 
-    # --- Stop is Stremio-only, enforced server-side ---
+    # --- Stop is allow-listed, enforced server-side ---
 
     no_token_stop = client.post("/api/mobile/players/stremio/stop")
     assert no_token_stop.status_code == 403
@@ -236,7 +236,7 @@ try:
         "false-positive 200"
     )
 
-    for other_id in ("nuvio", "mpc-hc", "mpc-be", "plex-desktop"):
+    for other_id in ("nuvio", "mpc-be", "plex-desktop"):
 
         refused_stop = client.post(
             f"/api/mobile/players/{other_id}/stop", headers=AUTH
@@ -246,16 +246,28 @@ try:
         assert "isn't supported" in refused_stop.get_json()["error"]
 
     assert nuvio.closes == 0
-    assert mpc_hc.closes == 0
     assert mpc_be.closes == 0
     # Still 2 from the Stremio-only calls above - never touched again
     # by any of the refused attempts.
     assert stremio.closes == 2
 
     print(
-        "✓ Stopping any player other than Stremio is refused with a "
+        "✓ Stopping a player not on the allow-list is refused with a "
         "clear error, enforced server-side - not silently no-op'd, "
         "and not left for the client to gate on its own"
+    )
+
+    mpc_hc_stop = client.post(
+        "/api/mobile/players/mpc-hc/stop", headers=AUTH
+    )
+
+    assert mpc_hc_stop.status_code == 200
+    assert mpc_hc_stop.get_json()["message"] == "MPC-HC was closed."
+    assert mpc_hc.closes == 1
+
+    print(
+        "✓ MPC-HC is also on the stop allow-list, confirmed safe by "
+        "its own separate live test"
     )
 
 finally:
