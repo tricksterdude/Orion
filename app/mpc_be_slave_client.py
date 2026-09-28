@@ -449,7 +449,12 @@ class MpcBeSlaveSession:
 
         try:
             self._process = subprocess.Popen(
-                [str(executable), "/slave", str(int(self._hwnd))],
+                [
+                    str(executable),
+                    "/slave",
+                    str(int(self._hwnd)),
+                    "/fullscreen",
+                ],
                 creationflags=getattr(
                     subprocess, "CREATE_NO_WINDOW", 0
                 ),

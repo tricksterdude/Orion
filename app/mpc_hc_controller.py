@@ -393,7 +393,7 @@ class MpcHcController:
 
         try:
             process = self.process_launcher(
-                [str(self.executable)],
+                [str(self.executable), "/fullscreen"],
                 creationflags=getattr(
                     subprocess,
                     "CREATE_NO_WINDOW",
