@@ -48,6 +48,31 @@ class FakeAudioKeepalive:
         return True
 
 
+class FakeConfiguration:
+
+    def __init__(self, providers=None):
+
+        self.providers = list(providers or [])
+
+    def read(self, kind):
+
+        assert kind == "providers"
+        return {
+            "providers": list(self.providers),
+        }
+
+
+class FakeMpv:
+
+    def __init__(self, reachable=False):
+
+        self.reachable = reachable
+
+    def is_reachable(self):
+
+        return self.reachable
+
+
 with TemporaryDirectory() as temporary_directory:
 
     executable = (
@@ -72,6 +97,8 @@ with TemporaryDirectory() as temporary_directory:
         executable=executable,
         window_activator=activator,
         audio_keepalive=audio_keepalive,
+        configuration=FakeConfiguration(),
+        mpv_controller=FakeMpv(),
     )
 
     status = controller.status()
@@ -138,6 +165,8 @@ with TemporaryDirectory() as temporary_directory:
         executable=executable,
         window_activator=activator,
         audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(),
+        mpv_controller=FakeMpv(),
     )
 
     running_status = running_controller.status()
@@ -151,6 +180,30 @@ with TemporaryDirectory() as temporary_directory:
 
     print("✓ Running Stremio is never terminated silently")
 
+    mpv_running_controller = StremioController(
+        probe=FakeProbe(),
+        process_iter=(
+            lambda attributes: [running_process]
+        ),
+        process_launcher=launch,
+        executable=executable,
+        window_activator=activator,
+        audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(providers=["mpv"]),
+        mpv_controller=FakeMpv(reachable=True),
+    )
+
+    mpv_running_status = mpv_running_controller.status()
+
+    assert mpv_running_status["state"] == "ready"
+    assert mpv_running_status["ready"] is True
+    assert "mpv" in mpv_running_status["message"]
+
+    print(
+        "✓ Stremio running with mpv detection configured and "
+        "reachable is reported healthy, not a warning"
+    )
+
     ready_controller = StremioController(
         probe=FakeProbe(available=True),
         process_iter=lambda attributes: [],
@@ -158,6 +211,8 @@ with TemporaryDirectory() as temporary_directory:
         executable=executable,
         window_activator=activator,
         audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(),
+        mpv_controller=FakeMpv(),
     )
 
     ready_status = ready_controller.status()
@@ -185,6 +240,8 @@ with TemporaryDirectory() as temporary_directory:
         executable=executable,
         window_activator=activator,
         audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(),
+        mpv_controller=FakeMpv(),
     )
     inaccessible_controller.executable = (
         InaccessibleExecutable()

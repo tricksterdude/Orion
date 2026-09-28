@@ -6,6 +6,8 @@ from pathlib import Path
 import psutil
 
 from app.audio.nuvio_keepalive import AudioKeepalive
+from app.local_configuration import LocalConfiguration
+from app.mpv_controller import MpvController
 from app.nuvio_controller import WindowsWindowActivator
 from app.technical.stremio_probe import StremioProbe
 
@@ -20,6 +22,8 @@ class StremioController:
         executable=None,
         window_activator=None,
         audio_keepalive=None,
+        configuration=None,
+        mpv_controller=None,
     ):
 
         self.probe = probe or StremioProbe()
@@ -35,11 +39,39 @@ class StremioController:
         self.audio_keepalive = (
             audio_keepalive or AudioKeepalive()
         )
+        self.configuration = (
+            configuration or LocalConfiguration()
+        )
+        self.mpv = (
+            mpv_controller
+            or MpvController(configuration=self.configuration)
+        )
         self.executable = (
             Path(executable)
             if executable is not None
             else self.stremio_path()
         )
+
+    def _mpv_provider_configured(self):
+
+        try:
+            providers = self.configuration.read(
+                "providers"
+            ).get("providers", [])
+        except Exception:
+            return False
+
+        return "mpv" in providers
+
+    def _mpv_detection_ready(self):
+
+        if not self._mpv_provider_configured():
+            return False
+
+        try:
+            return bool(self.mpv.is_reachable())
+        except Exception:
+            return False
 
     @staticmethod
     def stremio_path():
@@ -176,16 +208,28 @@ class StremioController:
 
         if self.is_running():
 
+            if self._mpv_detection_ready():
+
+                return {
+                    "state": "ready",
+                    "ready": True,
+                    "can_launch": False,
+                    "message": (
+                        "Stremio is running, and StreamGaffer is "
+                        "detecting its playback through mpv."
+                    ),
+                }
+
             return {
                 "state": "restart_required",
                 "ready": False,
                 "can_launch": False,
                 "message": (
                     "Stremio is running, but StreamGaffer can't "
-                    "currently detect its playback - a recent Stremio "
-                    "update changed how it plays video, and "
-                    "automatic detection hasn't been rebuilt for it "
-                    "yet."
+                    "currently detect its playback. In Stremio's "
+                    "settings, turn on External Player, set mpv as "
+                    "your Windows default for .m3u files, and enable "
+                    "mpv in Setup's player connections."
                 ),
             }
 
@@ -214,8 +258,14 @@ class StremioController:
             "ready": False,
             "can_launch": True,
             "message": (
-                "Launch Stremio. Automatic playback detection isn't "
-                "currently available for this version of Stremio."
+                "Launch Stremio. StreamGaffer will detect its "
+                "playback through mpv."
+                if self._mpv_provider_configured()
+                else (
+                    "Launch Stremio. Automatic playback detection "
+                    "isn't currently available for this version of "
+                    "Stremio."
+                )
             ),
         }
 
@@ -308,18 +358,32 @@ class StremioController:
         )
         self._start_audio_keepalive(process)
 
+        mpv_configured = self._mpv_provider_configured()
+
         return {
             "ok": True,
             "foregrounded": foregrounded,
             "message": (
-                "Stremio launched in the foreground. Automatic "
-                "playback detection isn't currently available for "
-                "this version of Stremio."
-                if foregrounded
+                (
+                    "Stremio launched in the foreground. StreamGaffer "
+                    "will detect its playback through mpv."
+                    if foregrounded
+                    else (
+                        "Stremio launched. StreamGaffer will detect "
+                        "its playback through mpv."
+                    )
+                )
+                if mpv_configured
                 else (
-                    "Stremio launched. Automatic playback detection "
-                    "isn't currently available for this version of "
-                    "Stremio."
+                    "Stremio launched in the foreground. Automatic "
+                    "playback detection isn't currently available for "
+                    "this version of Stremio."
+                    if foregrounded
+                    else (
+                        "Stremio launched. Automatic playback "
+                        "detection isn't currently available for "
+                        "this version of Stremio."
+                    )
                 )
             ),
         }
