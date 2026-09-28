@@ -281,5 +281,112 @@ print(
     "success"
 )
 
+
+class SequencedSession:
+
+    def __init__(self, responses):
+
+        self.responses = list(responses)
+        self.calls = []
+
+    def get(self, url, timeout=None, headers=None):
+
+        self.calls.append({"url": url, "timeout": timeout})
+
+        return self.responses[
+            min(len(self.calls) - 1, len(self.responses) - 1)
+        ]
+
+
+audio_track_session = FakeSession(FakeResponse(status_code=200))
+audio_track_controller = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=audio_track_session,
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+)
+assert audio_track_controller.set_audio_track(2) is True
+assert audio_track_session.calls[0]["url"] == (
+    "http://127.0.0.1:24680/command.html?wm_command=2202"
+)
+
+print(
+    "✓ set_audio_track() sends MPC-HC's own real wm_command for that "
+    "track's position in its audio submenu (ID_AUDIO_SUBITEM_START + "
+    "index, confirmed in MPC-HC's own source)"
+)
+
+subtitle_track_session = FakeSession(FakeResponse(status_code=200))
+subtitle_track_controller = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=subtitle_track_session,
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+)
+assert subtitle_track_controller.set_subtitle_track(1) is True
+assert subtitle_track_session.calls[0]["url"] == (
+    "http://127.0.0.1:24680/command.html?wm_command=2301"
+)
+
+print(
+    "✓ set_subtitle_track() does the same for the subtitle submenu "
+    "(ID_SUBTITLES_SUBITEM_START + index)"
+)
+
+subtitles_showing = dict(PLAYING, subtitle={"active": 0, "tracks": []})
+disable_subtitle_session = SequencedSession(
+    [
+        FakeResponse(payload=subtitles_showing),
+        FakeResponse(status_code=200),
+    ]
+)
+disable_subtitle_controller = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=disable_subtitle_session,
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+)
+assert disable_subtitle_controller.set_subtitle_track(-1) is True
+assert len(disable_subtitle_session.calls) == 2
+assert "wm_command=979" in disable_subtitle_session.calls[1]["url"]
+
+print(
+    "✓ Disabling subtitles (-1, this codebase's convention) checks "
+    "whether they're actually showing first, then sends MPC-HC's real "
+    "ID_SUBTITLES toggle - never blind, since that command toggles "
+    "rather than sets"
+)
+
+subtitles_already_off_session = FakeSession(
+    FakeResponse(payload=PLAYING)
+)
+subtitles_already_off_controller = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=subtitles_already_off_session,
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+)
+assert subtitles_already_off_controller.set_subtitle_track(-1) is True
+assert len(subtitles_already_off_session.calls) == 1
+
+print(
+    "✓ Subtitles already off means nothing is sent at all - toggling "
+    "in that state would turn them back on, the opposite of -1"
+)
+
+unreachable_track_controller = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(error=OSError("not listening")),
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+)
+assert unreachable_track_controller.set_audio_track(0) is False
+assert unreachable_track_controller.set_subtitle_track(0) is False
+
+print(
+    "✓ Track switching while MPC-HC's web interface is unreachable is "
+    "reported as false, not a crash"
+)
+
 print()
 print("✓ MPC-HC controller test passed")

@@ -28,6 +28,17 @@ class MpcHcController:
     PROCESS_NAMES = {"mpc-hc.exe", "mpc-hc64.exe"}
     VERSION_PATTERN = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:\.|$)")
 
+    # MPC-HC's own command IDs (src/mpc-hc/resource.h), sent to its web
+    # interface's /command.html?wm_command=<id> - a raw pass-through to
+    # its normal menu system, not an endpoint of its own for tracks.
+    # The audio/subtitle track submenus are dynamically built with
+    # consecutive IDs starting at these two bases; ID_SUBTITLES is the
+    # separate, fixed Play > Subtitles checkbox command that toggles
+    # subtitle display on/off, independent of which track is selected.
+    AUDIO_TRACK_COMMAND_BASE = 2200
+    SUBTITLE_TRACK_COMMAND_BASE = 2300
+    SUBTITLES_TOGGLE_COMMAND = 979
+
     def __init__(
         self,
         configuration=None,
@@ -166,6 +177,75 @@ class MpcHcController:
             "http://127.0.0.1:"
             f"{self._playback_settings()['port']}"
             "/status.json"
+        )
+
+    def _command_url(self, wm_command):
+
+        return (
+            "http://127.0.0.1:"
+            f"{self._playback_settings()['port']}"
+            f"/command.html?wm_command={wm_command}"
+        )
+
+    def _send_command(self, wm_command):
+
+        try:
+            response = self.session.get(
+                self._command_url(wm_command),
+                timeout=self.REQUEST_TIMEOUT,
+            )
+        except Exception:
+            return False
+
+        return response.status_code == 200
+
+    def set_audio_track(self, index):
+
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            return False
+
+        if index < 0:
+            return False
+
+        return self._send_command(
+            self.AUDIO_TRACK_COMMAND_BASE + index
+        )
+
+    def set_subtitle_track(self, index):
+
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            return False
+
+        if index < 0:
+            # ID_SUBTITLES toggles display on/off rather than setting
+            # it - sending it while subtitles are already off would
+            # turn them back on, the opposite of what -1 (this
+            # codebase's "disable" convention) means. Only toggle when
+            # they're actually showing right now.
+            document = self._read_status()
+
+            if document is None:
+                return False
+
+            active = (document.get("subtitle") or {}).get("active")
+            currently_shown = (
+                isinstance(active, int)
+                and not isinstance(active, bool)
+                and active >= 0
+            )
+
+            return (
+                self._send_command(self.SUBTITLES_TOGGLE_COMMAND)
+                if currently_shown
+                else True
+            )
+
+        return self._send_command(
+            self.SUBTITLE_TRACK_COMMAND_BASE + index
         )
 
     @classmethod
