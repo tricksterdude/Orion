@@ -31,12 +31,13 @@ class MpcHcController:
     # MPC-HC's own command IDs (src/mpc-hc/resource.h), sent to its web
     # interface's /command.html?wm_command=<id> - a raw pass-through to
     # its normal menu system, not an endpoint of its own for tracks.
-    # The audio/subtitle track submenus are dynamically built with
-    # consecutive IDs starting at these two bases; ID_SUBTITLES is the
-    # separate, fixed Play > Subtitles checkbox command that toggles
-    # subtitle display on/off, independent of which track is selected.
-    AUDIO_TRACK_COMMAND_BASE = 2200
-    SUBTITLE_TRACK_COMMAND_BASE = 2300
+    # Track selection uses the real per-track "id" MPC-HC's own status
+    # feed reports rather than a computed offset - confirmed live
+    # (2026-09-28) that the audio and subtitle submenus don't share a
+    # consistent layout, so no fixed base reliably lines up with every
+    # track. ID_SUBTITLES is the separate, fixed Play > Subtitles
+    # checkbox command that toggles subtitle display on/off,
+    # independent of which track is selected.
     SUBTITLES_TOGGLE_COMMAND = 979
 
     def __init__(
@@ -199,6 +200,32 @@ class MpcHcController:
 
         return response.status_code == 200
 
+    @staticmethod
+    def _track_command_id(document, kind, position):
+
+        # MPC-HC's audio and subtitle submenus are NOT always a clean
+        # consecutive block starting at a fixed base id - confirmed
+        # live (2026-09-28) that while audio tracks sat at exactly
+        # base+1/+2/+3, the subtitle submenu had extra items (styling/
+        # forced/no-subtitles entries) before the real language tracks,
+        # putting them at base+6/+7/+8 instead of base+1/+2/+3. Reading
+        # the real wm_command id MPC-HC itself reports for that track,
+        # rather than computing an assumed offset, is correct
+        # regardless of how many other items share that submenu.
+        tracks = (document.get(kind) or {}).get("tracks")
+
+        if (
+            not isinstance(tracks, list)
+            or position < 1
+            or position > len(tracks)
+            or not isinstance(tracks[position - 1], dict)
+        ):
+            return None
+
+        command_id = tracks[position - 1].get("id")
+
+        return command_id if isinstance(command_id, int) else None
+
     def set_audio_track(self, index):
 
         try:
@@ -209,18 +236,17 @@ class MpcHcController:
         if index < 1:
             return False
 
-        # ID_AUDIO_SUBITEM_START + index, index counted from 1 - not 0.
-        # Confirmed live (2026-09-28) by directly mapping wm_command
-        # offsets to MPC-HC's own reported active track: offset 3
-        # selected the real 3rd track (active: 2), so the relationship
-        # is active = offset - 1, meaning position 1 (this codebase's
-        # 1-based convention) already lines up with offset 1 - no shift
-        # needed. An earlier version of this method subtracted 1 first,
-        # based on a hastier reading that turned out wrong - confirmed
-        # live to land one track off.
-        return self._send_command(
-            self.AUDIO_TRACK_COMMAND_BASE + index
-        )
+        document = self._read_status()
+
+        if document is None:
+            return False
+
+        command_id = self._track_command_id(document, "audio", index)
+
+        if command_id is None:
+            return False
+
+        return self._send_command(command_id)
 
     def set_subtitle_track(self, index):
 
@@ -229,17 +255,17 @@ class MpcHcController:
         except (TypeError, ValueError):
             return False
 
+        document = self._read_status()
+
+        if document is None:
+            return False
+
         if index < 0:
             # ID_SUBTITLES toggles display on/off rather than setting
             # it - sending it while subtitles are already off would
             # turn them back on, the opposite of what -1 (this
             # codebase's "disable" convention) means. Only toggle when
             # they're actually showing right now.
-            document = self._read_status()
-
-            if document is None:
-                return False
-
             active = (document.get("subtitle") or {}).get("active")
             currently_shown = (
                 isinstance(active, int)
@@ -256,10 +282,12 @@ class MpcHcController:
         if index < 1:
             return False
 
-        # No shift needed, same as set_audio_track() above.
-        return self._send_command(
-            self.SUBTITLE_TRACK_COMMAND_BASE + index
-        )
+        command_id = self._track_command_id(document, "subtitle", index)
+
+        if command_id is None:
+            return False
+
+        return self._send_command(command_id)
 
     @classmethod
     def _valid_status(cls, document):

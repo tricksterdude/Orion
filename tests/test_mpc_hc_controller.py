@@ -298,7 +298,38 @@ class SequencedSession:
         ]
 
 
-audio_track_session = FakeSession(FakeResponse(status_code=200))
+# Confirmed live (2026-09-28): MPC-HC's audio and subtitle submenus
+# don't share one consistent layout - audio tracks sat at exactly
+# base+1/+2/+3, but the subtitle submenu had extra items (styling/
+# forced/no-subtitles entries) before the real language tracks,
+# putting them at base+6/+7/+8 instead. Real ids, with that same gap,
+# used here rather than a guessed offset.
+TRACKS_WITH_GAP = dict(
+    PLAYING,
+    audio={
+        "active": 0,
+        "tracks": [
+            {"id": 2201, "name": "English Atmos 7.1"},
+            {"id": 2202, "name": "English AC3 5.1"},
+            {"id": 2203, "name": "English DTS-HD MA 7.1"},
+        ],
+    },
+    subtitle={
+        "active": -1,
+        "tracks": [
+            {"id": 2306, "name": "English (SDH)"},
+            {"id": 2307, "name": "Spanish"},
+            {"id": 2308, "name": "French"},
+        ],
+    },
+)
+
+audio_track_session = SequencedSession(
+    [
+        FakeResponse(payload=TRACKS_WITH_GAP),
+        FakeResponse(status_code=200),
+    ]
+)
 audio_track_controller = MpcHcController(
     configuration=FakeConfiguration(),
     session=audio_track_session,
@@ -306,21 +337,22 @@ audio_track_controller = MpcHcController(
     executable=Path("missing.exe"),
 )
 assert audio_track_controller.set_audio_track(2) is True
-assert audio_track_session.calls[0]["url"] == (
+assert audio_track_session.calls[1]["url"] == (
     "http://127.0.0.1:24680/command.html?wm_command=2202"
 )
 
 print(
-    "✓ set_audio_track() sends MPC-HC's own real wm_command for that "
-    "track's position in its audio submenu (ID_AUDIO_SUBITEM_START + "
-    "index, confirmed in MPC-HC's own source), index counted from 1 - "
-    "confirmed live (2026-09-28) by directly mapping wm_command "
-    "offsets to MPC-HC's own reported active track: offset 3 selected "
-    "the real 3rd track, so position 1 already lines up with offset 1, "
-    "no shift needed"
+    "✓ set_audio_track() reads MPC-HC's own live status first, then "
+    "sends the real wm_command id it reports for that track's "
+    "position - never a guessed offset"
 )
 
-subtitle_track_session = FakeSession(FakeResponse(status_code=200))
+subtitle_track_session = SequencedSession(
+    [
+        FakeResponse(payload=TRACKS_WITH_GAP),
+        FakeResponse(status_code=200),
+    ]
+)
 subtitle_track_controller = MpcHcController(
     configuration=FakeConfiguration(),
     session=subtitle_track_session,
@@ -328,17 +360,42 @@ subtitle_track_controller = MpcHcController(
     executable=Path("missing.exe"),
 )
 assert subtitle_track_controller.set_subtitle_track(1) is True
-assert subtitle_track_session.calls[0]["url"] == (
-    "http://127.0.0.1:24680/command.html?wm_command=2301"
+assert subtitle_track_session.calls[1]["url"] == (
+    "http://127.0.0.1:24680/command.html?wm_command=2306"
 )
 
 print(
-    "✓ set_subtitle_track() does the same for the subtitle submenu "
-    "(ID_SUBTITLES_SUBITEM_START + index)"
+    "✓ set_subtitle_track() does the same for the subtitle submenu - "
+    "id 2306, not a computed base+1, since the real submenu has extra "
+    "items before the language tracks"
 )
 
-assert audio_track_controller.set_audio_track(0) is False
-assert subtitle_track_controller.set_subtitle_track(0) is False
+out_of_range_session = SequencedSession(
+    [FakeResponse(payload=TRACKS_WITH_GAP)]
+)
+out_of_range_controller = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=out_of_range_session,
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+)
+assert out_of_range_controller.set_audio_track(9) is False
+assert len(out_of_range_session.calls) == 1
+
+print(
+    "✓ A track position beyond what the file actually has is refused, "
+    "never sent as a guess"
+)
+
+zero_session = SequencedSession([FakeResponse(payload=TRACKS_WITH_GAP)])
+zero_controller = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=zero_session,
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+)
+assert zero_controller.set_audio_track(0) is False
+assert zero_controller.set_subtitle_track(0) is False
 
 print(
     "✓ Position 0 is refused rather than silently landing on the "
