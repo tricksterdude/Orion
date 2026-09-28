@@ -1,6 +1,10 @@
 from pathlib import Path
 
+import ctypes
+
 from app.mpc_be_slave_client import (
+    _CopyDataStruct,
+    CMD_TOGGLEFULLSCREEN,
     decode_params,
     MpcBeSlaveSession,
     parse_audio_tracks,
@@ -144,6 +148,65 @@ print(
     "✓ is_connected() also checks the slave-launched MPC-BE process is "
     "still alive, not just that the handshake once completed - a stale "
     "session (MPC-BE closed) is no longer reported as connected"
+)
+
+
+class FakeUser32:
+
+    def __init__(self, sent=True):
+
+        self.sent = sent
+        self.calls = []
+
+    def SendMessageTimeoutW(
+        self, hwnd, message, wparam, lparam, flags, timeout_ms, result
+    ):
+
+        data = ctypes.cast(
+            lparam, ctypes.POINTER(_CopyDataStruct)
+        ).contents
+        self.calls.append(
+            {"hwnd": hwnd, "message": message, "command_id": data.dwData}
+        )
+        return 1 if self.sent else 0
+
+
+not_connected = MpcBeSlaveSession.__new__(MpcBeSlaveSession)
+not_connected._hwnd = None
+not_connected._mpc_hwnd = None
+assert not_connected.toggle_fullscreen() is False
+
+print(
+    "✓ toggle_fullscreen() is refused before the handshake has a live "
+    "MPC-BE window to send to, not sent into the void"
+)
+
+fake_user32 = FakeUser32()
+sender = MpcBeSlaveSession.__new__(MpcBeSlaveSession)
+sender._hwnd = 111
+sender._mpc_hwnd = 222
+sender._user32 = fake_user32
+assert sender.toggle_fullscreen() is True
+assert len(fake_user32.calls) == 1
+assert fake_user32.calls[0]["message"] == 0x004A  # WM_COPYDATA
+assert fake_user32.calls[0]["command_id"] == CMD_TOGGLEFULLSCREEN
+
+print(
+    "✓ toggle_fullscreen() sends CMD_TOGGLEFULLSCREEN via WM_COPYDATA "
+    "once connected, fire-and-forget - MPC-BE sends no reply to this "
+    "command, unlike the CMD_GET* commands above"
+)
+
+failed_send_user32 = FakeUser32(sent=False)
+failed_sender = MpcBeSlaveSession.__new__(MpcBeSlaveSession)
+failed_sender._hwnd = 111
+failed_sender._mpc_hwnd = 222
+failed_sender._user32 = failed_send_user32
+assert failed_sender.toggle_fullscreen() is False
+
+print(
+    "✓ A SendMessageTimeoutW failure (e.g. MPC-BE hung) is reported as "
+    "false, not claimed as success"
 )
 
 
