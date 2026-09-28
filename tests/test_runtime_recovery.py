@@ -630,6 +630,9 @@ try:
     runtime = OrionRuntime.__new__(OrionRuntime)
     runtime.api = SimpleNamespace(start=lambda: None)
     runtime.providers = FakeStartupProviders()
+    runtime.service_health_notifier = SimpleNamespace(
+        start=lambda: None, stop=lambda: None
+    )
     runtime.playback_recovery = FakeStartupRecovery()
     runtime.stop_requested = lambda: True
     runtime.resume_playback_session = lambda recovered: (
