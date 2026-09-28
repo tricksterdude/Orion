@@ -3771,15 +3771,26 @@ def mobile_api_player_stop_route(player_id):
 
     _require_mobile_api_token()
 
-    # Deliberately Stremio-only, enforced here rather than left to the
-    # client: streamed debrid content barely resumes reliably even on
-    # a graceful stop (the streaming URL itself regenerates each
-    # session, confirmed live), so a hard process kill there costs
-    # little real resume state. MPC-HC, MPC-BE and Nuvio each have
-    # their own separate, untested resume behavior - refused with a
+    # Deliberately an allow-list, enforced here rather than left to the
+    # client - each player only joins once its own resume-on-hard-kill
+    # behavior has actually been tested live, not assumed to match
+    # another player's. Stremio: streamed debrid content barely
+    # resumes reliably even on a graceful stop (the streaming URL
+    # itself regenerates each session), so a hard kill costs little
+    # real resume state. MPC-HC: confirmed live (2026-09-28) that it
+    # saves its resume position as it goes, so a hard kill doesn't
+    # cost it anything either. MPC-BE and Nuvio each have their own
+    # separate, still-untested resume behavior and stay refused with a
     # clear error rather than silently doing nothing, so this boundary
     # can't be bypassed by a client that forgets to check.
-    if player_id != "stremio":
+    if player_id == "stremio":
+        controller = stremio_controller
+    elif player_id == "mpc-hc":
+        controller = mpc_hc_controller
+    else:
+        controller = None
+
+    if controller is None:
         response = jsonify(
             {
                 "error": (
@@ -3791,7 +3802,7 @@ def mobile_api_player_stop_route(player_id):
         response.headers["Cache-Control"] = "no-store, max-age=0"
         return response
 
-    result = stremio_controller.close()
+    result = controller.close()
 
     response = jsonify(result)
     response.status_code = 200 if result.get("ok") else 409
