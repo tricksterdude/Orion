@@ -65,3 +65,35 @@ the GPU-to-HDMI path used QMS or that the panel rendered a particular HDR
 format. Orion therefore labels a refresh-only change only as a QMS candidate,
 keeps the TV report separate and never presents the HDMI output as
 independently verified.
+
+## Motion smoothing ("the soap opera effect") is not something Orion controls
+
+The 120 Hz/QMS handling above only fixes **judder** - matching the screen's
+refresh rate to the film's own frame rate. It has nothing to do with
+**motion smoothing** (frame interpolation, sometimes called the "soap opera
+effect"), which is an entirely separate picture setting that lives on the
+television itself: LG calls it **TruMotion**, Samsung calls it **Auto
+Motion Plus**, and on Android TV/Google TV sets the name varies by
+manufacturer (often "Motion Smoothing" or "Motionflow"). Orion never reads,
+sets, or reports this setting on any television family, and cannot warn a
+user about it.
+
+This isn't a scope choice - a live investigation (2026-09-28, see
+`explore_lg_picture_settings.py` and
+`C:\SharedFolder\lg-picture-settings-motion-probe-2026-09-28.md`) confirmed
+it's a real limitation of the LG's own read API, not a missing feature:
+LG's `getSystemSettings` call can genuinely return real picture values
+(`realCinema`, `motionEyeCare`, `smoothGradation`, `dynamicColor`,
+`superResolution` were all confirmed readable and correct on a real C3),
+but TruMotion and its related keys (`truMotionMode`, `truMotionJudder`,
+`truMotionBlur`, `motionPro`, `motionProOLED` - all confirmed genuine,
+settable LG webOS keys via a third-party source, not guesses) returned
+nothing on every read attempt. LG's own developer forum confirms
+`getSystemSettings` officially only reads back contrast, backlight,
+brightness and color - other picture settings, including motion controls,
+appear to be exposed for writing but not reading via this API.
+
+Motion smoothing typically defaults off in a Cinema or Filmmaker picture
+mode (which is designed, industry-wide, to disable exactly this kind of
+processing) and can default on in Vivid or Standard modes - but Orion
+cannot verify either state on any TV family, so it never claims to.

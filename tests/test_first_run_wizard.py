@@ -273,6 +273,9 @@ try:
     assert "your_username" not in page
     assert "Check again" in page
     assert 'id="spatial-tools-required-warning"' in page
+    assert "TruMotion" in page
+    assert "Auto Motion Plus" in page
+    assert "motion smoothing" in page.lower()
 
     def spatial_option(option_page, value):
 
@@ -308,7 +311,7 @@ try:
     assert "published Emby server session API does not expose" in page
     print("✓ The wizard renders all five steps with detected players and displays")
 
-    assert "Connect a mobile app" in page
+    assert "Connect StreamGaffer mobile app" in page
     assert 'name="network_access_enabled"' in page
     assert "Allow Setup and the dashboard from other devices" in page
     assert 'name="mobile_api_enabled"' in page
