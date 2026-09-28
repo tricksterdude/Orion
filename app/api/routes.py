@@ -3766,6 +3766,39 @@ def mobile_api_player_launch_route(player_id):
     return response
 
 
+@home.post("/api/mobile/players/<player_id>/stop")
+def mobile_api_player_stop_route(player_id):
+
+    _require_mobile_api_token()
+
+    # Deliberately Stremio-only, enforced here rather than left to the
+    # client: streamed debrid content barely resumes reliably even on
+    # a graceful stop (the streaming URL itself regenerates each
+    # session, confirmed live), so a hard process kill there costs
+    # little real resume state. MPC-HC, MPC-BE and Nuvio each have
+    # their own separate, untested resume behavior - refused with a
+    # clear error rather than silently doing nothing, so this boundary
+    # can't be bypassed by a client that forgets to check.
+    if player_id != "stremio":
+        response = jsonify(
+            {
+                "error": (
+                    "Stopping this player remotely isn't supported yet."
+                )
+            }
+        )
+        response.status_code = 404
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    result = stremio_controller.close()
+
+    response = jsonify(result)
+    response.status_code = 200 if result.get("ok") else 409
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 @home.post("/api/mobile/push/register")
 def mobile_api_push_register_route():
 
