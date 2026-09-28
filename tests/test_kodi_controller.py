@@ -506,5 +506,97 @@ print(
     "never raised"
 )
 
+audio_track_session = SequencedSession(
+    [
+        FakeResponse(
+            200,
+            rpc_result([{"playerid": 1, "type": "video"}]),
+        ),
+        FakeResponse(200, rpc_result("OK")),
+    ]
+)
+audio_track_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=audio_track_session,
+)
+assert audio_track_controller.set_audio_track(2) is True
+assert audio_track_session.calls[0]["json"]["method"] == (
+    "Player.GetActivePlayers"
+)
+assert audio_track_session.calls[1]["json"]["method"] == (
+    "Player.SetAudioStream"
+)
+assert audio_track_session.calls[1]["json"]["params"] == {
+    "playerid": 1,
+    "stream": 2,
+}
+
+print(
+    "✓ set_audio_track() finds the active video player then sends "
+    "Kodi's own real Player.SetAudioStream call"
+)
+
+subtitle_track_session = SequencedSession(
+    [
+        FakeResponse(
+            200,
+            rpc_result([{"playerid": 1, "type": "video"}]),
+        ),
+        FakeResponse(200, rpc_result("OK")),
+    ]
+)
+subtitle_track_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=subtitle_track_session,
+)
+assert subtitle_track_controller.set_subtitle_track(1) is True
+assert subtitle_track_session.calls[1]["json"]["params"] == {
+    "playerid": 1,
+    "subtitle": 1,
+    "enable": True,
+}
+
+print(
+    "✓ set_subtitle_track() enables subtitles at the same time as "
+    "selecting one, since Kodi treats them as a separate on/off switch"
+)
+
+disable_subtitle_session = SequencedSession(
+    [
+        FakeResponse(
+            200,
+            rpc_result([{"playerid": 1, "type": "video"}]),
+        ),
+        FakeResponse(200, rpc_result("OK")),
+    ]
+)
+disable_subtitle_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=disable_subtitle_session,
+)
+assert disable_subtitle_controller.set_subtitle_track(-1) is True
+assert disable_subtitle_session.calls[1]["json"]["params"] == {
+    "playerid": 1,
+    "subtitle": "off",
+    "enable": False,
+}
+
+print(
+    "✓ -1 maps to Kodi's own 'off', the same convention every other "
+    "controller in this codebase uses for disabling subtitles"
+)
+
+no_player_track_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=not_playing_session,
+)
+assert no_player_track_controller.set_audio_track(0) is False
+assert no_player_track_controller.set_subtitle_track(0) is False
+
+print(
+    "✓ Track switching with no active video player is refused, never "
+    "attempted"
+)
+
 print()
 print("✓ Kodi controller test passed")

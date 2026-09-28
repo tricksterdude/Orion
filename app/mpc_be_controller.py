@@ -312,3 +312,30 @@ class MpcBeController:
             ],
             "audio_passthrough": settings["audio_passthrough"],
         }
+
+    def set_audio_track(self, index):
+
+        # Only reachable over the same slave session now_playing()
+        # already needs for selected_audio_track() - variables.html
+        # itself has no track control, same as it has no track read.
+        session = self._active_slave_session()
+
+        if session is None or not session.is_connected():
+            return False
+
+        try:
+            return bool(session.set_audio_track(index))
+        except Exception:
+            return False
+
+    def set_subtitle_track(self, index):
+
+        session = self._active_slave_session()
+
+        if session is None or not session.is_connected():
+            return False
+
+        try:
+            return bool(session.set_subtitle_track(index))
+        except Exception:
+            return False

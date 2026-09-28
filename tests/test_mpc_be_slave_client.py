@@ -4,6 +4,8 @@ import ctypes
 
 from app.mpc_be_slave_client import (
     _CopyDataStruct,
+    CMD_SETAUDIOTRACK,
+    CMD_SETSUBTITLETRACK,
     CMD_TOGGLEFULLSCREEN,
     decode_params,
     MpcBeSlaveSession,
@@ -165,8 +167,19 @@ class FakeUser32:
         data = ctypes.cast(
             lparam, ctypes.POINTER(_CopyDataStruct)
         ).contents
+        param = ""
+
+        if data.lpData and data.cbData:
+            raw = ctypes.string_at(data.lpData, data.cbData)
+            param = raw.decode("utf-16-le").rstrip("\x00")
+
         self.calls.append(
-            {"hwnd": hwnd, "message": message, "command_id": data.dwData}
+            {
+                "hwnd": hwnd,
+                "message": message,
+                "command_id": data.dwData,
+                "param": param,
+            }
         )
         return 1 if self.sent else 0
 
@@ -207,6 +220,26 @@ assert failed_sender.toggle_fullscreen() is False
 print(
     "✓ A SendMessageTimeoutW failure (e.g. MPC-BE hung) is reported as "
     "false, not claimed as success"
+)
+
+track_user32 = FakeUser32()
+track_sender = MpcBeSlaveSession.__new__(MpcBeSlaveSession)
+track_sender._hwnd = 111
+track_sender._mpc_hwnd = 222
+track_sender._user32 = track_user32
+
+assert track_sender.set_audio_track(2) is True
+assert track_user32.calls[-1]["command_id"] == CMD_SETAUDIOTRACK
+assert track_user32.calls[-1]["param"] == "2"
+
+assert track_sender.set_subtitle_track(-1) is True
+assert track_user32.calls[-1]["command_id"] == CMD_SETSUBTITLETRACK
+assert track_user32.calls[-1]["param"] == "-1"
+
+print(
+    "✓ set_audio_track()/set_subtitle_track() send MPC-BE's own real "
+    "CMD_SETAUDIOTRACK/CMD_SETSUBTITLETRACK commands with the track "
+    "index as the payload, -1 disabling subtitles per mpcapi.h"
 )
 
 

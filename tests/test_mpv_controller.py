@@ -274,6 +274,77 @@ print(
     "relative to StreamGaffer"
 )
 
+
+class TrackClient:
+
+    def __init__(self):
+        self.sent = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        return False
+
+    def request(self, command):
+        self.sent.append(command)
+        return "success"
+
+
+track_client = TrackClient()
+track_controller = MpvController(
+    configuration=MemoryConfiguration(r"\\.\pipe\mpv"),
+    opener=lambda _name: track_client,
+)
+assert track_controller.set_audio_track(2) is True
+assert track_controller.set_subtitle_track(-1) is True
+assert track_client.sent == [
+    ["set_property", "aid", 2],
+    ["set_property", "sid", -1],
+]
+
+print(
+    "✓ set_audio_track()/set_subtitle_track() send mpv's own real "
+    "set_property aid/sid commands over the same IPC channel"
+)
+
+assert track_controller.set_audio_track("not-a-number") is False
+
+print(
+    "✓ A non-integer track index is refused before it's sent to mpv "
+    "at all"
+)
+
+
+class FakeBridgeWithParam:
+
+    def __init__(self):
+        self.requested = []
+
+    def request(self, op, param=None):
+        self.requested.append((op, param))
+        return True
+
+
+elevated_track_bridge = FakeBridgeWithParam()
+elevated_track_controller = MpvController(
+    configuration=MemoryConfiguration(r"\\.\pipe\mpv"),
+    opener=denied_opener,
+    elevated_bridge=elevated_track_bridge,
+)
+assert elevated_track_controller.set_audio_track(3) is True
+assert elevated_track_controller.set_subtitle_track(-1) is True
+assert elevated_track_bridge.requested == [
+    ("set_audio_track", 3),
+    ("set_subtitle_track", -1),
+]
+
+print(
+    "✓ Track switching also falls back to the elevated helper on the "
+    "same Mandatory Integrity Control mismatch, carrying the track "
+    "index through as the bridge's one caller-supplied parameter"
+)
+
 import app.mpv_privilege_bridge as bridge_module
 from app.mpv_privilege_bridge import ElevatedMpvBridge, HelperLaunch
 

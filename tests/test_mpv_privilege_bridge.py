@@ -110,12 +110,14 @@ print(
 )
 
 calls = []
+params = []
 launches = []
 
 
-def succeeding_transact(_pipe_name, op, expected_pid):
+def succeeding_transact(_pipe_name, op, expected_pid, param=None):
     assert expected_pid == 4242
     calls.append(op)
+    params.append(param)
     return {"data": True}
 
 
@@ -130,13 +132,31 @@ assert launches == [1]
 assert direct.request("is_reachable") is True
 assert direct.request("now_playing") is True
 assert direct.request("close") is True
+assert direct.request("set_audio_track", 2) is True
+assert direct.request("set_subtitle_track", -1) is True
 assert launches == [1]
 assert calls == [
     "is_reachable",
     "is_reachable",
     "now_playing",
     "close",
+    "set_audio_track",
+    "set_subtitle_track",
 ]
+assert params == [None, None, None, None, 2, -1]
+
+try:
+    direct.request("set_audio_track", "not-a-number")
+    raise AssertionError("a non-integer track index was accepted")
+except ValueError:
+    pass
+
+print(
+    "✓ Track-switching ops carry their index through to transact(), "
+    "every other op always sends None regardless of what's passed, "
+    "and a non-integer index is refused before it ever reaches the "
+    "pipe"
+)
 
 print(
     "✓ The helper is launched once; after that it answers without "
@@ -146,7 +166,7 @@ print(
 transacted = []
 
 
-def must_not_connect(_pipe_name, _op, _pid):
+def must_not_connect(_pipe_name, _op, _pid, _param=None):
     transacted.append(1)
     return {"data": True}
 
@@ -172,7 +192,7 @@ print(
 idle_calls = []
 
 
-def idle_transact(_pipe_name, _op, _pid):
+def idle_transact(_pipe_name, _op, _pid, _param=None):
     idle_calls.append(1)
     return {"data": None}
 
@@ -194,7 +214,7 @@ print(
 attempts = {"count": 0}
 
 
-def fails_then_succeeds(_pipe_name, _op, _pid):
+def fails_then_succeeds(_pipe_name, _op, _pid, _param=None):
     attempts["count"] += 1
     if attempts["count"] < 3:
         raise PipeIpcError("not listening yet")
@@ -221,7 +241,7 @@ print(
 # --- a running-but-silent helper is never launched twice -------------
 
 
-def always_fails(_pipe_name, _op, _pid):
+def always_fails(_pipe_name, _op, _pid, _param=None):
     raise PipeIpcError("still not listening")
 
 
@@ -313,7 +333,7 @@ print(
 busy_launches = []
 
 
-def busy_transact(_pipe_name, _op, _pid):
+def busy_transact(_pipe_name, _op, _pid, _param=None):
     raise PipeBusyError("every instance busy")
 
 
@@ -337,7 +357,7 @@ print(
 # --- untrusted server -------------------------------------------------
 
 
-def untrusted_transact(_pipe_name, _op, _pid):
+def untrusted_transact(_pipe_name, _op, _pid, _param=None):
     raise UntrustedPipeServerError("served by someone else")
 
 
@@ -395,6 +415,18 @@ class StubController:
         self.close_calls += 1
         return self.closed
 
+    def set_audio_track(self, index):
+        if self.raise_error:
+            raise self.raise_error
+        self.audio_track_set_to = index
+        return True
+
+    def set_subtitle_track(self, index):
+        if self.raise_error:
+            raise self.raise_error
+        self.subtitle_track_set_to = index
+        return True
+
 
 def factory_for(controller):
     return lambda: controller
@@ -420,10 +452,26 @@ close_response = _handle_request(
 assert close_response == _json_line({"data": True})
 assert close_controller.close_calls == 1
 
+track_controller = StubController()
+audio_track_response = _handle_request(
+    _json_line({"op": "set_audio_track", "param": 2}),
+    factory_for(track_controller),
+)
+assert audio_track_response == _json_line({"data": True})
+assert track_controller.audio_track_set_to == 2
+
+subtitle_track_response = _handle_request(
+    _json_line({"op": "set_subtitle_track", "param": -1}),
+    factory_for(track_controller),
+)
+assert subtitle_track_response == _json_line({"data": True})
+assert track_controller.subtitle_track_set_to == -1
+
 print(
     "✓ Whitelisted requests are answered from a fresh mpv detection, "
-    "including close - the one non-read-only op, always the fixed "
-    "quit command, never anything the caller supplies"
+    "including close and the two set_*_track ops - the non-read-only "
+    "ones, always a fixed command shape, the track ops' only "
+    "caller-supplied part being the plain integer index"
 )
 
 rejected_response = _handle_request(

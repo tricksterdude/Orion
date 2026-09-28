@@ -149,6 +149,36 @@ class MpvController:
 
         return True
 
+    def set_audio_track(self, index):
+
+        return self._set_track("aid", "set_audio_track", index)
+
+    def set_subtitle_track(self, index):
+
+        return self._set_track("sid", "set_subtitle_track", index)
+
+    def _set_track(self, mpv_property, bridge_op, index):
+
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            return False
+
+        if not self.is_configured():
+            return False
+
+        try:
+            with self.opener(self.pipe_name()) as client:
+                client.request(
+                    ["set_property", mpv_property, index]
+                )
+        except MpvAccessDeniedError:
+            return self._bridge().request(bridge_op, index) is True
+        except Exception:
+            return False
+
+        return True
+
     @staticmethod
     def _snapshot(client):
 

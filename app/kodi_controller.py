@@ -219,7 +219,7 @@ class KodiController:
 
         return self._call("JSONRPC.Ping") == "pong"
 
-    def now_playing(self):
+    def _video_playerid(self):
 
         players = self._call("Player.GetActivePlayers")
 
@@ -236,10 +236,67 @@ class KodiController:
             None,
         )
 
-        if video_player is None:
-            return None
+        return (
+            video_player.get("playerid")
+            if video_player is not None
+            else None
+        )
 
-        playerid = video_player.get("playerid")
+    def set_audio_track(self, index):
+
+        playerid = self._video_playerid()
+
+        if playerid is None:
+            return False
+
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            return False
+
+        result = self._call(
+            "Player.SetAudioStream",
+            {"playerid": playerid, "stream": index},
+        )
+
+        return result is not None
+
+    def set_subtitle_track(self, index):
+
+        playerid = self._video_playerid()
+
+        if playerid is None:
+            return False
+
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            return False
+
+        # Kodi has no "-1 disables" convention of its own - unlike every
+        # other player here, subtitles are a separate on/off switch from
+        # which one is selected, so -1 (the convention every other
+        # controller in this codebase uses for "off") maps to Kodi's own
+        # "off" rather than a stream index.
+        subtitle = "off" if index < 0 else index
+
+        result = self._call(
+            "Player.SetSubtitle",
+            {
+                "playerid": playerid,
+                "subtitle": subtitle,
+                "enable": index >= 0,
+            },
+        )
+
+        return result is not None
+
+    def now_playing(self):
+
+        playerid = self._video_playerid()
+
+        if playerid is None:
+            return None
 
         item_result = self._call(
             "Player.GetItem",

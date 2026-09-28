@@ -38,6 +38,8 @@ CMD_NOTIFYENDOFSTREAM = 0x50000009
 CMD_VERSION = 0x5000000A
 CMD_DISCONNECT = 0x5000000B
 
+CMD_SETAUDIOTRACK = 0xA0002004
+CMD_SETSUBTITLETRACK = 0xA0002005
 CMD_GETSUBTITLETRACKS = 0xA0003000
 CMD_GETAUDIOTRACKS = 0xA0003001
 CMD_GETNOWPLAYING = 0xA0003002
@@ -549,6 +551,20 @@ class MpcBeSlaveSession:
         # this only confirms the message was delivered, not that the
         # toggle actually happened.
         return self._send(CMD_TOGGLEFULLSCREEN)
+
+    def set_audio_track(self, index):
+
+        # CMD_SETAUDIOTRACK (mpcapi.h): "Parameter 1: index of the
+        # audio track" - also fire-and-forget, same as
+        # toggle_fullscreen(). A later CMD_GETAUDIOTRACKS confirms
+        # whether it actually took.
+        return self._send(CMD_SETAUDIOTRACK, str(int(index)))
+
+    def set_subtitle_track(self, index):
+
+        # CMD_SETSUBTITLETRACK (mpcapi.h): "Parameter 1: index of the
+        # subtitle track, -1 for disabling subtitles".
+        return self._send(CMD_SETSUBTITLETRACK, str(int(index)))
 
     def selected_audio_track(self, timeout=None):
 
