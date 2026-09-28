@@ -73,6 +73,20 @@ CANDIDATE_MOTION_KEYS = [
     "dynamicColor",
     "superResolution",
     "tvSettingMotion",
+    # Round 2 (2026-09-28): every key that actually worked above
+    # (realCinema, motionEyeCare, smoothGradation, dynamicColor,
+    # superResolution) is a bare, no-suffix camelCase word - none of them
+    # end in "Mode"/"Ctrl". Every earlier motion-related guess had one of
+    # those suffixes tacked on and came back empty. These follow the
+    # naming style that's actually confirmed to work on this TV.
+    "truMotion",
+    "motionSmoothing",
+    "motionEnhancer",
+    "cinemaMotion",
+    "naturalMotion",
+    "motionSpeed",
+    "clearMotion",
+    "motionJudder",
 ]
 
 
