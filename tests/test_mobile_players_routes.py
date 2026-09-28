@@ -11,10 +11,11 @@ print()
 
 class Player:
 
-    def __init__(self, name, installed=True, ok=True):
+    def __init__(self, name, installed=True, ok=True, running=False):
         self.name = name
         self.installed = installed
         self.ok = ok
+        self.running = running
         self.launches = 0
 
     def status(self):
@@ -22,6 +23,7 @@ class Player:
             "state": "stopped" if self.installed else "unavailable",
             "installed": self.installed,
             "can_launch": self.installed,
+            "running": self.running,
         }
 
     def launch(self):
@@ -116,15 +118,31 @@ try:
     assert response.status_code == 200
     body = response.get_json()
     assert body["players"] == [
-        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True},
-        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True},
-        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True},
-        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True},
+        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False},
+        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False},
+        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False},
+        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False},
     ]
 
     print(
         "✓ The catalog reports the same available/can_open flags the "
         "PC homepage already uses"
+    )
+
+    nuvio.running = True
+
+    response = client.get("/api/mobile/players", headers=AUTH)
+    running_body = response.get_json()
+    nuvio_entry = next(
+        player for player in running_body["players"] if player["id"] == "nuvio"
+    )
+    assert nuvio_entry["running"] is True
+
+    nuvio.running = False
+
+    print(
+        "✓ The catalog reports whether a player is actually running, "
+        "not just whether it's installed"
     )
 
     # --- Successful launch ---
