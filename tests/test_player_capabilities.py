@@ -128,16 +128,55 @@ assert catalog == [
         "name": "Stremio",
         "available": False,
         "can_open": False,
+        "running": False,
     },
     {
         "id": "nuvio",
         "name": "Nuvio",
         "available": True,
         "can_open": True,
+        "running": False,
     },
 ]
 
+nuvio.current_status["running"] = True
+running_catalog = registry.public_catalog()
+assert running_catalog[1]["running"] is True
+
+nuvio.current_status["running"] = False
+
+print("✓ The public catalog reports whether a player is actually running")
+
 print("✓ Homepage and tray receive privacy-safe player capabilities")
+
+# A player that is genuinely running but never sets an explicit "running"
+# key in its own status() (Stremio's restart_required branch does exactly
+# this) must still be openable - can_open used to read the raw status dict
+# key directly instead of the already-computed running value above, so a
+# running player with no "running" key reported can_open=False even though
+# running=True, hiding its launch button entirely on the mobile app.
+restart_required_running = Player(
+    {
+        "state": "restart_required",
+        "installed": True,
+        "ready": False,
+        "can_launch": False,
+    },
+    "Stremio launched.",
+)
+restart_required_registry = PlayerCapabilityRegistry.for_controllers(
+    stremio=restart_required_running,
+    nuvio=nuvio,
+)
+restart_required_snapshot = restart_required_registry.snapshot()[0]
+
+assert restart_required_snapshot["running"] is True
+assert restart_required_snapshot["can_open"] is True
+
+print(
+    "✓ A running player with no explicit \"running\" key in its status "
+    "still reports can_open=True, not hidden by a stale raw-key read"
+)
 
 assert registry.launch("nuvio")["ok"] is True
 assert nuvio.launches == 1

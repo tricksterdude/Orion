@@ -185,6 +185,7 @@ try:
     }
     assert players_by_id["stremio"]["can_open"] is True
     assert players_by_id["nuvio"]["can_open"] is True
+    assert players_by_id["stremio"]["running"] is False
 
     # A player's launch button is only rendered with its enabled/disabled
     # state from the initial page render - this endpoint is what the
@@ -192,7 +193,7 @@ try:
     # so it must reflect changes that happen after the page was served.
     home_stremio = routes.stremio_controller
     routes.stremio_controller = type(
-        "LiveStremio", (), {"status": lambda self: {"state": "restart_required", "can_launch": False}}
+        "LiveStremio", (), {"status": lambda self: {"state": "unavailable", "can_launch": False}}
     )()
     try:
         refreshed_status = client.get("/players/status")
@@ -204,7 +205,49 @@ try:
     finally:
         routes.stremio_controller = home_stremio
 
+    # The homepage's own JS swaps a launch button's label to "Running"
+    # using this same running flag - a real player being open must be
+    # distinguishable from merely being installed and idle.
+    original_stremio = routes.stremio_controller
+    routes.stremio_controller = type(
+        "RunningStremio", (), {"status": lambda self: {"state": "ready", "can_launch": True, "running": True}}
+    )()
+    try:
+        running_status = client.get("/players/status")
+        running_by_id = {
+            player["id"]: player
+            for player in running_status.json["player_capabilities"]
+        }
+        assert running_by_id["stremio"]["running"] is True
+    finally:
+        routes.stremio_controller = original_stremio
+
     print("✓ Player launch buttons can refresh their state live, not just on page load")
+
+    # A launch result banner is baked into the page from the redirect's
+    # query string, not JS-driven, so it never went away on its own once
+    # the player actually stopped - the homepage's live poll needs to know
+    # which player the banner is about to clear it. Every player's launch
+    # route must tag its redirect the same way for this to work uniformly.
+    tagged_notice_page = client.get(
+        "/?update_status=updated"
+        "&update_message=Stremio+launched.&update_player_id=stremio"
+    ).get_data(as_text=True)
+    assert 'id="player-launch-notice"' in tagged_notice_page
+    assert 'data-player-id="stremio"' in tagged_notice_page
+
+    untagged_notice_page = client.get(
+        "/?update_status=updated"
+        "&update_message=Something+happened."
+        "&update_player_id=not-a-real-player"
+    ).get_data(as_text=True)
+    assert "Something happened." in untagged_notice_page
+    assert 'id="player-launch-notice"' not in untagged_notice_page
+
+    print(
+        "✓ A launch result banner is tagged with its player so the live "
+        "poll can clear it once that player stops"
+    )
 
     destinations = (
         "Cinema Checkup", "Operations", "Diagnostics",

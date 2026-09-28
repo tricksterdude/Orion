@@ -10,6 +10,18 @@ class MpvPlaybackProvider(PlaybackProvider):
 
     name = "mpv"
     POLL_SECONDS = 3.0
+    # mpv briefly reports no selected audio track for a moment during a
+    # genuine in-file track switch, not just when playback actually stops -
+    # confirmed live (2026-09-28) by watching mpv's own reporting across a
+    # real Dolby/DTS switch. Treating a single empty poll as a real stop
+    # fired the runtime's stop-grace-period handling (an unconditional 8s
+    # wait) on every ordinary track switch, stacking extra delay on top of
+    # mpv's own passthrough reinitialisation time. Requiring the empty
+    # reading to survive one extra poll first tells a real stop (which
+    # stays empty) apart from this momentary blip (which resolves to a new
+    # key within a poll or two) without meaningfully delaying real-stop
+    # detection.
+    STOP_CONFIRM_POLLS = 2
     HDR_GAMMA = {
         "pq",
         "hlg",
@@ -41,6 +53,7 @@ class MpvPlaybackProvider(PlaybackProvider):
         self._thread = None
         self._stop_event = threading.Event()
         self._playing_key = None
+        self._empty_reads = 0
 
     def is_available(self):
 
@@ -77,6 +90,7 @@ class MpvPlaybackProvider(PlaybackProvider):
     def reset(self):
 
         self._playing_key = None
+        self._empty_reads = 0
 
     def _wait(self):
 
@@ -93,16 +107,24 @@ class MpvPlaybackProvider(PlaybackProvider):
 
             key = self._playback_key(payload)
 
-            if key is None and self._playing_key is not None:
+            if key is None:
 
-                self._playing_key = None
+                if self._playing_key is not None:
 
-                if self.on_stopped is not None:
-                    self.on_stopped()
+                    self._empty_reads += 1
 
-            elif key is not None and key != self._playing_key:
+                    if self._empty_reads >= self.STOP_CONFIRM_POLLS:
+
+                        self._playing_key = None
+                        self._empty_reads = 0
+
+                        if self.on_stopped is not None:
+                            self.on_stopped()
+
+            elif key != self._playing_key:
 
                 self._playing_key = key
+                self._empty_reads = 0
 
                 try:
                     request = self._request_from_payload(payload)
@@ -111,6 +133,10 @@ class MpvPlaybackProvider(PlaybackProvider):
 
                 if request is not None and self.on_playback is not None:
                     self.on_playback(request)
+
+            else:
+
+                self._empty_reads = 0
 
             self._wait()
 

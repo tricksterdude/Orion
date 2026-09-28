@@ -391,7 +391,7 @@
             </div>
 
             {% if update_result %}
-                <div class="notice {% if update_result.status == 'updated' %}state-green{% elif update_result.status == 'current' %}state-amber{% else %}state-red{% endif %}">
+                <div class="notice {% if update_result.status == 'updated' %}state-green{% elif update_result.status == 'current' %}state-amber{% else %}state-red{% endif %}"{% if update_result.player_id %} id="player-launch-notice" data-player-id="{{ update_result.player_id }}"{% endif %}>
                     <strong>{{ update_result.message }}</strong>
                 </div>
             {% endif %}
@@ -698,12 +698,40 @@
 
         (() => {
             const applyStatus = (data) => {
-                (data.player_capabilities || []).forEach((player) => {
+                const players = data.player_capabilities || [];
+
+                players.forEach((player) => {
                     const form = document.querySelector(`.player-actions form[data-player-id="${player.id}"]`);
                     const button = form && form.querySelector("button");
                     if (!button || button.dataset.submitting === "true") return;
-                    button.disabled = !player.can_open;
+
+                    if (!button.dataset.launchLabel) {
+                        button.dataset.launchLabel = button.textContent;
+                    }
+
+                    if (player.running) {
+                        button.textContent = "Running";
+                        button.disabled = true;
+                    } else {
+                        button.textContent = button.dataset.launchLabel;
+                        button.disabled = !player.can_open;
+                    }
                 });
+
+                // A player's launch result banner stays on screen after a
+                // full-page redirect (it's baked into the page, not
+                // JS-driven), so once that player actually stops running
+                // it never went away on its own - same fix applies to
+                // every player, not just Stremio.
+                const notice = document.getElementById("player-launch-notice");
+                if (notice) {
+                    const player = players.find(
+                        (candidate) => candidate.id === notice.dataset.playerId
+                    );
+                    if (player && !player.running) {
+                        notice.remove();
+                    }
+                }
             };
 
             const refresh = async () => {

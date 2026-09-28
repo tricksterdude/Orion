@@ -1174,6 +1174,20 @@ class SystemDiagnostics:
                 "No action is required.",
             )
 
+        if self._stremio_mpv_provider_configured():
+
+            return self._check(
+                "stremio",
+                "AIOStreams detection",
+                "action_required",
+                "Stremio is open, but mpv isn't currently running.",
+                (
+                    "StreamGaffer detects Stremio's playback through mpv, "
+                    "but mpv isn't running right now. Start or resume "
+                    "playback in Stremio to restore detection."
+                ),
+            )
+
         return self._check(
             "stremio",
             "AIOStreams detection",
@@ -1187,7 +1201,7 @@ class SystemDiagnostics:
             ),
         )
 
-    def _stremio_mpv_detection_ready(self):
+    def _stremio_mpv_provider_configured(self):
 
         try:
             providers = self.configuration.read("providers").get(
@@ -1196,7 +1210,11 @@ class SystemDiagnostics:
         except Exception:
             return False
 
-        if "mpv" not in providers:
+        return "mpv" in providers
+
+    def _stremio_mpv_detection_ready(self):
+
+        if not self._stremio_mpv_provider_configured():
             return False
 
         try:

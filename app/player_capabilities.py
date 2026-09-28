@@ -148,7 +148,7 @@ class PlayerCapabilityRegistry:
             and (
                 status.get("can_launch")
                 or status.get("ready")
-                or status.get("running")
+                or running
             )
         )
 
@@ -202,6 +202,7 @@ class PlayerCapabilityRegistry:
                 "name": player["name"],
                 "available": player["available"],
                 "can_open": player["can_open"],
+                "running": player["running"],
             }
             for player in self.snapshot()
         ]

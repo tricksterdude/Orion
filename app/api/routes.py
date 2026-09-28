@@ -656,8 +656,6 @@ def _dashboard_static_context():
         limit=15
     )
 
-    update_result = None
-
     update_status = request.args.get(
         "update_status"
     )
@@ -666,12 +664,9 @@ def _dashboard_static_context():
         "update_message"
     )
 
-    if update_status and update_message:
-
-        update_result = {
-            "status": update_status,
-            "message": update_message,
-        }
+    update_player_id = request.args.get(
+        "update_player_id"
+    )
 
     player_capabilities = (
         player_capability_registry.snapshot()
@@ -680,6 +675,19 @@ def _dashboard_static_context():
         player["id"]: player
         for player in player_capabilities
     }
+
+    update_result = None
+
+    if update_status and update_message:
+
+        update_result = {
+            "status": update_status,
+            "message": update_message,
+        }
+
+        if update_player_id in players_by_id:
+            update_result["player_id"] = update_player_id
+
     stremio_status = players_by_id["stremio"]
     nuvio_status = players_by_id["nuvio"]
     nuvio_bridge_status = (
@@ -3286,6 +3294,7 @@ def stremio_launch_route():
                     else "failed"
                 ),
                 update_message=result["message"],
+                update_player_id="stremio",
             )
         )
 
@@ -3329,6 +3338,7 @@ def nuvio_launch_route():
                 else "failed"
             ),
             update_message=result["message"],
+            update_player_id="nuvio",
         )
     )
 
@@ -3358,6 +3368,7 @@ def mpc_hc_launch_route():
                 else "failed"
             ),
             update_message=result["message"],
+            update_player_id="mpc-hc",
         )
     )
 
@@ -3387,6 +3398,7 @@ def mpc_be_launch_route():
                 else "failed"
             ),
             update_message=result["message"],
+            update_player_id="mpc-be",
         )
     )
 
@@ -3754,6 +3766,39 @@ def mobile_api_push_test_route():
     return response
 
 
+@home.get("/api/mobile/checkup/status")
+def mobile_api_checkup_status_route():
+
+    _require_mobile_api_token()
+
+    snapshot = cinema_checkup.latest()
+
+    if snapshot is None:
+        response = jsonify(
+            {
+                "status": "not_run",
+                "label": "Not run yet",
+                "generated_at": None,
+                "counts": {},
+                "checks": [],
+            }
+        )
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    response = jsonify(
+        {
+            "status": snapshot["status"],
+            "label": snapshot["label"],
+            "generated_at": snapshot["generated_at"],
+            "counts": snapshot["counts"],
+            "checks": snapshot["checks"],
+        }
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 @home.post("/api/mobile/checkup/run")
 def mobile_api_checkup_run_route():
 
@@ -3781,6 +3826,24 @@ def mobile_api_checkup_run_route():
             "checks": snapshot["checks"],
         }
     )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/api/mobile/checkup/acknowledge")
+def mobile_api_checkup_acknowledge_route():
+
+    _require_mobile_api_token()
+
+    try:
+        acknowledged = cinema_checkup.acknowledge_notes()
+    except CinemaCheckupError as error:
+        response = jsonify({"error": str(error)})
+        response.status_code = 400
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    response = jsonify({"acknowledged": acknowledged})
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 
