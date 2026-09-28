@@ -273,6 +273,9 @@ try:
     assert "your_username" not in page
     assert "Check again" in page
     assert 'id="spatial-tools-required-warning"' in page
+    assert "TruMotion" in page
+    assert "Auto Motion Plus" in page
+    assert "motion smoothing" in page.lower()
 
     def spatial_option(option_page, value):
 
