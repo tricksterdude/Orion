@@ -73,6 +73,33 @@ CANDIDATE_MOTION_KEYS = [
     "dynamicColor",
     "superResolution",
     "tvSettingMotion",
+    # Round 2 (2026-09-28): every key that actually worked above
+    # (realCinema, motionEyeCare, smoothGradation, dynamicColor,
+    # superResolution) is a bare, no-suffix camelCase word - none of them
+    # end in "Mode"/"Ctrl". Every earlier motion-related guess had one of
+    # those suffixes tacked on and came back empty. These follow the
+    # naming style that's actually confirmed to work on this TV.
+    "truMotion",
+    "motionSmoothing",
+    "motionEnhancer",
+    "cinemaMotion",
+    "naturalMotion",
+    "motionSpeed",
+    "clearMotion",
+    "motionJudder",
+    # Round 3 (2026-09-28): these key names are now confirmed real by a
+    # third-party source (LGTVCompanion's command-line docs -
+    # github.com/JPersson77/LGTVCompanion), not guessed - truMotionMode,
+    # truMotionJudder, truMotionBlur, motionPro and motionProOLED are all
+    # genuine, settable LG webOS keys. motionProOLED (OLED-specific) is
+    # the one of these never tried yet; the others were already guessed
+    # and came back empty when read, consistent with LG's own developer
+    # forum saying getSystemSettings officially only reads back
+    # contrast/backlight/brightness/color - motion settings may simply be
+    # write-only via this API, not a naming miss.
+    "truMotionJudder",
+    "truMotionBlur",
+    "motionProOLED",
 ]
 
 
