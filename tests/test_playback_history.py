@@ -386,6 +386,43 @@ with TemporaryDirectory() as temporary_directory:
 
     print("✓ Playback history test passed")
 
+    # mpv falls back to the raw filename as a request's title when it has
+    # no proper media title of its own - dotted, with resolution/codec
+    # tags still in it. That must be cleaned up before it reaches the
+    # mobile app, the same way the desktop dashboard already cleans up a
+    # missing title.
+    raw_filename_request = replace(
+        request,
+        title=request.filename,
+    )
+    history.start()
+    history.attach_metadata(raw_filename_request)
+
+    assert now_playing_status.get()["title"] == "The Matrix (1999)"
+
+    history.finish(restored=True)
+
+    print(
+        "✓ A title that is actually just the raw filename is cleaned up "
+        "for the mobile app"
+    )
+
+    # A real, already-clean title (not equal to the filename) must be
+    # left exactly as reported - friendly_media_title() always re-cases
+    # its result, which would otherwise mangle correct capitalisation
+    # like "Fire and Ash" into "Fire And Ash".
+    history.start()
+    history.attach_metadata(request)
+
+    assert now_playing_status.get()["title"] == "The Matrix"
+
+    history.finish(restored=True)
+
+    print(
+        "✓ A real title is never re-cleaned or re-cased, even though "
+        "the same cleanup path is available"
+    )
+
     history.start()
 
     history.attach_metadata(request)
