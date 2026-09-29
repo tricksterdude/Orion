@@ -316,14 +316,32 @@ class KodiController:
             "Player.GetProperties",
             {
                 "playerid": playerid,
-                "properties": ["audiostreams", "subtitles"],
+                "properties": [
+                    "audiostreams",
+                    "subtitles",
+                    "currentaudiostream",
+                    "currentsubtitle",
+                    "subtitleenabled",
+                ],
             },
         )
 
         if not isinstance(properties, dict):
             return None
 
-        def labelled(streams):
+        current_audio_index = (
+            properties.get("currentaudiostream") or {}
+        ).get("index")
+
+        # Kodi keeps a subtitle selected even while display is off - only
+        # count it as genuinely selected when subtitles are actually shown.
+        current_subtitle_index = (
+            (properties.get("currentsubtitle") or {}).get("index")
+            if properties.get("subtitleenabled")
+            else None
+        )
+
+        def labelled(streams, current_index):
 
             if not isinstance(streams, list):
                 return []
@@ -332,14 +350,19 @@ class KodiController:
                 {
                     "index": position,
                     "label": str(stream.get("name") or "").strip(),
+                    "selected": stream.get("index") == current_index,
                 }
                 for position, stream in enumerate(streams, start=1)
                 if isinstance(stream, dict) and stream.get("name")
             ]
 
         return {
-            "audio": labelled(properties.get("audiostreams")),
-            "subtitle": labelled(properties.get("subtitles")),
+            "audio": labelled(
+                properties.get("audiostreams"), current_audio_index
+            ),
+            "subtitle": labelled(
+                properties.get("subtitles"), current_subtitle_index
+            ),
         }
 
     def now_playing(self):

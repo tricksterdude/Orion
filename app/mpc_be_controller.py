@@ -320,10 +320,14 @@ class MpcBeController:
         if session is None or not session.is_connected():
             return None
 
-        def labelled(names):
+        def labelled(names, active_index):
 
             return [
-                {"index": position, "label": name}
+                {
+                    "index": position,
+                    "label": name,
+                    "selected": position - 1 == active_index,
+                }
                 for position, name in enumerate(names, start=1)
                 if name
             ]
@@ -334,13 +338,23 @@ class MpcBeController:
             audio_names = []
 
         try:
+            active_audio_index, _ = session.selected_audio_track()
+        except Exception:
+            active_audio_index = None
+
+        try:
             subtitle_names = session.subtitle_track_names()
         except Exception:
             subtitle_names = []
 
+        try:
+            active_subtitle_index, _ = session.selected_subtitle_track()
+        except Exception:
+            active_subtitle_index = None
+
         return {
-            "audio": labelled(audio_names),
-            "subtitle": labelled(subtitle_names),
+            "audio": labelled(audio_names, active_audio_index),
+            "subtitle": labelled(subtitle_names, active_subtitle_index),
         }
 
     @staticmethod

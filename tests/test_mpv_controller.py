@@ -390,12 +390,12 @@ tracks_controller = MpvController(
 listed = tracks_controller.tracks()
 
 assert listed["audio"] == [
-    {"index": 1, "label": "eng truehd"},
-    {"index": 2, "label": "eng ac3"},
+    {"index": 1, "label": "eng truehd", "selected": True},
+    {"index": 2, "label": "eng ac3", "selected": False},
 ]
 assert listed["subtitle"] == [
-    {"index": 1, "label": "English (SDH)"},
-    {"index": 2, "label": "spa"},
+    {"index": 1, "label": "English (SDH)", "selected": False},
+    {"index": 2, "label": "spa", "selected": False},
 ]
 
 print(
@@ -403,6 +403,10 @@ print(
     "type - a real embedded title is used when mpv reports one, "
     "otherwise language/codec, the same 1-based position "
     "set_audio_track()/set_subtitle_track() expect"
+)
+print(
+    "✓ tracks() marks whichever track mpv itself reports as "
+    "selected, straight from its own track-list"
 )
 
 assert empty.tracks() is None

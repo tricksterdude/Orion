@@ -378,7 +378,9 @@ class MpcHcController:
 
         def labelled(kind):
 
-            tracks = (document.get(kind) or {}).get("tracks")
+            block = document.get(kind) or {}
+            tracks = block.get("tracks")
+            active = block.get("active")
 
             if not isinstance(tracks, list):
                 return []
@@ -387,6 +389,7 @@ class MpcHcController:
                 {
                     "index": position,
                     "label": str(track.get("name") or "").strip(),
+                    "selected": position - 1 == active,
                 }
                 for position, track in enumerate(tracks, start=1)
                 if isinstance(track, dict) and track.get("name")

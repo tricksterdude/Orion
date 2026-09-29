@@ -308,6 +308,15 @@ class JellyfinController:
         if session is None:
             return None
 
+        # PlayState carries the combined-index of whichever stream is
+        # actually selected right now - the same combined numbering
+        # _stream_index() below translates into/out of for switching.
+        play_state = session.get("PlayState") or {}
+        current_indexes = {
+            "Audio": play_state.get("AudioStreamIndex"),
+            "Subtitle": play_state.get("SubtitleStreamIndex"),
+        }
+
         def labelled(stream_type):
 
             item = session.get("NowPlayingItem") or {}
@@ -319,6 +328,7 @@ class JellyfinController:
                     and stream.get("Type") == stream_type
                 )
             ]
+            current_index = current_indexes[stream_type]
 
             return [
                 {
@@ -328,6 +338,7 @@ class JellyfinController:
                         or stream.get("Language")
                         or ""
                     ).strip(),
+                    "selected": stream.get("Index") == current_index,
                 }
                 for position, stream in enumerate(streams, start=1)
                 if stream.get("DisplayTitle") or stream.get("Language")

@@ -120,6 +120,7 @@ class FakeSlaveSession:
         self,
         connected=True,
         track=(1, "TrueHD Atmos 7.1"),
+        subtitle_track=(None, None),
         set_audio_result=True,
         set_subtitle_result=True,
         audio_names=None,
@@ -128,6 +129,7 @@ class FakeSlaveSession:
 
         self.connected = connected
         self.track = track
+        self.subtitle_track = subtitle_track
         self.calls = 0
         self.set_audio_result = set_audio_result
         self.set_subtitle_result = set_subtitle_result
@@ -144,6 +146,10 @@ class FakeSlaveSession:
 
         self.calls += 1
         return self.track
+
+    def selected_subtitle_track(self):
+
+        return self.subtitle_track
 
     def set_audio_track(self, index):
 
@@ -302,6 +308,8 @@ print(
 )
 
 tracks_session = FakeSlaveSession(
+    track=(1, "English AC3 5.1"),
+    subtitle_track=(1, "Spanish"),
     audio_names=["English TrueHD Atmos 7.1", "English AC3 5.1"],
     subtitle_names=["English (SDH)", "Spanish", "French"],
 )
@@ -313,19 +321,23 @@ tracks_controller = MpcBeController(
 listed = tracks_controller.tracks()
 
 assert listed["audio"] == [
-    {"index": 1, "label": "English TrueHD Atmos 7.1"},
-    {"index": 2, "label": "English AC3 5.1"},
+    {"index": 1, "label": "English TrueHD Atmos 7.1", "selected": False},
+    {"index": 2, "label": "English AC3 5.1", "selected": True},
 ]
 assert listed["subtitle"] == [
-    {"index": 1, "label": "English (SDH)"},
-    {"index": 2, "label": "Spanish"},
-    {"index": 3, "label": "French"},
+    {"index": 1, "label": "English (SDH)", "selected": False},
+    {"index": 2, "label": "Spanish", "selected": True},
+    {"index": 3, "label": "French", "selected": False},
 ]
 
 print(
     "✓ tracks() lists every real track name over the slave session, "
     "with the same 1-based position set_audio_track()/"
     "set_subtitle_track() expect"
+)
+print(
+    "✓ tracks() marks whichever track the slave session's own "
+    "selected_audio_track()/selected_subtitle_track() report as active"
 )
 
 no_session_tracks_controller = MpcBeController(

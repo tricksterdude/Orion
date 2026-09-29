@@ -466,19 +466,23 @@ tracks_controller = MpcHcController(
 listed = tracks_controller.tracks()
 
 assert listed["audio"] == [
-    {"index": 1, "label": "English Atmos 7.1"},
-    {"index": 2, "label": "English AC3 5.1"},
-    {"index": 3, "label": "English DTS-HD MA 7.1"},
+    {"index": 1, "label": "English Atmos 7.1", "selected": True},
+    {"index": 2, "label": "English AC3 5.1", "selected": False},
+    {"index": 3, "label": "English DTS-HD MA 7.1", "selected": False},
 ]
 assert listed["subtitle"] == [
-    {"index": 1, "label": "English (SDH)"},
-    {"index": 2, "label": "Spanish"},
-    {"index": 3, "label": "French"},
+    {"index": 1, "label": "English (SDH)", "selected": False},
+    {"index": 2, "label": "Spanish", "selected": False},
+    {"index": 3, "label": "French", "selected": False},
 ]
 
 print(
     "✓ tracks() lists every real track with a human label and the same "
     "1-based position set_audio_track()/set_subtitle_track() expect"
+)
+print(
+    "✓ tracks() marks the audio track MPC-HC reports as active, and "
+    "marks no subtitle selected when active is -1 (subtitles off)"
 )
 
 unreachable_tracks_controller = MpcHcController(

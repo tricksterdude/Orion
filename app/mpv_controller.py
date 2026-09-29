@@ -168,7 +168,15 @@ class MpvController:
                 if not label:
                     continue
 
-                entries.append({"index": position, "label": label})
+                entries.append(
+                    {
+                        "index": position,
+                        "label": label,
+                        # mpv's own track-list already reports which
+                        # track is active - no need to infer it.
+                        "selected": bool(track.get("selected")),
+                    }
+                )
 
             return entries
 

@@ -188,15 +188,20 @@ try:
     assert response.status_code == 200
     body = response.get_json()
     assert body["players"] == [
-        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False},
-        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False},
-        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False},
-        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False},
+        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv"},
+        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv"},
+        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc"},
+        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be"},
     ]
 
     print(
         "✓ The catalog reports the same available/can_open flags the "
         "PC homepage already uses"
+    )
+    print(
+        "✓ Each entry also reports which id to actually call for track "
+        "switching - Stremio/Nuvio alias to mpv, since neither decodes "
+        "anything itself"
     )
 
     nuvio.running = True

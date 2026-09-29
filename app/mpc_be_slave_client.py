@@ -604,6 +604,20 @@ class MpcBeSlaveSession:
         names, _active_index = parse_audio_tracks(payload)
         return names
 
+    def selected_subtitle_track(self, timeout=None):
+
+        # Same payload shape as selected_audio_track() above - see
+        # subtitle_track_names()'s own note on why parse_audio_tracks
+        # applies here too.
+        payload = self._request(
+            CMD_GETSUBTITLETRACKS, CMD_LISTSUBTITLETRACKS, timeout=timeout
+        )
+
+        if payload is None:
+            return None, None
+
+        return selected_audio_track(payload)
+
     def is_connected(self):
 
         if self._hwnd is None or self._mpc_hwnd is None:

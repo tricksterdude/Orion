@@ -620,6 +620,9 @@ tracks_session = SequencedSession(
                         {"index": 0, "name": "English (SDH)"},
                         {"index": 1, "name": "Spanish"},
                     ],
+                    "currentaudiostream": {"index": 1},
+                    "currentsubtitle": {"index": 0},
+                    "subtitleenabled": True,
                 }
             ),
         ),
@@ -632,18 +635,23 @@ tracks_controller = KodiController(
 listed = tracks_controller.tracks()
 
 assert listed["audio"] == [
-    {"index": 1, "label": "English - TrueHD 7.1"},
-    {"index": 2, "label": "English - AC3 5.1"},
+    {"index": 1, "label": "English - TrueHD 7.1", "selected": False},
+    {"index": 2, "label": "English - AC3 5.1", "selected": True},
 ]
 assert listed["subtitle"] == [
-    {"index": 1, "label": "English (SDH)"},
-    {"index": 2, "label": "Spanish"},
+    {"index": 1, "label": "English (SDH)", "selected": True},
+    {"index": 2, "label": "Spanish", "selected": False},
 ]
 
 print(
     "✓ tracks() lists every real track with a human label, re-numbered "
     "from Kodi's own zero-based streams to the same 1-based position "
     "set_audio_track()/set_subtitle_track() expect"
+)
+print(
+    "✓ tracks() marks whichever stream currentaudiostream/"
+    "currentsubtitle report as active, and only counts a subtitle as "
+    "selected when subtitleenabled is genuinely on"
 )
 
 no_player_tracks_controller = KodiController(

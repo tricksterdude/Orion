@@ -3692,6 +3692,45 @@ def mobile_api_cinema_state_route():
     return response
 
 
+@home.get("/api/mobile/confirmed-status")
+def mobile_api_confirmed_status_route():
+
+    # "What StreamGaffer confirmed" - the same OutputSignalReadModel
+    # verdict already shown per playback-history entry, but for the
+    # session currently playing (history_store.current), refreshed
+    # live as the receiver is re-observed during playback. Not a
+    # second detection path - just exposing state this process
+    # already keeps up to date for itself.
+    _require_mobile_api_token()
+
+    session = history_store.current
+
+    if not isinstance(session, dict):
+        response = jsonify({"active": False})
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    output_signal = session.get("output_signal") or (
+        OutputSignalReadModel.from_session(session)
+    )
+    playback = session.get("playback")
+    title = (
+        playback.get("title")
+        if isinstance(playback, dict)
+        else None
+    )
+
+    response = jsonify(
+        {
+            "active": True,
+            "title": title,
+            **output_signal,
+        }
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 @home.get("/api/mobile/services")
 def mobile_api_services_route():
 
@@ -3855,9 +3894,17 @@ def mobile_api_players_route():
 
     _require_mobile_api_token()
 
-    response = jsonify(
-        {"players": player_capability_registry.public_catalog()}
-    )
+    catalog = player_capability_registry.public_catalog()
+
+    for player in catalog:
+        alias = _TRACK_SWITCH_PLAYER_ALIASES.get(
+            player["id"], player["id"]
+        )
+        player["track_switch_id"] = (
+            alias if alias in _TRACK_SWITCH_CONTROLLERS else None
+        )
+
+    response = jsonify({"players": catalog})
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 
@@ -3940,6 +3987,15 @@ _TRACK_SWITCH_CONTROLLERS = {
     "kodi": lambda: kodi_controller,
     "jellyfin": lambda: jellyfin_controller,
     "emby": lambda: emby_controller,
+}
+
+# Stremio and Nuvio don't decode anything themselves - both play out
+# through mpv (see the _TRACK_SWITCH_CONTROLLERS comment above) - so a
+# client that only sees "stremio"/"nuvio" in the players list has no way
+# to know which id to actually call for track switching without this.
+_TRACK_SWITCH_PLAYER_ALIASES = {
+    "stremio": "mpv",
+    "nuvio": "mpv",
 }
 
 
