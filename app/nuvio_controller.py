@@ -350,6 +350,7 @@ class NuvioController:
         "1.1.23",
         "1.1.24",
         "1.1.25",
+        "1.1.26",
     }
     VERSION_PATTERN = re.compile(
         r"-Djpackage\.app-version=([^\r\n]+)"
