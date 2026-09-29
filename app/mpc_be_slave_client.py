@@ -249,6 +249,20 @@ class MpcBeSlaveSession:
         _bind_api(self._user32, self._kernel32)
 
         self._lock = threading.Lock()
+        # Serializes whole _request() calls (send through wait), separate
+        # from _lock above which only ever guards brief dict mutations.
+        # Without this, two callers requesting the same
+        # response_command_id at once (the 1-second background playback
+        # poller and a mobile-triggered call both list audio tracks, for
+        # example) silently clobber each other's entry in self._events -
+        # whichever request's reply actually arrives signals whoever is
+        # currently registered, not necessarily its own caller, so the
+        # other caller waits out the full timeout for a reply that will
+        # never come. Confirmed live 2026-09-29: this is what was
+        # actually behind "MPC-BE hangs/audio doesn't come back" after
+        # a mobile track switch, not just the extra round trips fixed
+        # separately.
+        self._request_lock = threading.Lock()
         self._responses = {}
         self._events = {}
         self._hwnd = None
@@ -525,24 +539,30 @@ class MpcBeSlaveSession:
         if self._hwnd is None or self._mpc_hwnd is None:
             return None
 
-        event = threading.Event()
+        # Held for the whole send-through-wait round trip, not just the
+        # dict setup below - see the comment on _request_lock in
+        # __init__ for why this has to cover the full request, not only
+        # the brief self._lock critical sections.
+        with self._request_lock:
 
-        with self._lock:
-            self._events[response_command_id] = event
-            self._responses.pop(response_command_id, None)
+            event = threading.Event()
 
-        if not self._send(command_id, param):
-            return None
+            with self._lock:
+                self._events[response_command_id] = event
+                self._responses.pop(response_command_id, None)
 
-        deadline = (
-            timeout if timeout is not None else self.REQUEST_TIMEOUT
-        )
+            if not self._send(command_id, param):
+                return None
 
-        if not event.wait(deadline):
-            return None
+            deadline = (
+                timeout if timeout is not None else self.REQUEST_TIMEOUT
+            )
 
-        with self._lock:
-            return self._responses.get(response_command_id)
+            if not event.wait(deadline):
+                return None
+
+            with self._lock:
+                return self._responses.get(response_command_id)
 
     def toggle_fullscreen(self):
 
