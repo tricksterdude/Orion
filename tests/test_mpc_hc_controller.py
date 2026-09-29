@@ -457,5 +457,46 @@ print(
     "reported as false, not a crash"
 )
 
+tracks_controller = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(FakeResponse(payload=TRACKS_WITH_GAP)),
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+)
+listed = tracks_controller.tracks()
+
+assert listed["audio"] == [
+    {"index": 1, "label": "English Atmos 7.1", "selected": True},
+    {"index": 2, "label": "English AC3 5.1", "selected": False},
+    {"index": 3, "label": "English DTS-HD MA 7.1", "selected": False},
+]
+assert listed["subtitle"] == [
+    {"index": 1, "label": "English (SDH)", "selected": False},
+    {"index": 2, "label": "Spanish", "selected": False},
+    {"index": 3, "label": "French", "selected": False},
+]
+
+print(
+    "✓ tracks() lists every real track with a human label and the same "
+    "1-based position set_audio_track()/set_subtitle_track() expect"
+)
+print(
+    "✓ tracks() marks the audio track MPC-HC reports as active, and "
+    "marks no subtitle selected when active is -1 (subtitles off)"
+)
+
+unreachable_tracks_controller = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(error=OSError("not listening")),
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+)
+assert unreachable_tracks_controller.tracks() is None
+
+print(
+    "✓ tracks() while MPC-HC's web interface is unreachable is None, "
+    "not a crash"
+)
+
 print()
 print("✓ MPC-HC controller test passed")

@@ -120,17 +120,23 @@ class FakeSlaveSession:
         self,
         connected=True,
         track=(1, "TrueHD Atmos 7.1"),
+        subtitle_track=(None, None),
         set_audio_result=True,
         set_subtitle_result=True,
+        audio_names=None,
+        subtitle_names=None,
     ):
 
         self.connected = connected
         self.track = track
+        self.subtitle_track = subtitle_track
         self.calls = 0
         self.set_audio_result = set_audio_result
         self.set_subtitle_result = set_subtitle_result
         self.audio_track_set_to = None
         self.subtitle_track_set_to = None
+        self.audio_names = audio_names or []
+        self.subtitle_names = subtitle_names or []
 
     def is_connected(self):
 
@@ -141,6 +147,10 @@ class FakeSlaveSession:
         self.calls += 1
         return self.track
 
+    def selected_subtitle_track(self):
+
+        return self.subtitle_track
+
     def set_audio_track(self, index):
 
         self.audio_track_set_to = index
@@ -150,6 +160,14 @@ class FakeSlaveSession:
 
         self.subtitle_track_set_to = index
         return self.set_subtitle_result
+
+    def audio_track_names(self):
+
+        return self.audio_names
+
+    def subtitle_track_names(self):
+
+        return self.subtitle_names
 
 
 slave_session = FakeSlaveSession()
@@ -287,6 +305,50 @@ assert exploding_track_controller.set_subtitle_track(1) is False
 print(
     "✓ A slave-session failure while switching tracks is reported as "
     "false, not a crash"
+)
+
+tracks_session = FakeSlaveSession(
+    track=(1, "English AC3 5.1"),
+    subtitle_track=(1, "Spanish"),
+    audio_names=["English TrueHD Atmos 7.1", "English AC3 5.1"],
+    subtitle_names=["English (SDH)", "Spanish", "French"],
+)
+tracks_controller = MpcBeController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(FakeResponse(text=PLAYING_HTML)),
+    slave_session=tracks_session,
+)
+listed = tracks_controller.tracks()
+
+assert listed["audio"] == [
+    {"index": 1, "label": "English TrueHD Atmos 7.1", "selected": False},
+    {"index": 2, "label": "English AC3 5.1", "selected": True},
+]
+assert listed["subtitle"] == [
+    {"index": 1, "label": "English (SDH)", "selected": False},
+    {"index": 2, "label": "Spanish", "selected": True},
+    {"index": 3, "label": "French", "selected": False},
+]
+
+print(
+    "✓ tracks() lists every real track name over the slave session, "
+    "with the same 1-based position set_audio_track()/"
+    "set_subtitle_track() expect"
+)
+print(
+    "✓ tracks() marks whichever track the slave session's own "
+    "selected_audio_track()/selected_subtitle_track() report as active"
+)
+
+no_session_tracks_controller = MpcBeController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(FakeResponse(text=PLAYING_HTML)),
+    slave_session=FakeSlaveSession(connected=False),
+)
+assert no_session_tracks_controller.tracks() is None
+
+print(
+    "✓ tracks() without a connected slave session is None, not a crash"
 )
 
 stopped_html = variables_html(

@@ -34,7 +34,7 @@ class KodiPlaybackProvider(PlaybackProvider):
         )
         self._thread = None
         self._stop_event = threading.Event()
-        self._playing_file = None
+        self._playing_key = None
 
     def is_available(self):
 
@@ -70,7 +70,7 @@ class KodiPlaybackProvider(PlaybackProvider):
 
     def reset(self):
 
-        self._playing_file = None
+        self._playing_key = None
 
     def _wait(self):
 
@@ -91,19 +91,37 @@ class KodiPlaybackProvider(PlaybackProvider):
                 else None
             )
 
-            if current_file is None and self._playing_file is not None:
+            # A mid-file audio-track switch never changes Kodi's own
+            # file path (it's tied to the file being played, not which
+            # track is selected within it) - without also keying on the
+            # currently-selected audio stream's index, a switch would
+            # be invisible here even though the receiver genuinely
+            # changed format, the same gap already fixed for Plex,
+            # Emby and Jellyfin.
+            key = (
+                (
+                    current_file,
+                    (payload.get("properties") or {}).get(
+                        "currentaudiostream", {}
+                    ).get("index"),
+                )
+                if current_file is not None
+                else None
+            )
 
-                self._playing_file = None
+            if key is None and self._playing_key is not None:
+
+                self._playing_key = None
 
                 if self.on_stopped is not None:
                     self.on_stopped()
 
             elif (
-                current_file is not None
-                and current_file != self._playing_file
+                key is not None
+                and key != self._playing_key
             ):
 
-                self._playing_file = current_file
+                self._playing_key = key
 
                 try:
                     request = self._request_from_payload(payload)

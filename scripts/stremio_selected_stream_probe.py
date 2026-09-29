@@ -1,3 +1,12 @@
+"""Manual probe: read Stremio's currently-selected stream via its Chrome
+DevTools Protocol debug port, then run ffprobe against the real stream URL.
+
+Not an automated test - requires Stremio to be actively playing something
+right now, with its remote-debugging port reachable. Run by hand while
+debugging Stremio's own stream detection, same as
+scripts/potplayer_protocol_probe.py.
+"""
+
 import base64
 import json
 import subprocess

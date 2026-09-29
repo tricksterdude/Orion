@@ -340,6 +340,54 @@ class EmbyController:
 
         return self._local_session()
 
+    def tracks(self):
+
+        session = self._local_session()
+
+        if session is None:
+            return None
+
+        # Shares Jellyfin's own PlayState.AudioStreamIndex/
+        # SubtitleStreamIndex shape (same data model note as
+        # _stream_index() below) - not yet separately confirmed live.
+        play_state = session.get("PlayState") or {}
+        current_indexes = {
+            "Audio": play_state.get("AudioStreamIndex"),
+            "Subtitle": play_state.get("SubtitleStreamIndex"),
+        }
+
+        def labelled(stream_type):
+
+            item = session.get("NowPlayingItem") or {}
+            streams = [
+                stream
+                for stream in (item.get("MediaStreams") or [])
+                if (
+                    isinstance(stream, dict)
+                    and stream.get("Type") == stream_type
+                )
+            ]
+            current_index = current_indexes[stream_type]
+
+            return [
+                {
+                    "index": position,
+                    "label": str(
+                        stream.get("DisplayTitle")
+                        or stream.get("Language")
+                        or ""
+                    ).strip(),
+                    "selected": stream.get("Index") == current_index,
+                }
+                for position, stream in enumerate(streams, start=1)
+                if stream.get("DisplayTitle") or stream.get("Language")
+            ]
+
+        return {
+            "audio": labelled("Audio"),
+            "subtitle": labelled("Subtitle"),
+        }
+
     @staticmethod
     def _stream_index(session, stream_type, position):
 

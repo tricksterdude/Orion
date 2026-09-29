@@ -3692,6 +3692,45 @@ def mobile_api_cinema_state_route():
     return response
 
 
+@home.get("/api/mobile/confirmed-status")
+def mobile_api_confirmed_status_route():
+
+    # "What StreamGaffer confirmed" - the same OutputSignalReadModel
+    # verdict already shown per playback-history entry, but for the
+    # session currently playing (history_store.current), refreshed
+    # live as the receiver is re-observed during playback. Not a
+    # second detection path - just exposing state this process
+    # already keeps up to date for itself.
+    _require_mobile_api_token()
+
+    session = history_store.current
+
+    if not isinstance(session, dict):
+        response = jsonify({"active": False})
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    output_signal = session.get("output_signal") or (
+        OutputSignalReadModel.from_session(session)
+    )
+    playback = session.get("playback")
+    title = (
+        playback.get("title")
+        if isinstance(playback, dict)
+        else None
+    )
+
+    response = jsonify(
+        {
+            "active": True,
+            "title": title,
+            **output_signal,
+        }
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 @home.get("/api/mobile/services")
 def mobile_api_services_route():
 
@@ -3855,9 +3894,17 @@ def mobile_api_players_route():
 
     _require_mobile_api_token()
 
-    response = jsonify(
-        {"players": player_capability_registry.public_catalog()}
-    )
+    catalog = player_capability_registry.public_catalog()
+
+    for player in catalog:
+        alias = _TRACK_SWITCH_PLAYER_ALIASES.get(
+            player["id"], player["id"]
+        )
+        player["track_switch_id"] = (
+            alias if alias in _TRACK_SWITCH_CONTROLLERS else None
+        )
+
+    response = jsonify({"players": catalog})
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 
@@ -3942,6 +3989,15 @@ _TRACK_SWITCH_CONTROLLERS = {
     "emby": lambda: emby_controller,
 }
 
+# Stremio and Nuvio don't decode anything themselves - both play out
+# through mpv (see the _TRACK_SWITCH_CONTROLLERS comment above) - so a
+# client that only sees "stremio"/"nuvio" in the players list has no way
+# to know which id to actually call for track switching without this.
+_TRACK_SWITCH_PLAYER_ALIASES = {
+    "stremio": "mpv",
+    "nuvio": "mpv",
+}
+
 
 def _dispatch_track_switch(player_id, method_name):
 
@@ -3992,6 +4048,46 @@ def mobile_api_player_subtitle_track_route(player_id):
     _require_mobile_api_token()
 
     return _dispatch_track_switch(player_id, "set_subtitle_track")
+
+
+@home.get("/api/mobile/players/<player_id>/tracks")
+def mobile_api_player_tracks_route(player_id):
+
+    _require_mobile_api_token()
+
+    controller_factory = _TRACK_SWITCH_CONTROLLERS.get(player_id)
+
+    if controller_factory is None:
+        response = jsonify(
+            {
+                "error": (
+                    "Listing tracks for this player isn't supported yet."
+                )
+            }
+        )
+        response.status_code = 404
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    controller = controller_factory()
+    tracks = controller.tracks()
+
+    if tracks is None:
+        response = jsonify(
+            {
+                "error": (
+                    "No active session was found for this player."
+                )
+            }
+        )
+        response.status_code = 409
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    response = jsonify(tracks)
+    response.status_code = 200
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
 
 
 @home.post("/api/mobile/push/register")

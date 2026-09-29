@@ -137,10 +137,48 @@ assert len(requests) == 1
 
 print("✓ An unchanged now-playing item does not repeat")
 
+# Confirmed live (2026-09-29): switching Jellyfin's audio track over
+# the mobile API changed the AVR's real reported format, but the same
+# item id meant this was previously invisible here - the watch loop
+# must also notice the selected audio stream itself changing,
+# mid-file, the same gap already fixed for Plex and Emby.
+switched_session = {
+    **DIRECT_SESSION,
+    "NowPlayingItem": {
+        **DIRECT_SESSION["NowPlayingItem"],
+        "MediaStreams": [
+            DIRECT_SESSION["NowPlayingItem"]["MediaStreams"][0],
+            {
+                **DIRECT_SESSION["NowPlayingItem"]["MediaStreams"][1],
+                "Index": 1,
+            },
+            {
+                "Type": "Audio",
+                "Index": 2,
+                "Codec": "dts",
+                "ChannelLayout": "7.1",
+                "SampleRate": 48000,
+                "BitRate": 4000000,
+            },
+        ],
+    },
+    "PlayState": {"AudioStreamIndex": 2},
+}
+controller.session = switched_session
+
+assert wait_for(lambda: len(requests) == 2)
+assert requests[1].audio_codec == "dts"
+assert requests[1].immersive_audio is None
+
+print(
+    "✓ A mid-file audio-track switch is detected even though the item "
+    "id stayed the same - the same gap already fixed for Plex and Emby"
+)
+
 controller.session = None
 
 assert wait_for(lambda: stops == [True])
-assert len(requests) == 1
+assert len(requests) == 2
 
 print("✓ Playback ending restores Orion's cinema session")
 
@@ -177,8 +215,8 @@ TRANSCODED_SESSION = {
 
 controller.session = TRANSCODED_SESSION
 
-assert wait_for(lambda: len(requests) == 2)
-transcoded_request = requests[1]
+assert wait_for(lambda: len(requests) == 3)
+transcoded_request = requests[2]
 
 assert transcoded_request.resolution == "1920x1080"
 assert transcoded_request.video_codec == "h264"
@@ -236,8 +274,8 @@ MIXED_SESSION = {
 
 controller.session = MIXED_SESSION
 
-assert wait_for(lambda: len(requests) == 3)
-mixed_request = requests[2]
+assert wait_for(lambda: len(requests) == 4)
+mixed_request = requests[3]
 
 # Video came straight from the source, since IsVideoDirect is true.
 assert mixed_request.resolution == "1920x1080"

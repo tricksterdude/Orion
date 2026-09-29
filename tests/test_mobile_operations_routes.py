@@ -50,6 +50,13 @@ class FakeServiceStatus:
         return self._services
 
 
+class FakeHistoryStore:
+
+    def __init__(self, current=None):
+
+        self.current = current
+
+
 def profile_with(mobile_api_enabled, network_access_enabled=True):
 
     return {
@@ -69,6 +76,7 @@ original_spawn_helper = routes.spawn_restart_helper
 original_schedule_stop = routes.schedule_runtime_stop
 original_cinema_state_monitor = routes.cinema_state_monitor
 original_service_status = routes.service_status
+original_history_store = routes.history_store
 
 fake_store = FakeSecureSettingsStore(token="a-real-token-value-1234567890ab")
 
@@ -207,6 +215,82 @@ try:
         "container, port or URL detail leaks through"
     )
 
+    # --- confirmed status ---
+
+    routes.history_store = FakeHistoryStore(current=None)
+
+    no_token_confirmed = client.get("/api/mobile/confirmed-status")
+
+    assert no_token_confirmed.status_code == 403
+
+    print("✓ Confirmed status is refused without a valid bearer token")
+
+    inactive_response = client.get(
+        "/api/mobile/confirmed-status", headers=headers
+    )
+
+    assert inactive_response.status_code == 200
+    assert inactive_response.get_json() == {"active": False}
+
+    print(
+        "✓ With no session currently playing, confirmed status reports "
+        "active: false rather than stale or guessed data"
+    )
+
+    routes.history_store = FakeHistoryStore(
+        current={
+            "playback": {"title": "A Movie"},
+            "output_signal": {
+                "version": 1,
+                "status": "verified",
+                "status_label": "Verified",
+                "summary": "The signal reported by your devices was read.",
+                "capable": True,
+                "picture": {
+                    "status": "verified",
+                    "status_label": "Verified",
+                    "summary": (
+                        "Signal reported by the television: "
+                        "3840x2160 · 24 Hz · Dolby Vision."
+                    ),
+                    "capable": True,
+                    "resolution": "3840x2160",
+                    "refresh_hz": 24,
+                    "dynamic_range": "Dolby Vision",
+                },
+                "audio": {
+                    "status": "verified",
+                    "status_label": "Verified",
+                    "summary": (
+                        "Signal reported by the receiver: Dolby Atmos."
+                    ),
+                    "capable": True,
+                    "format": "Dolby Atmos",
+                },
+            },
+        }
+    )
+
+    active_response = client.get(
+        "/api/mobile/confirmed-status", headers=headers
+    )
+
+    assert active_response.status_code == 200
+    active_body = active_response.get_json()
+
+    assert active_body["active"] is True
+    assert active_body["title"] == "A Movie"
+    assert active_body["status"] == "verified"
+    assert active_body["picture"]["resolution"] == "3840x2160"
+    assert active_body["audio"]["format"] == "Dolby Atmos"
+    assert "no-store" in active_response.headers["Cache-Control"]
+
+    print(
+        "✓ With a session playing, confirmed status returns the same "
+        "OutputSignalReadModel verdict already kept live for that "
+        "session, plus its title for context"
+    )
+
 finally:
 
     routes.setup_profile_manager.snapshot = original_snapshot
@@ -215,6 +299,7 @@ finally:
     routes.schedule_runtime_stop = original_schedule_stop
     routes.cinema_state_monitor = original_cinema_state_monitor
     routes.service_status = original_service_status
+    routes.history_store = original_history_store
 
 print()
 print("✓ Mobile operations routes test passed")

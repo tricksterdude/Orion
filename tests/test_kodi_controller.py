@@ -602,5 +602,67 @@ print(
     "attempted"
 )
 
+tracks_session = SequencedSession(
+    [
+        FakeResponse(
+            200,
+            rpc_result([{"playerid": 1, "type": "video"}]),
+        ),
+        FakeResponse(
+            200,
+            rpc_result(
+                {
+                    "audiostreams": [
+                        {"index": 0, "name": "English - TrueHD 7.1"},
+                        {"index": 1, "name": "English - AC3 5.1"},
+                    ],
+                    "subtitles": [
+                        {"index": 0, "name": "English (SDH)"},
+                        {"index": 1, "name": "Spanish"},
+                    ],
+                    "currentaudiostream": {"index": 1},
+                    "currentsubtitle": {"index": 0},
+                    "subtitleenabled": True,
+                }
+            ),
+        ),
+    ]
+)
+tracks_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=tracks_session,
+)
+listed = tracks_controller.tracks()
+
+assert listed["audio"] == [
+    {"index": 1, "label": "English - TrueHD 7.1", "selected": False},
+    {"index": 2, "label": "English - AC3 5.1", "selected": True},
+]
+assert listed["subtitle"] == [
+    {"index": 1, "label": "English (SDH)", "selected": True},
+    {"index": 2, "label": "Spanish", "selected": False},
+]
+
+print(
+    "✓ tracks() lists every real track with a human label, re-numbered "
+    "from Kodi's own zero-based streams to the same 1-based position "
+    "set_audio_track()/set_subtitle_track() expect"
+)
+print(
+    "✓ tracks() marks whichever stream currentaudiostream/"
+    "currentsubtitle report as active, and only counts a subtitle as "
+    "selected when subtitleenabled is genuinely on"
+)
+
+no_player_tracks_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=not_playing_session,
+)
+assert no_player_tracks_controller.tracks() is None
+
+print(
+    "✓ tracks() with no active video player is None, not a crash"
+)
+
 print()
 print("✓ Kodi controller test passed")

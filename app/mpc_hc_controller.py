@@ -369,6 +369,34 @@ class MpcHcController:
         name = str(tracks[active].get("name") or "").strip()
         return active, name or None
 
+    def tracks(self):
+
+        document = self._read_status()
+
+        if document is None:
+            return None
+
+        def labelled(kind):
+
+            block = document.get(kind) or {}
+            tracks = block.get("tracks")
+            active = block.get("active")
+
+            if not isinstance(tracks, list):
+                return []
+
+            return [
+                {
+                    "index": position,
+                    "label": str(track.get("name") or "").strip(),
+                    "selected": position - 1 == active,
+                }
+                for position, track in enumerate(tracks, start=1)
+                if isinstance(track, dict) and track.get("name")
+            ]
+
+        return {"audio": labelled("audio"), "subtitle": labelled("subtitle")}
+
     def now_playing(self):
 
         document = self._read_status()

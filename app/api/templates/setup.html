@@ -2072,14 +2072,21 @@
                                 used.
                             </p>
                             <p class="hint">
-                                <strong>Known limitation:</strong> MPC-BE's
-                                web interface never reports which audio
-                                track is currently selected - worse than VLC,
-                                which at least lists every track in the
-                                file. StreamGaffer always analyses the
-                                file's own default audio track, and a
-                                mid-file track switch (for example Dolby to
-                                DTS) is invisible to it. See
+                                MPC-BE's web interface
+                                (<code>variables.html</code>) never reports
+                                which audio track is currently selected -
+                                worse than VLC, which at least lists every
+                                track in the file. When MPC-BE is launched
+                                by StreamGaffer with its own slave-mode
+                                connection, that separate channel does
+                                report the selected track and its name, and
+                                also supports remote audio/subtitle track
+                                switching from the mobile app. Without a
+                                slave connection, StreamGaffer falls back to
+                                analysing the file's own default audio
+                                track, and a mid-file track switch (for
+                                example Dolby to DTS) made outside
+                                StreamGaffer is invisible to it. See
                                 <code>docs/mpc-be.md</code>.
                             </p>
                         </div>

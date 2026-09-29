@@ -313,6 +313,50 @@ class MpcBeController:
             "audio_passthrough": settings["audio_passthrough"],
         }
 
+    def tracks(self):
+
+        session = self._active_slave_session()
+
+        if session is None or not session.is_connected():
+            return None
+
+        def labelled(names, active_index):
+
+            return [
+                {
+                    "index": position,
+                    "label": name,
+                    "selected": position - 1 == active_index,
+                }
+                for position, name in enumerate(names, start=1)
+                if name
+            ]
+
+        try:
+            audio_names = session.audio_track_names()
+        except Exception:
+            audio_names = []
+
+        try:
+            active_audio_index, _ = session.selected_audio_track()
+        except Exception:
+            active_audio_index = None
+
+        try:
+            subtitle_names = session.subtitle_track_names()
+        except Exception:
+            subtitle_names = []
+
+        try:
+            active_subtitle_index, _ = session.selected_subtitle_track()
+        except Exception:
+            active_subtitle_index = None
+
+        return {
+            "audio": labelled(audio_names, active_audio_index),
+            "subtitle": labelled(subtitle_names, active_subtitle_index),
+        }
+
     @staticmethod
     def _slave_track_index(position):
 

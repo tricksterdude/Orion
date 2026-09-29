@@ -40,7 +40,7 @@ class EmbyPlaybackProvider(PlaybackProvider):
         )
         self._thread = None
         self._stop_event = threading.Event()
-        self._playing_item_id = None
+        self._playing_key = None
 
     def is_available(self):
 
@@ -76,7 +76,7 @@ class EmbyPlaybackProvider(PlaybackProvider):
 
     def reset(self):
 
-        self._playing_item_id = None
+        self._playing_key = None
 
     def _wait(self):
 
@@ -98,19 +98,40 @@ class EmbyPlaybackProvider(PlaybackProvider):
             )
             item_id = item.get("Id") if item else None
 
-            if item_id is None and self._playing_item_id is not None:
+            # A mid-file audio-track switch never changes Emby's own
+            # item id (it's tied to the title being played, not which
+            # track is selected within it) - without also keying on the
+            # selected audio stream's index, a switch would be invisible
+            # here even though the receiver genuinely changed format,
+            # the same gap already fixed for Plex. Confirmed live
+            # (2026-09-29): switching Emby's audio track over the
+            # mobile API changed the AVR's real reported format, but
+            # Now Playing stayed on the old track's data until the next
+            # actual title change.
+            key = (
+                (
+                    item_id,
+                    (session.get("PlayState") or {}).get(
+                        "AudioStreamIndex"
+                    ),
+                )
+                if item_id is not None
+                else None
+            )
 
-                self._playing_item_id = None
+            if key is None and self._playing_key is not None:
+
+                self._playing_key = None
 
                 if self.on_stopped is not None:
                     self.on_stopped()
 
             elif (
-                item_id is not None
-                and item_id != self._playing_item_id
+                key is not None
+                and key != self._playing_key
             ):
 
-                self._playing_item_id = item_id
+                self._playing_key = key
 
                 try:
                     request = self._request_from_session(

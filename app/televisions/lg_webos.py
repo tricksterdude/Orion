@@ -104,9 +104,9 @@ class LGWebOSTelevision(TelevisionAdapter):
         return host
 
     @classmethod
-    def _registration_message(cls, client_key=None):
+    def _registration_message(cls, client_key=None, force_pairing=False):
         payload = {
-            "forcePairing": False,
+            "forcePairing": bool(force_pairing),
             "pairingType": "PROMPT",
             "manifest": {
                 "manifestVersion": 1,
@@ -158,7 +158,13 @@ class LGWebOSTelevision(TelevisionAdapter):
         return message if isinstance(message, dict) else {}
 
     def _register(self, connection, client_key=None, pairing=False):
-        connection.send(json.dumps(self._registration_message(client_key)))
+        connection.send(
+            json.dumps(
+                self._registration_message(
+                    client_key, force_pairing=pairing
+                )
+            )
+        )
         while True:
             message = self._receive(connection)
             message_type = str(message.get("type") or "")

@@ -345,6 +345,76 @@ print(
     "index through as the bridge's one caller-supplied parameter"
 )
 
+tracks_playing = dict(
+    playing,
+    **{
+        "track-list": [
+            {
+                "id": 1,
+                "type": "audio",
+                "title": "",
+                "lang": "eng",
+                "codec": "truehd",
+                "selected": True,
+            },
+            {
+                "id": 2,
+                "type": "audio",
+                "title": "",
+                "lang": "eng",
+                "codec": "ac3",
+                "selected": False,
+            },
+            {
+                "id": 1,
+                "type": "sub",
+                "title": "English (SDH)",
+                "lang": "eng",
+                "selected": False,
+            },
+            {
+                "id": 2,
+                "type": "sub",
+                "title": "",
+                "lang": "spa",
+                "codec": "",
+                "selected": False,
+            },
+        ],
+    },
+)
+tracks_controller = MpvController(
+    configuration=MemoryConfiguration(r"\\.\pipe\mpv"),
+    opener=opener_for(tracks_playing),
+)
+listed = tracks_controller.tracks()
+
+assert listed["audio"] == [
+    {"index": 1, "label": "eng truehd", "selected": True},
+    {"index": 2, "label": "eng ac3", "selected": False},
+]
+assert listed["subtitle"] == [
+    {"index": 1, "label": "English (SDH)", "selected": False},
+    {"index": 2, "label": "spa", "selected": False},
+]
+
+print(
+    "✓ tracks() lists every real track by position within its own "
+    "type - a real embedded title is used when mpv reports one, "
+    "otherwise language/codec, the same 1-based position "
+    "set_audio_track()/set_subtitle_track() expect"
+)
+print(
+    "✓ tracks() marks whichever track mpv itself reports as "
+    "selected, straight from its own track-list"
+)
+
+assert empty.tracks() is None
+
+print(
+    "✓ tracks() when mpv isn't configured is None, not a crash"
+)
+
 import app.mpv_privilege_bridge as bridge_module
 from app.mpv_privilege_bridge import ElevatedMpvBridge, HelperLaunch
 

@@ -607,5 +607,100 @@ print(
     "never attempted against someone else's session"
 )
 
+LABELLED_MEDIA_STREAMS = [
+    {"Index": 0, "Type": "Video"},
+    {
+        "Index": 1,
+        "Type": "Audio",
+        "DisplayTitle": "English - Dolby TrueHD Atmos 7.1 - Default",
+        "Language": "eng",
+    },
+    {
+        "Index": 2,
+        "Type": "Audio",
+        "DisplayTitle": "English - Dolby Digital 5.1",
+        "Language": "eng",
+    },
+    {
+        "Index": 4,
+        "Type": "Subtitle",
+        "DisplayTitle": "English (SDH)",
+        "Language": "eng",
+    },
+    {
+        "Index": 5,
+        "Type": "Subtitle",
+        "DisplayTitle": "Spanish",
+        "Language": "spa",
+    },
+]
+
+tracks_controller = JellyfinController(
+    configuration=FakeConfiguration(host="192.168.1.50:8096"),
+    secure_settings=FakeSecureSettings(key=KEY),
+    session=FakeSession(
+        response=FakeResponse(
+            200,
+            [
+                {
+                    "Id": "session-abc123",
+                    "DeviceName": "Chrome",
+                    "RemoteEndPoint": "127.0.0.1",
+                    "PlayState": {
+                        "AudioStreamIndex": 2,
+                        "SubtitleStreamIndex": 4,
+                    },
+                    "NowPlayingItem": {
+                        "Name": "A Movie",
+                        "MediaStreams": LABELLED_MEDIA_STREAMS,
+                    },
+                },
+            ],
+        ),
+    ),
+    hostname=lambda: "HTPC",
+)
+listed = tracks_controller.tracks()
+
+assert listed["audio"] == [
+    {
+        "index": 1,
+        "label": "English - Dolby TrueHD Atmos 7.1 - Default",
+        "selected": False,
+    },
+    {
+        "index": 2,
+        "label": "English - Dolby Digital 5.1",
+        "selected": True,
+    },
+]
+assert listed["subtitle"] == [
+    {"index": 1, "label": "English (SDH)", "selected": True},
+    {"index": 2, "label": "Spanish", "selected": False},
+]
+
+print(
+    "✓ tracks() lists every real track with its own DisplayTitle, "
+    "re-numbered from Jellyfin's combined MediaStreams index to the "
+    "same 1-based position set_audio_track()/set_subtitle_track() "
+    "expect"
+)
+print(
+    "✓ tracks() marks whichever stream PlayState.AudioStreamIndex/"
+    "SubtitleStreamIndex point at, by Jellyfin's own combined index"
+)
+
+no_session_tracks_controller = JellyfinController(
+    configuration=FakeConfiguration(host="192.168.1.50:8096"),
+    secure_settings=FakeSecureSettings(key=KEY),
+    session=FakeSession(response=FakeResponse(200, [])),
+)
+assert no_session_tracks_controller.tracks() is None
+
+print(
+    "✓ tracks() with no identifiable local session is None, not a "
+    "crash"
+)
+
 print()
 print("✓ Jellyfin controller test passed")
