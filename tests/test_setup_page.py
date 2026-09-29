@@ -708,6 +708,50 @@ try:
 
     print("✓ Setup refuses to save a duplicated Windows display target")
 
+    error_section_page = client.get(
+        "/setup?setup_status=failed"
+        "&setup_message=Select+at+least+one+automatic+AVR+action+in+the"
+        "+highlighted+section+below."
+        "&setup_section=Network+receiver+monitoring+and+coordination"
+    ).get_data(as_text=True)
+
+    assert (
+        "Select at least one automatic AVR action in the highlighted "
+        "section below." in error_section_page
+    ), (
+        "The message itself should say the section is highlighted - "
+        "the section itself is opened and marked by client-side script, "
+        "which this server-rendered check can't exercise"
+    )
+    assert (
+        'data-error-section="Network receiver monitoring and '
+        'coordination"' in error_section_page
+    )
+
+    print(
+        "✓ A validation error names the exact section it belongs to, "
+        "so the page can open and highlight it"
+    )
+
+    # "Display" is a top-level <details class="panel"> section (identified
+    # by its <h2>), not a nested <details class="advanced"> one like the
+    # AVR example above - proves the same data-error-section plumbing
+    # carries a panel-level section name through just as well.
+    panel_error_section_page = client.get(
+        "/setup?setup_status=failed"
+        "&setup_message=The+selected+display+profile+could+not+be+found."
+        "&setup_section=Display"
+    ).get_data(as_text=True)
+
+    assert (
+        'data-error-section="Display"' in panel_error_section_page
+    )
+
+    print(
+        "✓ A panel-level section (Display) is passed through the same "
+        "way as a nested advanced section"
+    )
+
     # The rejected save still parsed the rest of the form successfully -
     # everything the user typed elsewhere on the page must survive the
     # re-render, not just fall back to the last-saved profile.
@@ -731,6 +775,63 @@ try:
     ] == "Living room television"
     assert manager.saved["media"]["display"]["monitor_id"] == (
         "MONITOR-LIVING-ROOM"
+    )
+
+    updated_page = client.get(updated.location)
+    updated_page_html = updated_page.get_data(as_text=True)
+    save_index = updated_page_html.index("Save changes")
+    restart_index = updated_page_html.index(
+        'id="restart-orion-button-bottom"'
+    )
+    form_close_index = updated_page_html.index(
+        "</form>", save_index
+    )
+    assert save_index < restart_index < form_close_index, (
+        "The restart button should sit right next to Save changes, "
+        "not at the top of the page"
+    )
+    save_button_index = updated_page_html.index(
+        'id="setup-save-button"'
+    )
+    assert "hidden" in updated_page_html[
+        save_button_index:save_button_index + 80
+    ], "Save changes should start hidden right after a successful save"
+
+    message_index = updated_page_html.index(
+        "The local StreamGaffer profile was saved."
+    )
+    playback_heading_index = updated_page_html.index(
+        "Playback timing and recovery"
+    )
+    assert playback_heading_index < message_index < save_index, (
+        "The save confirmation message should sit down with the "
+        "Save/Restart buttons, not stranded at the top of the page"
+    )
+
+    print(
+        "✓ The save confirmation message sits with the buttons at the "
+        "bottom, not left behind at the top of the page"
+    )
+    assert 'data-auto-dismiss' not in updated_page_html, (
+        "A plain save confirmation should not auto-dismiss - only the "
+        "post-restart confirmation should"
+    )
+
+    restarted_page = client.get(
+        "/setup?setup_status=restarted&setup_message=Settings+confirmed."
+    ).get_data(as_text=True)
+    assert 'data-auto-dismiss="true"' in restarted_page
+    assert "Settings confirmed." in restarted_page
+    assert 'id="restart-orion-button-bottom"' not in restarted_page
+    save_hidden_index = restarted_page.index('id="setup-save-button"')
+    assert "hidden" not in restarted_page[
+        save_hidden_index:save_hidden_index + 80
+    ], "Save changes should be visible again on a plain page load"
+
+    print(
+        "✓ Save changes hides itself right after saving and the "
+        "post-restart confirmation auto-dismisses, without bringing "
+        "the restart button back"
     )
 
     second_data = dict(setup_data)
@@ -972,7 +1073,7 @@ try:
         opened_page = client.get(opened.location)
         opened_page_html = opened_page.get_data(as_text=True)
         assert "Tools folder opened." in opened_page_html
-        assert 'id="restart-orion-button"' not in opened_page_html
+        assert 'id="restart-orion-button-bottom"' not in opened_page_html
 
         fake_tools.result = {
             "ok": False,

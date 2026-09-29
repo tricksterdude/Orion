@@ -129,6 +129,16 @@ class OrionRuntime:
         self.player_managed_display = False
         self.stop_requested = stop_requested or (lambda: False)
 
+        # Watches the actual desktop mode (any connected display, not the
+        # one selected in Setup - that one may be unavailable) whenever no
+        # cinema session is active, so a change nothing here caused (a
+        # dropped/renegotiated HDMI link, a driver quirk, anything outside
+        # StreamGaffer) still leaves a timestamped trace instead of being
+        # invisible. Playback-driven changes are already logged elsewhere
+        # and are excluded by resetting the baseline around every session.
+        self._idle_display_adapter = DisplayAdapter()
+        self._idle_display_last_mode = None
+
         self.playback_requests = Queue()
         self.provider_stop_event = Event()
         self.pending_stop_deadline = None
@@ -985,6 +995,42 @@ class OrionRuntime:
 
         return result
 
+    def _watch_idle_display(self, session_active):
+
+        if session_active:
+            # A cinema session owns the display now - its own switch and
+            # restore logging already covers this, and comparing against
+            # a pre-session baseline would just misreport an intended
+            # change as unexplained. Drop the baseline so it's rebuilt
+            # fresh once idle again.
+            self._idle_display_last_mode = None
+            return
+
+        try:
+            mode = self._idle_display_adapter.current_mode()
+        except Exception:
+            return
+
+        if mode is None:
+            return
+
+        if self._idle_display_last_mode is None:
+            self._idle_display_last_mode = mode
+            return
+
+        if mode != self._idle_display_last_mode:
+
+            previous = self._idle_display_last_mode
+
+            print(
+                "Desktop display mode changed with no active cinema "
+                f"session: was {previous.width}x{previous.height} at "
+                f"{previous.refresh} Hz, now {mode.width}x{mode.height} "
+                f"at {mode.refresh} Hz."
+            )
+
+            self._idle_display_last_mode = mode
+
     def begin_cinema_session(self, request):
 
         audio_control = {
@@ -1623,6 +1669,8 @@ class OrionRuntime:
                 if session_active:
 
                     self.history.refresh_receiver()
+
+                self._watch_idle_display(session_active)
 
                 refresh_providers = getattr(
                     self.providers,

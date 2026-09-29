@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 from app.cinema_checkup import CinemaCheckup, CinemaCheckupError
+from app.recovery_status import display_recovery_status
 
 
 print("=" * 60)
@@ -292,7 +293,7 @@ with TemporaryDirectory() as directory:
     assert result["status"] == "healthy"
     assert result["label"] == "Ready"
     assert result["counts"] == {
-        "healthy": 14,
+        "healthy": 15,
         "warning": 0,
         "action_required": 0,
     }
@@ -311,11 +312,40 @@ with TemporaryDirectory() as directory:
     assert find_check(result, "audio_signal")["status"] == "healthy"
     assert not has_check(result, "output_signal")
     assert not has_check(result, "output_signal_capability")
+    assert find_check(result, "display_target")["status"] == "healthy"
     assert_no_proof_wording(result)
     assert "Proof" not in checkup.report(result)
 
     print("✓ With no signal-capable device the checkup is plain Ready")
     print("✓ Existing diagnostics are refreshed and grouped clearly")
+
+    display_recovery_status.set({
+        "status": "display_target_unavailable",
+        "message": (
+            "StreamGaffer could not find the display you selected in "
+            "Setup (it may be disconnected or no longer unique). "
+            "Display switching is paused until it's reconnected or "
+            "a different one is chosen in Setup."
+        ),
+    })
+    lost_display_result = checkup.run(services=services)
+    lost_display_check = find_check(lost_display_result, "display_target")
+
+    assert lost_display_check["status"] == "action_required"
+    assert (
+        "could not find the display you selected"
+        in lost_display_check["summary"]
+    )
+    assert "reselect it" in lost_display_check["guidance"]
+    assert lost_display_result["status"] == "action_required"
+    assert lost_display_result["counts"]["action_required"] == 1
+
+    display_recovery_status.clear()
+
+    print(
+        "✓ A lost display target is its own actionable check, naming "
+        "exactly what happened and pointing back to Setup"
+    )
 
     profile.profile["media"]["playback"]["player"] = "Nuvio Desktop"
     result = checkup.run(services=services)

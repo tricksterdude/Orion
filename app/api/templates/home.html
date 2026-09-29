@@ -138,6 +138,26 @@
         .player-button:hover { background: rgba(56, 207, 255, 0.22); }
         .player-button:disabled { cursor: default; opacity: 0.5; }
 
+        .restart-orion-button {
+            margin-left: auto;
+            min-height: 38px;
+            padding: 8px 16px;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            background: transparent;
+            color: var(--muted);
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 650;
+        }
+
+        .restart-orion-button:hover {
+            border-color: rgba(255, 255, 255, 0.28);
+            color: var(--text);
+        }
+
+        .restart-orion-button:disabled { cursor: default; opacity: 0.5; }
+
         .notice {
             justify-content: space-between;
             gap: 20px;
@@ -388,7 +408,17 @@
                         </button>
                     </form>
                 {% endfor %}
+
+                <button
+                    type="button"
+                    id="restart-orion-button-home"
+                    class="restart-orion-button"
+                    title="Restart StreamGaffer without going into Setup"
+                >
+                    Restart StreamGaffer
+                </button>
             </div>
+            <span id="restart-orion-status" class="hint" role="status"></span>
 
             {% if update_result %}
                 <div class="notice {% if update_result.status == 'updated' %}state-green{% elif update_result.status == 'current' %}state-amber{% else %}state-red{% endif %}"{% if update_result.player_id %} id="player-launch-notice" data-player-id="{{ update_result.player_id }}"{% endif %}>
@@ -418,6 +448,20 @@
                     </div>
                     <div class="notice-actions">
                         <a href="{{ url_for('home.diagnostics_route') }}">Open Diagnostics →</a>
+                        <form method="post" action="{{ url_for('home.recovery_status_acknowledge_route') }}">
+                            <input type="hidden" name="token" value="{{ recovery_status_token }}">
+                            <button class="notice-dismiss" type="submit">OK</button>
+                        </form>
+                    </div>
+                </div>
+            {% elif recovery_status.status == 'display_target_unavailable' %}
+                <div class="notice state-red" role="alert">
+                    <div class="notice-copy">
+                        <strong>Display not found</strong>
+                        <span>{{ recovery_status.message }}</span>
+                    </div>
+                    <div class="notice-actions">
+                        <a href="{{ url_for('home.setup_route') }}">Open Setup →</a>
                         <form method="post" action="{{ url_for('home.recovery_status_acknowledge_route') }}">
                             <input type="hidden" name="token" value="{{ recovery_status_token }}">
                             <button class="notice-dismiss" type="submit">OK</button>
@@ -952,6 +996,98 @@
             };
 
             refresh();
+        })();
+    </script>
+    <script>
+        (function () {
+            const restartButton = document.getElementById(
+                "restart-orion-button-home"
+            );
+            const statusText = document.getElementById(
+                "restart-orion-status"
+            );
+
+            if (!restartButton) return;
+
+            restartButton.addEventListener("click", async () => {
+                restartButton.disabled = true;
+                restartButton.textContent = "Restarting...";
+                statusText.textContent = "";
+
+                try {
+                    const response = await fetch(
+                        "{{ url_for('home.setup_restart_route') }}",
+                        {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": (
+                                    "application/x-www-form-urlencoded"
+                                ),
+                            },
+                            body: new URLSearchParams({
+                                token: (
+                                    {{ settings_management_token | tojson }}
+                                ),
+                            }),
+                        }
+                    );
+
+                    const data = await response.json();
+                    statusText.textContent = (
+                        data.message
+                        || (
+                            "StreamGaffer is restarting. This page will "
+                            + "reload automatically when it is ready."
+                        )
+                    );
+
+                    const previousInstance = data.previous_instance;
+                    const instanceUrl = (
+                        "{{ url_for('home.runtime_instance_route') }}"
+                    );
+                    const homeUrl = "{{ url_for('home.home_route') }}";
+                    const deadline = Date.now() + 20000;
+
+                    while (Date.now() < deadline) {
+                        await new Promise((resolve) => {
+                            window.setTimeout(resolve, 400);
+                        });
+
+                        try {
+                            const ready = await fetch(
+                                instanceUrl,
+                                { cache: "no-store" }
+                            );
+
+                            if (ready.ok) {
+                                const state = await ready.json();
+
+                                if (
+                                    previousInstance
+                                    && state.instance
+                                    && state.instance !== previousInstance
+                                ) {
+                                    window.location.replace(homeUrl);
+                                    return;
+                                }
+                            }
+                        } catch (error) {
+                        }
+                    }
+
+                    statusText.textContent = (
+                        "StreamGaffer has restarted. Reload this page if "
+                        + "it does not refresh automatically."
+                    );
+                } catch (error) {
+                    statusText.textContent = (
+                        "Could not reach StreamGaffer to restart it. "
+                        + "Use the tray icon instead."
+                    );
+                    restartButton.disabled = false;
+                    restartButton.textContent = "Restart StreamGaffer";
+                }
+            });
         })();
     </script>
 </body>

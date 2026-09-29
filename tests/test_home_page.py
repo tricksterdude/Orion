@@ -473,6 +473,14 @@ try:
     assert 'action="/recovery-status/acknowledge"' in restored_page
     assert routes.recovery_status_token in restored_page
 
+    assert 'id="restart-orion-button-home"' in restored_page
+    assert routes.settings_management_token in restored_page
+
+    print(
+        "✓ A permanent restart control is always available on the "
+        "homepage, wired with a real settings token"
+    )
+
     denied = client.post(
         "/recovery-status/acknowledge",
         data={"token": "wrong"},
@@ -491,6 +499,32 @@ try:
     assert "Display restored" not in acknowledged_page
 
     print("✓ Display restored can be acknowledged from the homepage")
+
+    routes.display_recovery_status.set({
+        "status": "display_target_unavailable",
+        "message": (
+            "StreamGaffer could not find the display you selected in "
+            "Setup (it may be disconnected or no longer unique). "
+            "Display switching is paused until it's reconnected or "
+            "a different one is chosen in Setup."
+        ),
+    })
+    unavailable_page = client.get("/").get_data(as_text=True)
+    assert "Display not found" in unavailable_page
+    assert "Display switching is paused until" in unavailable_page
+    assert (
+        "reconnected or a different one is chosen in Setup"
+        in unavailable_page
+    )
+    assert 'href="/setup"' in unavailable_page
+    assert ">OK<" in unavailable_page
+
+    routes.display_recovery_status.clear()
+
+    print(
+        "✓ A lost display target is surfaced on the homepage with a "
+        "link straight to Setup, not silently dropped"
+    )
 
 finally:
     routes.history_store.read = originals["history_read"]
