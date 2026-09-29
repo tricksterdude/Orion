@@ -4397,6 +4397,7 @@ def mobile_api_receiver_status_route():
             "available": True,
             "power": status.power,
             "muted": status.muted,
+            "volume_db": status.volume_db,
             "selected_input": status.selected_input,
             "sound_mode": status.sound_mode,
             "capabilities": status.capabilities.as_dict(),
@@ -4414,9 +4415,13 @@ def mobile_api_receiver_control_route():
     payload = request.get_json(silent=True) or {}
     action = str(payload.get("action") or "").strip()
 
-    if action not in {"power", "mute", "input"}:
+    if action not in {"power", "mute", "input", "volume"}:
         response = jsonify(
-            {"error": "action must be one of: power, mute, input."}
+            {
+                "error": (
+                    "action must be one of: power, mute, input, volume."
+                )
+            }
         )
         response.status_code = 400
         response.headers["Cache-Control"] = "no-store, max-age=0"
@@ -4455,6 +4460,8 @@ def mobile_api_receiver_control_route():
             adapter.set_power(True)
         elif action == "mute":
             adapter.set_muted(bool(payload.get("value")))
+        elif action == "volume":
+            adapter.set_volume(payload.get("value"))
         else:
             profile = setup_profile_manager.snapshot()
             target_input = str(
@@ -4488,6 +4495,7 @@ def mobile_api_receiver_control_route():
         {
             "power": status.power,
             "muted": status.muted,
+            "volume_db": status.volume_db,
             "selected_input": status.selected_input,
             "sound_mode": status.sound_mode,
             "capabilities": status.capabilities.as_dict(),

@@ -45,6 +45,7 @@ class FakeAdapter:
             power="on",
             selected_input="AUX1",
             muted=False,
+            volume_db=-30.0,
             sound_mode="DOLBY ATMOS",
         )
 
@@ -155,6 +156,7 @@ try:
         "available": True,
         "power": "on",
         "muted": False,
+        "volume_db": -30.0,
         "selected_input": "AUX1",
         "sound_mode": "DOLBY ATMOS",
         "capabilities": CAPABILITIES.as_dict(),
