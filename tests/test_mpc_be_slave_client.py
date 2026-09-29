@@ -1,9 +1,13 @@
 from pathlib import Path
 
 import ctypes
+import threading
+import time
 
 from app.mpc_be_slave_client import (
     _CopyDataStruct,
+    CMD_GETAUDIOTRACKS,
+    CMD_LISTAUDIOTRACKS,
     CMD_SETAUDIOTRACK,
     CMD_SETSUBTITLETRACK,
     CMD_TOGGLEFULLSCREEN,
@@ -302,6 +306,67 @@ assert third.closed is True
 
 print(
     "✓ stop_shared_slave_session() closes the live session and clears it"
+)
+
+
+# Real threading.Lock/Event/Thread objects below, same as production -
+# only _send() itself is faked (no real Win32 SendMessageTimeoutW), so
+# this genuinely exercises _request_lock's serialization, not just the
+# parsing logic the rest of this file sticks to.
+concurrent_session = MpcBeSlaveSession.__new__(MpcBeSlaveSession)
+concurrent_session._hwnd = 111
+concurrent_session._mpc_hwnd = 222
+concurrent_session._lock = threading.Lock()
+concurrent_session._request_lock = threading.Lock()
+concurrent_session._events = {}
+concurrent_session._responses = {}
+
+
+def _deliver_reply(session, response_command_id, text, delay):
+
+    def worker():
+        time.sleep(delay)
+        with session._lock:
+            session._responses[response_command_id] = text
+            event = session._events.get(response_command_id)
+        if event is not None:
+            event.set()
+
+    threading.Thread(target=worker, daemon=True).start()
+    return True
+
+
+concurrent_session._send = lambda command_id, param="": _deliver_reply(
+    concurrent_session, CMD_LISTAUDIOTRACKS, f"reply-for-{param}", 0.05
+)
+
+concurrent_results = {}
+
+
+def _call_request(name):
+
+    concurrent_results[name] = concurrent_session._request(
+        CMD_GETAUDIOTRACKS, CMD_LISTAUDIOTRACKS, param=name, timeout=2.0
+    )
+
+
+caller_a = threading.Thread(target=_call_request, args=("A",))
+caller_b = threading.Thread(target=_call_request, args=("B",))
+caller_a.start()
+caller_b.start()
+caller_a.join(timeout=5)
+caller_b.join(timeout=5)
+
+assert concurrent_results["A"] == "reply-for-A"
+assert concurrent_results["B"] == "reply-for-B"
+
+print(
+    "✓ _request_lock serializes two overlapping requests for the same "
+    "response_command_id (e.g. the background playback poller and a "
+    "mobile-triggered call both listing audio tracks at once) so each "
+    "caller gets its own reply, not the other's or a timeout - confirmed "
+    "live (2026-09-29) that without this, one caller could silently "
+    "clobber the other's entry in self._events and never be woken"
 )
 
 print()
