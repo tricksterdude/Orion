@@ -174,10 +174,39 @@ assert len(requests) == 1
 
 print("✓ An unchanged now-playing file does not repeat")
 
+# Confirmed live (2026-09-29): switching Kodi's audio track over the
+# mobile API changed the AVR's real reported format, but the same file
+# path meant this was previously invisible here - the watch loop must
+# also notice the selected audio stream itself changing, mid-file, the
+# same gap already fixed for Plex, Emby and Jellyfin.
+switched_payload = {
+    **DIRECT_PAYLOAD,
+    "properties": {
+        **DIRECT_PAYLOAD["properties"],
+        "currentaudiostream": {
+            "index": 2,
+            "codec": "dts",
+            "channels": 6,
+            "bitrate": 0,
+            "samplerate": 0,
+        },
+    },
+}
+controller.payload = switched_payload
+
+assert wait_for(lambda: len(requests) == 2)
+assert probe.audio_requests[-1] == (2, "dts")
+
+print(
+    "✓ A mid-file audio-track switch is detected even though the file "
+    "path stayed the same - the same gap already fixed for Plex, Emby "
+    "and Jellyfin"
+)
+
 controller.payload = None
 
 assert wait_for(lambda: stops == [True])
-assert len(requests) == 1
+assert len(requests) == 2
 
 print("✓ Playback ending restores Orion's cinema session")
 
