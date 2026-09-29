@@ -332,25 +332,23 @@ class MpcBeController:
                 if name
             ]
 
+        # One round trip per track type, not two - list_audio_tracks()/
+        # list_subtitle_tracks() return names and the active index
+        # together from a single request, instead of asking MPC-BE for
+        # the same payload twice (confirmed live 2026-09-29: the extra
+        # round trips were slow enough right after a switch to look
+        # like a hang).
         try:
-            audio_names = session.audio_track_names()
+            audio_names, active_audio_index = session.list_audio_tracks()
         except Exception:
-            audio_names = []
+            audio_names, active_audio_index = [], None
 
         try:
-            active_audio_index, _ = session.selected_audio_track()
+            subtitle_names, active_subtitle_index = (
+                session.list_subtitle_tracks()
+            )
         except Exception:
-            active_audio_index = None
-
-        try:
-            subtitle_names = session.subtitle_track_names()
-        except Exception:
-            subtitle_names = []
-
-        try:
-            active_subtitle_index, _ = session.selected_subtitle_track()
-        except Exception:
-            active_subtitle_index = None
+            subtitle_names, active_subtitle_index = [], None
 
         return {
             "audio": labelled(audio_names, active_audio_index),
