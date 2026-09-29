@@ -604,6 +604,35 @@ class MpcBeSlaveSession:
         names, _active_index = parse_audio_tracks(payload)
         return names
 
+    def list_audio_tracks(self, timeout=None):
+
+        # (names, active_index) from a single CMD_LISTAUDIOTRACKS round
+        # trip - audio_track_names() and selected_audio_track() above
+        # each separately re-request this exact same payload, which
+        # doubles tracks()'s real-world wait time for no reason since
+        # both are already derived from one response. Used by
+        # MpcBeController.tracks() specifically for that reason.
+        payload = self._request(
+            CMD_GETAUDIOTRACKS, CMD_LISTAUDIOTRACKS, timeout=timeout
+        )
+
+        if payload is None:
+            return [], None
+
+        return parse_audio_tracks(payload)
+
+    def list_subtitle_tracks(self, timeout=None):
+
+        # Same one-request shape as list_audio_tracks(), for subtitles.
+        payload = self._request(
+            CMD_GETSUBTITLETRACKS, CMD_LISTSUBTITLETRACKS, timeout=timeout
+        )
+
+        if payload is None:
+            return [], None
+
+        return parse_audio_tracks(payload)
+
     def selected_subtitle_track(self, timeout=None):
 
         # Same payload shape as selected_audio_track() above - see

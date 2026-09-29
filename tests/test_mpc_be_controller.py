@@ -169,6 +169,15 @@ class FakeSlaveSession:
 
         return self.subtitle_names
 
+    def list_audio_tracks(self):
+
+        self.calls += 1
+        return self.audio_names, self.track[0]
+
+    def list_subtitle_tracks(self):
+
+        return self.subtitle_names, self.subtitle_track[0]
+
 
 slave_session = FakeSlaveSession()
 slave_controller = MpcBeController(
@@ -337,7 +346,8 @@ print(
 )
 print(
     "✓ tracks() marks whichever track the slave session's own "
-    "selected_audio_track()/selected_subtitle_track() report as active"
+    "list_audio_tracks()/list_subtitle_tracks() report as active, "
+    "from one round trip per track type rather than two"
 )
 
 no_session_tracks_controller = MpcBeController(
