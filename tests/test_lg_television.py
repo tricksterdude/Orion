@@ -64,6 +64,16 @@ assert not any(
 
 print("✓ Pairing requests read-only permissions only")
 
+assert registration["payload"]["forcePairing"] is True
+
+print(
+    "✓ pair() forces a fresh on-screen Allow prompt (forcePairing: true) - "
+    "confirmed live (2026-09-29) that without this, webOS silently "
+    "re-approved a first-time pairing for an app identity it already "
+    "trusted from an earlier desktop pairing, instead of genuinely "
+    "blocking for a new Allow press"
+)
+
 
 status_connection = FakeConnection(
     [
@@ -118,6 +128,14 @@ assert status["output_verified"] is False
 assert "host" not in status
 
 print("✓ Status is useful, privacy-safe and never claims HDMI verification")
+
+status_registration = status_connection.sent[0]
+assert status_registration["payload"]["forcePairing"] is False
+
+print(
+    "✓ Routine status polling never forces a re-prompt (forcePairing: "
+    "false) - only pair() itself does"
+)
 
 
 for unsafe in (
