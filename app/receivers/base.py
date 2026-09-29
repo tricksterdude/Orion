@@ -44,3 +44,9 @@ class ReceiverAdapter(ABC):
         raise ReceiverControlError(
             "This receiver adapter does not support mute control."
         )
+
+    def set_volume(self, level_db):
+
+        raise ReceiverControlError(
+            "This receiver adapter does not support volume control."
+        )

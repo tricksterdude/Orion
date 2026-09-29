@@ -361,6 +361,41 @@ class DenonMarantzReceiver(ReceiverAdapter):
             "MUON" if muted else "MUOFF"
         )
 
+    def set_volume(self, level_db):
+
+        try:
+            level_db = float(level_db)
+        except (TypeError, ValueError):
+            raise ReceiverControlError(
+                "StreamGaffer refused an invalid receiver volume "
+                "request."
+            )
+
+        raw_level = round(level_db + 80, 1)
+
+        if not 0 <= raw_level <= 99:
+            raise ReceiverControlError(
+                "StreamGaffer refused a receiver volume outside the "
+                "supported range."
+            )
+
+        # The exact reverse of _volume() above - Denon's own protocol
+        # only accepts whole-dB two-digit commands ("MV50") or
+        # half-dB-step three-digit ones with the level x10 ("MV505"),
+        # never finer than that.
+        if raw_level == int(raw_level):
+            command = f"MV{int(raw_level):02d}"
+        elif raw_level * 2 == int(raw_level * 2):
+            command = f"MV{int(round(raw_level * 10)):03d}"
+        else:
+            raise ReceiverControlError(
+                "StreamGaffer refused a receiver volume finer than "
+                "the half-decibel steps Denon/Marantz actually "
+                "supports."
+            )
+
+        return self._send(command)
+
     def status(self):
 
         responses = self._query()

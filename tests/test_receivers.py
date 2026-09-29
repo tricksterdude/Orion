@@ -118,6 +118,52 @@ except ReceiverControlError:
 
 print("✓ Denon/Marantz control commands are explicit and validated")
 
+receiver.set_volume(-30.0)
+receiver.set_volume(-39.5)
+
+assert connection.sent[-2:] == [
+    b"MV50\r",
+    b"MV405\r",
+]
+
+print(
+    "✓ set_volume() sends Denon's own whole-dB two-digit or "
+    "half-dB-step three-digit command, the exact reverse of how "
+    "status() already parses MV back into dB"
+)
+
+try:
+    receiver.set_volume(40.0)
+    raise AssertionError("An out-of-range receiver volume was accepted")
+except ReceiverControlError:
+    pass
+
+try:
+    receiver.set_volume(-90.0)
+    raise AssertionError("An out-of-range receiver volume was accepted")
+except ReceiverControlError:
+    pass
+
+try:
+    receiver.set_volume(-30.3)
+    raise AssertionError(
+        "A finer-than-half-decibel receiver volume was accepted"
+    )
+except ReceiverControlError:
+    pass
+
+try:
+    receiver.set_volume("loud")
+    raise AssertionError("A non-numeric receiver volume was accepted")
+except ReceiverControlError:
+    pass
+
+print(
+    "✓ set_volume() refuses anything outside Denon's real range or "
+    "finer than its real half-decibel steps, rather than sending a "
+    "guessed command"
+)
+
 
 yamaha_connection = FakeConnection(
     b"@MAIN:PWR=On\r\n@MAIN:INP=HDMI1\r\n@MAIN:VOL=-30.5\r\n"

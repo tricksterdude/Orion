@@ -29,6 +29,7 @@ class FakeAdapter:
         self.calls = []
         self.power_state = "standby"
         self.muted_state = False
+        self.volume_state = None
         self.selected_input_state = "GAME"
         self.raise_on_next = None
 
@@ -53,6 +54,13 @@ class FakeAdapter:
             raise self.raise_on_next
         self.selected_input_state = source
 
+    def set_volume(self, level_db):
+
+        self.calls.append(("set_volume", level_db))
+        if self.raise_on_next:
+            raise self.raise_on_next
+        self.volume_state = level_db
+
     def status(self):
 
         return ReceiverStatus(
@@ -64,6 +72,7 @@ class FakeAdapter:
             power=self.power_state,
             selected_input=self.selected_input_state,
             muted=self.muted_state,
+            volume_db=self.volume_state,
             sound_mode="DOLBY ATMOS",
         )
 
@@ -155,11 +164,11 @@ try:
     response = client.post(
         "/api/mobile/receiver/control",
         headers=AUTH,
-        json={"action": "volume", "value": 5},
+        json={"action": "eq", "value": 5},
     )
 
     assert response.status_code == 400
-    assert "power, mute, input" in response.get_json()["error"]
+    assert "power, mute, input, volume" in response.get_json()["error"]
 
     print("✓ An unrecognised action is rejected with a clear error")
 
@@ -252,6 +261,23 @@ try:
     assert response.get_json()["muted"] is False
 
     print("✓ Mute off calls the adapter with the right value")
+
+    # --- Volume ---
+
+    adapter = FakeAdapter()
+    routes.receiver_manager = FakeReceiverManager(adapter)
+
+    response = client.post(
+        "/api/mobile/receiver/control",
+        headers=AUTH,
+        json={"action": "volume", "value": -30.0},
+    )
+
+    assert response.status_code == 200
+    assert adapter.calls == [("set_volume", -30.0)]
+    assert response.get_json()["volume_db"] == -30.0
+
+    print("✓ Volume calls the adapter with the requested level")
 
     # --- Input: switches to the configured cinema input, no value needed ---
 
