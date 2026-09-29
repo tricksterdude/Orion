@@ -3719,11 +3719,36 @@ def mobile_api_confirmed_status_route():
         if isinstance(playback, dict)
         else None
     )
+    # Every playback provider already tags its own PlaybackRequest with
+    # a "source" label - real player names ("Kodi", "Jellyfin", "Emby",
+    # "mpv", "MPC-BE", "MPC-HC") casefold exactly onto the track-switch
+    # controller ids, reused as the validation set directly rather than
+    # duplicating that id list here. Stremio/Nuvio use their own
+    # distinct source strings ("AIOStreams"/"Nuvio via AIOStreams")
+    # since neither is itself a player - both actually decode through
+    # mpv, same alias the players list already applies. VLC/PotPlayer/
+    # Plex have no track-switch controller at all, so correctly fall
+    # through to None.
+    source = (
+        playback.get("source")
+        if isinstance(playback, dict)
+        else None
+    )
+    casefolded_source = str(source or "").strip().casefold()
+    track_switch_id = (
+        casefolded_source
+        if casefolded_source in _TRACK_SWITCH_CONTROLLERS
+        else {
+            "aiostreams": "mpv",
+            "nuvio via aiostreams": "mpv",
+        }.get(casefolded_source)
+    )
 
     response = jsonify(
         {
             "active": True,
             "title": title,
+            "track_switch_id": track_switch_id,
             **output_signal,
         }
     )

@@ -239,7 +239,7 @@ try:
 
     routes.history_store = FakeHistoryStore(
         current={
-            "playback": {"title": "A Movie"},
+            "playback": {"title": "A Movie", "source": "Kodi"},
             "output_signal": {
                 "version": 1,
                 "status": "verified",
@@ -280,6 +280,7 @@ try:
 
     assert active_body["active"] is True
     assert active_body["title"] == "A Movie"
+    assert active_body["track_switch_id"] == "kodi"
     assert active_body["status"] == "verified"
     assert active_body["picture"]["resolution"] == "3840x2160"
     assert active_body["audio"]["format"] == "Dolby Atmos"
@@ -288,7 +289,71 @@ try:
     print(
         "✓ With a session playing, confirmed status returns the same "
         "OutputSignalReadModel verdict already kept live for that "
-        "session, plus its title for context"
+        "session, plus its title and track_switch_id for context"
+    )
+
+    # --- track_switch_id: Stremio/Nuvio alias to mpv, matching the
+    # players list's own alias, since their PlaybackRequest.source is
+    # their own distinct label ("AIOStreams"/"Nuvio via AIOStreams"),
+    # not "stremio"/"nuvio" ---
+
+    minimal_output_signal = {
+        "version": 1,
+        "status": "unavailable",
+        "status_label": "Unavailable",
+        "summary": "No configured device reports the incoming signal.",
+        "capable": False,
+        "picture": {
+            "status": "unavailable",
+            "status_label": "Unavailable",
+            "summary": "The television does not report the picture signal.",
+            "capable": False,
+        },
+        "audio": {
+            "status": "unavailable",
+            "status_label": "Unavailable",
+            "summary": "The receiver does not report the audio format.",
+            "capable": False,
+        },
+    }
+
+    routes.history_store = FakeHistoryStore(
+        current={
+            "playback": {"title": "A Show", "source": "AIOStreams"},
+            "output_signal": minimal_output_signal,
+        }
+    )
+
+    stremio_response = client.get(
+        "/api/mobile/confirmed-status", headers=headers
+    )
+
+    assert stremio_response.get_json()["track_switch_id"] == "mpv"
+
+    print(
+        "✓ track_switch_id aliases Stremio's own source label "
+        "(AIOStreams) to mpv, the same alias the players list uses"
+    )
+
+    # --- track_switch_id: a player with no track-switch controller at
+    # all (VLC) reports null, not a guess ---
+
+    routes.history_store = FakeHistoryStore(
+        current={
+            "playback": {"title": "A Clip", "source": "VLC"},
+            "output_signal": minimal_output_signal,
+        }
+    )
+
+    vlc_response = client.get(
+        "/api/mobile/confirmed-status", headers=headers
+    )
+
+    assert vlc_response.get_json()["track_switch_id"] is None
+
+    print(
+        "✓ track_switch_id is null for a player with no track-switch "
+        "controller at all, rather than guessing"
     )
 
 finally:
