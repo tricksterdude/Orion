@@ -1,3 +1,12 @@
+"""Manual probe: find the most recent NZBDAV media URL in the live
+UsenetStreamer container's own logs, then probe it.
+
+Not an automated test - requires a running UsenetStreamer Docker
+container that has actually proxied a real media request recently.
+Run by hand while debugging UsenetStreamer detection, same as
+scripts/potplayer_protocol_probe.py.
+"""
+
 import json
 import re
 import subprocess

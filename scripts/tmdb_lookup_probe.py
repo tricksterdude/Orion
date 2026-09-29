@@ -1,3 +1,11 @@
+"""Manual probe: look up a known IMDb id against the real, configured
+TMDb API key and print the result.
+
+Not an automated test - requires a real, working TMDb API key already
+configured on this machine. Run by hand while debugging TMDb metadata
+lookups, same as scripts/potplayer_protocol_probe.py.
+"""
+
 from app.metadata.tmdb_manager import TMDbManager
 
 
