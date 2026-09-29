@@ -144,7 +144,13 @@ class LGWebOSTelevision(TelevisionAdapter):
     @staticmethod
     def _receive(connection):
         try:
-            message = json.loads(connection.recv())
+            raw = connection.recv()
+        except websocket.WebSocketTimeoutException as error:
+            raise TelevisionUnavailableError(
+                "The LG television did not respond in time."
+            ) from error
+        try:
+            message = json.loads(raw)
         except Exception as error:
             raise TelevisionUnavailableError(
                 "The LG television returned an unreadable response."
