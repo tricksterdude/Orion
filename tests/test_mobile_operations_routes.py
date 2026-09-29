@@ -293,9 +293,8 @@ try:
     )
 
     # --- track_switch_id: Stremio/Nuvio alias to mpv, matching the
-    # players list's own alias, since their PlaybackRequest.source is
-    # their own distinct label ("AIOStreams"/"Nuvio via AIOStreams"),
-    # not "stremio"/"nuvio" ---
+    # players list's own alias, since its PlaybackRequest.source is
+    # its own distinct label ("AIOStreams"), not "stremio" ---
 
     minimal_output_signal = {
         "version": 1,
@@ -354,6 +353,32 @@ try:
     print(
         "✓ track_switch_id is null for a player with no track-switch "
         "controller at all, rather than guessing"
+    )
+
+    # --- track_switch_id: Nuvio deliberately does NOT alias to mpv,
+    # unlike Stremio - its mpv path is only optional/unconfirmed ---
+
+    routes.history_store = FakeHistoryStore(
+        current={
+            "playback": {
+                "title": "A Film",
+                "source": "Nuvio via AIOStreams",
+            },
+            "output_signal": minimal_output_signal,
+        }
+    )
+
+    nuvio_response = client.get(
+        "/api/mobile/confirmed-status", headers=headers
+    )
+
+    assert nuvio_response.get_json()["track_switch_id"] is None
+
+    print(
+        "✓ track_switch_id is null for Nuvio, not guessed as mpv - "
+        "live-reported 2026-09-29 that guessing mpv here produced "
+        "'No active session' errors when Nuvio wasn't actually using "
+        "mpv as its player"
     )
 
 finally:
