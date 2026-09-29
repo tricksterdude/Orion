@@ -28,6 +28,7 @@ class ReceiverStatus:
     power: str | None = None
     selected_input: str | None = None
     volume_db: float | None = None
+    volume_max_db: float | None = None
     muted: bool | None = None
     sound_mode: str | None = None
     signal_format: str | None = None

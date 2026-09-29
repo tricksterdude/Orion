@@ -118,18 +118,83 @@ except ReceiverControlError:
 
 print("✓ Denon/Marantz control commands are explicit and validated")
 
-receiver.set_volume(-30.0)
-receiver.set_volume(-39.5)
+# set_volume() now reads status() first (to check the receiver's own
+# reported maximum before sending), so each call below needs its own
+# fresh connection - the shared one above has already been drained by
+# the status() test near the top of this file.
+def _denon_with_volume(mv, mvmax="98"):
 
-assert connection.sent[-2:] == [
-    b"MV50\r",
-    b"MV405\r",
-]
+    payload = (
+        f"PWON\rSIGAME\rMV{mv}\rMVMAX {mvmax}\rMUOFF\r"
+        "MSDOLBY ATMOS\r"
+    ).encode("ascii")
+    fake_connection = FakeConnection(payload)
+    fake_receiver = DenonMarantzReceiver(
+        "192.168.1.50",
+        connection_factory=lambda *_a, **_k: fake_connection,
+        sleeper=lambda seconds: None,
+    )
+    return fake_receiver, fake_connection
+
+
+whole_db_receiver, whole_db_connection = _denon_with_volume("47")
+whole_db_receiver.set_volume(-30.0)
+
+assert whole_db_connection.sent[-1] == b"MV50\r"
+
+half_db_receiver, half_db_connection = _denon_with_volume("47")
+half_db_receiver.set_volume(-39.5)
+
+assert half_db_connection.sent[-1] == b"MV405\r"
 
 print(
     "✓ set_volume() sends Denon's own whole-dB two-digit or "
     "half-dB-step three-digit command, the exact reverse of how "
     "status() already parses MV back into dB"
+)
+
+max_check_receiver, max_check_connection = _denon_with_volume(
+    "47", mvmax="735"
+)
+
+try:
+    max_check_receiver.set_volume(19.0)
+    raise AssertionError(
+        "A volume above the receiver's own configured maximum was "
+        "accepted"
+    )
+except ReceiverControlError as error:
+    assert "-6.5" in str(error)
+
+# set_volume() reads status() first, so the status queries below are
+# expected - the point is that no MV<n> *command* follows them.
+assert max_check_connection.sent == [
+    b"PW?\r",
+    b"SI?\r",
+    b"MV?\r",
+    b"MU?\r",
+    b"MS?\r",
+]
+
+print(
+    "✓ set_volume() reads the receiver's own reported maximum "
+    "(MVMAX) and refuses anything above it with a clear error, "
+    "rather than sending a command the receiver would just silently "
+    "ignore - confirmed live 2026-09-29 that a real receiver's MVMAX "
+    "(735, -6.5dB) sat well below the protocol's own 19.0dB ceiling, "
+    "and a request above it left the volume completely unchanged"
+)
+
+within_max_receiver, within_max_connection = _denon_with_volume(
+    "47", mvmax="735"
+)
+within_max_receiver.set_volume(-10.0)
+
+assert within_max_connection.sent[-1] == b"MV70\r"
+
+print(
+    "✓ A volume at or below the receiver's own reported maximum is "
+    "still sent normally"
 )
 
 try:
@@ -145,23 +210,39 @@ except ReceiverControlError:
     pass
 
 try:
-    receiver.set_volume(-30.3)
-    raise AssertionError(
-        "A finer-than-half-decibel receiver volume was accepted"
-    )
-except ReceiverControlError:
-    pass
-
-try:
     receiver.set_volume("loud")
     raise AssertionError("A non-numeric receiver volume was accepted")
 except ReceiverControlError:
     pass
 
 print(
-    "✓ set_volume() refuses anything outside Denon's real range or "
-    "finer than its real half-decibel steps, rather than sending a "
-    "guessed command"
+    "✓ set_volume() refuses anything outside Denon's protocol range "
+    "or non-numeric, without needing to check the receiver first"
+)
+
+no_max_receiver, no_max_connection = _denon_with_volume(
+    "47", mvmax="??"
+)
+
+try:
+    no_max_receiver.set_volume(-30.3)
+    raise AssertionError(
+        "A finer-than-half-decibel receiver volume was accepted"
+    )
+except ReceiverControlError:
+    pass
+
+assert no_max_connection.sent == [
+    b"PW?\r",
+    b"SI?\r",
+    b"MV?\r",
+    b"MU?\r",
+    b"MS?\r",
+]
+
+print(
+    "✓ A finer-than-half-decibel volume is still refused even when "
+    "the receiver reports no usable maximum"
 )
 
 

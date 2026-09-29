@@ -182,7 +182,13 @@ class DenonMarantzReceiver(ReceiverAdapter):
 
                 continue
 
-            for prefix in ("PW", "SI", "MV", "MU", "MS"):
+            # MVMAX must be checked before the plain MV prefix below -
+            # "MVMAX 735" starts with "MV" too, so MV would otherwise
+            # match first and (correctly) reject "MAX 735" as not a
+            # real volume reading, silently dropping the receiver's
+            # own reported maximum instead of reading it under its own
+            # key.
+            for prefix in ("PW", "SI", "MVMAX", "MV", "MU", "MS"):
 
                 if line.startswith(prefix) and len(line) > len(prefix):
 
@@ -202,7 +208,7 @@ class DenonMarantzReceiver(ReceiverAdapter):
 
                         continue
 
-                    if prefix == "MV" and not (
+                    if prefix in ("MV", "MVMAX") and not (
                         value.isdigit()
                         and len(value) in {2, 3}
                     ):
@@ -379,6 +385,27 @@ class DenonMarantzReceiver(ReceiverAdapter):
                 "supported range."
             )
 
+        # Denon's own protocol ceiling (raw 99 / 19.0dB) is rarely the
+        # real limit - most receivers have their own lower configured
+        # safety maximum (MVMAX), and simply ignore any MV command
+        # above it rather than erroring, silently doing nothing.
+        # Confirmed live 2026-09-29 against a real receiver: MVMAX read
+        # back as 73.5 (-6.5dB), and requesting 19.0dB left the volume
+        # completely unchanged instead of clamping or refusing. Read
+        # the receiver's own current max first so StreamGaffer can
+        # refuse clearly instead of sending a command that would just
+        # be silently dropped.
+        current = self.status()
+
+        if (
+            current.volume_max_db is not None
+            and level_db > current.volume_max_db
+        ):
+            raise ReceiverControlError(
+                "StreamGaffer refused a volume above the receiver's "
+                f"own configured maximum ({current.volume_max_db} dB)."
+            )
+
         # The exact reverse of _volume() above - Denon's own protocol
         # only accepts whole-dB two-digit commands ("MV50") or
         # half-dB-step three-digit ones with the level x10 ("MV505"),
@@ -426,6 +453,7 @@ class DenonMarantzReceiver(ReceiverAdapter):
             ),
             selected_input=responses.get("SI"),
             volume_db=self._volume(responses.get("MV")),
+            volume_max_db=self._volume(responses.get("MVMAX")),
             muted=(
                 muted == "ON"
                 if muted in {"ON", "OFF"}

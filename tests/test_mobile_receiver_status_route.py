@@ -157,6 +157,7 @@ try:
         "power": "on",
         "muted": False,
         "volume_db": -30.0,
+        "volume_max_db": None,
         "selected_input": "AUX1",
         "sound_mode": "DOLBY ATMOS",
         "capabilities": CAPABILITIES.as_dict(),
