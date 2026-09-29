@@ -44,6 +44,19 @@ class DenonMarantzReceiver(ReceiverAdapter):
         "MU?",
         "MS?",
     )
+    # How long a cached reading of the receiver's own configured max
+    # volume is trusted before set_volume() re-checks it over the
+    # network. It's a physical safety setting changed through the
+    # receiver's own menu, not something that moves during normal use,
+    # so a coarse cache is safe. Confirmed live 2026-09-29: without
+    # this, every single volume change queried full status (PW/SI/MV/
+    # MU/MS, one full round trip) just to read MVMAX, on top of the
+    # existing status() call the API route already makes for its
+    # response - a receiver that only accepts one control connection
+    # at a time falls further and further behind a fast-dragged slider
+    # as each request waits its turn, which looked like the UI
+    # "bouncing back" toward the receiver's actual (lagging) position.
+    VOLUME_MAX_CACHE_SECONDS = 300
 
     def __init__(
         self,
@@ -77,6 +90,7 @@ class DenonMarantzReceiver(ReceiverAdapter):
             connection_factory or socket.create_connection
         )
         self.sleeper = sleeper or time.sleep
+        self._volume_max_cache = None
 
     @classmethod
     def validate_host(cls, value):
@@ -367,6 +381,24 @@ class DenonMarantzReceiver(ReceiverAdapter):
             "MUON" if muted else "MUOFF"
         )
 
+    def _cached_volume_max(self):
+
+        if self._volume_max_cache is not None:
+
+            value, fetched_at = self._volume_max_cache
+
+            if (
+                time.monotonic() - fetched_at
+                < self.VOLUME_MAX_CACHE_SECONDS
+            ):
+
+                return value
+
+        value = self.status().volume_max_db
+        self._volume_max_cache = (value, time.monotonic())
+
+        return value
+
     def set_volume(self, level_db):
 
         try:
@@ -391,19 +423,19 @@ class DenonMarantzReceiver(ReceiverAdapter):
         # above it rather than erroring, silently doing nothing.
         # Confirmed live 2026-09-29 against a real receiver: MVMAX read
         # back as 73.5 (-6.5dB), and requesting 19.0dB left the volume
-        # completely unchanged instead of clamping or refusing. Read
-        # the receiver's own current max first so StreamGaffer can
-        # refuse clearly instead of sending a command that would just
-        # be silently dropped.
-        current = self.status()
+        # completely unchanged instead of clamping or refusing. Check
+        # the receiver's own max (cached - see VOLUME_MAX_CACHE_SECONDS
+        # above) so StreamGaffer can refuse clearly instead of sending
+        # a command that would just be silently dropped.
+        volume_max_db = self._cached_volume_max()
 
         if (
-            current.volume_max_db is not None
-            and level_db > current.volume_max_db
+            volume_max_db is not None
+            and level_db > volume_max_db
         ):
             raise ReceiverControlError(
                 "StreamGaffer refused a volume above the receiver's "
-                f"own configured maximum ({current.volume_max_db} dB)."
+                f"own configured maximum ({volume_max_db} dB)."
             )
 
         # The exact reverse of _volume() above - Denon's own protocol

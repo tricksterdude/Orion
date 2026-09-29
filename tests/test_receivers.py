@@ -197,6 +197,30 @@ print(
     "still sent normally"
 )
 
+cache_receiver, cache_connection = _denon_with_volume(
+    "47", mvmax="735"
+)
+cache_receiver.set_volume(-20.0)
+sent_after_first_call = list(cache_connection.sent)
+
+cache_receiver.set_volume(-15.0)
+
+# The second call on the same receiver instance must not repeat the
+# status queries - only the new MV command should be appended. This
+# is the actual fix for Richard's live report (2026-09-29) that the
+# mobile volume slider "bounced" under fast dragging: the first
+# version of the MVMAX check queried full status on every single
+# call, and a receiver that only accepts one control connection at a
+# time fell further and further behind a burst of rapid requests.
+assert cache_connection.sent == sent_after_first_call + [b"MV65\r"]
+
+print(
+    "✓ A second set_volume() call reuses the receiver's cached "
+    "maximum instead of re-querying it over the network, so a burst "
+    "of rapid volume changes (e.g. dragging a slider) doesn't fall "
+    "behind the receiver's own connection handling"
+)
+
 try:
     receiver.set_volume(40.0)
     raise AssertionError("An out-of-range receiver volume was accepted")
@@ -1398,8 +1422,31 @@ disabled = ReceiverManager(
 
 assert disabled is None
 
+reuse_configuration = FakeConfiguration()
+reuse_manager = ReceiverManager(
+    configuration=reuse_configuration,
+    adapter_factories={"denon_marantz": FakeAdapter},
+)
+
+first_adapter = reuse_manager.configured()
+second_adapter = reuse_manager.configured()
+
+assert first_adapter is second_adapter
+
+reuse_configuration.host = "receiver-2.local"
+third_adapter = reuse_manager.configured()
+
+assert third_adapter is not first_adapter
+assert third_adapter.host == "receiver-2.local"
+
 print("✓ Expected immersive audio compared with receiver sound mode")
 print("✓ Dolby family recognised without assuming Atmos speakers")
 print("✓ Unconfigured receiver monitoring remains disabled")
+print(
+    "✓ ReceiverManager.configured() reuses the same adapter instance "
+    "while Setup's saved configuration is unchanged (so an adapter's "
+    "own short-lived caches survive across requests), and builds a "
+    "fresh one immediately if the configuration changes"
+)
 print()
 print("✓ AV receiver observation test passed")
