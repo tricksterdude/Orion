@@ -204,10 +204,44 @@ assert len(requests) == 1
 
 print("✓ An unchanged now-playing item does not repeat")
 
+# Confirmed live (2026-09-29): switching Emby's audio track over the
+# mobile API changed the AVR's real reported format, but the same item
+# id meant this was previously invisible here - the watch loop must
+# also notice the selected audio stream itself changing, mid-file.
+controller.session = session_of(
+    [
+        video(
+            ExtendedVideoType="DolbyVision",
+            ExtendedVideoSubType="DoviProfile81",
+        ),
+        audio(
+            index=1,
+            Profile="Dolby TrueHD + Dolby Atmos",
+            DisplayTitle="English Dolby TrueHD Atmos 7.1",
+        ),
+        audio(
+            index=2,
+            Codec="dts",
+            Profile="DTS-HD MA",
+            DisplayTitle="English (DTS-HD MA 7.1)",
+        ),
+    ],
+    PlayState={"AudioStreamIndex": 2},
+)
+
+assert wait_for(lambda: len(requests) == 2)
+assert requests[1].audio_codec == "dts"
+assert requests[1].immersive_audio is None
+
+print(
+    "✓ A mid-file audio-track switch is detected even though the item "
+    "id stayed the same - the same gap already fixed for Plex"
+)
+
 controller.session = None
 
 assert wait_for(lambda: stops == [True])
-assert len(requests) == 1
+assert len(requests) == 2
 
 print("✓ Playback ending restores StreamGaffer's cinema session")
 
