@@ -36,6 +36,7 @@ class ReceiverManager:
         self.adapter_factories = (
             adapter_factories or self.ADAPTERS
         )
+        self._configured_cache = None
 
     @classmethod
     def options(cls):
@@ -153,7 +154,20 @@ class ReceiverManager:
 
             return None
 
-        return self.adapter(adapter_id, host)
+        # Reuse the same adapter instance across calls as long as
+        # Setup's saved configuration hasn't changed, rather than
+        # building a fresh one on every request - lets an adapter's own
+        # short-lived caches (e.g. Denon/Marantz's configured max
+        # volume) actually persist across a burst of rapid mobile
+        # requests, like dragging a volume slider, instead of being
+        # thrown away and re-fetched over the network each time.
+        key = (adapter_id, host)
+
+        if self._configured_cache is None or self._configured_cache[0] != key:
+
+            self._configured_cache = (key, self.adapter(adapter_id, host))
+
+        return self._configured_cache[1]
 
     def observe(self, request=None):
 
