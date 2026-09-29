@@ -1,5 +1,8 @@
+import io
+from contextlib import redirect_stdout
 from types import SimpleNamespace
 
+from app.display.mode import DisplayMode
 from app.media_manager import MediaManager
 from app.recovery_status import display_recovery_status
 from app.runtime import OrionRuntime
@@ -662,6 +665,96 @@ try:
     ]
 
     print("✓ Providers report active media before startup restoration")
+
+    class FakeIdleDisplayAdapter:
+
+        def __init__(self, modes=None, raises=False):
+
+            self.modes = list(modes or [])
+            self.raises = raises
+
+        def current_mode(self):
+
+            if self.raises:
+                raise RuntimeError("no display")
+
+            if self.modes:
+                return self.modes.pop(0)
+
+            return None
+
+    desktop_mode = DisplayMode(
+        width=3840, height=2160, refresh=120, bits=32
+    )
+    drifted_mode = DisplayMode(
+        width=3840, height=2160, refresh=24, bits=32
+    )
+
+    idle_runtime = OrionRuntime.__new__(OrionRuntime)
+    idle_runtime._idle_display_adapter = FakeIdleDisplayAdapter(
+        modes=[desktop_mode, desktop_mode, drifted_mode, desktop_mode]
+    )
+    idle_runtime._idle_display_last_mode = None
+
+    # The first idle observation only establishes a baseline - nothing
+    # to compare against yet, so nothing is reported.
+    buffer = io.StringIO()
+    with redirect_stdout(buffer):
+        idle_runtime._watch_idle_display(session_active=False)
+    assert buffer.getvalue() == ""
+    assert idle_runtime._idle_display_last_mode == desktop_mode
+
+    # An unchanged mode is silent too.
+    buffer = io.StringIO()
+    with redirect_stdout(buffer):
+        idle_runtime._watch_idle_display(session_active=False)
+    assert buffer.getvalue() == ""
+
+    # A genuine change with nothing playing is reported with both modes.
+    buffer = io.StringIO()
+    with redirect_stdout(buffer):
+        idle_runtime._watch_idle_display(session_active=False)
+    output = buffer.getvalue()
+    assert "changed with no active cinema session" in output
+    assert "3840x2160 at 120 Hz" in output
+    assert "3840x2160 at 24 Hz" in output
+    assert idle_runtime._idle_display_last_mode == drifted_mode
+
+    print(
+        "✓ An unexpected idle display change is logged with the "
+        "before and after modes"
+    )
+
+    # A cinema session owns the display now - the baseline resets
+    # silently instead of reporting the session's own (already logged
+    # elsewhere) change, then rebuilds once idle again.
+    idle_runtime._watch_idle_display(session_active=True)
+    assert idle_runtime._idle_display_last_mode is None
+
+    buffer = io.StringIO()
+    with redirect_stdout(buffer):
+        idle_runtime._watch_idle_display(session_active=False)
+    assert buffer.getvalue() == ""
+    assert idle_runtime._idle_display_last_mode == desktop_mode
+
+    print(
+        "✓ A playback session resets the idle baseline instead of "
+        "reporting its own display change"
+    )
+
+    # A display read failure (nothing connected, a transient error) is
+    # skipped safely rather than crashing the runtime loop or reporting
+    # a change against stale data.
+    idle_runtime._idle_display_adapter = FakeIdleDisplayAdapter(
+        raises=True
+    )
+    idle_runtime._watch_idle_display(session_active=False)
+    assert idle_runtime._idle_display_last_mode == desktop_mode
+
+    print(
+        "✓ A display read failure is skipped safely instead of "
+        "raised or misreported"
+    )
 
 finally:
 

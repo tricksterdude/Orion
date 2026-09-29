@@ -371,6 +371,12 @@ try:
     )
     print("✓ ...and explains what each one actually does")
 
+    assert 'name="network_access_enabled"' in page
+    assert "Allow Setup and the dashboard from other devices" in page
+    assert 'name="mobile_api_enabled"' in page
+    assert "Allow a StreamGaffer mobile app to connect" in page
+    print("✓ The wizard offers network access and the mobile app toggle too")
+
     denied = client.post("/first-run/finish", data={"token": "wrong"})
     assert denied.status_code == 403
     assert fake_profile_manager.saved == []

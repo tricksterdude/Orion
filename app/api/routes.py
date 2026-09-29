@@ -1526,6 +1526,7 @@ def _render_setup_page(
     result_status,
     result_message,
     find_receiver,
+    result_section=None,
 ):
     # Shared by the GET route and by setup_save_route's failure path, so
     # a validation error on save can re-render with everything the user
@@ -1538,6 +1539,7 @@ def _render_setup_page(
         result = {
             "status": result_status,
             "message": result_message,
+            "section": result_section,
         }
 
     try:
@@ -1662,6 +1664,7 @@ def setup_route():
         request.args.get("setup_status"),
         request.args.get("setup_message"),
         request.args.get("find_receiver") == "1",
+        result_section=request.args.get("setup_section"),
     )
 
 
@@ -1711,12 +1714,14 @@ def setup_save_route():
 
             if not selected_profile_id:
                 raise SetupProfileError(
-                    "Choose a saved display profile to delete."
+                    "Choose a saved display profile to delete.",
+                    section="Display",
                 )
 
             if selected_profile_id == active_profile_id:
                 raise SetupProfileError(
-                    "Choose and save another display profile before deleting the active one."
+                    "Choose and save another display profile before deleting the active one.",
+                    section="Display",
                 )
 
             profiles = current["media"].get(
@@ -1731,7 +1736,8 @@ def setup_save_route():
 
             if len(remaining_profiles) == len(profiles):
                 raise SetupProfileError(
-                    "The selected display profile could not be found."
+                    "The selected display profile could not be found.",
+                    section="Display",
                 )
 
             current["media"]["display_profiles"] = (
@@ -2063,17 +2069,20 @@ def setup_save_route():
             raise SetupProfileError(
                 "Windows is duplicating that screen onto another monitor. "
                 "Choose Extend in Windows Display settings before saving "
-                "it as the cinema screen."
+                "it as the cinema screen.",
+                section="Display",
             )
 
         if display_profile_not_found:
             raise SetupProfileError(
-                "The selected display profile could not be found."
+                "The selected display profile could not be found.",
+                section="Display",
             )
 
         setup_profile_manager.save(profile)
         service_status.reload()
         status = "updated"
+        section = None
         message = (
             "The local StreamGaffer profile was saved. Restart StreamGaffer "
             "before the next playback session."
@@ -2088,16 +2097,25 @@ def setup_save_route():
                 "failed",
                 str(error),
                 find_receiver=False,
+                result_section=getattr(error, "section", None),
             )
 
         status = "failed"
         message = str(error)
+        section = getattr(error, "section", None)
+
+    redirect_args = {
+        "setup_status": status,
+        "setup_message": message,
+    }
+
+    if status == "failed" and section:
+        redirect_args["setup_section"] = section
 
     return redirect(
         url_for(
             "home.setup_route",
-            setup_status=status,
-            setup_message=message,
+            **redirect_args,
         )
     )
 

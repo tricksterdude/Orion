@@ -1,6 +1,11 @@
 import json
 
-from app.televisions.base import TelevisionConfigurationError
+import websocket
+
+from app.televisions.base import (
+    TelevisionConfigurationError,
+    TelevisionUnavailableError,
+)
 from app.televisions.lg_webos import LGWebOSTelevision
 
 
@@ -136,6 +141,74 @@ print(
     "✓ Routine status polling never forces a re-prompt (forcePairing: "
     "false) - only pair() itself does"
 )
+
+
+class TimeoutConnection:
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def settimeout(self, timeout):
+        self.timeout = timeout
+
+    def send(self, payload):
+        pass
+
+    def recv(self):
+        raise websocket.WebSocketTimeoutException("timed out")
+
+    def close(self):
+        self.closed = True
+
+
+timeout_adapter = LGWebOSTelevision(
+    "192.168.1.40",
+    connection_factory=lambda *_args, **_kwargs: TimeoutConnection(),
+)
+try:
+    timeout_adapter.status("safe-client-key-123")
+    raise AssertionError("Expected a timeout error")
+except TelevisionUnavailableError as error:
+    assert str(error) == "The LG television did not respond in time."
+
+print("✓ A real network timeout is reported as a timeout, not garbled data")
+
+
+class GarbledConnection:
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def settimeout(self, timeout):
+        self.timeout = timeout
+
+    def send(self, payload):
+        pass
+
+    def recv(self):
+        return "not valid json"
+
+    def close(self):
+        self.closed = True
+
+
+garbled_adapter = LGWebOSTelevision(
+    "192.168.1.40",
+    connection_factory=lambda *_args, **_kwargs: GarbledConnection(),
+)
+try:
+    garbled_adapter.status("safe-client-key-123")
+    raise AssertionError("Expected an unreadable-response error")
+except TelevisionUnavailableError as error:
+    assert str(error) == "The LG television returned an unreadable response."
+
+print("✓ A genuinely unparseable response keeps its own distinct message")
 
 
 for unsafe in (
