@@ -1,5 +1,29 @@
 # MPC-BE playback
 
+## Known gotcha: MPC-BE's own internal audio pass-through settings can hang it
+
+**Found live 2026-09-26, confirmed outside StreamGaffer entirely.** If
+MPC-BE's own *Options → Playback → Internal Filters → Audio Decoders →
+Pass-through (S/PDIF, HDMI)* checkboxes (AC-3, E-AC-3, TrueHD, DTS-HD) are
+enabled, switching the audio track - by mouse, with StreamGaffer not even
+running - can lock MPC-BE up: video stops, it never resumes, and it can't
+be closed from within MPC-BE itself. Confirmed by testing with StreamGaffer
+completely out of the loop (MPC-BE launched normally, track switched with
+the mouse) - the hang reproduced identically, ruling out anything
+StreamGaffer's own code does. Disabling those pass-through checkboxes
+fixed it immediately.
+
+This is MPC-BE's own internal decoder conflicting with itself, not
+something StreamGaffer causes or can fix in code - but it's a real risk
+for Phase 1 testers, since videophile users are exactly the audience likely
+to already have MPC-BE's own pass-through options configured (independent
+of StreamGaffer, which manages the *Windows* audio format instead of
+MPC-BE's own internal pass-through). **Recommend testers leave these
+options off** and let StreamGaffer/Windows own the audio format instead -
+worth a call-out in whatever setup guidance reaches MPC-BE testers, and
+worth deciding whether StreamGaffer should actively detect and warn about
+this in Setup rather than relying on documentation alone.
+
 ## Status
 
 MPC-BE support is implemented and fully live-verified, including a real
