@@ -218,10 +218,26 @@ class MpvController:
         if not self.is_configured():
             return False
 
+        # mpv's own "sid" property doesn't accept -1 as a value - track
+        # ids are positive integers from 1, and "no"/"auto" are the
+        # only valid non-numeric values. -1 is this codebase's shared
+        # "disable subtitles" convention (matching MPC-HC/MPC-BE/Kodi),
+        # so it has to be translated into mpv's own "no" rather than
+        # sent through as the raw int - confirmed live (2026-09-29)
+        # that sending -1 as-is gets rejected by mpv's IPC and surfaces
+        # to the app as "Couldn't switch that track." Audio has no such
+        # "off" concept in mpv or in how this codebase uses "aid", so
+        # this only applies to sid.
+        value = (
+            "no"
+            if mpv_property == "sid" and index == -1
+            else index
+        )
+
         try:
             with self.opener(self.pipe_name()) as client:
                 client.request(
-                    ["set_property", mpv_property, index]
+                    ["set_property", mpv_property, value]
                 )
         except MpvAccessDeniedError:
             return self._bridge().request(bridge_op, index) is True
