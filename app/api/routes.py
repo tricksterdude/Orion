@@ -3737,11 +3737,35 @@ def mobile_api_confirmed_status_route():
         if isinstance(playback, dict)
         else None
     )
+    # Every playback provider already tags its own PlaybackRequest with
+    # a "source" label - real player names ("Kodi", "Jellyfin", "Emby",
+    # "mpv", "MPC-BE", "MPC-HC") casefold exactly onto the track-switch
+    # controller ids, reused as the validation set directly rather than
+    # duplicating that id list here. Stremio uses its own distinct
+    # source string ("AIOStreams") since it isn't itself a player - it
+    # actually decodes through mpv, same alias the players list already
+    # applies. Nuvio ("Nuvio via AIOStreams") is deliberately NOT
+    # aliased to mpv here - see the _TRACK_SWITCH_PLAYER_ALIASES
+    # comment for why that guess was removed. VLC/PotPlayer/Plex have
+    # no track-switch controller at all, so correctly fall through to
+    # None too.
+    source = (
+        playback.get("source")
+        if isinstance(playback, dict)
+        else None
+    )
+    casefolded_source = str(source or "").strip().casefold()
+    track_switch_id = (
+        casefolded_source
+        if casefolded_source in _TRACK_SWITCH_CONTROLLERS
+        else {"aiostreams": "mpv"}.get(casefolded_source)
+    )
 
     response = jsonify(
         {
             "active": True,
             "title": title,
+            "track_switch_id": track_switch_id,
             **output_signal,
         }
     )
@@ -4007,13 +4031,27 @@ _TRACK_SWITCH_CONTROLLERS = {
     "emby": lambda: emby_controller,
 }
 
-# Stremio and Nuvio don't decode anything themselves - both play out
-# through mpv (see the _TRACK_SWITCH_CONTROLLERS comment above) - so a
-# client that only sees "stremio"/"nuvio" in the players list has no way
-# to know which id to actually call for track switching without this.
+# Stremio doesn't decode anything itself - it plays out through mpv
+# (see the _TRACK_SWITCH_CONTROLLERS comment above and docs/mpv.md,
+# "Stremio's own external-player launch uses mpv under the hood too")
+# - so a client that only sees "stremio" in the players list has no
+# way to know which id to actually call for track switching without
+# this.
+#
+# Nuvio is deliberately NOT aliased here. docs/nuvio.md describes an
+# "optional, advanced MPV path" for Nuvio Desktop - optional, not
+# confirmed on, so assuming every Nuvio session plays through the same
+# mpv pipe Stremio uses is a real guess, not a documented fact the way
+# Stremio's is. Live-reported 2026-09-29: aliasing nuvio -> mpv here
+# produced "No active session was found for this player" when Richard
+# tried switching tracks during real Nuvio playback - removed rather
+# than left as a guess that fails silently-looking-like-a-bug. If
+# Nuvio's mpv path is ever confirmed (e.g. Richard's Nuvio settings
+# show the advanced MPV path enabled, and this is live-verified against
+# a real session), re-add "nuvio": "mpv" here with that confirmation
+# noted.
 _TRACK_SWITCH_PLAYER_ALIASES = {
     "stremio": "mpv",
-    "nuvio": "mpv",
 }
 
 

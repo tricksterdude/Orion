@@ -297,15 +297,29 @@ track_controller = MpvController(
     opener=lambda _name: track_client,
 )
 assert track_controller.set_audio_track(2) is True
-assert track_controller.set_subtitle_track(-1) is True
+assert track_controller.set_subtitle_track(3) is True
 assert track_client.sent == [
     ["set_property", "aid", 2],
-    ["set_property", "sid", -1],
+    ["set_property", "sid", 3],
 ]
 
 print(
     "✓ set_audio_track()/set_subtitle_track() send mpv's own real "
     "set_property aid/sid commands over the same IPC channel"
+)
+
+track_client.sent = []
+
+assert track_controller.set_subtitle_track(-1) is True
+assert track_client.sent == [["set_property", "sid", "no"]]
+
+print(
+    "✓ set_subtitle_track(-1) sends mpv's own literal \"no\" value, "
+    "not the raw int - mpv's sid property doesn't accept -1 as a "
+    "value (only positive track ids or the strings no/auto), so "
+    "sending -1 straight through got rejected by mpv's IPC and "
+    "surfaced to the app as a failed track switch - confirmed live "
+    "2026-09-29"
 )
 
 assert track_controller.set_audio_track("not-a-number") is False

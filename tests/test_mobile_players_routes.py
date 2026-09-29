@@ -189,7 +189,7 @@ try:
     body = response.get_json()
     assert body["players"] == [
         {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv"},
-        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv"},
+        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None},
         {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc"},
         {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be"},
     ]
@@ -200,8 +200,11 @@ try:
     )
     print(
         "✓ Each entry also reports which id to actually call for track "
-        "switching - Stremio/Nuvio alias to mpv, since neither decodes "
-        "anything itself"
+        "switching - Stremio aliases to mpv (its own external-player "
+        "launch, documented in docs/mpv.md), Nuvio reports null since "
+        "its mpv path is only optional/unconfirmed, not a documented "
+        "fact the way Stremio's is - live-reported 2026-09-29 that "
+        "guessing mpv for Nuvio produced 'No active session' errors"
     )
 
     nuvio.running = True
