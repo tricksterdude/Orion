@@ -340,5 +340,47 @@ assert tmdb.lookup_imdb("tt0133093") is None
 
 print("✓ Missing TMDb credentials skip remote lookup safely")
 
+with TemporaryDirectory() as directory:
+
+    root = Path(directory)
+    store = SecureSettingsStore(
+        path=root / "secure_settings.json",
+        protector=TestProtector(),
+    )
+
+    # Every mobile notification preference must actually be settable
+    # through the real store, not just accepted by the route's own
+    # fake in tests/test_mobile_settings_routes.py - MOBILE_NOTIFY_
+    # WINDOW_FALLBACK was added to secure_settings.py without being
+    # added to ALLOWED_KEYS or the pattern-check set, so turning it
+    # off would have raised "That private setting is not supported."
+    # for real users, caught only because this checks the real
+    # SecureSettingsStore.validate() path a fake store cannot exercise.
+    for notify_key in (
+        SecureSettingsStore.MOBILE_NOTIFY_RECEIVER_DISCONNECT,
+        SecureSettingsStore.MOBILE_NOTIFY_SESSION_RECAP,
+        SecureSettingsStore.MOBILE_NOTIFY_CINEMA_MISMATCH,
+        SecureSettingsStore.MOBILE_NOTIFY_SERVICE_UNHEALTHY,
+        SecureSettingsStore.MOBILE_NOTIFY_WINDOW_FALLBACK,
+    ):
+        store.set(notify_key, "off")
+        assert store.get(notify_key) == "off"
+        store.set(notify_key, "on")
+        assert store.get(notify_key) == "on"
+
+        try:
+            store.set(notify_key, "sometimes")
+            raise AssertionError(
+                f"{notify_key} accepted a non on/off value"
+            )
+        except SecureSettingsError:
+            pass
+
+    print(
+        "✓ Every mobile notification preference (including "
+        "window_fallback) can actually be turned on and off through "
+        "the real store, not just a route-level fake"
+    )
+
 print()
 print("✓ Secure settings test passed")

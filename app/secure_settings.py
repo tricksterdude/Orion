@@ -148,6 +148,7 @@ class SecureSettingsStore:
         MOBILE_NOTIFY_SESSION_RECAP,
         MOBILE_NOTIFY_CINEMA_MISMATCH,
         MOBILE_NOTIFY_SERVICE_UNHEALTHY,
+        MOBILE_NOTIFY_WINDOW_FALLBACK,
         FIREBASE_SERVICE_ACCOUNT_CREDENTIALS,
     }
 
@@ -318,6 +319,7 @@ class SecureSettingsStore:
                 cls.MOBILE_NOTIFY_SESSION_RECAP,
                 cls.MOBILE_NOTIFY_CINEMA_MISMATCH,
                 cls.MOBILE_NOTIFY_SERVICE_UNHEALTHY,
+                cls.MOBILE_NOTIFY_WINDOW_FALLBACK,
             }
             and not cls.MOBILE_NOTIFY_PATTERN.fullmatch(value)
         ):
