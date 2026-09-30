@@ -7,12 +7,39 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from app.push_notifications import PushNotificationError, PushNotifier
+from app.secure_settings import SecureSettingsStore
 
 
 print("=" * 60)
 print("PUSH NOTIFICATIONS TEST")
 print("=" * 60)
 print()
+
+
+class TestProtector:
+
+    # A real SecureSettingsStore, but never touching real Windows DPAPI
+    # or this machine's actual encrypted settings file - same fake
+    # protector pattern tests/test_secure_settings.py uses.
+
+    def protect(self, value):
+
+        return b"protected:" + value[::-1]
+
+    def unprotect(self, value):
+
+        if not value.startswith(b"protected:"):
+            raise ValueError("invalid protected value")
+
+        return value[len(b"protected:") :][::-1]
+
+
+def _isolated_secure_settings(directory):
+
+    return SecureSettingsStore(
+        path=Path(directory) / "secure_settings.json",
+        protector=TestProtector(),
+    )
 
 
 class FakeResponse:
@@ -72,14 +99,54 @@ with TemporaryDirectory() as directory:
 
     credentials_path = Path(directory) / "firebase-service-account.json"
     credentials_path.write_text(json.dumps(CREDENTIALS), encoding="utf-8")
+    secure_settings = _isolated_secure_settings(directory)
 
-    notifier = PushNotifier(credentials_path=str(credentials_path))
+    notifier = PushNotifier(
+        credentials_path=str(credentials_path),
+        secure_settings=secure_settings,
+    )
 
     loaded = notifier._load_credentials()
 
     assert loaded["project_id"] == "streamgaffer-748ad"
 
-    print("✓ Service account credentials load from the configured path")
+    print(
+        "✓ Service account credentials load from the configured path "
+        "when nothing is encrypted yet"
+    )
+
+    # First load must have migrated the plain file into encrypted
+    # storage - the one thing this whole change is actually for.
+    stored = secure_settings.get(
+        SecureSettingsStore.FIREBASE_SERVICE_ACCOUNT_CREDENTIALS
+    )
+    assert stored is not None
+    assert json.loads(stored)["project_id"] == "streamgaffer-748ad"
+
+    # The source file is left in place, not deleted - migration is
+    # non-destructive.
+    assert credentials_path.is_file()
+
+    print(
+        "✓ The first load migrates the plain file into DPAPI-encrypted "
+        "storage, the same protection every other credential gets"
+    )
+
+    credentials_path.unlink()
+
+    reread_notifier = PushNotifier(
+        credentials_path=str(credentials_path),
+        secure_settings=secure_settings,
+    )
+    reread_credentials = reread_notifier._load_credentials()
+
+    assert reread_credentials["project_id"] == "streamgaffer-748ad"
+
+    print(
+        "✓ Once migrated, credentials load from encrypted storage even "
+        "if the original plain file is gone - it was a one-time read, "
+        "not a live dependency"
+    )
 
 with TemporaryDirectory() as directory:
 
@@ -89,7 +156,10 @@ with TemporaryDirectory() as directory:
         encoding="utf-8",
     )
 
-    incomplete_notifier = PushNotifier(credentials_path=str(incomplete_path))
+    incomplete_notifier = PushNotifier(
+        credentials_path=str(incomplete_path),
+        secure_settings=_isolated_secure_settings(directory),
+    )
 
     try:
         incomplete_notifier._load_credentials()
@@ -99,18 +169,23 @@ with TemporaryDirectory() as directory:
 
     print("✓ Credentials missing required fields are rejected")
 
-missing_notifier = PushNotifier(credentials_path=None)
-missing_notifier._credentials_path = str(
-    Path("this-path-does-not-exist.json")
-)
+with TemporaryDirectory() as directory:
 
-try:
-    missing_notifier._load_credentials()
-    raise AssertionError("A missing credentials file was accepted")
-except PushNotificationError as error:
-    assert "could not read" in str(error)
+    missing_notifier = PushNotifier(
+        credentials_path=None,
+        secure_settings=_isolated_secure_settings(directory),
+    )
+    missing_notifier._credentials_path = str(
+        Path("this-path-does-not-exist.json")
+    )
 
-print("✓ A missing credentials file fails with a clear error")
+    try:
+        missing_notifier._load_credentials()
+        raise AssertionError("A missing credentials file was accepted")
+    except PushNotificationError as error:
+        assert "could not read" in str(error)
+
+    print("✓ A missing credentials file fails with a clear error")
 
 fake_requests = FakeRequests()
 notifier = PushNotifier.__new__(PushNotifier)
