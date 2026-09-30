@@ -28,6 +28,7 @@ DASHBOARD_WAIT_SECONDS = 20.0
 # Docker Desktop is still starting), so it is not a fair "is it up" probe.
 # The tray uses this cheap status endpoint for the same question.
 READINESS_PATH = "/tray/players"
+FALLBACK_NOTIFY_PATH = "/window/fallback-notify"
 PROBE_TIMEOUT_SECONDS = 5.0
 LOG_NAME = "desktop-window.log"
 
@@ -50,6 +51,30 @@ def write_window_log(message, root=None):
 def readiness_url(url):
 
     return str(url).rstrip("/") + READINESS_PATH
+
+
+def notify_window_fallback(url, opener=None):
+
+    # Best effort only, for the mobile app's "window fell back to the
+    # browser" push alert - the fallback itself must already have
+    # happened (or be about to) by the time this is called, and a
+    # failure here (dashboard not reachable yet, no push token
+    # registered, notification switched off, no network) must never be
+    # treated as an error or logged as one; write_window_log already
+    # records the real reason for the fallback separately.
+    fetch = opener or urllib.request.urlopen
+
+    try:
+        fetch(
+            urllib.request.Request(
+                str(url).rstrip("/") + FALLBACK_NOTIFY_PATH,
+                data=b"",
+                method="POST",
+            ),
+            timeout=PROBE_TIMEOUT_SECONDS,
+        )
+    except Exception:
+        pass
 
 
 def wait_for_dashboard(
@@ -191,6 +216,7 @@ def run(
     wait=None,
     icon_path=None,
     log=None,
+    fallback_notifier=None,
 ):
     """Open the StreamGaffer dashboard in a native window.
 
@@ -211,6 +237,7 @@ def run(
 
     opener = browser_opener or webbrowser.open
     record = log or write_window_log
+    notify_fallback = fallback_notifier or notify_window_fallback
     available = (
         webview2_runtime_available
         if runtime_available is None
@@ -224,6 +251,7 @@ def run(
             notifier()
             record("Native window skipped: WebView2 runtime not found.")
             opener(dashboard_url())
+            notify_fallback(dashboard_url())
             return
 
         ready = wait if wait is not None else wait_for_runtime
@@ -234,6 +262,11 @@ def run(
                 "within the wait."
             )
             opener(dashboard_url())
+            # The dashboard didn't answer the readiness probe above, so
+            # it's very unlikely to answer this notify call either -
+            # attempted anyway since it may come up moments later, and
+            # notify_window_fallback() already fails silently either way.
+            notify_fallback(dashboard_url())
             return
 
         webview = webview_module
@@ -284,6 +317,7 @@ def run(
             f"{type(error).__name__}: {error}"
         )
         opener(dashboard_url())
+        notify_fallback(dashboard_url())
 
     finally:
 

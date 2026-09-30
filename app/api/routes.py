@@ -4188,6 +4188,9 @@ _MOBILE_NOTIFICATION_KEYS = {
     "service_unhealthy": (
         SecureSettingsStore.MOBILE_NOTIFY_SERVICE_UNHEALTHY
     ),
+    "window_fallback": (
+        SecureSettingsStore.MOBILE_NOTIFY_WINDOW_FALLBACK
+    ),
 }
 
 
@@ -4263,6 +4266,45 @@ def mobile_api_push_test_route():
         return response
 
     response = jsonify({"sent": True})
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/window/fallback-notify")
+def window_fallback_notify_route():
+
+    _require_loopback_request()
+
+    # Called only by the native desktop window's own separate helper
+    # process (app/desktop_window.py) right when it falls back to an
+    # ordinary browser tab instead of opening the usual native window -
+    # never reachable from the mobile app or any other device. Best
+    # effort: a failed or skipped notification must never be treated as
+    # an error by the caller, which has already opened the browser
+    # fallback regardless by the time this is called.
+    fcm_token = secure_settings_store.get(
+        SecureSettingsStore.MOBILE_PUSH_TOKEN
+    )
+
+    if (
+        fcm_token
+        and secure_settings_store.get(
+            SecureSettingsStore.MOBILE_NOTIFY_WINDOW_FALLBACK
+        )
+        != "off"
+    ):
+
+        try:
+            push_notifier.send(
+                fcm_token,
+                "StreamGaffer",
+                "StreamGaffer opened in your browser instead of its "
+                "usual window - the native window couldn't start.",
+            )
+        except PushNotificationError:
+            pass
+
+    response = jsonify({"acknowledged": True})
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 

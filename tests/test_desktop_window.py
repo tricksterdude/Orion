@@ -3,6 +3,7 @@ from pathlib import Path
 
 import app.desktop_window as window_module
 from app.desktop_window import (
+    FALLBACK_NOTIFY_PATH,
     PROBE_TIMEOUT_SECONDS,
     WINDOW_MUTEX_NAME,
     WINDOW_TITLE,
@@ -10,6 +11,7 @@ from app.desktop_window import (
     acquire_window_lock,
     close_existing_window,
     focus_existing_window,
+    notify_window_fallback,
     readiness_url,
     release_window_lock,
     run,
@@ -151,6 +153,7 @@ print("✓ Tray Exit can close the native window")
 
 fresh_kernel = FakeKernel()
 fresh_webview = FakeWebview()
+fresh_fallback_notified = []
 
 run(
     webview_module=fresh_webview,
@@ -158,6 +161,7 @@ run(
     user32=absent,
     wait=lambda _url: True,
     icon_path=Path("C:/Projects/Orion/assets/orion.ico"),
+    fallback_notifier=fresh_fallback_notified.append,
 )
 
 assert len(fresh_webview.created) == 1
@@ -169,8 +173,10 @@ assert fresh_webview.start_kwargs == {
     "icon": "C:\\Projects\\Orion\\assets\\orion.ico",
 }
 assert fresh_kernel.closed == [1]
+assert fresh_fallback_notified == []
 
 print("✓ A fresh run opens exactly one window and releases the lock")
+print("✓ A successful native window never fires the fallback push notification")
 print("✓ The native window is given the StreamGaffer icon instead of pythonw")
 
 # pywebview cancels downloads silently unless this is on, which made
@@ -222,6 +228,7 @@ class SettingsRefusingWebview(FakeWebview):
 refusing_webview = SettingsRefusingWebview()
 refusing_logs = []
 refusing_opened = []
+refusing_fallback_notified = []
 run(
     webview_module=refusing_webview,
     kernel32=FakeKernel(),
@@ -229,6 +236,7 @@ run(
     browser_opener=refusing_opened.append,
     wait=lambda _url: True,
     log=refusing_logs.append,
+    fallback_notifier=refusing_fallback_notified.append,
 )
 
 assert len(refusing_webview.created) == 1
@@ -236,6 +244,7 @@ assert refusing_webview.started is True
 assert refusing_opened == []
 assert len(refusing_logs) == 1
 assert "Downloads could not be enabled" in refusing_logs[0]
+assert refusing_fallback_notified == []
 
 print("✓ If downloads cannot be enabled, the window still opens and says so")
 
@@ -270,6 +279,7 @@ class BrokenWebview:
 
 opened = []
 broken_logs = []
+broken_fallback_notified = []
 broken_kernel = FakeKernel()
 run(
     webview_module=BrokenWebview(),
@@ -278,6 +288,7 @@ run(
     browser_opener=opened.append,
     wait=lambda _url: True,
     log=broken_logs.append,
+    fallback_notifier=broken_fallback_notified.append,
 )
 
 assert opened == [url]
@@ -285,12 +296,15 @@ assert broken_kernel.closed == [1]
 assert len(broken_logs) == 1
 assert "RuntimeError" in broken_logs[0]
 assert "WebView2 is not available" in broken_logs[0]
+assert broken_fallback_notified == [url]
 
 print("✓ A WebView2 failure opens the browser fallback and still releases the lock")
 print("✓ A WebView2 failure records why the browser was used")
+print("✓ A WebView2 failure fires the fallback push notification")
 
 not_ready_opened = []
 not_ready_logs = []
+not_ready_fallback_notified = []
 not_ready_webview = FakeWebview()
 not_ready_kernel = FakeKernel()
 run(
@@ -300,6 +314,7 @@ run(
     browser_opener=not_ready_opened.append,
     wait=lambda _url: False,
     log=not_ready_logs.append,
+    fallback_notifier=not_ready_fallback_notified.append,
 )
 
 assert not_ready_opened == [url]
@@ -307,12 +322,15 @@ assert not_ready_webview.started is False
 assert not_ready_kernel.closed == [1]
 assert len(not_ready_logs) == 1
 assert "did not answer" in not_ready_logs[0]
+assert not_ready_fallback_notified == [url]
 
 print("✓ A dashboard that never answers records why the browser was used")
+print("✓ A dashboard that never answers still attempts the fallback push notification")
 
 missing_opened = []
 missing_notes = []
 missing_logs = []
+missing_fallback_notified = []
 missing_webview = FakeWebview()
 missing_kernel = FakeKernel()
 run(
@@ -324,6 +342,7 @@ run(
     missing_notifier=lambda: missing_notes.append("missing"),
     wait=lambda _url: True,
     log=missing_logs.append,
+    fallback_notifier=missing_fallback_notified.append,
 )
 
 assert missing_notes == ["missing"]
@@ -333,8 +352,10 @@ assert len(missing_logs) == 1
 assert "WebView2 runtime not found" in missing_logs[0]
 assert missing_webview.started is False
 assert missing_kernel.closed == [1]
+assert missing_fallback_notified == [url]
 
 print("✓ A missing WebView2 runtime warns and opens the browser without starting the native window")
+print("✓ A missing WebView2 runtime fires the fallback push notification")
 
 calls = {"n": 0}
 
@@ -435,12 +456,14 @@ try:
     default_kernel = FakeKernel()
     default_logs = []
     default_opened = []
+    default_fallback_notified = []
     run(
         webview_module=default_webview,
         kernel32=default_kernel,
         user32=absent,
         browser_opener=default_opened.append,
         log=default_logs.append,
+        fallback_notifier=default_fallback_notified.append,
     )
 finally:
     window_module.wait_for_dashboard = original_wait
@@ -449,6 +472,7 @@ assert probed == [readiness_url(url)]
 assert len(default_webview.created) == 1
 assert default_opened == []
 assert default_logs == []
+assert default_fallback_notified == []
 
 print("✓ The window checks the cheap status endpoint and opens natively")
 
@@ -493,6 +517,47 @@ with tempfile.TemporaryDirectory() as temp:
     write_window_log("cannot be written", root=blocker)
 
 print("✓ The window log appends reasons and never raises when it cannot write")
+
+notify_requests = []
+
+
+def recording_notify_fetch(request, timeout=None):
+
+    notify_requests.append(
+        (request.full_url, request.data, request.get_method(), timeout)
+    )
+    return True
+
+
+notify_window_fallback(
+    "http://127.0.0.1:8765", opener=recording_notify_fetch
+)
+
+assert notify_requests == [
+    (
+        "http://127.0.0.1:8765" + FALLBACK_NOTIFY_PATH,
+        b"",
+        "POST",
+        PROBE_TIMEOUT_SECONDS,
+    )
+]
+
+print("✓ The fallback push notification POSTs to the loopback-only endpoint")
+
+
+def failing_notify_fetch(_request, timeout=None):
+
+    raise urllib.error.URLError("connection refused")
+
+
+# Must never raise - the caller has already opened the browser fallback
+# by the time this runs, and a missing dashboard/push token/network is
+# an entirely expected, harmless outcome, not an error worth surfacing.
+notify_window_fallback(
+    "http://127.0.0.1:8765", opener=failing_notify_fetch
+)
+
+print("✓ A failed fallback push notification is swallowed silently")
 
 print()
 print("✓ Desktop window test passed")

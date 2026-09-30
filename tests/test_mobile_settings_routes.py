@@ -94,9 +94,10 @@ try:
         "session_recap": True,
         "cinema_mismatch": True,
         "service_unhealthy": True,
+        "window_fallback": True,
     }
 
-    print("✓ All four notification types default to on until explicitly set")
+    print("✓ All five notification types default to on until explicitly set")
 
     # --- Turn one off ---
 
@@ -112,6 +113,7 @@ try:
         "session_recap": True,
         "cinema_mismatch": True,
         "service_unhealthy": True,
+        "window_fallback": True,
     }
     assert (
         fake_store.values[
@@ -215,6 +217,86 @@ try:
     assert "could not send" in response.get_json()["error"]
 
     print("✓ A failed send surfaces as a 400, not a crash")
+
+    # --- Window fallback notify: loopback-only, not part of the mobile
+    # API token surface, called by the desktop window's own separate
+    # helper process rather than the phone app ---
+
+    fake_push_notifier.raise_error = None
+    fake_push_notifier.sent = []
+
+    remote = client.post(
+        "/window/fallback-notify",
+        environ_base={"REMOTE_ADDR": "192.0.2.10"},
+    )
+    assert remote.status_code == 403
+    assert fake_push_notifier.sent == []
+
+    print("✓ The fallback-notify route refuses a non-loopback caller")
+
+    fake_store.values.pop(SecureSettingsStore.MOBILE_PUSH_TOKEN, None)
+
+    response = client.post("/window/fallback-notify")
+    assert response.status_code == 200
+    assert response.get_json() == {"acknowledged": True}
+    assert fake_push_notifier.sent == []
+
+    print(
+        "✓ With no push token registered, the route still acknowledges "
+        "but sends nothing"
+    )
+
+    fake_store.values[SecureSettingsStore.MOBILE_PUSH_TOKEN] = (
+        "a-real-fcm-registration-token"
+    )
+
+    response = client.post("/window/fallback-notify")
+    assert response.status_code == 200
+    assert response.get_json() == {"acknowledged": True}
+    assert fake_push_notifier.sent == [
+        (
+            "a-real-fcm-registration-token",
+            "StreamGaffer",
+            "StreamGaffer opened in your browser instead of its "
+            "usual window - the native window couldn't start.",
+        )
+    ]
+
+    print(
+        "✓ A registered token gets a real push when the native window "
+        "falls back to the browser"
+    )
+
+    fake_push_notifier.sent = []
+    fake_store.values[
+        SecureSettingsStore.MOBILE_NOTIFY_WINDOW_FALLBACK
+    ] = "off"
+
+    response = client.post("/window/fallback-notify")
+    assert response.status_code == 200
+    assert fake_push_notifier.sent == []
+
+    print(
+        "✓ Turning the window-fallback preference off suppresses the "
+        "push"
+    )
+
+    fake_store.values[
+        SecureSettingsStore.MOBILE_NOTIFY_WINDOW_FALLBACK
+    ] = "on"
+    fake_push_notifier.raise_error = PushNotificationError(
+        "StreamGaffer could not send the push notification."
+    )
+
+    response = client.post("/window/fallback-notify")
+    assert response.status_code == 200
+    assert response.get_json() == {"acknowledged": True}
+
+    print(
+        "✓ A failed send is swallowed, not surfaced as an error - the "
+        "desktop window has already opened the browser fallback "
+        "regardless by the time this is called"
+    )
 
 finally:
 
