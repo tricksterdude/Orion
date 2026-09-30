@@ -40,8 +40,19 @@ class HealthManager:
                 time.perf_counter() - start
             ) * 1000
 
+            # A 401 means the service answered and is genuinely up -
+            # it is only refusing an unauthenticated request, the same
+            # way Plex's own web root does for anything but /identity
+            # (see ServiceStatus._health_url). A container that isn't
+            # actually running can't produce a 401 at all, so treating
+            # it as "responding" here can never hide a real outage.
+            healthy = (
+                response.status_code < 400
+                or response.status_code == 401
+            )
+
             return {
-                "healthy": response.status_code < 400,
+                "healthy": healthy,
                 "status_code": response.status_code,
                 "response_time": round(elapsed, 1)
             }
