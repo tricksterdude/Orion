@@ -258,7 +258,7 @@ try:
             "a-real-fcm-registration-token",
             "StreamGaffer",
             "StreamGaffer opened in your browser instead of its "
-            "usual window - the native window couldn't start.",
+            "usual window.",
         )
     ]
 
