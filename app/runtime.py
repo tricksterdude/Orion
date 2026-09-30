@@ -1366,8 +1366,8 @@ class OrionRuntime:
 
         # The on-screen window belongs to a StreamGaffer that is going
         # away, so leaving it open shows a dead or stale dashboard. Every
-        # stop, restart and exit ends here, except a restart pressed in
-        # the window itself, which reloads the same window. Only a
+        # stop, restart and exit ends here, except a restart from the
+        # dashboard or the phone, which reloads the same window. Only a
         # runtime built by __init__ has a closer, so tests that build a
         # bare runtime can never close a real window.
         closer = getattr(self, "dashboard_window_closer", None)

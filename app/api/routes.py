@@ -3835,6 +3835,9 @@ def mobile_api_restart_route():
     # recovered from the phone without walking to the PC.
     _require_mobile_api_token()
 
+    # Same as the desktop restart: the open window reloads itself once
+    # StreamGaffer is back, so it is left open.
+    keep_window_through_restart()
     spawn_restart_helper()
     schedule_runtime_stop()
 

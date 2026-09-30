@@ -1,3 +1,4 @@
+from app import lifecycle
 from app.api import routes
 from app.api.server import OrionAPIServer
 from app.secure_settings import SecureSettingsStore
@@ -119,6 +120,7 @@ try:
 
     assert restart_response.status_code == 200
     assert restart_calls == {"spawned": 1, "scheduled": 1}
+    assert lifecycle.window_kept_through_restart()
     restart_body = restart_response.get_json()
     assert restart_body["status"] == "restarting"
     assert restart_body["previous_instance"] == routes.runtime_instance_id

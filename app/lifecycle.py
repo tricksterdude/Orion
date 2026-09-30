@@ -147,9 +147,9 @@ _window_kept_through_restart = threading.Event()
 
 def keep_window_through_restart():
 
-    # The dashboard's own Restart button keeps its window open, because
-    # that window reloads itself once StreamGaffer is back. Any other way
-    # of stopping closes it.
+    # A restart from the dashboard's Restart button or from the phone
+    # keeps the window open, because that window reloads itself once
+    # StreamGaffer is back. Any other way of stopping closes it.
     _window_kept_through_restart.set()
 
 
