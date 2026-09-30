@@ -61,6 +61,7 @@ from app.emby_controller import EmbyController
 from app.jellyfin_controller import JellyfinController
 from app.kodi_controller import KodiController
 from app.lifecycle import (
+    keep_window_through_restart,
     signal_runtime_stop,
     spawn_restart_helper,
 )
@@ -2286,6 +2287,7 @@ def setup_restart_route():
     ):
         abort(403)
 
+    keep_window_through_restart()
     spawn_restart_helper()
     schedule_runtime_stop()
 

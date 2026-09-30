@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from app.display.mode import DisplayMode
 from app.display.restore import DisplayRestore
+from app import lifecycle
 from app import runtime as runtime_module
 from app.runtime import OrionRuntime
 
@@ -345,6 +346,27 @@ try:
     assert events == ["window", "restore"]
 
     print("✓ A window that cannot be closed never blocks shutdown")
+
+    # A restart pressed inside the window keeps that window, which
+    # reloads itself when StreamGaffer is back.
+    events.clear()
+    lifecycle.keep_window_through_restart()
+
+    try:
+
+        runtime = shutdown_runtime(
+            lambda: events.append("window") or True,
+            lambda reason="player": events.append("restore"),
+        )
+        runtime.run()
+
+        assert events == ["restore"]
+
+    finally:
+
+        lifecycle._window_kept_through_restart.clear()
+
+    print("✓ Restart from inside the window keeps that window open")
 
     # A runtime built without a closer (every test double) must never
     # reach a real window on this PC.
