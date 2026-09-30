@@ -55,6 +55,7 @@ class OrionAPIServer:
         # Registered before any blueprint so it runs ahead of every
         # route, static files included.
         self.app.before_request(self._reject_unexpected_host)
+        self.app.before_request(self._reject_non_mobile_remote_access)
 
         self.app.register_blueprint(home)
         self.app.register_blueprint(history)
@@ -72,6 +73,42 @@ class OrionAPIServer:
         return Response(
             "Bad Request: unrecognised Host header.",
             status=400,
+            mimetype="text/plain",
+        )
+
+    def _reject_non_mobile_remote_access(self):
+
+        # Network access exists for exactly one reason: letting the
+        # mobile app reach /api/mobile/* from a phone on the same
+        # network. Turning it on binds this whole server to every
+        # interface (_bind_host() below), not just those routes - every
+        # ordinary dashboard page (Setup, Settings, Operations,
+        # Diagnostics, the homepage, and everything else) was reachable
+        # by anyone else on the same network too, with nothing but a
+        # page-embedded action token standing in the way. That token is
+        # not a login - it is readable in the page's own HTML by
+        # anyone who can load the page at all, so it only ever stopped
+        # a different website from submitting a form (its actual,
+        # narrower job), never a person who can just open the page
+        # directly. The homepage itself is the worst case: it embeds
+        # the real mobile API bearer token in mobile_connect.html while
+        # pairing is pending, so an unrestricted homepage leaked the
+        # one secret meant to gate the mobile routes in the first
+        # place. Applied unconditionally (not just "when network access
+        # is on") rather than trusting network_access_active alone -
+        # if a request ever reaches this process from somewhere other
+        # than 127.0.0.1/::1, refusing it is correct regardless of why.
+        if request.path.startswith("/api/mobile/"):
+            return None
+
+        if request.remote_addr in {"127.0.0.1", "::1"}:
+            return None
+
+        return Response(
+            "Forbidden: this page is only available on this PC. Use "
+            "the mobile app to reach StreamGaffer from another "
+            "device.",
+            status=403,
             mimetype="text/plain",
         )
 
