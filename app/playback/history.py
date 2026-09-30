@@ -338,7 +338,7 @@ class PlaybackHistory:
             )
 
         elif (
-            result.get("simulation") is False
+            result.get("switch_verified") is False
             and not result.get("switched")
         ):
 
@@ -656,8 +656,8 @@ class PlaybackHistory:
             "supported": cinema_result.get(
                 "supported"
             ),
-            "simulation": cinema_result.get(
-                "simulation"
+            "switch_verified": cinema_result.get(
+                "switch_verified"
             ),
             "switched": cinema_result.get(
                 "switched"

@@ -172,7 +172,7 @@ with TemporaryDirectory() as temporary_directory:
             bits=32,
         ),
         "supported": True,
-        "simulation": False,
+        "switch_verified": False,
         "switched": True,
         "native_rate": True,
         "refresh_only": True,

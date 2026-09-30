@@ -29,8 +29,8 @@ print(
 
 print()
 
-print(f"Supported : {result['supported']}")
-print(f"Simulation: {result['simulation']}")
+print(f"Supported      : {result['supported']}")
+print(f"Switch verified: {result['switch_verified']}")
 
 print()
 

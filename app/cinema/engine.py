@@ -28,7 +28,7 @@ class CinemaEngine:
                 "current": current,
                 "target": None,
                 "supported": False,
-                "simulation": False,
+                "switch_verified": False,
                 "reason": (
                     "display_unavailable"
                     if current is None
@@ -52,7 +52,14 @@ class CinemaEngine:
             or self.switcher.can_switch(target)
         )
 
-        simulation = (
+        # Confirms the target mode actually works before activate()
+        # commits to it for real - either it's already the current
+        # mode, or Windows' own CDS_TEST flag confirmed the switch
+        # would succeed (test_switch(), no visible mode change yet).
+        # Renamed from the historical "simulation" name, which read
+        # as "not real" - this is Windows' own verification, not a
+        # guess.
+        switch_verified = (
             supported
             and (
                 already_native
@@ -72,7 +79,7 @@ class CinemaEngine:
             "current": current,
             "target": target,
             "supported": supported,
-            "simulation": simulation,
+            "switch_verified": switch_verified,
             "reason": None,
             "native_rate": True,
             "refresh_only": refresh_only,
@@ -87,7 +94,7 @@ class CinemaEngine:
         if not analysis["supported"]:
             return False
 
-        if not analysis["simulation"]:
+        if not analysis["switch_verified"]:
             return False
 
         if analysis["current"] == analysis["target"]:

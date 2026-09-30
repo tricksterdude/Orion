@@ -75,7 +75,7 @@ already_native = engine.analyse(23.976)
 
 assert already_native["target"].refresh == 23
 assert already_native["supported"] is True
-assert already_native["simulation"] is True
+assert already_native["switch_verified"] is True
 assert already_native["refresh_only"] is False
 assert already_native["qms_candidate"] is False
 assert switcher.events == []
@@ -91,7 +91,7 @@ unknown = engine.analyse(47.952)
 
 assert unknown["target"] is None
 assert unknown["supported"] is False
-assert unknown["simulation"] is False
+assert unknown["switch_verified"] is False
 assert unknown["reason"] == "unsupported_fps"
 assert unknown["qms_candidate"] is False
 assert switcher.events == []
