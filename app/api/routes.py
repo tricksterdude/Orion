@@ -276,6 +276,10 @@ runtime_instance_id = (
     secrets.token_urlsafe(32)
 )
 
+remote_control_token = (
+    secrets.token_urlsafe(32)
+)
+
 
 def _require_loopback_request():
 
@@ -3710,23 +3714,20 @@ def mobile_api_cinema_state_route():
     return response
 
 
-@home.get("/api/mobile/confirmed-status")
-def mobile_api_confirmed_status_route():
+def _confirmed_status_payload():
 
     # "What StreamGaffer confirmed" - the same OutputSignalReadModel
     # verdict already shown per playback-history entry, but for the
     # session currently playing (history_store.current), refreshed
     # live as the receiver is re-observed during playback. Not a
     # second detection path - just exposing state this process
-    # already keeps up to date for itself.
-    _require_mobile_api_token()
-
+    # already keeps up to date for itself. Shared by the mobile route
+    # and the desktop remote-control page - same underlying state,
+    # different access gate.
     session = history_store.current
 
     if not isinstance(session, dict):
-        response = jsonify({"active": False})
-        response.headers["Cache-Control"] = "no-store, max-age=0"
-        return response
+        return {"active": False}
 
     output_signal = session.get("output_signal") or (
         OutputSignalReadModel.from_session(session)
@@ -3761,14 +3762,20 @@ def mobile_api_confirmed_status_route():
         else {"aiostreams": "mpv"}.get(casefolded_source)
     )
 
-    response = jsonify(
-        {
-            "active": True,
-            "title": title,
-            "track_switch_id": track_switch_id,
-            **output_signal,
-        }
-    )
+    return {
+        "active": True,
+        "title": title,
+        "track_switch_id": track_switch_id,
+        **output_signal,
+    }
+
+
+@home.get("/api/mobile/confirmed-status")
+def mobile_api_confirmed_status_route():
+
+    _require_mobile_api_token()
+
+    response = jsonify(_confirmed_status_payload())
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 
@@ -3931,11 +3938,10 @@ def mobile_api_history_clear_route():
     return response
 
 
-@home.get("/api/mobile/players")
-def mobile_api_players_route():
+def _players_catalog_with_track_switch_ids():
 
-    _require_mobile_api_token()
-
+    # Shared by the mobile route and the desktop remote-control page -
+    # same underlying catalog call, different access gate.
     catalog = player_capability_registry.public_catalog()
 
     for player in catalog:
@@ -3946,7 +3952,17 @@ def mobile_api_players_route():
             alias if alias in _TRACK_SWITCH_CONTROLLERS else None
         )
 
-    response = jsonify({"players": catalog})
+    return catalog
+
+
+@home.get("/api/mobile/players")
+def mobile_api_players_route():
+
+    _require_mobile_api_token()
+
+    response = jsonify(
+        {"players": _players_catalog_with_track_switch_ids()}
+    )
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 
@@ -4106,42 +4122,39 @@ def mobile_api_player_subtitle_track_route(player_id):
     return _dispatch_track_switch(player_id, "set_subtitle_track")
 
 
-@home.get("/api/mobile/players/<player_id>/tracks")
-def mobile_api_player_tracks_route(player_id):
+def _player_tracks_payload(player_id):
 
-    _require_mobile_api_token()
-
+    # Shared by the mobile route and the desktop remote-control page -
+    # same underlying controller call, different access gate. Returns
+    # (status_code, body).
     controller_factory = _TRACK_SWITCH_CONTROLLERS.get(player_id)
 
     if controller_factory is None:
-        response = jsonify(
-            {
-                "error": (
-                    "Listing tracks for this player isn't supported yet."
-                )
-            }
-        )
-        response.status_code = 404
-        response.headers["Cache-Control"] = "no-store, max-age=0"
-        return response
+        return 404, {
+            "error": (
+                "Listing tracks for this player isn't supported yet."
+            )
+        }
 
     controller = controller_factory()
     tracks = controller.tracks()
 
     if tracks is None:
-        response = jsonify(
-            {
-                "error": (
-                    "No active session was found for this player."
-                )
-            }
-        )
-        response.status_code = 409
-        response.headers["Cache-Control"] = "no-store, max-age=0"
-        return response
+        return 409, {
+            "error": "No active session was found for this player."
+        }
 
-    response = jsonify(tracks)
-    response.status_code = 200
+    return 200, tracks
+
+
+@home.get("/api/mobile/players/<player_id>/tracks")
+def mobile_api_player_tracks_route(player_id):
+
+    _require_mobile_api_token()
+
+    status_code, payload = _player_tracks_payload(player_id)
+    response = jsonify(payload)
+    response.status_code = status_code
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 
@@ -4461,47 +4474,46 @@ def mobile_api_tv_status_route():
     return response
 
 
-@home.get("/api/mobile/receiver/status")
-def mobile_api_receiver_status_route():
+def _receiver_status_payload():
 
-    _require_mobile_api_token()
-
+    # Shared by the mobile route and the desktop remote-control page -
+    # same underlying adapter call, different access gate.
     try:
         adapter = receiver_manager.configured()
     except ReceiverConfigurationError:
         adapter = None
 
     if adapter is None:
-        response = jsonify({"configured": False})
-        response.headers["Cache-Control"] = "no-store, max-age=0"
-        return response
+        return {"configured": False}
 
     try:
         status = adapter.status()
     except (ReceiverUnavailableError, ReceiverControlError) as error:
-        response = jsonify(
-            {
-                "configured": True,
-                "available": False,
-                "error": str(error),
-            }
-        )
-        response.headers["Cache-Control"] = "no-store, max-age=0"
-        return response
-
-    response = jsonify(
-        {
+        return {
             "configured": True,
-            "available": True,
-            "power": status.power,
-            "muted": status.muted,
-            "volume_db": status.volume_db,
-            "volume_max_db": status.volume_max_db,
-            "selected_input": status.selected_input,
-            "sound_mode": status.sound_mode,
-            "capabilities": status.capabilities.as_dict(),
+            "available": False,
+            "error": str(error),
         }
-    )
+
+    return {
+        "configured": True,
+        "available": True,
+        "power": status.power,
+        "muted": status.muted,
+        "volume_db": status.volume_db,
+        "volume_max_db": status.volume_max_db,
+        "selected_input": status.selected_input,
+        "sound_mode": status.sound_mode,
+        "capabilities": status.capabilities.as_dict(),
+    }
+
+
+@home.get("/api/mobile/receiver/status")
+def mobile_api_receiver_status_route():
+
+    _require_mobile_api_token()
+
+    response = jsonify(_receiver_status_payload())
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 
@@ -4601,6 +4613,147 @@ def mobile_api_receiver_control_route():
             "capabilities": status.capabilities.as_dict(),
         }
     )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+# The free, in-dashboard equivalent of the mobile companion app's
+# now-playing/volume/track-switch screen, for people who don't want to
+# install a separate phone app. Reuses the exact same underlying calls
+# the mobile routes above use (_confirmed_status_payload(),
+# _receiver_status_payload(), _players_catalog_with_track_switch_ids(),
+# _player_tracks_payload(), _dispatch_track_switch()) - only the access
+# gate differs. GET routes here are open like every other desktop
+# dashboard page (players/status, dashboard/status); mutating POST
+# routes are gated by this page's own action token, the same pattern
+# service_control_token/settings_management_token already use
+# elsewhere, kept separate from the mobile app's own bearer token.
+def _require_remote_control_token():
+
+    payload = request.get_json(silent=True) or {}
+
+    if not hmac.compare_digest(
+        str(payload.get("token") or ""),
+        remote_control_token,
+    ):
+        abort(403)
+
+
+def _remote_status_payload():
+
+    return {
+        "confirmed": _confirmed_status_payload(),
+        "receiver": _receiver_status_payload(),
+        "players": _players_catalog_with_track_switch_ids(),
+    }
+
+
+@home.get("/remote")
+def remote_route():
+
+    return render_template(
+        "remote.html",
+        remote_control_token=remote_control_token,
+        **_remote_status_payload(),
+    )
+
+
+@home.get("/remote/status")
+def remote_status_route():
+
+    response = jsonify(_remote_status_payload())
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.get("/remote/players/<player_id>/tracks")
+def remote_player_tracks_route(player_id):
+
+    status_code, payload = _player_tracks_payload(player_id)
+    response = jsonify(payload)
+    response.status_code = status_code
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/remote/players/<player_id>/audio-track")
+def remote_player_audio_track_route(player_id):
+
+    _require_remote_control_token()
+
+    return _dispatch_track_switch(player_id, "set_audio_track")
+
+
+@home.post("/remote/players/<player_id>/subtitle-track")
+def remote_player_subtitle_track_route(player_id):
+
+    _require_remote_control_token()
+
+    return _dispatch_track_switch(player_id, "set_subtitle_track")
+
+
+@home.post("/remote/receiver/volume")
+def remote_receiver_volume_route():
+
+    _require_remote_control_token()
+
+    payload = request.get_json(silent=True) or {}
+
+    try:
+        adapter = receiver_manager.configured()
+    except ReceiverConfigurationError:
+        adapter = None
+
+    if adapter is None:
+        response = jsonify(
+            {"error": "No receiver is configured in Setup."}
+        )
+        response.status_code = 400
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    try:
+        adapter.set_volume(payload.get("value"))
+    except (ReceiverControlError, ReceiverUnavailableError) as error:
+        response = jsonify({"error": str(error)})
+        response.status_code = 400
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    response = jsonify(_receiver_status_payload())
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/remote/receiver/mute")
+def remote_receiver_mute_route():
+
+    _require_remote_control_token()
+
+    payload = request.get_json(silent=True) or {}
+
+    try:
+        adapter = receiver_manager.configured()
+    except ReceiverConfigurationError:
+        adapter = None
+
+    if adapter is None:
+        response = jsonify(
+            {"error": "No receiver is configured in Setup."}
+        )
+        response.status_code = 400
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    try:
+        adapter.set_muted(bool(payload.get("value")))
+    except (ReceiverControlError, ReceiverUnavailableError) as error:
+        response = jsonify({"error": str(error)})
+        response.status_code = 400
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    response = jsonify(_receiver_status_payload())
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 
