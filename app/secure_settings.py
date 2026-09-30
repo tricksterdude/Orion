@@ -43,6 +43,15 @@ class SecureSettingsStore:
     MOBILE_NOTIFY_WINDOW_FALLBACK = (
         "mobile_api.notify_window_fallback"
     )
+    # The whole Firebase service-account JSON document, stored as one
+    # string like every other secret here - unlike the others, this
+    # one is a multi-field credential (client_email/private_key/
+    # project_id, plus whatever else Firebase includes), not a single
+    # token, so it is kept as its own serialised JSON blob rather than
+    # split across several keys.
+    FIREBASE_SERVICE_ACCOUNT_CREDENTIALS = (
+        "firebase.service_account_credentials"
+    )
     TMDB_KEY_PATTERN = re.compile(
         r"^[0-9a-f]{32}$",
         re.IGNORECASE,
@@ -140,6 +149,7 @@ class SecureSettingsStore:
         MOBILE_NOTIFY_CINEMA_MISMATCH,
         MOBILE_NOTIFY_SERVICE_UNHEALTHY,
         MOBILE_NOTIFY_WINDOW_FALLBACK,
+        FIREBASE_SERVICE_ACCOUNT_CREDENTIALS,
     }
 
     def __init__(self, path=None, protector=None):
@@ -316,6 +326,29 @@ class SecureSettingsStore:
             raise SecureSettingsError(
                 "A notification preference must be 'on' or 'off'."
             )
+
+        if key == cls.FIREBASE_SERVICE_ACCOUNT_CREDENTIALS:
+
+            try:
+                payload = json.loads(value)
+            except ValueError as error:
+                raise SecureSettingsError(
+                    "The Firebase service account credentials are "
+                    "invalid."
+                ) from error
+
+            if not isinstance(payload, dict) or not all(
+                payload.get(field)
+                for field in (
+                    "client_email",
+                    "private_key",
+                    "project_id",
+                )
+            ):
+                raise SecureSettingsError(
+                    "The Firebase service account credentials are "
+                    "missing required fields."
+                )
 
         return value
 

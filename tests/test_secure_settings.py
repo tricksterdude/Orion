@@ -117,6 +117,53 @@ with TemporaryDirectory() as directory:
         "Windows-protected storage"
     )
 
+    firebase_credentials = json.dumps(
+        {
+            "client_email": (
+                "sender@streamgaffer-748ad.iam.gserviceaccount.com"
+            ),
+            "private_key": "-----BEGIN PRIVATE KEY-----\nexample\n-----END PRIVATE KEY-----\n",
+            "project_id": "streamgaffer-748ad",
+        }
+    )
+    store.set(
+        store.FIREBASE_SERVICE_ACCOUNT_CREDENTIALS,
+        firebase_credentials,
+    )
+    assert (
+        store.get(store.FIREBASE_SERVICE_ACCOUNT_CREDENTIALS)
+        == firebase_credentials
+    )
+    assert "BEGIN PRIVATE KEY" not in private_file.read_text(
+        encoding="utf-8"
+    )
+
+    try:
+        store.set(
+            store.FIREBASE_SERVICE_ACCOUNT_CREDENTIALS,
+            json.dumps({"client_email": "only-one-field@example.com"}),
+        )
+        raise AssertionError(
+            "Incomplete Firebase service account credentials were "
+            "accepted"
+        )
+    except SecureSettingsError as error:
+        assert "Firebase" in str(error)
+
+    try:
+        store.set(store.FIREBASE_SERVICE_ACCOUNT_CREDENTIALS, "not json")
+        raise AssertionError(
+            "Non-JSON Firebase service account credentials were "
+            "accepted"
+        )
+    except SecureSettingsError as error:
+        assert "Firebase" in str(error)
+
+    print(
+        "✓ The Firebase service account credentials use the same "
+        "Windows-protected storage as every other credential"
+    )
+
     jellyfin_key = "fedcba9876543210fedcba9876543210"
     store.set(store.JELLYFIN_API_KEY, jellyfin_key)
     assert store.get(store.JELLYFIN_API_KEY) == jellyfin_key
@@ -238,6 +285,8 @@ with TemporaryDirectory() as directory:
     assert store.delete(store.MOBILE_API_CONNECTED)
     assert private_file.exists()
     assert store.delete(store.MOBILE_PUSH_TOKEN)
+    assert private_file.exists()
+    assert store.delete(store.FIREBASE_SERVICE_ACCOUNT_CREDENTIALS)
     assert not private_file.exists()
     assert not store.delete(store.TMDB_API_KEY)
 
