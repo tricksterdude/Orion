@@ -10,6 +10,8 @@ from app.audio.spatial_control import SpatialAudioController
 from app.cinema.engine import CinemaEngine
 from app.cinema.session import CinemaSession
 from app.cinema.state_monitor import cinema_state_monitor
+from app.desktop_window import close_existing_window
+from app.lifecycle import window_kept_through_restart
 from app.display.adapter import DisplayAdapter
 from app.display.restore import DisplayRestore
 from app.display.selection import resolve_device_name
@@ -147,6 +149,7 @@ class OrionRuntime:
 
         self.api = OrionAPIServer()
 
+        self.dashboard_window_closer = close_existing_window
         self.service_health_notifier = ServiceHealthNotifier(
             service_status=service_status,
             secure_settings=secure_settings_store,
@@ -924,7 +927,10 @@ class OrionRuntime:
 
     def recover_display_if_needed(self):
 
-        result = self.restore.recover_pending()
+        result = self._isolated_recovery(
+            "Display",
+            self.restore.recover_pending,
+        )
 
         spatial_audio = getattr(
             self,
@@ -934,7 +940,10 @@ class OrionRuntime:
 
         if spatial_audio is not None:
 
-            audio_recovery = spatial_audio.recover_pending()
+            audio_recovery = self._isolated_recovery(
+                "Spatial-audio",
+                spatial_audio.recover_pending,
+            )
 
             if audio_recovery["status"] == "restored":
 
@@ -958,7 +967,10 @@ class OrionRuntime:
 
         if receiver_coordinator is not None:
 
-            receiver_recovery = receiver_coordinator.recover_pending()
+            receiver_recovery = self._isolated_recovery(
+                "Receiver",
+                receiver_coordinator.recover_pending,
+            )
 
             if receiver_recovery["status"] == "restored":
 
@@ -1350,6 +1362,65 @@ class OrionRuntime:
 
         return True
 
+    def _close_dashboard_window(self):
+
+        # The on-screen window belongs to a StreamGaffer that is going
+        # away, so leaving it open shows a dead or stale dashboard. Every
+        # stop, restart and exit ends here, except a restart from the
+        # dashboard or the phone, which reloads the same window. Only a
+        # runtime built by __init__ has a closer, so tests that build a
+        # bare runtime can never close a real window.
+        closer = getattr(self, "dashboard_window_closer", None)
+
+        if closer is None or window_kept_through_restart():
+
+            return False
+
+        try:
+
+            return bool(closer())
+
+        except Exception:
+
+            return False
+
+    @staticmethod
+    def _isolated_restore(label, action):
+
+        # One component failing to restore must never stop the others
+        # from being restored, or stop the session being recorded. A
+        # failure counts as "not restored", so its recovery checkpoint
+        # is kept for the next stop or startup.
+        try:
+
+            return action()
+
+        except Exception as error:
+
+            print(
+                f"✗ {label} restoration raised "
+                f"{type(error).__name__}: {error}"
+            )
+
+            return False
+
+    @staticmethod
+    def _isolated_recovery(label, action):
+
+        try:
+
+            return action()
+
+        except Exception as error:
+
+            return {
+                "status": "failed",
+                "message": (
+                    f"{label} recovery raised "
+                    f"{type(error).__name__}: {error}"
+                ),
+            }
+
     def stop_playback_session(self, reason="player"):
 
         print("✓ Playback stopped")
@@ -1392,13 +1463,22 @@ class OrionRuntime:
             # Release only after normal playback. If clearing the
             # checkpoint fails, restore instead so startup recovery
             # never mistakes an intentional retained mode for a crash.
-            display_intentionally_retained = self.restore.release()
+            display_intentionally_retained = self._isolated_restore(
+                "Display release",
+                self.restore.release,
+            )
             restored = (
                 True if display_intentionally_retained
-                else self.restore.restore()
+                else self._isolated_restore(
+                    "Display",
+                    self.restore.restore,
+                )
             )
         elif checkpoint_was_pending:
-            restored = self.restore.restore()
+            restored = self._isolated_restore(
+                "Display",
+                self.restore.restore,
+            )
         else:
             restored = True
 
@@ -1423,7 +1503,10 @@ class OrionRuntime:
 
         if spatial_audio is not None:
 
-            audio_restored = spatial_audio.restore()
+            audio_restored = self._isolated_restore(
+                "Windows spatial audio",
+                spatial_audio.restore,
+            )
 
         if not audio_restored:
 
@@ -1443,7 +1526,10 @@ class OrionRuntime:
 
         if receiver_coordinator is not None:
 
-            receiver_restored = receiver_coordinator.restore()
+            receiver_restored = self._isolated_restore(
+                "Receiver",
+                receiver_coordinator.restore,
+            )
 
         if not receiver_restored:
 
@@ -1696,6 +1782,8 @@ class OrionRuntime:
             print("Stopping StreamGaffer safely...")
 
         finally:
+
+            self._close_dashboard_window()
 
             if session_active:
 

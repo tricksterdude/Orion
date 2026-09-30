@@ -2,6 +2,7 @@ import io
 import json
 from pathlib import Path
 
+from app import lifecycle
 from app.api import routes
 from app.api.server import OrionAPIServer
 from app.receivers.base import (
@@ -1160,6 +1161,7 @@ try:
 
     assert restart_response.status_code == 200
     assert restart_calls == {"signalled": 1, "spawned": 1}
+    assert lifecycle.window_kept_through_restart()
     restart_document = restart_response.get_json()
     assert (
         "restarting"

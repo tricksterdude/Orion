@@ -2,6 +2,7 @@ import ctypes
 import os
 import subprocess
 import sys
+import threading
 import time
 import webbrowser
 from pathlib import Path
@@ -139,6 +140,22 @@ class RuntimeStopSignal:
             self.kernel32.CloseHandle(handle)
 
         self.handles = []
+
+
+_window_kept_through_restart = threading.Event()
+
+
+def keep_window_through_restart():
+
+    # A restart from the dashboard's Restart button or from the phone
+    # keeps the window open, because that window reloads itself once
+    # StreamGaffer is back. Any other way of stopping closes it.
+    _window_kept_through_restart.set()
+
+
+def window_kept_through_restart():
+
+    return _window_kept_through_restart.is_set()
 
 
 def signal_runtime_stop(kernel32=None):
