@@ -303,6 +303,144 @@ finally:
 print()
 print("✓ Minimal /pair page test passed")
 
+
+print("=" * 60)
+print("/pair SUCCESS PAGE MOBILE APP OFFER TEST")
+print("=" * 60)
+print()
+
+import copy
+
+from app.secure_settings import SecureSettingsStore
+
+
+class FakeMobileSecureSettingsStore:
+
+    def __init__(self, token=None, connected=False):
+        self.token = token
+        self.connected = connected
+
+    def get(self, key, default=None):
+        if key == SecureSettingsStore.MOBILE_API_TOKEN:
+            return self.token
+        if key == SecureSettingsStore.MOBILE_API_CONNECTED:
+            return "connected" if self.connected else None
+        return default
+
+    def set(self, key, value):
+        if key == SecureSettingsStore.MOBILE_API_TOKEN:
+            self.token = value
+        if key == SecureSettingsStore.MOBILE_API_CONNECTED:
+            self.connected = True
+
+    def configured(self, key):
+        return bool(self.get(key))
+
+
+original = routes.television_manager
+original_snapshot = routes.setup_profile_manager.snapshot
+original_store = routes.secure_settings_store
+original_address = routes.local_network_address
+
+
+def _profile_with(mobile_enabled, network_enabled=True):
+    profile = copy.deepcopy(original_snapshot())
+    profile["media"]["playback"]["mobile_api_enabled"] = mobile_enabled
+    profile["media"]["playback"]["network_access_enabled"] = network_enabled
+    return profile
+
+
+try:
+    routes.local_network_address = lambda: "192.168.1.85"
+    client = OrionAPIServer().app.test_client()
+
+    # --- Mobile app not connected yet: the offer appears ---
+
+    fake_pair = FakeCodePairingTelevisionManager()
+    routes.television_manager = fake_pair
+    routes.setup_profile_manager.snapshot = (
+        lambda: _profile_with(mobile_enabled=True)
+    )
+    fake_store = FakeMobileSecureSettingsStore()
+    routes.secure_settings_store = fake_store
+
+    fake_pair.start_pairing()
+    success = client.post(
+        "/pair/code",
+        data={"token": fake_pair.TOKEN, "code": "7CB34E"},
+    )
+    success_text = success.get_data(as_text=True)
+
+    assert "Living Room TV paired" in success_text
+    assert "prefer controlling streamgaffer from the streamgaffer app" in (
+        success_text.lower()
+    )
+    assert 'src="data:image/png;base64,' in success_text
+    assert fake_store.token is not None
+
+    print(
+        "✓ Pairing successfully through the minimal page also offers the "
+        "mobile app's QR code, since whoever just used this page has no "
+        "app connected yet by definition"
+    )
+
+    # --- Mobile app already connected: no dead-end offer ---
+
+    fake_pair = FakeCodePairingTelevisionManager()
+    routes.television_manager = fake_pair
+    fake_store = FakeMobileSecureSettingsStore(
+        token="a-real-token-value-1234567890ab", connected=True
+    )
+    routes.secure_settings_store = fake_store
+
+    fake_pair.start_pairing()
+    success = client.post(
+        "/pair/code",
+        data={"token": fake_pair.TOKEN, "code": "7CB34E"},
+    )
+    success_text = success.get_data(as_text=True)
+
+    assert "Living Room TV paired" in success_text
+    assert "data:image/png;base64" not in success_text
+
+    print(
+        "✓ Once a phone has already connected, the success page stays "
+        "just the pairing confirmation - no pointless repeat QR offer"
+    )
+
+    # --- Mobile app turned off entirely: no dead-end offer either ---
+
+    fake_pair = FakeCodePairingTelevisionManager()
+    routes.television_manager = fake_pair
+    routes.setup_profile_manager.snapshot = (
+        lambda: _profile_with(mobile_enabled=False)
+    )
+    fake_store = FakeMobileSecureSettingsStore()
+    routes.secure_settings_store = fake_store
+
+    fake_pair.start_pairing()
+    success = client.post(
+        "/pair/code",
+        data={"token": fake_pair.TOKEN, "code": "7CB34E"},
+    )
+    success_text = success.get_data(as_text=True)
+
+    assert "Living Room TV paired" in success_text
+    assert "data:image/png;base64" not in success_text
+
+    print(
+        "✓ With the mobile app switched off, the success page never "
+        "offers a QR that wouldn't actually work"
+    )
+finally:
+    routes.television_manager = original
+    routes.setup_profile_manager.snapshot = original_snapshot
+    routes.secure_settings_store = original_store
+    routes.local_network_address = original_address
+
+print()
+print("✓ /pair success page mobile app offer test passed")
+
 print()
 print("✓ Read-only television route test passed")
 
