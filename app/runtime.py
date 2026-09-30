@@ -10,6 +10,7 @@ from app.audio.spatial_control import SpatialAudioController
 from app.cinema.engine import CinemaEngine
 from app.cinema.session import CinemaSession
 from app.cinema.state_monitor import cinema_state_monitor
+from app.desktop_window import close_existing_window
 from app.display.adapter import DisplayAdapter
 from app.display.restore import DisplayRestore
 from app.display.selection import resolve_device_name
@@ -147,6 +148,7 @@ class OrionRuntime:
 
         self.api = OrionAPIServer()
 
+        self.dashboard_window_closer = close_existing_window
         self.service_health_notifier = ServiceHealthNotifier(
             service_status=service_status,
             secure_settings=secure_settings_store,
@@ -1359,6 +1361,27 @@ class OrionRuntime:
 
         return True
 
+    def _close_dashboard_window(self):
+
+        # The on-screen window belongs to a StreamGaffer that is going
+        # away, so leaving it open shows a dead or stale dashboard. Every
+        # stop, restart and exit ends here. Only a runtime built by
+        # __init__ has a closer, so tests that build a bare runtime can
+        # never close a real window.
+        closer = getattr(self, "dashboard_window_closer", None)
+
+        if closer is None:
+
+            return False
+
+        try:
+
+            return bool(closer())
+
+        except Exception:
+
+            return False
+
     @staticmethod
     def _isolated_restore(label, action):
 
@@ -1757,6 +1780,8 @@ class OrionRuntime:
             print("Stopping StreamGaffer safely...")
 
         finally:
+
+            self._close_dashboard_window()
 
             if session_active:
 

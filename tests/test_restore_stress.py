@@ -285,6 +285,73 @@ try:
 
         print("✓ A damaged checkpoint is kept and never guessed at")
 
+    # The on-screen window must close whenever StreamGaffer stops,
+    # restarts or exits, and before the slow restore work so the user is
+    # not left looking at a dead dashboard.
+    events = []
+
+    def shutdown_runtime(closer, stop):
+
+        runtime = OrionRuntime.__new__(OrionRuntime)
+        runtime.dashboard_window_closer = closer
+        runtime.api = SimpleNamespace(start=lambda: None)
+        runtime.providers = SimpleNamespace(
+            start=lambda: None,
+            reset=lambda: None,
+            stop=lambda: None,
+        )
+        runtime.service_health_notifier = SimpleNamespace(
+            start=lambda: None, stop=lambda: None
+        )
+        runtime.playback_recovery = SimpleNamespace(
+            recover=lambda: {
+                "status": "active",
+                "request": SimpleNamespace(),
+            }
+        )
+        runtime.resume_playback_session = lambda recovered: True
+        runtime.recover_display_if_needed = lambda: None
+        runtime.stop_requested = lambda: True
+        runtime.stop_playback_session = stop
+        runtime.clear_playback_requests = lambda: None
+        runtime._stop_nuvio_keepalive = lambda: None
+
+        return runtime
+
+    runtime = shutdown_runtime(
+        lambda: events.append("window") or True,
+        lambda reason="player": events.append("restore"),
+    )
+    runtime.run()
+
+    assert events == ["window", "restore"]
+
+    print("✓ Stopping StreamGaffer closes the window before restoring")
+
+    # Even a window that cannot be closed must not block shutdown.
+    events.clear()
+
+    def closer_raises():
+
+        events.append("window")
+        raise OSError("window already gone")
+
+    runtime = shutdown_runtime(
+        closer_raises,
+        lambda reason="player": events.append("restore"),
+    )
+    runtime.run()
+
+    assert events == ["window", "restore"]
+
+    print("✓ A window that cannot be closed never blocks shutdown")
+
+    # A runtime built without a closer (every test double) must never
+    # reach a real window on this PC.
+    assert OrionRuntime.__new__(OrionRuntime)._close_dashboard_window() is False
+
+    print("✓ A bare runtime can never close a real window")
+
 finally:
 
     runtime_module.display_recovery_status.set(original_status)
