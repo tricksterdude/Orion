@@ -59,7 +59,7 @@ class CinemaSession:
 
             return result
 
-        if not result["simulation"]:
+        if not result["switch_verified"]:
 
             result["switched"] = False
 
