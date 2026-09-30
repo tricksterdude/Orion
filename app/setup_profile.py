@@ -1307,3 +1307,258 @@ class SetupProfileManager:
             )
             + "\n"
         )
+
+    # A shareable receiver profile - built for the Phase 1 community
+    # testing round (see docs/standout-roadmap.md section 2b), so people
+    # with the same receiver model can compare and reuse known-good
+    # settings instead of everyone rediscovering the same quirks. Never
+    # the address (that's this PC's own network, not the receiver) or
+    # the input name (depends on which physical input a given PC happens
+    # to be wired into, not the receiver model itself) - only the
+    # settings that genuinely describe how well this receiver model
+    # tolerates StreamGaffer's coordination.
+    RECEIVER_SHARE_SETTINGS_VERSION = 1
+    RECEIVER_SHAREABLE_KEYS = (
+        "receiver_control",
+        "receiver_power_control",
+        "receiver_input_control",
+        "receiver_unmute_control",
+    )
+
+    def receiver_share_snippet(self):
+
+        profile = self.snapshot()
+        audio = profile["media"]["audio"]
+        adapter = audio.get("receiver_adapter", "none")
+
+        if adapter == "none":
+            raise SetupProfileError(
+                "Choose and save a receiver family before sharing its "
+                "settings.",
+                section="Network receiver monitoring and coordination",
+            )
+
+        settings = {
+            key: audio.get(key)
+            for key in self.RECEIVER_SHAREABLE_KEYS
+        }
+
+        return (
+            json.dumps(
+                {
+                    "streamgaffer_device_profile": (
+                        self.RECEIVER_SHARE_SETTINGS_VERSION
+                    ),
+                    "kind": "receiver",
+                    "adapter": adapter,
+                    "settings": settings,
+                },
+                indent=4,
+                ensure_ascii=False,
+            )
+            + "\n"
+        )
+
+    def apply_receiver_share_snippet(self, text):
+
+        if not text or len(text) > self.MAX_IMPORT_BYTES:
+            raise SetupProfileError(
+                "Paste a valid shared receiver profile smaller than "
+                "256 KB.",
+                section="Network receiver monitoring and coordination",
+            )
+
+        try:
+            snippet = json.loads(text)
+        except ValueError as error:
+            raise SetupProfileError(
+                "That doesn't look like a shared receiver profile.",
+                section="Network receiver monitoring and coordination",
+            ) from error
+
+        if (
+            not isinstance(snippet, dict)
+            or snippet.get("streamgaffer_device_profile")
+            != self.RECEIVER_SHARE_SETTINGS_VERSION
+            or snippet.get("kind") != "receiver"
+            or not isinstance(snippet.get("settings"), dict)
+        ):
+            raise SetupProfileError(
+                "That doesn't look like a shared receiver profile.",
+                section="Network receiver monitoring and coordination",
+            )
+
+        adapter = str(snippet.get("adapter") or "").strip()
+        receiver_options = ReceiverManager.options()
+        known_adapters = {
+            option["id"] for option in receiver_options
+        }
+
+        if adapter not in known_adapters:
+            raise SetupProfileError(
+                "That shared profile is for a receiver family "
+                "StreamGaffer doesn't support.",
+                section="Network receiver monitoring and coordination",
+            )
+
+        current = self.snapshot()
+        current_adapter = current["media"]["audio"].get(
+            "receiver_adapter",
+            "none",
+        )
+
+        if current_adapter != adapter:
+            adapter_name = next(
+                (
+                    option["name"]
+                    for option in receiver_options
+                    if option["id"] == adapter
+                ),
+                adapter,
+            )
+            raise SetupProfileError(
+                f"That shared profile is for a {adapter_name} "
+                "receiver. Choose that receiver family in Setup "
+                "first, then paste it again.",
+                section="Network receiver monitoring and coordination",
+            )
+
+        settings = snippet["settings"]
+        unexpected_keys = set(settings) - set(
+            self.RECEIVER_SHAREABLE_KEYS
+        )
+
+        if unexpected_keys:
+            raise SetupProfileError(
+                "That shared profile contains settings StreamGaffer "
+                "doesn't recognise.",
+                section="Network receiver monitoring and coordination",
+            )
+
+        for key in self.RECEIVER_SHAREABLE_KEYS:
+            if key in settings:
+                current["media"]["audio"][key] = settings[key]
+
+        return self.save(current, mark_complete=self.completed())
+
+    # Same idea as the receiver snippet above, for the players that have
+    # their own "does StreamGaffer need to step in, or does the player
+    # already handle this" toggles - genuinely per-player-configuration
+    # tuning knowledge (e.g. "with madVR installed, turn MPC-HC's own
+    # display-refresh toggle off"), never anything personal. Kodi isn't
+    # here - it reads its own live setting rather than storing a
+    # separate StreamGaffer-side toggle, so there's nothing to share.
+    PLAYER_SHARE_SETTINGS_VERSION = 1
+    PLAYER_SHAREABLE_KEYS = {
+        "mpc_hc": (
+            "mpc_hc_display_refresh_managed",
+            "mpc_hc_audio_passthrough",
+        ),
+        "mpc_be": (
+            "mpc_be_display_refresh_managed",
+            "mpc_be_audio_passthrough",
+        ),
+        "potplayer": (
+            "potplayer_display_refresh_managed",
+            "potplayer_audio_passthrough",
+        ),
+        "emby": (
+            "emby_display_control",
+        ),
+    }
+    PLAYER_DISPLAY_NAMES = {
+        "mpc_hc": "MPC-HC",
+        "mpc_be": "MPC-BE",
+        "potplayer": "PotPlayer",
+        "emby": "Emby",
+    }
+
+    def player_share_snippet(self, player_key):
+
+        if player_key not in self.PLAYER_SHAREABLE_KEYS:
+            raise SetupProfileError(
+                "That player doesn't have shareable settings.",
+                section="Player connection settings",
+            )
+
+        profile = self.snapshot()
+        playback = profile["media"]["playback"]
+        settings = {
+            key: playback.get(key)
+            for key in self.PLAYER_SHAREABLE_KEYS[player_key]
+        }
+
+        return (
+            json.dumps(
+                {
+                    "streamgaffer_device_profile": (
+                        self.PLAYER_SHARE_SETTINGS_VERSION
+                    ),
+                    "kind": "player",
+                    "player": player_key,
+                    "settings": settings,
+                },
+                indent=4,
+                ensure_ascii=False,
+            )
+            + "\n"
+        )
+
+    def apply_player_share_snippet(self, text):
+
+        if not text or len(text) > self.MAX_IMPORT_BYTES:
+            raise SetupProfileError(
+                "Paste a valid shared player profile smaller than "
+                "256 KB.",
+                section="Player connection settings",
+            )
+
+        try:
+            snippet = json.loads(text)
+        except ValueError as error:
+            raise SetupProfileError(
+                "That doesn't look like a shared player profile.",
+                section="Player connection settings",
+            ) from error
+
+        if (
+            not isinstance(snippet, dict)
+            or snippet.get("streamgaffer_device_profile")
+            != self.PLAYER_SHARE_SETTINGS_VERSION
+            or snippet.get("kind") != "player"
+            or not isinstance(snippet.get("settings"), dict)
+        ):
+            raise SetupProfileError(
+                "That doesn't look like a shared player profile.",
+                section="Player connection settings",
+            )
+
+        player_key = str(snippet.get("player") or "").strip()
+
+        if player_key not in self.PLAYER_SHAREABLE_KEYS:
+            raise SetupProfileError(
+                "That shared profile is for a player StreamGaffer "
+                "doesn't recognise.",
+                section="Player connection settings",
+            )
+
+        allowed_keys = set(
+            self.PLAYER_SHAREABLE_KEYS[player_key]
+        )
+        settings = snippet["settings"]
+        unexpected_keys = set(settings) - allowed_keys
+
+        if unexpected_keys:
+            raise SetupProfileError(
+                "That shared profile contains settings StreamGaffer "
+                "doesn't recognise.",
+                section="Player connection settings",
+            )
+
+        current = self.snapshot()
+
+        for key in allowed_keys:
+            if key in settings:
+                current["media"]["playback"][key] = settings[key]
+
+        return self.save(current, mark_complete=self.completed())
