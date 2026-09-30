@@ -40,6 +40,9 @@ class SecureSettingsStore:
     MOBILE_NOTIFY_SERVICE_UNHEALTHY = (
         "mobile_api.notify_service_unhealthy"
     )
+    MOBILE_NOTIFY_WINDOW_FALLBACK = (
+        "mobile_api.notify_window_fallback"
+    )
     TMDB_KEY_PATTERN = re.compile(
         r"^[0-9a-f]{32}$",
         re.IGNORECASE,
