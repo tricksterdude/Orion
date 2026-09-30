@@ -1559,6 +1559,24 @@ def _render_setup_page(
         onboarding = None
         profile_error = str(error)
 
+    try:
+        receiver_share_snippet = (
+            setup_profile_manager.receiver_share_snippet()
+        )
+    except SetupProfileError:
+        # No receiver configured yet - nothing to share, not an error
+        # worth surfacing on a page that's mostly about other things.
+        receiver_share_snippet = None
+
+    player_share_snippets = {
+        player_key: setup_profile_manager.player_share_snippet(
+            player_key
+        )
+        for player_key in (
+            setup_profile_manager.PLAYER_SHAREABLE_KEYS
+        )
+    }
+
     detected_display = (
         onboarding["display"]
         if onboarding
@@ -1640,6 +1658,11 @@ def _render_setup_page(
             ),
             television_pairing_access_seconds_remaining=(
                 television_manager.access_token_seconds_remaining()
+            ),
+            receiver_share_snippet=receiver_share_snippet,
+            player_share_snippets=player_share_snippets,
+            player_share_display_names=(
+                setup_profile_manager.PLAYER_DISPLAY_NAMES
             ),
             spatial_audio_setup=spatial_audio_controller.status(),
             spatial_audio_tools_folders=(
@@ -2405,6 +2428,68 @@ def television_pair_link_code_route():
             tv_name=tv_name,
             error_message=str(error),
         )
+
+
+@home.post("/setup/receiver/share/import")
+def receiver_share_import_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    try:
+        setup_profile_manager.apply_receiver_share_snippet(
+            request.form.get("snippet", "")
+        )
+        service_status.reload()
+        status = "updated"
+        message = (
+            "The shared receiver settings were applied."
+        )
+    except SetupProfileError as error:
+        status = "failed"
+        message = str(error)
+
+    return redirect(
+        url_for(
+            "home.setup_route",
+            setup_status=status,
+            setup_message=message,
+        )
+    )
+
+
+@home.post("/setup/player/share/import")
+def player_share_import_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    try:
+        setup_profile_manager.apply_player_share_snippet(
+            request.form.get("snippet", "")
+        )
+        service_status.reload()
+        status = "updated"
+        message = (
+            "The shared player settings were applied."
+        )
+    except SetupProfileError as error:
+        status = "failed"
+        message = str(error)
+
+    return redirect(
+        url_for(
+            "home.setup_route",
+            setup_status=status,
+            setup_message=message,
+        )
+    )
 
 
 @home.post("/settings/profile/export")

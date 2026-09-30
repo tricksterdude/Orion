@@ -9,7 +9,7 @@ from app.receivers.base import (
     ReceiverUnavailableError,
 )
 from app.receivers.models import ReceiverCapabilities, ReceiverStatus
-from app.setup_profile import SetupProfileError
+from app.setup_profile import SetupProfileError, SetupProfileManager
 
 
 print("=" * 60)
@@ -86,6 +86,8 @@ class FakeProfileManager:
         self.profile = json.loads(json.dumps(PROFILE))
         self.saved = None
         self.imported = None
+        self.imported_receiver_snippet = None
+        self.imported_player_snippet = None
 
     def snapshot(self):
 
@@ -112,6 +114,73 @@ class FakeProfileManager:
             )
 
         self.imported = content
+
+    RECEIVER_SHAREABLE_KEYS = (
+        SetupProfileManager.RECEIVER_SHAREABLE_KEYS
+    )
+    PLAYER_SHAREABLE_KEYS = (
+        SetupProfileManager.PLAYER_SHAREABLE_KEYS
+    )
+    PLAYER_DISPLAY_NAMES = (
+        SetupProfileManager.PLAYER_DISPLAY_NAMES
+    )
+
+    def receiver_share_snippet(self):
+
+        adapter = self.profile["media"]["audio"].get(
+            "receiver_adapter",
+            "none",
+        )
+
+        if adapter == "none":
+            raise SetupProfileError(
+                "Choose and save a receiver family before sharing "
+                "its settings."
+            )
+
+        return json.dumps(
+            {
+                "streamgaffer_device_profile": 1,
+                "kind": "receiver",
+                "adapter": adapter,
+                "settings": {
+                    key: self.profile["media"]["audio"].get(key)
+                    for key in self.RECEIVER_SHAREABLE_KEYS
+                },
+            }
+        )
+
+    def player_share_snippet(self, player_key):
+
+        return json.dumps(
+            {
+                "streamgaffer_device_profile": 1,
+                "kind": "player",
+                "player": player_key,
+                "settings": {
+                    key: self.profile["media"]["playback"].get(key)
+                    for key in self.PLAYER_SHAREABLE_KEYS[player_key]
+                },
+            }
+        )
+
+    def apply_receiver_share_snippet(self, text):
+
+        if text == "invalid":
+            raise SetupProfileError(
+                "That doesn't look like a shared receiver profile."
+            )
+
+        self.imported_receiver_snippet = text
+
+    def apply_player_share_snippet(self, text):
+
+        if text == "invalid":
+            raise SetupProfileError(
+                "That doesn't look like a shared player profile."
+            )
+
+        self.imported_player_snippet = text
 
 
 class FakeMode:
@@ -942,6 +1011,70 @@ try:
     )
 
     print("✓ Profile imports are secured and errors are explained")
+
+    receiver_share_denied = client.post(
+        "/setup/receiver/share/import",
+        data={"snippet": "{}"},
+    )
+    assert receiver_share_denied.status_code == 403
+    assert manager.imported_receiver_snippet is None
+
+    receiver_share_applied = client.post(
+        "/setup/receiver/share/import",
+        data={
+            "token": routes.settings_management_token,
+            "snippet": '{"kind": "receiver"}',
+        },
+        follow_redirects=True,
+    )
+    assert receiver_share_applied.status_code == 200
+    assert manager.imported_receiver_snippet == (
+        '{"kind": "receiver"}'
+    )
+    assert "applied" in receiver_share_applied.get_data(
+        as_text=True
+    )
+
+    receiver_share_failed = client.post(
+        "/setup/receiver/share/import",
+        data={
+            "token": routes.settings_management_token,
+            "snippet": "invalid",
+        },
+        follow_redirects=True,
+    )
+    assert receiver_share_failed.status_code == 200
+    assert "shared receiver profile" in (
+        receiver_share_failed.get_data(as_text=True)
+    )
+
+    print(
+        "✓ Applying a shared receiver profile is secured, and a "
+        "rejected one explains why rather than pretending to work"
+    )
+
+    player_share_denied = client.post(
+        "/setup/player/share/import",
+        data={"snippet": "{}"},
+    )
+    assert player_share_denied.status_code == 403
+    assert manager.imported_player_snippet is None
+
+    player_share_applied = client.post(
+        "/setup/player/share/import",
+        data={
+            "token": routes.settings_management_token,
+            "snippet": '{"kind": "player"}',
+        },
+        follow_redirects=True,
+    )
+    assert player_share_applied.status_code == 200
+    assert manager.imported_player_snippet == '{"kind": "player"}'
+    assert "applied" in player_share_applied.get_data(as_text=True)
+
+    print(
+        "✓ Applying a shared player profile is secured the same way"
+    )
 
     restart_denied = client.post("/setup/restart", data={})
     assert restart_denied.status_code == 403

@@ -968,5 +968,210 @@ with TemporaryDirectory() as directory:
         "single section since it isn't one field's fault"
     )
 
+    manager.save(PROFILE)
+
+    receiver_snippet_text = manager.receiver_share_snippet()
+    receiver_snippet = json.loads(receiver_snippet_text)
+
+    assert receiver_snippet["kind"] == "receiver"
+    assert receiver_snippet["adapter"] == "denon_marantz"
+    assert receiver_snippet["settings"] == {
+        "receiver_control": "automatic",
+        "receiver_power_control": True,
+        "receiver_input_control": True,
+        "receiver_unmute_control": True,
+    }
+    assert "receiver_host" not in receiver_snippet_text
+    assert "192.168.1.50" not in receiver_snippet_text
+    assert "receiver_input" not in receiver_snippet["settings"]
+
+    print(
+        "✓ A shared receiver profile never includes the address or "
+        "the input name, only the settings that describe how well "
+        "this receiver model works"
+    )
+
+    changed = json.loads(json.dumps(PROFILE))
+    changed["media"]["audio"]["receiver_power_control"] = False
+    changed["media"]["audio"]["receiver_control"] = "observe"
+    changed["media"]["audio"]["receiver_host"] = "192.168.1.99"
+    manager.save(changed)
+
+    matching_snippet = json.dumps(
+        {
+            "streamgaffer_device_profile": 1,
+            "kind": "receiver",
+            "adapter": "denon_marantz",
+            "settings": {
+                "receiver_control": "automatic",
+                "receiver_power_control": True,
+                "receiver_input_control": True,
+                "receiver_unmute_control": True,
+            },
+        }
+    )
+    manager.apply_receiver_share_snippet(matching_snippet)
+
+    applied = manager.snapshot()
+    assert applied["media"]["audio"]["receiver_control"] == "automatic"
+    assert applied["media"]["audio"]["receiver_power_control"] is True
+    # The address is this PC's own network, not part of what was
+    # shared - importing settings must never touch it.
+    assert (
+        applied["media"]["audio"]["receiver_host"] == "192.168.1.99"
+    )
+
+    print(
+        "✓ Applying a shared receiver profile updates only the "
+        "shared settings, leaving this PC's own address untouched"
+    )
+
+    manager.save(changed)
+
+    mismatched_snippet = json.dumps(
+        {
+            "streamgaffer_device_profile": 1,
+            "kind": "receiver",
+            "adapter": "yamaha",
+            "settings": {"receiver_control": "automatic"},
+        }
+    )
+
+    try:
+        manager.apply_receiver_share_snippet(mismatched_snippet)
+        raise AssertionError(
+            "A profile for a different receiver family was accepted"
+        )
+    except SetupProfileError as error:
+        assert "Yamaha" in str(error) or "yamaha" in str(error)
+
+    assert manager.snapshot()["media"]["audio"]["receiver_control"] == (
+        "observe"
+    )
+
+    print(
+        "✓ A shared profile for a different receiver family is "
+        "refused, not silently applied over a mismatched setup"
+    )
+
+    for bad in (
+        "not json at all",
+        json.dumps({"kind": "receiver"}),
+        json.dumps(
+            {
+                "streamgaffer_device_profile": 1,
+                "kind": "receiver",
+                "adapter": "denon_marantz",
+                "settings": {"receiver_host": "192.168.1.1"},
+            }
+        ),
+    ):
+        try:
+            manager.apply_receiver_share_snippet(bad)
+            raise AssertionError(
+                f"A malformed/unsafe snippet was accepted: {bad!r}"
+            )
+        except SetupProfileError:
+            pass
+
+    print(
+        "✓ Malformed, wrong-shape and unsafe-key snippets (e.g. "
+        "smuggling an address through 'settings') are all refused"
+    )
+
+    manager.save(PROFILE)
+
+    try:
+        manager.player_share_snippet("nuvio")
+        raise AssertionError(
+            "A player with no shareable settings was accepted"
+        )
+    except SetupProfileError:
+        pass
+
+    print(
+        "✓ Requesting a shareable profile for a player that doesn't "
+        "have one (e.g. Nuvio) is refused, not an empty snippet"
+    )
+
+    mpc_hc_snippet_text = manager.player_share_snippet("mpc_hc")
+    mpc_hc_snippet = json.loads(mpc_hc_snippet_text)
+
+    assert mpc_hc_snippet["kind"] == "player"
+    assert mpc_hc_snippet["player"] == "mpc_hc"
+    assert set(mpc_hc_snippet["settings"]) == {
+        "mpc_hc_display_refresh_managed",
+        "mpc_hc_audio_passthrough",
+    }
+
+    print(
+        "✓ A shared MPC-HC profile carries only its own two "
+        "ownership switches"
+    )
+
+    changed_player = json.loads(json.dumps(PROFILE))
+    changed_player["media"]["playback"][
+        "mpc_hc_display_refresh_managed"
+    ] = True
+    manager.save(changed_player)
+
+    apply_mpc_hc = json.dumps(
+        {
+            "streamgaffer_device_profile": 1,
+            "kind": "player",
+            "player": "mpc_hc",
+            "settings": {
+                "mpc_hc_display_refresh_managed": False,
+                "mpc_hc_audio_passthrough": True,
+            },
+        }
+    )
+    manager.apply_player_share_snippet(apply_mpc_hc)
+
+    applied_player = manager.snapshot()
+    assert (
+        applied_player["media"]["playback"][
+            "mpc_hc_display_refresh_managed"
+        ]
+        is False
+    )
+    assert (
+        applied_player["media"]["playback"]["mpc_hc_audio_passthrough"]
+        is True
+    )
+    # A different player's settings must never be touched by
+    # applying MPC-HC's.
+    assert (
+        "mpc_be_display_refresh_managed"
+        in applied_player["media"]["playback"]
+    )
+
+    print(
+        "✓ Applying a shared player profile updates only that "
+        "player's own switches"
+    )
+
+    try:
+        manager.apply_player_share_snippet(
+            json.dumps(
+                {
+                    "streamgaffer_device_profile": 1,
+                    "kind": "player",
+                    "player": "mpc_hc",
+                    "settings": {"mpc_hc_port": 9999},
+                }
+            )
+        )
+        raise AssertionError(
+            "A snippet trying to smuggle mpc_hc_port was accepted"
+        )
+    except SetupProfileError:
+        pass
+
+    print(
+        "✓ A player snippet trying to include a setting outside its "
+        "own shareable list (e.g. its connection port) is refused"
+    )
+
 print()
 print("✓ Setup profile test passed")
