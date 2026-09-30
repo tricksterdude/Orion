@@ -52,6 +52,12 @@ class SecureSettingsStore:
     FIREBASE_SERVICE_ACCOUNT_CREDENTIALS = (
         "firebase.service_account_credentials"
     )
+    # This PC's own self-signed identity for the mobile app's encrypted
+    # connection (see app/mobile_tls.py) - generated once per install,
+    # never shared with anyone but the mobile app itself during pairing.
+    # Same JSON-with-both-PEM-blocks shape as Android TV's credentials
+    # above, for the same reason: a cert/key pair, not one token.
+    MOBILE_TLS_CREDENTIALS = "mobile_api.tls_credentials"
     TMDB_KEY_PATTERN = re.compile(
         r"^[0-9a-f]{32}$",
         re.IGNORECASE,
@@ -70,6 +76,11 @@ class SecureSettingsStore:
         r"(?:[A-Za-z0-9+/=]+\r?\n)+"
         r"-----END (?:RSA )?PRIVATE KEY-----\r?\n?$"
     )
+    # Same shape as the Android TV patterns above - a self-signed
+    # cert/key pair, just this PC's own identity rather than a
+    # remembered television's.
+    MOBILE_TLS_CERT_PATTERN = ANDROID_TV_CERT_PATTERN
+    MOBILE_TLS_KEY_PATTERN = ANDROID_TV_KEY_PATTERN
     # The Samsung Tizen WebSocket API generates this token itself (an
     # 8-digit number) rather than accepting a client-chosen key.
     SAMSUNG_TIZEN_TOKEN_PATTERN = re.compile(r"^[0-9]{1,10}$")
@@ -150,6 +161,7 @@ class SecureSettingsStore:
         MOBILE_NOTIFY_SERVICE_UNHEALTHY,
         MOBILE_NOTIFY_WINDOW_FALLBACK,
         FIREBASE_SERVICE_ACCOUNT_CREDENTIALS,
+        MOBILE_TLS_CREDENTIALS,
     }
 
     def __init__(self, path=None, protector=None):
@@ -214,6 +226,33 @@ class SecureSettingsStore:
             ) or not cls.ANDROID_TV_KEY_PATTERN.fullmatch(key_pem):
                 raise SecureSettingsError(
                     "The Android TV pairing credentials are invalid."
+                )
+
+        if key == cls.MOBILE_TLS_CREDENTIALS:
+
+            try:
+                payload = json.loads(value)
+            except ValueError as error:
+                raise SecureSettingsError(
+                    "The mobile app's TLS credentials are invalid."
+                ) from error
+
+            cert = (
+                str(payload.get("cert") or "")
+                if isinstance(payload, dict)
+                else ""
+            )
+            key_pem = (
+                str(payload.get("key") or "")
+                if isinstance(payload, dict)
+                else ""
+            )
+
+            if not cls.MOBILE_TLS_CERT_PATTERN.fullmatch(
+                cert
+            ) or not cls.MOBILE_TLS_KEY_PATTERN.fullmatch(key_pem):
+                raise SecureSettingsError(
+                    "The mobile app's TLS credentials are invalid."
                 )
 
         if (

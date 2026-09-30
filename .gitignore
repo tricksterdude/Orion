@@ -31,6 +31,7 @@ data/television_secure_settings.json
 data/television_secure_settings.json.tmp
 data/profile/
 data/profile_backups/
+data/mobile_tls/
 
 # Private service backups
 data/container_update_backups/

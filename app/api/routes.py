@@ -87,6 +87,7 @@ from app.playback.analysis_status import (
 )
 from app.player_capabilities import PlayerCapabilityRegistry
 from app.providers.failover import provider_failover_status
+from app.mobile_tls import MOBILE_TLS_PORT, MobileTlsCertificate
 from app.recovery_status import display_recovery_status
 from app.receivers.base import (
     ReceiverConfigurationError,
@@ -783,10 +784,19 @@ def _mobile_api_pairing_qr(address, token):
     # A pairing QR carries nothing the plain-text address/token fields
     # next to it don't already show - same exposure, just faster to
     # get into a phone than typing a 43-character token by hand.
+    # tls_port/tls_fingerprint are this PC's own encrypted-connection
+    # details (see app/mobile_tls.py) - the app pins this exact
+    # fingerprint from the moment it first pairs, rather than trusting
+    # whatever certificate a later connection happens to present.
+    certificate = MobileTlsCertificate(
+        secure_settings=secure_settings_store
+    )
     payload = json.dumps(
         {
             "address": f"{address}:8765",
             "token": token,
+            "tls_port": MOBILE_TLS_PORT,
+            "tls_fingerprint": certificate.fingerprint(),
         }
     )
 

@@ -1,4 +1,5 @@
 import mimetypes
+import threading
 
 from flask import Flask, Response, request
 
@@ -6,8 +7,10 @@ from app.api.host_guard import host_header_allowed
 from app.api.routes import (
     history,
     home,
+    secure_settings_store,
 )
 from app.local_configuration import local_configuration
+from app.mobile_tls import MOBILE_TLS_PORT, MobileTlsCertificate
 
 # Some Windows/Python installs have no ".woff2" entry in their mimetypes
 # database, so Flask's static file handler would otherwise send the bundled
@@ -37,6 +40,12 @@ class OrionAPIServer:
     # network. Never the default - see _bind_host().
     ALL_INTERFACES = "0.0.0.0"
     PORT = 8765
+    # Only opened when the mobile API itself is enabled (see
+    # _mobile_api_enabled()) - see docs/standout-roadmap.md and the
+    # mobile-token-over-HTTP finding this closes. The port number
+    # itself lives in app.mobile_tls, shared with the pairing payload
+    # builder in app.api.routes.
+    MOBILE_TLS_PORT = MOBILE_TLS_PORT
 
     def __init__(self, configuration=None):
 
@@ -143,12 +152,66 @@ class OrionAPIServer:
 
         return self.ALL_INTERFACES if enabled else self.LOCALHOST_ONLY
 
+    def _mobile_api_enabled(self):
+
+        # Same opt-in the mobile API's own routes already require (see
+        # _require_mobile_api_token() in routes.py) - the TLS listener
+        # has no reason to exist unless both switches are already on,
+        # and any failure to read the profile stays off, matching every
+        # other fail-closed check in this file.
+        try:
+            playback = self.configuration.read("media").get(
+                "playback",
+                {},
+            )
+            return (
+                playback.get("mobile_api_enabled", False) is True
+                and playback.get(
+                    "network_access_enabled",
+                    False,
+                )
+                is True
+            )
+        except Exception:
+            return False
+
+    def _start_mobile_tls_listener(self, bind_host):
+
+        try:
+            certificate = MobileTlsCertificate(
+                secure_settings=secure_settings_store
+            )
+            cert_path, key_path = certificate.materialize()
+        except Exception:
+            # A certificate problem must never take the whole app down
+            # - the plain-HTTP mobile API keeps working either way,
+            # same fail-open-to-the-existing-behaviour principle as
+            # _bind_host() failing closed to localhost-only above.
+            return
+
+        thread = threading.Thread(
+            target=lambda: self.app.run(
+                host=bind_host,
+                port=self.MOBILE_TLS_PORT,
+                debug=False,
+                use_reloader=False,
+                threaded=True,
+                ssl_context=(str(cert_path), str(key_path)),
+            ),
+            name="orion-mobile-tls",
+            daemon=True,
+        )
+        thread.start()
+
     def start(self):
 
         bind_host = self._bind_host()
         self.network_access_active = (
             bind_host == self.ALL_INTERFACES
         )
+
+        if self._mobile_api_enabled():
+            self._start_mobile_tls_listener(bind_host)
 
         self.app.run(
             host=bind_host,
