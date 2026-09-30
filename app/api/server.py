@@ -101,6 +101,18 @@ class OrionAPIServer:
         if request.path.startswith("/api/mobile/"):
             return None
 
+        # The one deliberate, narrow exception to the lockdown above:
+        # a "Pair" press on this PC opens a short-lived, single-purpose
+        # link (see TelevisionManager.access_token()) so someone without
+        # the mobile app can still finish code-based TV pairing from a
+        # second device. The path itself is reachable from the LAN: the
+        # actual secret is the token the route handlers check, the same
+        # way a password-reset link's path is public but its token
+        # isn't. Without a valid token, /pair shows nothing but an
+        # "expired" state - no television name, no pairing action.
+        if request.path == "/pair" or request.path.startswith("/pair/"):
+            return None
+
         if request.remote_addr in {"127.0.0.1", "::1"}:
             return None
 

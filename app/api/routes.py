@@ -1632,6 +1632,15 @@ def _render_setup_page(
                 result_status == "pairing_code"
                 or television_manager.pairing_pending()
             ),
+            television_pairing_requires_code=(
+                television_manager.pairing_requires_code()
+            ),
+            television_pairing_access_token=(
+                television_manager.access_token()
+            ),
+            television_pairing_access_seconds_remaining=(
+                television_manager.access_token_seconds_remaining()
+            ),
             spatial_audio_setup=spatial_audio_controller.status(),
             spatial_audio_tools_folders=(
                 spatial_audio_controller.tools.folder_paths()
@@ -2334,6 +2343,50 @@ def television_pair_code_route():
             setup_message=message,
         )
     )
+
+
+@home.get("/pair")
+def television_pair_link_route():
+
+    if television_manager.verify_access_token(request.args.get("token", "")):
+        return render_template(
+            "tv_pair.html",
+            state="entry",
+            tv_name=television_manager.pairing_tv_name(),
+            token=request.args.get("token", ""),
+            expires_in=television_manager.access_token_seconds_remaining(),
+        )
+
+    return render_template("tv_pair.html", state="expired")
+
+
+@home.post("/pair/code")
+def television_pair_link_code_route():
+
+    token = request.form.get("token", "")
+
+    if not television_manager.verify_access_token(token):
+        return render_template("tv_pair.html", state="expired")
+
+    tv_name = television_manager.pairing_tv_name()
+
+    try:
+        television_manager.finish_pairing(
+            request.form.get("code", "")
+        )
+        return render_template(
+            "tv_pair.html",
+            state="success",
+            tv_name=tv_name,
+        )
+    except (TelevisionPairingError, SecureSettingsError) as error:
+        television_manager.cancel_pairing()
+        return render_template(
+            "tv_pair.html",
+            state="rejected",
+            tv_name=tv_name,
+            error_message=str(error),
+        )
 
 
 @home.post("/settings/profile/export")

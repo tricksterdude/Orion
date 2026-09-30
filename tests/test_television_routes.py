@@ -58,12 +58,15 @@ finally:
 
 class FakeCodePairingTelevisionManager:
 
+    TOKEN = "test-access-token-123"
+
     def __init__(self):
         self.start_pairing_calls = 0
         self.finish_pairing_calls = []
         self.cancel_pairing_calls = 0
         self.fail_finish = False
         self.pending = False
+        self.token_active = False
 
     def pairing_requires_code(self):
         return True
@@ -71,11 +74,13 @@ class FakeCodePairingTelevisionManager:
     def start_pairing(self):
         self.start_pairing_calls += 1
         self.pending = True
+        self.token_active = True
         return "Living Room TV", "aa:bb:cc:dd:ee:ff"
 
     def finish_pairing(self, code):
         self.finish_pairing_calls.append(code)
         self.pending = False
+        self.token_active = False
         if self.fail_finish:
             from app.televisions.base import TelevisionPairingError
 
@@ -85,6 +90,7 @@ class FakeCodePairingTelevisionManager:
     def cancel_pairing(self):
         self.cancel_pairing_calls += 1
         self.pending = False
+        self.token_active = False
 
     def pairing_pending(self):
         return self.pending
@@ -92,12 +98,26 @@ class FakeCodePairingTelevisionManager:
     def paired(self):
         return False
 
+    def pairing_tv_name(self):
+        return "Living Room TV" if self.pending else None
+
+    def access_token(self):
+        return self.TOKEN if self.token_active else None
+
+    def access_token_seconds_remaining(self):
+        return 300 if self.token_active else 0
+
+    def verify_access_token(self, token):
+        return bool(self.token_active) and token == self.TOKEN
+
 
 original = routes.television_manager
+original_local_network_address = routes.local_network_address
 fake_code = FakeCodePairingTelevisionManager()
 
 try:
     routes.television_manager = fake_code
+    routes.local_network_address = lambda: "192.168.1.85"
     client = OrionAPIServer().app.test_client()
 
     started = client.post(
@@ -145,7 +165,8 @@ try:
 
     fresh_page = client.get("/setup")
     assert fresh_page.status_code == 200
-    assert "television-pairing-code" in fresh_page.get_data(as_text=True)
+    fresh_page_text = fresh_page.get_data(as_text=True)
+    assert "television-pairing-code" in fresh_page_text
 
     print(
         "✓ A plain reload of Setup (no setup_status in the URL) still "
@@ -154,6 +175,17 @@ try:
         "it, so a link to this page opened later, or from a different "
         "device (e.g. a phone, while the television itself covers the "
         "screen this window is on), lands on the right box"
+    )
+
+    assert (
+        f"/pair?token={FakeCodePairingTelevisionManager.TOKEN}"
+        in fresh_page_text
+    )
+
+    print(
+        "✓ Setup's own page shows the real, live pairing link (with its "
+        "actual token) once a code-requiring pairing attempt is pending, "
+        "not a placeholder address"
     )
 
     fake_code.cancel_pairing_calls = 0
@@ -178,6 +210,98 @@ try:
 
 finally:
     routes.television_manager = original
+    routes.local_network_address = original_local_network_address
+
+
+print("=" * 60)
+print("MINIMAL /pair PAGE TEST")
+print("=" * 60)
+print()
+
+original = routes.television_manager
+fake_pair = FakeCodePairingTelevisionManager()
+
+try:
+    routes.television_manager = fake_pair
+    client = OrionAPIServer().app.test_client()
+
+    no_token = client.get("/pair")
+    assert no_token.status_code == 200
+    no_token_text = no_token.get_data(as_text=True)
+    assert "This link has expired" in no_token_text
+    assert "Living Room TV" not in no_token_text
+
+    print(
+        "✓ Opening /pair with no token (or before any pairing has ever "
+        "started) shows only the expired state - no television name or "
+        "pairing form"
+    )
+
+    wrong_token = client.get("/pair?token=not-the-real-token")
+    assert wrong_token.status_code == 200
+    assert "This link has expired" in wrong_token.get_data(as_text=True)
+
+    print("✓ A wrong token also gets only the expired state")
+
+    fake_pair.start_pairing()
+    real_page = client.get(f"/pair?token={fake_pair.TOKEN}")
+    assert real_page.status_code == 200
+    real_page_text = real_page.get_data(as_text=True)
+    assert "Living Room TV" in real_page_text
+    assert 'name="code"' in real_page_text
+    assert fake_pair.TOKEN in real_page_text
+
+    print(
+        "✓ A valid, live token shows the real code-entry page with the "
+        "television's name"
+    )
+
+    denied_submit = client.post(
+        "/pair/code",
+        data={"token": "wrong", "code": "7CB34E"},
+    )
+    assert denied_submit.status_code == 200
+    assert "This link has expired" in denied_submit.get_data(as_text=True)
+    assert fake_pair.finish_pairing_calls == []
+
+    print("✓ Submitting a code with a wrong token never reaches pairing at all")
+
+    success = client.post(
+        "/pair/code",
+        data={"token": fake_pair.TOKEN, "code": "7CB34E"},
+    )
+    assert success.status_code == 200
+    success_text = success.get_data(as_text=True)
+    assert "Living Room TV paired" in success_text
+    assert fake_pair.finish_pairing_calls == ["7CB34E"]
+
+    print("✓ A correct code on the minimal page pairs the television and shows success")
+
+    fake_pair.start_pairing()
+    fake_pair.fail_finish = True
+    rejected = client.post(
+        "/pair/code",
+        data={"token": fake_pair.TOKEN, "code": "000000"},
+    )
+    assert rejected.status_code == 200
+    rejected_text = rejected.get_data(as_text=True)
+    assert "wasn't accepted" in rejected_text
+    assert "press \"Pair read-only monitor\" again" in rejected_text
+    assert fake_pair.cancel_pairing_calls == 1
+
+    stale_retry = client.get(f"/pair?token={fake_pair.TOKEN}")
+    assert "This link has expired" in stale_retry.get_data(as_text=True)
+
+    print(
+        "✓ A wrong code on the minimal page ends that link outright - it "
+        "cannot be reused to keep guessing, matching how a rejected code "
+        "already cancels the whole attempt on Setup's own page"
+    )
+finally:
+    routes.television_manager = original
+
+print()
+print("✓ Minimal /pair page test passed")
 
 print()
 print("✓ Read-only television route test passed")

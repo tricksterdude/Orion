@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Pair television · StreamGaffer</title>
+
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/design-tokens.css') }}"
+    >
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            min-height: 100vh;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background:
+                radial-gradient(
+                    circle at top right,
+                    rgba(56, 207, 255, 0.1),
+                    transparent 32rem
+                ),
+                var(--background);
+            color: var(--text);
+            font-family: Inter, Segoe UI, Arial, sans-serif;
+            padding: 20px;
+        }
+
+        button, input { font: inherit; }
+
+        .panel {
+            width: min(380px, 100%);
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 28px;
+            text-align: center;
+        }
+
+        h1 {
+            margin: 0 0 8px;
+            font-size: 20px;
+            line-height: 1.3;
+        }
+
+        p.muted {
+            color: var(--muted);
+            margin: 0 0 22px;
+            line-height: 1.5;
+            font-size: 14px;
+        }
+
+        .icon {
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 18px;
+        }
+
+        .icon-success {
+            background: rgba(81, 239, 188, 0.12);
+            border: 1px solid rgba(81, 239, 188, 0.4);
+            color: var(--green);
+        }
+
+        .icon-muted {
+            background: rgba(155, 185, 229, 0.1);
+            border: 1px solid var(--border);
+            color: var(--muted);
+        }
+
+        #code {
+            width: 100%;
+            background: var(--background);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px 16px;
+            color: var(--text);
+            font-family: Consolas, "Courier New", monospace;
+            font-size: 22px;
+            letter-spacing: 0.28em;
+            text-align: center;
+            text-transform: uppercase;
+        }
+
+        #code:focus {
+            outline: none;
+            border-color: var(--cyan);
+        }
+
+        .error {
+            margin-top: 14px;
+            text-align: left;
+            background: rgba(255, 112, 133, 0.1);
+            border: 1px solid rgba(255, 112, 133, 0.35);
+            border-radius: 10px;
+            padding: 10px 12px;
+            color: #ffb3bf;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        button.pair {
+            font: inherit;
+            cursor: pointer;
+            border: none;
+            border-radius: 999px;
+            background: var(--cyan);
+            color: #04101c;
+            padding: 13px 20px;
+            font-size: 15px;
+            font-weight: 700;
+            width: 100%;
+            margin-top: 16px;
+        }
+
+        button.pair:hover { filter: brightness(1.08); }
+
+        .brand {
+            color: var(--cyan);
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            margin-bottom: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="panel">
+        <p class="brand">StreamGaffer</p>
+
+        {% if state == 'entry' %}
+            <h1>Pair {{ tv_name or 'the television' }}</h1>
+            <p class="muted">Look at the television - it's showing a 6-character code. Type it in below.</p>
+            <form method="post" action="{{ url_for('home.television_pair_link_code_route') }}">
+                <input type="hidden" name="token" value="{{ token }}">
+                <input
+                    id="code"
+                    name="code"
+                    type="text"
+                    inputmode="text"
+                    autocomplete="off"
+                    autocapitalize="characters"
+                    maxlength="6"
+                    placeholder="7CB34E"
+                    autofocus
+                    aria-label="Code shown on the television"
+                >
+                <button class="pair" type="submit">Pair</button>
+            </form>
+            <p class="muted" id="link-countdown" data-seconds-remaining="{{ expires_in }}" style="margin: 14px 0 0;">
+                This link is active for a few more minutes.
+            </p>
+
+        {% elif state == 'success' %}
+            <div class="icon icon-success">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M5 12.5L9.5 17L19 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <h1>{{ tv_name or 'The television' }} paired</h1>
+            <p class="muted" style="margin-bottom: 0;">StreamGaffer can now check what's showing on this television. You can close this page.</p>
+
+        {% elif state == 'rejected' %}
+            <div class="icon icon-muted">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16.2" r="1.1" fill="currentColor"/></svg>
+            </div>
+            <h1>That code wasn't accepted</h1>
+            <p class="muted" style="margin-bottom: 0;">This link has now ended. Go back to the computer and press "Pair read-only monitor" again to get a new code and link.</p>
+
+        {% else %}
+            <div class="icon icon-muted">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12.5L15.5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <h1>This link has expired</h1>
+            <p class="muted" style="margin-bottom: 0;">Go back to the computer and press "Pair read-only monitor" again to open a new 5-minute link.</p>
+        {% endif %}
+    </div>
+
+    <script>
+        (() => {
+            const el = document.getElementById("link-countdown");
+            if (!el) return;
+            let secondsRemaining = parseInt(el.dataset.secondsRemaining || "0", 10);
+            const render = () => {
+                if (secondsRemaining <= 0) {
+                    el.textContent = "This link is about to expire.";
+                    return;
+                }
+                const minutes = Math.floor(secondsRemaining / 60);
+                const seconds = secondsRemaining % 60;
+                el.textContent =
+                    "This link is active for " + minutes + ":" +
+                    String(seconds).padStart(2, "0") + " more.";
+            };
+            render();
+            const timer = setInterval(() => {
+                secondsRemaining -= 1;
+                render();
+                if (secondsRemaining <= 0) clearInterval(timer);
+            }, 1000);
+        })();
+    </script>
+</body>
+</html>

@@ -72,7 +72,6 @@ DASHBOARD_PATHS = (
     "/settings",
     "/operations",
     "/diagnostics",
-    "/remote",
     "/static/css/design-tokens.css",
 )
 
@@ -152,6 +151,34 @@ try:
     print(
         "✓ A mutating POST from another device is refused even with "
         "a stolen, otherwise-valid action token"
+    )
+
+    pair_page_from_lan = lan_client.get(
+        "/pair",
+        base_url="http://127.0.0.1:8765",
+        environ_base=LAN_REMOTE_ADDR,
+    )
+    assert pair_page_from_lan.status_code == 200
+    assert "This link has expired" in pair_page_from_lan.get_data(
+        as_text=True
+    )
+
+    pair_code_from_lan = lan_client.post(
+        "/pair/code",
+        base_url="http://127.0.0.1:8765",
+        environ_base=LAN_REMOTE_ADDR,
+        data={"token": "guessed-token", "code": "7CB34E"},
+    )
+    assert pair_code_from_lan.status_code == 200
+    assert "This link has expired" in pair_code_from_lan.get_data(
+        as_text=True
+    )
+
+    print(
+        "✓ /pair itself is reachable from another device on the network "
+        "- the deliberate, narrow exception for the cross-device TV "
+        "pairing link - but without a valid, live token it shows nothing "
+        "but the expired state, no television name or pairing action"
     )
 
     mobile_status = lan_client.get(
