@@ -276,10 +276,6 @@ runtime_instance_id = (
     secrets.token_urlsafe(32)
 )
 
-remote_control_token = (
-    secrets.token_urlsafe(32)
-)
-
 
 def _require_loopback_request():
 
@@ -1636,6 +1632,15 @@ def _render_setup_page(
                 result_status == "pairing_code"
                 or television_manager.pairing_pending()
             ),
+            television_pairing_requires_code=(
+                television_manager.pairing_requires_code()
+            ),
+            television_pairing_access_token=(
+                television_manager.access_token()
+            ),
+            television_pairing_access_seconds_remaining=(
+                television_manager.access_token_seconds_remaining()
+            ),
             spatial_audio_setup=spatial_audio_controller.status(),
             spatial_audio_tools_folders=(
                 spatial_audio_controller.tools.folder_paths()
@@ -2338,6 +2343,50 @@ def television_pair_code_route():
             setup_message=message,
         )
     )
+
+
+@home.get("/pair")
+def television_pair_link_route():
+
+    if television_manager.verify_access_token(request.args.get("token", "")):
+        return render_template(
+            "tv_pair.html",
+            state="entry",
+            tv_name=television_manager.pairing_tv_name(),
+            token=request.args.get("token", ""),
+            expires_in=television_manager.access_token_seconds_remaining(),
+        )
+
+    return render_template("tv_pair.html", state="expired")
+
+
+@home.post("/pair/code")
+def television_pair_link_code_route():
+
+    token = request.form.get("token", "")
+
+    if not television_manager.verify_access_token(token):
+        return render_template("tv_pair.html", state="expired")
+
+    tv_name = television_manager.pairing_tv_name()
+
+    try:
+        television_manager.finish_pairing(
+            request.form.get("code", "")
+        )
+        return render_template(
+            "tv_pair.html",
+            state="success",
+            tv_name=tv_name,
+        )
+    except (TelevisionPairingError, SecureSettingsError) as error:
+        television_manager.cancel_pairing()
+        return render_template(
+            "tv_pair.html",
+            state="rejected",
+            tv_name=tv_name,
+            error_message=str(error),
+        )
 
 
 @home.post("/settings/profile/export")
@@ -4613,147 +4662,6 @@ def mobile_api_receiver_control_route():
             "capabilities": status.capabilities.as_dict(),
         }
     )
-    response.headers["Cache-Control"] = "no-store, max-age=0"
-    return response
-
-
-# The free, in-dashboard equivalent of the mobile companion app's
-# now-playing/volume/track-switch screen, for people who don't want to
-# install a separate phone app. Reuses the exact same underlying calls
-# the mobile routes above use (_confirmed_status_payload(),
-# _receiver_status_payload(), _players_catalog_with_track_switch_ids(),
-# _player_tracks_payload(), _dispatch_track_switch()) - only the access
-# gate differs. GET routes here are open like every other desktop
-# dashboard page (players/status, dashboard/status); mutating POST
-# routes are gated by this page's own action token, the same pattern
-# service_control_token/settings_management_token already use
-# elsewhere, kept separate from the mobile app's own bearer token.
-def _require_remote_control_token():
-
-    payload = request.get_json(silent=True) or {}
-
-    if not hmac.compare_digest(
-        str(payload.get("token") or ""),
-        remote_control_token,
-    ):
-        abort(403)
-
-
-def _remote_status_payload():
-
-    return {
-        "confirmed": _confirmed_status_payload(),
-        "receiver": _receiver_status_payload(),
-        "players": _players_catalog_with_track_switch_ids(),
-    }
-
-
-@home.get("/remote")
-def remote_route():
-
-    return render_template(
-        "remote.html",
-        remote_control_token=remote_control_token,
-        **_remote_status_payload(),
-    )
-
-
-@home.get("/remote/status")
-def remote_status_route():
-
-    response = jsonify(_remote_status_payload())
-    response.headers["Cache-Control"] = "no-store, max-age=0"
-    return response
-
-
-@home.get("/remote/players/<player_id>/tracks")
-def remote_player_tracks_route(player_id):
-
-    status_code, payload = _player_tracks_payload(player_id)
-    response = jsonify(payload)
-    response.status_code = status_code
-    response.headers["Cache-Control"] = "no-store, max-age=0"
-    return response
-
-
-@home.post("/remote/players/<player_id>/audio-track")
-def remote_player_audio_track_route(player_id):
-
-    _require_remote_control_token()
-
-    return _dispatch_track_switch(player_id, "set_audio_track")
-
-
-@home.post("/remote/players/<player_id>/subtitle-track")
-def remote_player_subtitle_track_route(player_id):
-
-    _require_remote_control_token()
-
-    return _dispatch_track_switch(player_id, "set_subtitle_track")
-
-
-@home.post("/remote/receiver/volume")
-def remote_receiver_volume_route():
-
-    _require_remote_control_token()
-
-    payload = request.get_json(silent=True) or {}
-
-    try:
-        adapter = receiver_manager.configured()
-    except ReceiverConfigurationError:
-        adapter = None
-
-    if adapter is None:
-        response = jsonify(
-            {"error": "No receiver is configured in Setup."}
-        )
-        response.status_code = 400
-        response.headers["Cache-Control"] = "no-store, max-age=0"
-        return response
-
-    try:
-        adapter.set_volume(payload.get("value"))
-    except (ReceiverControlError, ReceiverUnavailableError) as error:
-        response = jsonify({"error": str(error)})
-        response.status_code = 400
-        response.headers["Cache-Control"] = "no-store, max-age=0"
-        return response
-
-    response = jsonify(_receiver_status_payload())
-    response.headers["Cache-Control"] = "no-store, max-age=0"
-    return response
-
-
-@home.post("/remote/receiver/mute")
-def remote_receiver_mute_route():
-
-    _require_remote_control_token()
-
-    payload = request.get_json(silent=True) or {}
-
-    try:
-        adapter = receiver_manager.configured()
-    except ReceiverConfigurationError:
-        adapter = None
-
-    if adapter is None:
-        response = jsonify(
-            {"error": "No receiver is configured in Setup."}
-        )
-        response.status_code = 400
-        response.headers["Cache-Control"] = "no-store, max-age=0"
-        return response
-
-    try:
-        adapter.set_muted(bool(payload.get("value")))
-    except (ReceiverControlError, ReceiverUnavailableError) as error:
-        response = jsonify({"error": str(error)})
-        response.status_code = 400
-        response.headers["Cache-Control"] = "no-store, max-age=0"
-        return response
-
-    response = jsonify(_receiver_status_payload())
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 

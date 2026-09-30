@@ -253,6 +253,21 @@
             font-size: 1em;
         }
 
+        .address-box {
+            margin: 4px 0 10px;
+            padding: 10px 14px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+        }
+
+        .address-box code {
+            color: var(--cyan);
+            font-family: Consolas, "Courier New", monospace;
+            font-size: 0.95em;
+            overflow-wrap: anywhere;
+        }
+
         .panel-body { padding: 28px 30px 32px; }
 
         .grid {
@@ -433,6 +448,10 @@
             flex-wrap: wrap;
             gap: 14px;
             margin-top: 34px;
+        }
+
+        .actions-center {
+            justify-content: center;
         }
 
         .button {
@@ -1066,7 +1085,33 @@
                                 storage. StreamGaffer can only ask for status; it
                                 cannot change power, inputs or picture settings.
                             </p>
-                            <div class="actions">
+                            <p class="hint">
+                                LG: approve on the TV screen. Android TV: a
+                                pairing code will appear on the TV screen,
+                                then enter it below.
+                            </p>
+                            {% if television_pairing_requires_code %}
+                                <p class="hint">
+                                    Pairing a television that shows a code to
+                                    type in can be awkward, since the code is
+                                    on the TV screen and this page is
+                                    normally on the same screen.
+                                    {% if profile.media.playback.network_access_enabled and local_network_address %}
+                                        Press Pair below to start - a link
+                                        will appear here for 5 minutes so you
+                                        can finish from a phone or tablet
+                                        instead, no app needed.
+                                    {% else %}
+                                        Turn on <strong>Network access</strong>
+                                        near the top of this page, restart
+                                        StreamGaffer, then open Setup from a
+                                        phone or tablet on the same network so
+                                        you can watch the TV and type the code
+                                        at the same time.
+                                    {% endif %}
+                                </p>
+                            {% endif %}
+                            <div class="actions actions-center">
                                 <button
                                     class="secondary"
                                     type="submit"
@@ -1080,32 +1125,6 @@
                                         Pair read-only monitor
                                     {% endif %}
                                 </button>
-                                <span class="hint">
-                                    LG: approve on the TV screen. Android TV: a code will
-                                    appear below to enter.
-                                </span>
-                                <p class="hint field-full">
-                                    Pairing a television that shows a code to
-                                    type in can be awkward alone, since the
-                                    code is on the TV screen and this page is
-                                    normally on the same one.
-                                    {% if profile.media.playback.network_access_enabled and local_network_address %}
-                                        On a phone or tablet on the same home
-                                        network, open its browser and go to
-                                        <code>http://{{ local_network_address }}:8765/setup</code>
-                                        so you can watch the TV and type the
-                                        code from there instead - no app
-                                        needed, this same page just also
-                                        works from another device.
-                                    {% else %}
-                                        Turn on <strong>Network access</strong>
-                                        near the top of this page, restart
-                                        StreamGaffer, then open Setup from a
-                                        phone or tablet on the same network so
-                                        you can watch the TV and type the code
-                                        at the same time.
-                                    {% endif %}
-                                </p>
                             </div>
                             {% if television_pairing_code_pending %}
                                 <div class="grid">
@@ -1140,6 +1159,24 @@
                                         you can read it off the screen.
                                     </span>
                                 </div>
+                                {% if television_pairing_access_token and local_network_address %}
+                                    <p class="hint" style="margin-top: 16px;">
+                                        Or, on a phone or tablet on the same
+                                        home network, open its browser and go
+                                        to the address below to finish from
+                                        there instead:
+                                    </p>
+                                    <p class="address-box">
+                                        <code>http://{{ local_network_address }}:8765/pair?token={{ television_pairing_access_token }}</code>
+                                    </p>
+                                    <p
+                                        class="hint"
+                                        id="pairing-link-countdown"
+                                        data-seconds-remaining="{{ television_pairing_access_seconds_remaining }}"
+                                    >
+                                        That link stays active for a few more minutes.
+                                    </p>
+                                {% endif %}
                             {% endif %}
                         </details>
                     </div>
@@ -2472,6 +2509,44 @@
         );
 
         window.setTimeout(restoreOpenSections, 0);
+
+        // Purely informational countdown for the cross-device pairing
+        // link's address box - the real expiry is enforced server-side
+        // (TelevisionManager.access_token()), this just tells someone
+        // reading this same PC's screen roughly how long they have
+        // before that link stops working.
+        const pairingCountdown = document.getElementById(
+            "pairing-link-countdown"
+        );
+        if (pairingCountdown) {
+            let secondsRemaining = parseInt(
+                pairingCountdown.dataset.secondsRemaining || "0",
+                10
+            );
+            const renderPairingCountdown = () => {
+                if (secondsRemaining <= 0) {
+                    pairingCountdown.textContent =
+                        "That link has expired - press Pair again for a new one.";
+                    return;
+                }
+                const minutes = Math.floor(secondsRemaining / 60);
+                const seconds = secondsRemaining % 60;
+                pairingCountdown.textContent =
+                    "That link stays active for " +
+                    minutes +
+                    ":" +
+                    String(seconds).padStart(2, "0") +
+                    " more.";
+            };
+            renderPairingCountdown();
+            const pairingCountdownTimer = setInterval(() => {
+                secondsRemaining -= 1;
+                renderPairingCountdown();
+                if (secondsRemaining <= 0) {
+                    clearInterval(pairingCountdownTimer);
+                }
+            }, 1000);
+        }
     </script>
     <script>
         {% if profile %}

@@ -611,11 +611,6 @@
                 <span id="diagnostics-control-status" class="control-status"><span class="dot"></span>{% if diagnostics_status is defined %}{{ diagnostics_healthy_count }}/{{ diagnostics_total_checks }} checks healthy{% else %}Checking…{% endif %}</span>
             </a>
 
-            <a class="control-button state-green" href="{{ url_for('home.remote_route') }}">
-                <span class="control-title">Remote Control</span>
-                <span class="control-status"><span class="dot"></span>Now playing, volume and tracks - no phone needed</span>
-            </a>
-
         </nav>
 
         <div class="player-actions history-actions state-green" aria-label="Playback History">

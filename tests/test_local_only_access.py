@@ -72,7 +72,6 @@ DASHBOARD_PATHS = (
     "/settings",
     "/operations",
     "/diagnostics",
-    "/remote",
     "/static/css/design-tokens.css",
 )
 
@@ -102,6 +101,13 @@ def _snapshot_with_network_access_and_mobile_api_on():
 routes.setup_profile_manager.snapshot = (
     _snapshot_with_network_access_and_mobile_api_on
 )
+
+original_completed = routes.setup_profile_manager.completed
+# Without this, home_route() falls through to its own "setup not
+# finished yet" redirect whenever the real on-disk profile hasn't been
+# marked complete - true by default on a clean checkout (e.g. CI),
+# which has nothing to do with the access check this file tests.
+routes.setup_profile_manager.completed = lambda: True
 
 try:
 
@@ -152,6 +158,34 @@ try:
     print(
         "✓ A mutating POST from another device is refused even with "
         "a stolen, otherwise-valid action token"
+    )
+
+    pair_page_from_lan = lan_client.get(
+        "/pair",
+        base_url="http://127.0.0.1:8765",
+        environ_base=LAN_REMOTE_ADDR,
+    )
+    assert pair_page_from_lan.status_code == 200
+    assert "This link has expired" in pair_page_from_lan.get_data(
+        as_text=True
+    )
+
+    pair_code_from_lan = lan_client.post(
+        "/pair/code",
+        base_url="http://127.0.0.1:8765",
+        environ_base=LAN_REMOTE_ADDR,
+        data={"token": "guessed-token", "code": "7CB34E"},
+    )
+    assert pair_code_from_lan.status_code == 200
+    assert "This link has expired" in pair_code_from_lan.get_data(
+        as_text=True
+    )
+
+    print(
+        "✓ /pair itself is reachable from another device on the network "
+        "- the deliberate, narrow exception for the cross-device TV "
+        "pairing link - but without a valid, live token it shows nothing "
+        "but the expired state, no television name or pairing action"
     )
 
     mobile_status = lan_client.get(
@@ -230,6 +264,7 @@ finally:
 
     routes.secure_settings_store = original_store
     routes.setup_profile_manager.snapshot = original_snapshot
+    routes.setup_profile_manager.completed = original_completed
 
 print()
 print("✓ Local-only dashboard access test passed")

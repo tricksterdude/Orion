@@ -1,3 +1,7 @@
+import hmac
+import secrets
+import time
+
 from app.local_configuration import local_configuration
 from app.secure_settings import SecureSettingsStore
 from app.televisions.android_tv import AndroidTVTelevision
@@ -14,6 +18,12 @@ from app.televisions.vizio import VizioSmartCastTelevision
 
 
 class TelevisionManager:
+
+    # How long a "Pair" press keeps a code-entry link usable from another
+    # device. Deliberately short - this is a scoped exception to the
+    # LAN-lockdown fix (see app/api/server.py's
+    # _reject_non_mobile_remote_access), not a standing opening.
+    PAIRING_ACCESS_WINDOW_SECONDS = 300
 
     ADAPTERS = {
         LGWebOSTelevision.adapter_id: LGWebOSTelevision,
@@ -36,6 +46,9 @@ class TelevisionManager:
         )
         self.adapter_factories = adapter_factories or self.ADAPTERS
         self._pairing_adapter = None
+        self._pairing_tv_name = None
+        self._pairing_access_token = None
+        self._pairing_access_expires_at = None
 
     @classmethod
     def options(cls):
@@ -115,6 +128,11 @@ class TelevisionManager:
             )
         name, mac = adapter.start_pairing()
         self._pairing_adapter = adapter
+        self._pairing_tv_name = name
+        self._pairing_access_token = secrets.token_urlsafe(24)
+        self._pairing_access_expires_at = (
+            time.monotonic() + self.PAIRING_ACCESS_WINDOW_SECONDS
+        )
         return name, mac
 
     def finish_pairing(self, code):
@@ -124,6 +142,8 @@ class TelevisionManager:
             )
         adapter = self._pairing_adapter
         self._pairing_adapter = None
+        self._pairing_access_token = None
+        self._pairing_access_expires_at = None
         credentials = adapter.finish_pairing(code)
         self.secure_settings.set(adapter.SECURE_SETTINGS_KEY, credentials)
         return True
@@ -132,6 +152,39 @@ class TelevisionManager:
         if self._pairing_adapter is not None:
             self._pairing_adapter.cancel_pairing()
             self._pairing_adapter = None
+        self._pairing_access_token = None
+        self._pairing_access_expires_at = None
+
+    def pairing_tv_name(self):
+        return self._pairing_tv_name if self.pairing_pending() else None
+
+    def access_token(self):
+        # Live state derived the same way pairing_pending() is - so a
+        # request reaching this from a second device always sees exactly
+        # the window the "Pair" press on the first device opened, never
+        # a stale one.
+        if self._pairing_adapter is None:
+            return None
+        if self._pairing_access_expires_at is None:
+            return None
+        if time.monotonic() >= self._pairing_access_expires_at:
+            return None
+        return self._pairing_access_token
+
+    def access_token_seconds_remaining(self):
+        if self.access_token() is None:
+            return 0
+        return max(
+            0,
+            int(self._pairing_access_expires_at - time.monotonic()),
+        )
+
+    def verify_access_token(self, token):
+        current = self.access_token()
+        return bool(current) and hmac.compare_digest(
+            current,
+            str(token or ""),
+        )
 
     def observe(self):
         try:
