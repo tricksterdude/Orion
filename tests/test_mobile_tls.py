@@ -150,7 +150,12 @@ def _tls_request(port, path, token=None):
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
 
-    headers = f"Host: 127.0.0.1\r\nConnection: close\r\n"
+    # A real phone's HTTP client always sends the port it actually
+    # connected to, unlike Flask's own test client (which sends a
+    # port-less Host and would miss a Host-header bug entirely - this
+    # is deliberately NOT port-less, since a port-less Host header here
+    # previously hid a real bug where the TLS port was rejected).
+    headers = f"Host: 127.0.0.1:{port}\r\nConnection: close\r\n"
     if token:
         headers += f"Authorization: Bearer {token}\r\n"
 

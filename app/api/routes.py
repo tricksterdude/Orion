@@ -2408,27 +2408,15 @@ def television_pair_link_code_route():
             request.form.get("code", "")
         )
 
-        mobile_context = {}
-        if _mobile_connect_pending():
-            # Whoever just used this page has, by definition, no
-            # mobile app connected yet - a natural moment to mention
-            # it exists, without making it look required or blocking
-            # the "you're done" message it sits below.
-            address = local_network_address()
-            mobile_token = _ensure_mobile_api_token()
-            mobile_context = {
-                "mobile_local_network_address": address,
-                "mobile_api_token": mobile_token,
-                "mobile_qr_data_uri": _mobile_api_pairing_qr(
-                    address, mobile_token
-                ),
-            }
-
+        # This page's own secret is a short-lived, single-purpose TV
+        # pairing token - it must never also hand over the mobile app's
+        # own bearer token, a separate and longer-lived credential, to
+        # whoever happens to hold the /pair link (flagged in a security
+        # review; see docs/mobile-tls.md).
         return render_template(
             "tv_pair.html",
             state="success",
             tv_name=tv_name,
-            **mobile_context,
         )
     except (TelevisionPairingError, SecureSettingsError) as error:
         television_manager.cancel_pairing()

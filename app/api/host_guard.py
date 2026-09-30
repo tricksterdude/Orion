@@ -137,10 +137,17 @@ def host_header_allowed(
 ):
     """True when a Host header names this PC on StreamGaffer's port.
 
+    ``port`` is either a single port number or an iterable of the ones
+    StreamGaffer itself actually listens on (the plain dashboard port
+    and, when the mobile API is on, its separate TLS port - see
+    OrionAPIServer.MOBILE_TLS_PORT). A request that really arrived on
+    one of those ports is legitimate regardless of which one the Host
+    header names, since a rebinding attacker cannot choose it anyway.
+
     A missing port is tolerated: DNS rebinding depends only on the
     hostname the browser shows, and a port-less loopback Host (which
     Flask's own test client sends) cannot be produced by another site.
-    A port that is present must be StreamGaffer's own.
+    A port that is present must be one of StreamGaffer's own.
     """
 
     parsed = split_host_header(value)
@@ -150,7 +157,9 @@ def host_header_allowed(
 
     hostname, requested_port = parsed
 
-    if requested_port is not None and requested_port != port:
+    allowed_ports = {port} if isinstance(port, int) else set(port)
+
+    if requested_port is not None and requested_port not in allowed_ports:
         return False
 
     if hostname in LOOPBACK_HOSTNAMES:
