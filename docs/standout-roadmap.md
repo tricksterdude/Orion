@@ -67,7 +67,7 @@ that as independent proof of the final HDMI signal.
 
 ## 2. Expand TV control beyond LG
 
-The LG webOS integration is solid and well-tested on the LG C3. Natural next candidates are **Samsung (Tizen)**, **Sony (Android TV/Google TV)**, then generic **Android TV/Google TV**. Add one at a time and require real-world hours on each before treating it as proven.
+The LG webOS integration is solid and well-tested on the LG C3. **Sony (Android TV/Google TV)** and **Samsung (Tizen)** are also now real-hardware-verified: both were physically tested on 26 September 2026 (Sony Bravia, alongside the full 11-player retest; Samsung Tizen the week prior), not just code/unit-tested. Generic Android TV/Google TV beyond the tested Sony set remains the next untested candidate. Add one at a time and require real-world hours on each before treating it as proven.
 
 ## 2a. Receivers — current status
 
@@ -85,7 +85,7 @@ Community testing is about **hardware breadth**, not player breadth, so it does 
 
 **Phase 1 — narrow, quiet round:** recruit a handful of people with **LG TVs and Denon/Marantz receivers**. The goal is to learn whether StreamGaffer works across different models and firmware, not merely repeat Richard's test.
 
-**Phase 2 — broader public call:** begin once a second TV brand and Yamaha are verified. Recruit through communities such as r/htpc, r/selfhosted, r/Jellyfin, r/PleX, and r/Kodi, targeting hardware that remains unproven.
+**Phase 2 — broader public call:** begin once a second TV brand and Yamaha are verified. The TV-brand half of this is already satisfied twice over - Sony Bravia/Android TV and Samsung Tizen were both physically verified on real hardware on 26 September 2026 (see section 2). **Yamaha real-hardware verification is now the only remaining gate before Phase 2 can start.** Recruit through communities such as r/htpc, r/selfhosted, r/Jellyfin, r/PleX, and r/Kodi, targeting hardware that remains unproven.
 
 **Mechanics for both phases:**
 
