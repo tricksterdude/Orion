@@ -71,10 +71,14 @@ class OrionAPIServer:
 
     def _reject_unexpected_host(self):
 
-        # DNS-rebinding protection - see app/api/host_guard.py.
+        # DNS-rebinding protection - see app/api/host_guard.py. Both
+        # ports are StreamGaffer's own (the plain dashboard port and
+        # the mobile app's separate TLS port), and this same
+        # before_request hook runs for whichever one a request
+        # actually arrived on.
         if host_header_allowed(
             request.headers.get("Host"),
-            self.PORT,
+            {self.PORT, self.MOBILE_TLS_PORT},
             network_access=self.network_access_active,
         ):
             return None

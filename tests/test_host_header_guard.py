@@ -72,6 +72,40 @@ for forged in (
 
 print("✓ Only loopback names on StreamGaffer's own port are trusted")
 
+# --- Multiple real ports (the mobile app's separate TLS listener) ----
+
+TLS_PORT = OrionAPIServer.MOBILE_TLS_PORT
+assert TLS_PORT != PORT
+
+# A request that really arrived on the TLS port sends a Host header
+# naming that port - a live phone does this, unlike Flask's own
+# port-less test client, so this must be exercised with a real port
+# in the header or the bug it catches goes unnoticed (as it did until
+# a live pairing test on 30 September 2026 caught it).
+for trusted in (
+    f"127.0.0.1:{TLS_PORT}",
+    f"localhost:{TLS_PORT}",
+    f"[::1]:{TLS_PORT}",
+):
+    assert host_header_allowed(trusted, {PORT, TLS_PORT}), trusted
+
+assert not host_header_allowed(f"127.0.0.1:{TLS_PORT}", PORT), (
+    "a caller that only ever passes the plain port must still reject "
+    "the TLS port - this asserts the OLD, buggy single-port behaviour "
+    "to make sure the fix is really about accepting a SET of ports, "
+    "not silently accepting anything"
+)
+
+assert not host_header_allowed("127.0.0.1:9999", {PORT, TLS_PORT}), (
+    "a port that is neither of StreamGaffer's own two is still refused"
+)
+
+print(
+    "✓ A Host header naming the mobile app's separate TLS port is "
+    "trusted when the caller passes both real ports, and a header "
+    "naming a port StreamGaffer doesn't use never is"
+)
+
 lan_names = lambda: {"192.168.1.50", "cinema-pc", "cinema-pc.local"}
 
 # Network access off: this PC's LAN address is still refused, even if
