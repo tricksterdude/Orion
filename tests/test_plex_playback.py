@@ -366,5 +366,65 @@ print(
 
 second_provider.stop()
 
+# --- Multi-version library item: the session's Media array can list
+# every version, not just the one actually playing - Plex marks the
+# real one with "selected", same as it already does for streams. ---
+
+MULTI_VERSION_SESSION = {
+    "title": "A Movie",
+    "type": "movie",
+    "sessionKey": "9",
+    "Player": {"product": "Plex Web", "device": "Chrome"},
+    "Media": [
+        {
+            "width": 1920,
+            "height": 1080,
+            "videoResolution": "1080p",
+            "Part": [{"file": "/media/movies/a-movie-1080p.mkv"}],
+        },
+        {
+            "width": 3840,
+            "height": 2160,
+            "videoResolution": "4k",
+            "selected": "1",
+            "Part": [{"file": "/media/movies/a-movie-4k.mkv"}],
+        },
+    ],
+}
+
+multi_version_request = PlexPlaybackProvider._request_from_session(
+    MULTI_VERSION_SESSION
+)
+
+assert multi_version_request.resolution == "3840x2160"
+assert multi_version_request.filename == "/media/movies/a-movie-4k.mkv"
+
+print(
+    "✓ A merged multi-version item reports the version Plex marked "
+    "selected, not just whichever one happens to be listed first"
+)
+
+# The safe fallback when nothing is marked selected (e.g. an older
+# Plex Media Server that doesn't send the flag) is still the first
+# entry, matching the existing behaviour for a single-version item.
+UNMARKED_SESSION = {
+    **MULTI_VERSION_SESSION,
+    "Media": [
+        {**media, "selected": None}
+        for media in MULTI_VERSION_SESSION["Media"]
+    ],
+}
+
+unmarked_request = PlexPlaybackProvider._request_from_session(
+    UNMARKED_SESSION
+)
+
+assert unmarked_request.resolution == "1920x1080"
+
+print(
+    "✓ With nothing marked selected, the first Media entry is still "
+    "used as a safe fallback"
+)
+
 print()
 print("✓ Plex playback provider test passed")

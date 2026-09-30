@@ -150,9 +150,28 @@ class PlexPlaybackProvider(PlaybackProvider):
     @staticmethod
     def _first_media(session):
 
-        media = session.get("Media") or []
+        media_list = session.get("Media") or []
 
-        return media[0] if media else {}
+        if not media_list:
+            return {}
+
+        # A merged multi-version library item's session can list
+        # every version's Media entry, not just the one actually
+        # playing - Plex marks the real one with the same "selected"
+        # flag pattern Stream.selected already uses for tracks (see
+        # _first_stream). Falling back to the first entry only when
+        # nothing is marked selected, the same safe default used there.
+        selected = next(
+            (
+                media
+                for media in media_list
+                if str(media.get("selected", ""))
+                in ("1", "True", "true")
+            ),
+            None,
+        )
+
+        return selected if selected is not None else media_list[0]
 
     @staticmethod
     def _first_part(media):
