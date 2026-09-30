@@ -253,6 +253,21 @@
             font-size: 1em;
         }
 
+        .address-box {
+            margin: 4px 0 10px;
+            padding: 10px 14px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+        }
+
+        .address-box code {
+            color: var(--cyan);
+            font-family: Consolas, "Courier New", monospace;
+            font-size: 0.95em;
+            overflow-wrap: anywhere;
+        }
+
         .panel-body { padding: 28px 30px 32px; }
 
         .grid {
@@ -433,6 +448,10 @@
             flex-wrap: wrap;
             gap: 14px;
             margin-top: 34px;
+        }
+
+        .actions-center {
+            justify-content: center;
         }
 
         .button {
@@ -1066,7 +1085,7 @@
                                 storage. StreamGaffer can only ask for status; it
                                 cannot change power, inputs or picture settings.
                             </p>
-                            <div class="actions">
+                            <div class="actions actions-center">
                                 <button
                                     class="secondary"
                                     type="submit"
@@ -1092,11 +1111,11 @@
                                     {% if profile.media.playback.network_access_enabled and local_network_address %}
                                         On a phone or tablet on the same home
                                         network, open its browser and go to
-                                        <code>http://{{ local_network_address }}:8765/setup</code>
-                                        so you can watch the TV and type the
-                                        code from there instead - no app
-                                        needed, this same page just also
-                                        works from another device.
+                                        the address below so you can watch the
+                                        TV and type the code from there
+                                        instead - no app needed, this same
+                                        page just also works from another
+                                        device.
                                     {% else %}
                                         Turn on <strong>Network access</strong>
                                         near the top of this page, restart
@@ -1106,6 +1125,11 @@
                                         at the same time.
                                     {% endif %}
                                 </p>
+                                {% if profile.media.playback.network_access_enabled and local_network_address %}
+                                    <p class="address-box field-full">
+                                        <code>http://{{ local_network_address }}:8765/setup</code>
+                                    </p>
+                                {% endif %}
                             </div>
                             {% if television_pairing_code_pending %}
                                 <div class="grid">
