@@ -1472,57 +1472,6 @@
                                 </p>
                             {% endif %}
                         </details>
-                        {% if receiver_share_snippet %}
-                            <details class="advanced">
-                                <summary>
-                                    <span
-                                        class="toggle-arrow"
-                                        data-toggle-arrow
-                                        aria-hidden="true"
-                                    ></span>
-                                    Share these receiver settings with other testers
-                                </summary>
-                                <p class="hint field-full">
-                                    Copy this and paste it into the tester
-                                    spreadsheet, or send it to anyone with
-                                    the same receiver family - it never
-                                    includes this PC's address or your
-                                    input name, only the settings that
-                                    describe how well this receiver model
-                                    works with StreamGaffer.
-                                </p>
-                                <div class="field-full">
-                                    <textarea
-                                        id="receiver-share-export"
-                                        readonly
-                                    >{{ receiver_share_snippet }}</textarea>
-                                </div>
-                                <p class="hint field-full">
-                                    Pasted a shared receiver profile from
-                                    someone else with the same receiver
-                                    family? Paste it below and apply it -
-                                    your own address and input stay
-                                    unchanged.
-                                </p>
-                                <div class="field-full">
-                                    <textarea
-                                        id="receiver-share-import"
-                                        name="snippet"
-                                        placeholder="Paste a shared receiver profile here"
-                                    ></textarea>
-                                </div>
-                                <div class="actions">
-                                    <button
-                                        class="secondary"
-                                        type="submit"
-                                        formmethod="post"
-                                        formaction="{{ url_for('home.receiver_share_import_route') }}"
-                                    >
-                                        Apply shared settings
-                                    </button>
-                                </div>
-                            </details>
-                        {% endif %}
                         <details class="advanced">
                             <summary>
                                 <span
@@ -2351,56 +2300,6 @@
                         </div>
                         </details>
                         </div>
-                        <details class="advanced">
-                            <summary>
-                                <span
-                                    class="toggle-arrow"
-                                    data-toggle-arrow
-                                    aria-hidden="true"
-                                ></span>
-                                Share player settings with other testers
-                            </summary>
-                            <p class="hint field-full">
-                                MPC-HC, MPC-BE, PotPlayer and Emby each have
-                                their own "does StreamGaffer need to step
-                                in, or does the player already handle this"
-                                switches above. Copy one below to share with
-                                someone using the same player, or paste one
-                                you were given to apply it here - neither
-                                ever includes anything but those switches.
-                            </p>
-                            {% for player_key, snippet in player_share_snippets.items() %}
-                                <div class="field-full">
-                                    <label for="player-share-export-{{ player_key }}">
-                                        {{ player_share_display_names[player_key] }}
-                                    </label>
-                                    <textarea
-                                        id="player-share-export-{{ player_key }}"
-                                        readonly
-                                    >{{ snippet }}</textarea>
-                                </div>
-                            {% endfor %}
-                            <div class="field-full">
-                                <label for="player-share-import">
-                                    Paste a shared player profile here
-                                </label>
-                                <textarea
-                                    id="player-share-import"
-                                    name="snippet"
-                                    placeholder="Paste a shared player profile here"
-                                ></textarea>
-                            </div>
-                            <div class="actions">
-                                <button
-                                    class="secondary"
-                                    type="submit"
-                                    formmethod="post"
-                                    formaction="{{ url_for('home.player_share_import_route') }}"
-                                >
-                                    Apply shared settings
-                                </button>
-                            </div>
-                        </details>
                         <div class="field-full">
                             <label class="choice">
                                 <input
@@ -2445,6 +2344,131 @@
                                 {% endfor %}
                             </select>
                         </div>
+                        </details>
+                    </div>
+                </details>
+
+                <details class="panel">
+                    <summary class="panel-header">
+                        <h2>
+                            <span
+                                class="toggle-arrow"
+                                data-toggle-arrow
+                                aria-hidden="true"
+                            ></span>
+                            Share settings with other testers
+                        </h2>
+                    </summary>
+                    <div class="panel-body grid">
+                        <p class="hint field-full">
+                            For the community testing round - compare and
+                            reuse known-good settings with other testers who
+                            have the same receiver or player. These never
+                            include this PC's address, your receiver's input
+                            name, or any connection port - only the
+                            settings that describe how well a given device
+                            or player works with StreamGaffer.
+                        </p>
+                        {% if receiver_share_snippet %}
+                            <details class="advanced">
+                                <summary>
+                                    <span
+                                        class="toggle-arrow"
+                                        data-toggle-arrow
+                                        aria-hidden="true"
+                                    ></span>
+                                    Receiver settings
+                                </summary>
+                                <p class="hint field-full">
+                                    Copy this and paste it into the tester
+                                    spreadsheet, or send it to anyone with
+                                    the same receiver family - it never
+                                    includes this PC's address or your
+                                    input name, only the settings that
+                                    describe how well this receiver model
+                                    works with StreamGaffer.
+                                </p>
+                                <div class="field-full">
+                                    <textarea
+                                        id="receiver-share-export"
+                                        readonly
+                                    >{{ receiver_share_snippet }}</textarea>
+                                </div>
+                                <p class="hint field-full">
+                                    Pasted a shared receiver profile from
+                                    someone else with the same receiver
+                                    family? Paste it below and apply it -
+                                    your own address and input stay
+                                    unchanged.
+                                </p>
+                                <div class="field-full">
+                                    <textarea
+                                        id="receiver-share-import"
+                                        name="snippet"
+                                        placeholder="Paste a shared receiver profile here"
+                                    ></textarea>
+                                </div>
+                                <div class="actions">
+                                    <button
+                                        class="secondary"
+                                        type="submit"
+                                        formmethod="post"
+                                        formaction="{{ url_for('home.receiver_share_import_route') }}"
+                                    >
+                                        Apply shared settings
+                                    </button>
+                                </div>
+                            </details>
+                        {% endif %}
+                        <details class="advanced">
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                Player settings
+                            </summary>
+                            <p class="hint field-full">
+                                MPC-HC, MPC-BE, PotPlayer and Emby each have
+                                their own "does StreamGaffer need to step
+                                in, or does the player already handle this"
+                                switches. Copy one below to share with
+                                someone using the same player, or paste one
+                                you were given to apply it here - neither
+                                ever includes anything but those switches.
+                            </p>
+                            {% for player_key, snippet in player_share_snippets.items() %}
+                                <div class="field-full">
+                                    <label for="player-share-export-{{ player_key }}">
+                                        {{ player_share_display_names[player_key] }}
+                                    </label>
+                                    <textarea
+                                        id="player-share-export-{{ player_key }}"
+                                        readonly
+                                    >{{ snippet }}</textarea>
+                                </div>
+                            {% endfor %}
+                            <div class="field-full">
+                                <label for="player-share-import">
+                                    Paste a shared player profile here
+                                </label>
+                                <textarea
+                                    id="player-share-import"
+                                    name="snippet"
+                                    placeholder="Paste a shared player profile here"
+                                ></textarea>
+                            </div>
+                            <div class="actions">
+                                <button
+                                    class="secondary"
+                                    type="submit"
+                                    formmethod="post"
+                                    formaction="{{ url_for('home.player_share_import_route') }}"
+                                >
+                                    Apply shared settings
+                                </button>
+                            </div>
                         </details>
                     </div>
                 </details>
