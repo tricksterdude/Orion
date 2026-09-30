@@ -1388,10 +1388,16 @@ class SetupProfileManager:
                 section="Network receiver monitoring and coordination",
             )
 
-        adapter = str(snippet.get("adapter") or "").strip()
+        # Casefolded throughout - this snippet is meant to be hand-typed
+        # or hand-edited (e.g. copied from a forum post), and a real
+        # capitalisation slip (e.g. "Yamaha" instead of "yamaha")
+        # otherwise produced the wrong error message entirely: "not
+        # supported" instead of "wrong family, choose it first" -
+        # confirmed live 2026-09-30.
+        adapter = str(snippet.get("adapter") or "").strip().casefold()
         receiver_options = ReceiverManager.options()
         known_adapters = {
-            option["id"] for option in receiver_options
+            option["id"].casefold() for option in receiver_options
         }
 
         if adapter not in known_adapters:
@@ -1402,17 +1408,19 @@ class SetupProfileManager:
             )
 
         current = self.snapshot()
-        current_adapter = current["media"]["audio"].get(
-            "receiver_adapter",
-            "none",
-        )
+        current_adapter = str(
+            current["media"]["audio"].get(
+                "receiver_adapter",
+                "none",
+            )
+        ).casefold()
 
         if current_adapter != adapter:
             adapter_name = next(
                 (
                     option["name"]
                     for option in receiver_options
-                    if option["id"] == adapter
+                    if option["id"].casefold() == adapter
                 ),
                 adapter,
             )
@@ -1533,7 +1541,11 @@ class SetupProfileManager:
                 section="Player connection settings",
             )
 
-        player_key = str(snippet.get("player") or "").strip()
+        # Casefolded for the same reason as the receiver adapter check
+        # above - all real keys are already lowercase, so this is a
+        # no-op for a correctly-typed snippet and just forgiving of a
+        # hand-edited one.
+        player_key = str(snippet.get("player") or "").strip().casefold()
 
         if player_key not in self.PLAYER_SHAREABLE_KEYS:
             raise SetupProfileError(

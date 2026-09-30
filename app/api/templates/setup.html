@@ -588,9 +588,10 @@
         {% if result and result.status != 'updated' %}
             <div
                 id="setup-notice"
-                class="notice {% if result.status in ('restarted', 'opened', 'pairing_code') %}notice-success{% else %}notice-error{% endif %}"
+                class="notice {% if result.status in ('restarted', 'opened', 'pairing_code', 'shared') %}notice-success{% else %}notice-error{% endif %}"
                 role="status"
                 {% if result.status == 'restarted' %}data-auto-dismiss="true"{% endif %}
+                {% if result.status == 'shared' %}data-auto-dismiss="true" data-auto-dismiss-ms="5000"{% endif %}
                 {% if result.section %}data-error-section="{{ result.section }}"{% endif %}
             >
                 <span id="setup-result-message">{{ result.message }}</span>
@@ -2397,9 +2398,13 @@
                                 <p class="hint field-full">
                                     Pasted a shared receiver profile from
                                     someone else with the same receiver
-                                    family? Paste it below and apply it -
-                                    your own address and input stay
-                                    unchanged.
+                                    family? Paste it below, then press
+                                    <strong>Apply shared settings</strong>
+                                    - your own address and input stay
+                                    unchanged. This box is only read by
+                                    the button right below it, not by the
+                                    main save button at the very bottom
+                                    of this page.
                                 </p>
                                 <div class="field-full">
                                     <textarea
@@ -2458,6 +2463,12 @@
                                     name="snippet"
                                     placeholder="Paste a shared player profile here"
                                 ></textarea>
+                                <p class="hint">
+                                    Press <strong>Apply shared settings</strong>
+                                    below to use this - the main save
+                                    button at the very bottom of this page
+                                    does not read this box.
+                                </p>
                             </div>
                             <div class="actions">
                                 <button
@@ -2897,11 +2908,15 @@
         }, 0);
 
         if (setupNotice && setupNotice.dataset.autoDismiss === "true") {
+            const autoDismissDelay = parseInt(
+                setupNotice.dataset.autoDismissMs || "3000",
+                10
+            );
             window.setTimeout(() => {
                 setupNotice.style.transition = "opacity 0.4s ease";
                 setupNotice.style.opacity = "0";
                 window.setTimeout(() => setupNotice.remove(), 400);
-            }, 3000);
+            }, autoDismissDelay);
         }
 
         const setupSaveButton = document.getElementById(
