@@ -1,6 +1,9 @@
 from app.media_manager import MediaManager
 
 
+UNUSABLE_COLOUR_VALUES = {"", "unknown", "unspecified"}
+
+
 class VideoSignalVerifier:
 
     def __init__(self, media_manager=None):
@@ -19,6 +22,21 @@ class VideoSignalVerifier:
     def _text(value):
 
         return str(value or "").strip() or None
+
+    @classmethod
+    def _colour_metadata_missing(cls, playback):
+
+        # None means the source never reported colour information, which
+        # is not evidence that the stream lacks it. Only a value that was
+        # read and came back blank or "unspecified" counts.
+        transfer = cls._value(playback, "color_transfer")
+        primaries = cls._value(playback, "color_primaries")
+
+        return any(
+            isinstance(value, str)
+            and value.strip().casefold() in UNUSABLE_COLOUR_VALUES
+            for value in (transfer, primaries)
+        )
 
     def assess(self, playback, display_hdr_capable=None):
 
@@ -115,6 +133,24 @@ class VideoSignalVerifier:
                 "the configured display capability."
             )
             guidance = "Open Setup and confirm the display profile."
+
+        if (
+            dynamic_range == "Dolby Vision"
+            and signal_source == "stream_metadata"
+            and status in {"healthy", "warning"}
+            and self._colour_metadata_missing(playback)
+        ):
+            status = "warning"
+            compatibility = "colour_metadata_missing"
+            summary = (
+                "The Dolby Vision stream does not say how its colours "
+                "should be read."
+            )
+            guidance = (
+                "A player or display that cannot decode Dolby Vision may "
+                "show wrong colours, often a green or purple tint. "
+                "Check the picture on this title."
+            )
 
         details = []
         bit_depth = self._value(

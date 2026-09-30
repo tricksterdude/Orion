@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,6 +16,11 @@ print()
 original_environment = os.environ.copy()
 original_which = ffprobe_cli.shutil.which
 original_argv = list(sys.argv)
+original_runs = ffprobe_cli._runs
+original_run = ffprobe_cli.subprocess.run
+
+# Placeholder files cannot execute, so stand in for a healthy FFprobe.
+ffprobe_cli._runs = lambda path: True
 
 try:
 
@@ -99,8 +105,121 @@ try:
 
         print("✓ Source install works without a bundled copy")
 
+        winget_link.unlink()
+        ffprobe_cli.shutil.which = (
+            lambda *args, **kwargs: str(system_executable)
+        )
+
+        assert (
+            ffprobe_cli.ffprobe_executable()
+            == str(system_executable.resolve())
+        )
+
+        print("✓ A cached FFprobe that disappears is looked up again")
+
+        ffprobe_cli.ffprobe_executable.cache_clear()
+        system_executable.unlink()
+        ffprobe_cli.shutil.which = (
+            lambda *args, **kwargs: None
+        )
+
+        original_candidates = ffprobe_cli._candidate_paths
+        ffprobe_cli._candidate_paths = lambda: iter(())
+
+        assert ffprobe_cli.ffprobe_executable() == "ffprobe"
+
+        system_executable.touch()
+        ffprobe_cli.shutil.which = (
+            lambda *args, **kwargs: str(system_executable)
+        )
+
+        assert (
+            ffprobe_cli.ffprobe_executable()
+            == str(system_executable.resolve())
+        )
+
+        ffprobe_cli._candidate_paths = original_candidates
+
+        print("✓ An FFprobe installed later is picked up without a restart")
+
+        broken = root / "broken" / "ffprobe.exe"
+        broken.parent.mkdir()
+        broken.touch()
+        working = root / "working" / "ffprobe.exe"
+        working.parent.mkdir()
+        working.touch()
+        os.environ["ORION_FFPROBE"] = str(broken)
+        ffprobe_cli.shutil.which = (
+            lambda *args, **kwargs: str(working)
+        )
+        ffprobe_cli._runs = (
+            lambda path: Path(path).resolve() != broken.resolve()
+        )
+        ffprobe_cli.ffprobe_executable.cache_clear()
+
+        assert (
+            ffprobe_cli.ffprobe_executable()
+            == str(working.resolve())
+        )
+
+        print("✓ A copy that exists but will not run is skipped")
+
+        ffprobe_cli._runs = lambda path: False
+        ffprobe_cli.ffprobe_executable.cache_clear()
+
+        assert (
+            ffprobe_cli.ffprobe_executable()
+            == str(broken.resolve())
+        )
+
+        ffprobe_cli._runs = lambda path: True
+
+        assert (
+            ffprobe_cli.ffprobe_executable()
+            == str(broken.resolve())
+        )
+
+        print("✓ An unverified copy is reported but not remembered")
+
+        del os.environ["ORION_FFPROBE"]
+
+        ffprobe_cli._runs = original_runs
+
+        class Finished:
+
+            def __init__(self, returncode):
+
+                self.returncode = returncode
+
+        def fake_run(outcome):
+
+            def run(*args, **kwargs):
+
+                if isinstance(outcome, BaseException):
+
+                    raise outcome
+
+                return Finished(outcome)
+
+            return run
+
+        ffprobe_cli.subprocess.run = fake_run(0)
+        assert ffprobe_cli._runs("ffprobe")
+        ffprobe_cli.subprocess.run = fake_run(1)
+        assert not ffprobe_cli._runs("ffprobe")
+        ffprobe_cli.subprocess.run = fake_run(OSError("stub"))
+        assert not ffprobe_cli._runs("ffprobe")
+        ffprobe_cli.subprocess.run = fake_run(
+            subprocess.TimeoutExpired("ffprobe", 5)
+        )
+        assert ffprobe_cli._runs("ffprobe")
+
+        print("✓ Only a failed or unlaunchable copy counts as broken")
+
 finally:
 
+    ffprobe_cli._runs = original_runs
+    ffprobe_cli.subprocess.run = original_run
     os.environ.clear()
     os.environ.update(original_environment)
     sys.argv[:] = original_argv

@@ -1,7 +1,7 @@
 import os
 import shutil
+import subprocess
 import sys
-from functools import lru_cache
 from pathlib import Path
 
 from app.product_identity import (
@@ -192,38 +192,19 @@ def _candidate_paths():
             yield Path(resolved)
 
 
-@lru_cache(maxsize=1)
-def ffprobe_executable():
+def _existing_candidates():
 
     configured = ffprobe_override()
 
     if configured:
 
-        candidate = Path(configured)
-
-        try:
-
-            if candidate.is_file():
-
-                return str(candidate.resolve())
-
-        except OSError:
-
-            pass
+        yield Path(configured)
 
     bundled = bundled_ffprobe_path()
 
     if bundled is not None:
 
-        try:
-
-            if bundled.is_file():
-
-                return str(bundled.resolve())
-
-        except OSError:
-
-            pass
+        yield bundled
 
     resolved = (
         shutil.which("ffprobe.exe")
@@ -232,18 +213,113 @@ def ffprobe_executable():
 
     if resolved:
 
-        return str(Path(resolved).resolve())
+        yield Path(resolved)
 
-    for candidate in _candidate_paths():
+    yield from _candidate_paths()
+
+
+def _runs(path):
+
+    # A file can exist and still be unusable, such as a stale app
+    # execution alias stub. A timeout is not treated as broken: the
+    # first launch of a new executable can be held up by antivirus
+    # inspection, and Diagnostics has its own retry for that.
+    try:
+
+        result = subprocess.run(
+            [str(path), "-version"],
+            capture_output=True,
+            timeout=5,
+            creationflags=getattr(
+                subprocess,
+                "CREATE_NO_WINDOW",
+                0,
+            ),
+        )
+
+    except subprocess.TimeoutExpired:
+
+        return True
+
+    except (OSError, subprocess.SubprocessError):
+
+        return False
+
+    return result.returncode == 0
+
+
+def _resolve_ffprobe():
+
+    first_existing = None
+
+    for candidate in _existing_candidates():
 
         try:
 
-            if candidate.is_file():
+            if not candidate.is_file():
 
-                return str(candidate.resolve())
+                continue
+
+            resolved = str(candidate.resolve())
 
         except OSError:
 
             continue
 
-    return "ffprobe"
+        if first_existing is None:
+
+            first_existing = resolved
+
+        if _runs(resolved):
+
+            return resolved, True
+
+    # Nothing verified. Hand back the first real file so Diagnostics
+    # reports its actual failure, but do not remember it.
+    return first_existing or "ffprobe", False
+
+
+_resolved_ffprobe = None
+
+
+def ffprobe_executable():
+
+    # A resolved path is reused only while its file still exists. An
+    # upgrade, repair or antivirus quarantine can remove it mid-run, so
+    # it is looked up again instead of staying pointed at a dead path.
+    # Only a copy that actually ran is remembered, so a broken one is
+    # skipped and a working copy installed later is found without a
+    # restart.
+    global _resolved_ffprobe
+
+    if _resolved_ffprobe is not None:
+
+        try:
+
+            if Path(_resolved_ffprobe).is_file():
+
+                return _resolved_ffprobe
+
+        except OSError:
+
+            pass
+
+        _resolved_ffprobe = None
+
+    resolved, verified = _resolve_ffprobe()
+
+    if verified:
+
+        _resolved_ffprobe = resolved
+
+    return resolved
+
+
+def _clear_ffprobe_cache():
+
+    global _resolved_ffprobe
+
+    _resolved_ffprobe = None
+
+
+ffprobe_executable.cache_clear = _clear_ffprobe_cache
