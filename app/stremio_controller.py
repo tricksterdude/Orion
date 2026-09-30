@@ -1,6 +1,7 @@
 import os
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 import psutil
@@ -13,6 +14,10 @@ from app.technical.stremio_probe import StremioProbe
 
 
 class StremioController:
+
+    # See NuvioController.LAUNCH_SETTLE_SECONDS - same shared
+    # WindowsWindowActivator, same process-scan detection gap.
+    LAUNCH_SETTLE_SECONDS = 15
 
     def __init__(
         self,
@@ -55,6 +60,26 @@ class StremioController:
             if executable is not None
             else self.stremio_path()
         )
+        self._recent_launch_process = None
+        self._recent_launch_at = None
+
+    def _recently_launched_process(self):
+
+        if (
+            self._recent_launch_process is None
+            or self._recent_launch_at is None
+        ):
+            return None
+
+        age = time.monotonic() - self._recent_launch_at
+
+        if age > self.LAUNCH_SETTLE_SECONDS:
+            return None
+
+        if self._recent_launch_process.poll() is not None:
+            return None
+
+        return self._recent_launch_process
 
     @staticmethod
     def _default_terminate(process_id):
@@ -322,6 +347,7 @@ class StremioController:
     def launch(self):
 
         status = self.status()
+        settling = self._recently_launched_process()
 
         if status["ready"]:
 
@@ -336,6 +362,21 @@ class StremioController:
                     if foregrounded
                     else status["message"]
                 ),
+            }
+
+        if settling is not None:
+
+            # is_running()'s process scan can lag a moment behind a
+            # process we only just spawned ourselves - trust that
+            # concrete process over a second click racing the scan and
+            # launching a genuine duplicate (see
+            # NuvioController.LAUNCH_SETTLE_SECONDS).
+            foregrounded = self._activate({settling.pid})
+
+            return {
+                "ok": True,
+                "foregrounded": foregrounded,
+                "message": "Stremio is still starting up.",
             }
 
         if not status["can_launch"]:
@@ -378,6 +419,9 @@ class StremioController:
                     "StreamGaffer could not launch Stremio."
                 ),
             }
+
+        self._recent_launch_process = process
+        self._recent_launch_at = time.monotonic()
 
         process_id = getattr(process, "pid", None)
         foregrounded = self._activate(

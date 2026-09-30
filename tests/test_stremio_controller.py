@@ -3,6 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
+from app import stremio_controller as stremio_controller_module
 from app.stremio_controller import StremioController
 
 
@@ -426,6 +427,74 @@ with TemporaryDirectory() as temporary_directory:
     )
 
     print("✓ Inaccessible install path handled safely")
+
+
+class FakeProcess:
+
+    def __init__(self, pid):
+        self.pid = pid
+        self._exited = False
+
+    def poll(self):
+        return None if not self._exited else 0
+
+
+with TemporaryDirectory() as directory:
+    executable = Path(directory) / "stremio-shell-ng.exe"
+    executable.touch()
+
+    fake_clock = [1000.0]
+    original_monotonic = stremio_controller_module.time.monotonic
+    stremio_controller_module.time.monotonic = lambda: fake_clock[0]
+
+    try:
+        spawned = []
+        activator = Activator()
+        controller = StremioController(
+            probe=FakeProbe(available=False),
+            # Neither the debug-port probe nor the process scan sees
+            # anything yet, simulating the real gap right after a
+            # fresh launch.
+            process_iter=lambda attributes: [],
+            process_launcher=lambda *a, **k: spawned.append(
+                FakeProcess(pid=6161)
+            ) or spawned[-1],
+            executable=executable,
+            window_activator=activator,
+            audio_keepalive=FakeAudioKeepalive(),
+            configuration=FakeConfiguration(),
+            mpv_controller=FakeMpv(),
+        )
+
+        first = controller.launch()
+        assert first["ok"] is True
+        assert len(spawned) == 1
+
+        second = controller.launch()
+        assert second["ok"] is True
+        assert len(spawned) == 1
+        assert second["message"] == "Stremio is still starting up."
+        assert 6161 in activator.calls[-1]["process_ids"]
+
+        print(
+            "✓ Stremio: a second launch while the first is still "
+            "settling activates the process we just spawned instead "
+            "of launching a duplicate - the same shape of hang that "
+            "used to freeze the shell on a bad-flags relaunch"
+        )
+
+        fake_clock[0] += StremioController.LAUNCH_SETTLE_SECONDS + 1
+
+        third = controller.launch()
+        assert third["ok"] is True
+        assert len(spawned) == 2
+
+        print(
+            "✓ Stremio: once the settle window passes, a genuinely "
+            "stopped instance can be launched again normally"
+        )
+    finally:
+        stremio_controller_module.time.monotonic = original_monotonic
 
 print()
 print("✓ Stremio controller test passed")

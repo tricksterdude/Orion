@@ -2,6 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
+from app import mpc_hc_controller as mpc_hc_controller_module
 from app.mpc_hc_controller import (
     MpcHcConfigurationError,
     MpcHcController,
@@ -497,6 +498,81 @@ print(
     "✓ tracks() while MPC-HC's web interface is unreachable is None, "
     "not a crash"
 )
+
+class FakeActivator:
+
+    def __init__(self, foreground_result=True):
+        self.calls = []
+        self.foreground_result = foreground_result
+
+    def activate(self, **options):
+        self.calls.append(options)
+        return self.foreground_result
+
+
+class FakeProcess:
+
+    def __init__(self, pid):
+        self.pid = pid
+        self._exited = False
+
+    def poll(self):
+        return None if not self._exited else 0
+
+
+with TemporaryDirectory() as directory:
+    executable = Path(directory) / "mpc-hc64.exe"
+    executable.write_bytes(b"test")
+
+    fake_clock = [1000.0]
+    original_monotonic = mpc_hc_controller_module.time.monotonic
+    mpc_hc_controller_module.time.monotonic = lambda: fake_clock[0]
+
+    try:
+        spawned = []
+        activator = FakeActivator(foreground_result=False)
+        controller = MpcHcController(
+            configuration=FakeConfiguration(),
+            session=FakeSession(error=OSError("not listening")),
+            # The web-interface probe and the process scan both see
+            # nothing, simulating the real gap right after a fresh
+            # launch - the settle guard has to catch this on its own.
+            process_iter=lambda _fields: [],
+            process_launcher=lambda *a, **k: spawned.append(
+                FakeProcess(pid=5151)
+            ) or spawned[-1],
+            executable=executable,
+            window_activator=activator,
+        )
+
+        first = controller.launch()
+        assert first["ok"] is True
+        assert len(spawned) == 1
+
+        second = controller.launch()
+        assert second["ok"] is True
+        assert len(spawned) == 1
+        assert "still starting up" in second["message"]
+        assert 5151 in activator.calls[-1]["process_ids"]
+
+        print(
+            "✓ MPC-HC: a second launch while the first is still "
+            "settling activates the process we just spawned instead "
+            "of launching a duplicate"
+        )
+
+        fake_clock[0] += MpcHcController.LAUNCH_SETTLE_SECONDS + 1
+
+        third = controller.launch()
+        assert third["ok"] is True
+        assert len(spawned) == 2
+
+        print(
+            "✓ MPC-HC: once the settle window passes, a genuinely "
+            "stopped instance can be launched again normally"
+        )
+    finally:
+        mpc_hc_controller_module.time.monotonic = original_monotonic
 
 print()
 print("✓ MPC-HC controller test passed")

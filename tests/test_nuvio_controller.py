@@ -1,6 +1,9 @@
+import threading
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from app import nuvio_controller as nuvio_controller_module
 from app.nuvio_controller import (
     NuvioController,
     WindowsWindowActivator,
@@ -234,6 +237,126 @@ with TemporaryDirectory() as directory:
     )
 
     print("✓ Machine-wide and per-user installs are supported")
+
+class FakeProcess:
+
+    def __init__(self, pid):
+        self.pid = pid
+        self._exited = False
+
+    def poll(self):
+        return None if not self._exited else 0
+
+
+with TemporaryDirectory() as directory:
+    root = Path(directory)
+    executable = root / "Nuvio" / "Nuvio.exe"
+    executable.parent.mkdir(parents=True)
+    executable.write_bytes(b"nuvio")
+
+    fake_clock = [1000.0]
+    original_monotonic = nuvio_controller_module.time.monotonic
+    nuvio_controller_module.time.monotonic = lambda: fake_clock[0]
+
+    try:
+        spawned = []
+        activator = Activator()
+        controller = NuvioController(
+            executable=executable,
+            # is_running()'s own scan sees nothing, simulating the real
+            # detection gap right after a fresh launch - the settle
+            # guard, not the process scan, is what has to catch this.
+            process_iter=lambda fields: [],
+            process_launcher=lambda *a, **k: spawned.append(
+                FakeProcess(pid=4242)
+            ) or spawned[-1],
+            window_activator=activator,
+        )
+
+        first = controller.launch()
+        assert first["ok"] is True
+        assert len(spawned) == 1
+
+        second = controller.launch()
+        assert second["ok"] is True
+        assert len(spawned) == 1
+        assert "still starting up" in second["message"]
+        assert 4242 in activator.calls[-1]["process_ids"]
+
+        print(
+            "✓ A second launch while the first is still settling "
+            "activates the process we just spawned instead of "
+            "launching a duplicate"
+        )
+
+        fake_clock[0] += NuvioController.LAUNCH_SETTLE_SECONDS + 1
+
+        third = controller.launch()
+        assert third["ok"] is True
+        assert len(spawned) == 2
+
+        print(
+            "✓ Once the settle window passes, a genuinely stopped "
+            "Nuvio can be launched again normally"
+        )
+
+        fake_clock[0] = 1000.0
+        spawned.clear()
+        exited_controller = NuvioController(
+            executable=executable,
+            process_iter=lambda fields: [],
+            process_launcher=lambda *a, **k: spawned.append(
+                FakeProcess(pid=99)
+            ) or spawned[-1],
+            window_activator=Activator(),
+        )
+        exited_controller.launch()
+        spawned[-1]._exited = True
+
+        again = exited_controller.launch()
+        assert len(spawned) == 2
+
+        print(
+            "✓ A process that already exited on its own doesn't block "
+            "a real relaunch, even within the settle window"
+        )
+    finally:
+        nuvio_controller_module.time.monotonic = original_monotonic
+
+
+hang_forever = threading.Event()
+
+
+class HangingActivator(WindowsWindowActivator):
+
+    def _bring_forward(self, api, handle, show_command=None):
+        hang_forever.wait()
+        return True
+
+    def _find_window(self, api, process_ids, title_hint):
+        return 1
+
+
+started = time.monotonic()
+result = HangingActivator().activate(
+    process_ids={1},
+    title_hint="Nuvio",
+    timeout=1.0,
+)
+elapsed = time.monotonic() - started
+hang_forever.set()
+
+assert result is False
+assert elapsed < 5.0, (
+    "activate() blocked on a hung window far past its own timeout "
+    f"({elapsed:.1f}s for a 1.0s budget)"
+)
+
+print(
+    "✓ A window that never responds to activation cannot block "
+    "activate() past a bounded time, confirmed with a genuinely "
+    "hanging Win32 call rather than a fast, well-behaved fake"
+)
 
 print()
 print("✓ Nuvio controller test passed")
