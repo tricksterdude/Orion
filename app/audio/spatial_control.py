@@ -346,33 +346,6 @@ class SpatialAudioController:
         "Dolby Atmos": "Dolby Atmos for home theater",
         "DTS:X": "DTS:X for home theater",
     }
-    # Jellyfin's own desktop players (the retired Jellyfin Desktop and
-    # its stable replacement, Jellyfin Media Player) send supported
-    # compressed formats directly to the HDMI receiver. Changing the
-    # Windows spatial format after playback has begun forces WASAPI to
-    # reopen that same device and can interrupt or crash the player.
-    # Other Jellyfin clients are deliberately not assumed to have the
-    # same passthrough behaviour.
-    PLAYER_MANAGED_CLIENTS = {
-        "jellyfin desktop",
-        "jellyfin media player",
-    }
-
-    @staticmethod
-    def _player_manages_immersive_audio(request):
-
-        source = str(
-            getattr(request, "source", None) or ""
-        ).strip().casefold()
-        client = str(
-            getattr(request, "playback_client", None) or ""
-        ).strip().casefold()
-
-        return (
-            source == "jellyfin"
-            and client
-            in SpatialAudioController.PLAYER_MANAGED_CLIENTS
-        )
 
     @staticmethod
     def _kodi_audio_ownership(request):
@@ -396,6 +369,15 @@ class SpatialAudioController:
             else "unknown"
         )
 
+    # An explicit, user-confirmed Setup toggle - never guessed from the
+    # client name alone. Jellyfin was previously assumed to be
+    # passing audio straight through whenever the client name matched
+    # a known desktop player ("Jellyfin Desktop"/"Jellyfin Media
+    # Player"); a tester found a real Jellyfin Media Player on default
+    # settings sending plain stereo while StreamGaffer still left
+    # Windows' spatial format alone. Jellyfin now shares this same
+    # confirmed-only mechanism with MPC-HC and PotPlayer instead of
+    # its own separate, unverified one.
     @staticmethod
     def _configured_player_audio_ownership(request):
 
@@ -403,7 +385,7 @@ class SpatialAudioController:
             getattr(request, "source", None) or ""
         ).strip().casefold()
 
-        if source not in {"mpc-hc", "potplayer"}:
+        if source not in {"mpc-hc", "potplayer", "jellyfin"}:
             return None
 
         passthrough = getattr(
@@ -488,11 +470,6 @@ class SpatialAudioController:
         )
 
         if player_ownership in (True, "unknown"):
-            return None
-
-        if self._player_manages_immersive_audio(request):
-            # This player's own desktop client already sends the format
-            # straight to the receiver; Windows' setting plays no part.
             return None
 
         # Hedged like the existing reactive mismatch message
@@ -655,34 +632,28 @@ class SpatialAudioController:
 
         if player_ownership is True:
 
+            player_name = getattr(request, "source", None) or "The player"
+
             return {
                 "status": "player_passthrough",
                 "changed": False,
                 "message": (
-                    "MPC-HC is configured for direct HDMI audio; the "
-                    "Windows spatial format was left unchanged."
+                    f"{player_name} is configured for direct HDMI "
+                    "audio; the Windows spatial format was left "
+                    "unchanged."
                 ),
             }
 
         if player_ownership == "unknown":
 
+            player_name = getattr(request, "source", None) or "The player"
+
             return {
                 "status": "player_audio_unknown",
                 "changed": False,
                 "message": (
-                    "MPC-HC's audio ownership could not be confirmed; "
-                    "the Windows spatial format was left unchanged."
-                ),
-            }
-
-        if self._player_manages_immersive_audio(request):
-
-            return {
-                "status": "player_managed",
-                "changed": False,
-                "message": (
-                    "Jellyfin's desktop player is managing immersive "
-                    "HDMI audio; the Windows spatial format was left "
+                    f"{player_name}'s audio ownership could not be "
+                    "confirmed; the Windows spatial format was left "
                     "unchanged."
                 ),
             }
@@ -1004,34 +975,27 @@ class SpatialAudioController:
 
         if player_ownership is True:
 
+            player_name = getattr(request, "source", None) or "The player"
+
             return {
                 "status": "player_passthrough",
                 "changed": False,
                 "message": (
-                    "MPC-HC is configured for direct HDMI audio; the "
-                    "Windows spatial format was retained."
+                    f"{player_name} is configured for direct HDMI "
+                    "audio; the Windows spatial format was retained."
                 ),
             }
 
         if player_ownership == "unknown":
 
+            player_name = getattr(request, "source", None) or "The player"
+
             return {
                 "status": "player_audio_unknown",
                 "changed": False,
                 "message": (
-                    "MPC-HC's audio ownership could not be confirmed; "
-                    "the Windows spatial format was retained."
-                ),
-            }
-
-        if self._player_manages_immersive_audio(request):
-
-            return {
-                "status": "player_managed",
-                "changed": False,
-                "message": (
-                    "Jellyfin's desktop player is managing immersive "
-                    "HDMI audio; the Windows spatial format was "
+                    f"{player_name}'s audio ownership could not be "
+                    "confirmed; the Windows spatial format was "
                     "retained."
                 ),
             }

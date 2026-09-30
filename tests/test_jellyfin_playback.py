@@ -11,11 +11,17 @@ print()
 
 class FakeController:
 
-    def __init__(self, configured=True, reachable=True):
+    def __init__(
+        self,
+        configured=True,
+        reachable=True,
+        audio_passthrough=False,
+    ):
 
         self.configured = configured
         self.reachable = reachable
         self.session = None
+        self.audio_passthrough = audio_passthrough
 
     def is_configured(self):
 
@@ -28,6 +34,10 @@ class FakeController:
     def now_playing(self):
 
         return self.session
+
+    def audio_passthrough_configured(self):
+
+        return self.audio_passthrough
 
 
 def wait_for(predicate, timeout=2):
@@ -109,6 +119,7 @@ assert request.source == "Jellyfin"
 assert request.playback_client == "Jellyfin Desktop"
 assert request.title == "A Movie"
 assert request.content_type == "movie"
+assert request.audio_passthrough is False
 episode_session = {
     **DIRECT_SESSION,
     "NowPlayingItem": {
@@ -116,7 +127,7 @@ episode_session = {
         "Type": "Episode",
     },
 }
-assert JellyfinPlaybackProvider._request_from_session(
+assert provider._request_from_session(
     episode_session
 ).content_type == "episode"
 assert request.resolution == "3840x2160"
@@ -413,6 +424,30 @@ assert client_requests[1].playback_client == "Jellyfin Web"
 print(
     "✓ Jellyfin Media Player is reported accurately, and a "
     "transition to a different client updates it correctly"
+)
+
+# Real tester finding (2026-09-20): a Jellyfin Media Player on default
+# settings sent plain stereo while StreamGaffer assumed it was managing
+# immersive audio, purely from the client name. audio_passthrough is
+# now sourced from the controller's own Setup-confirmed toggle
+# (JellyfinController.audio_passthrough_configured()), never guessed.
+passthrough_controller = FakeController(audio_passthrough=True)
+passthrough_provider = JellyfinPlaybackProvider(
+    object(),
+    lambda request: None,
+    lambda: None,
+    controller=passthrough_controller,
+    poll_seconds=0.01,
+)
+passthrough_request = passthrough_provider._request_from_session(
+    MEDIA_PLAYER_SESSION
+)
+
+assert passthrough_request.audio_passthrough is True
+
+print(
+    "✓ audio_passthrough reflects the controller's own Setup-confirmed "
+    "toggle, not a guess from the client name"
 )
 
 print()

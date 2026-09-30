@@ -189,9 +189,9 @@ class JellyfinPlaybackProvider(PlaybackProvider):
 
         return cls.SPATIAL_FORMAT_LABELS.get(spatial_format)
 
-    @classmethod
-    def _request_from_session(cls, session):
+    def _request_from_session(self, session):
 
+        cls = type(self)
         item = session["NowPlayingItem"]
         transcoding = session.get("TranscodingInfo")
         # The Sessions API (unlike Items) reports MediaStreams directly
@@ -318,4 +318,7 @@ class JellyfinPlaybackProvider(PlaybackProvider):
             immersive_audio=immersive_audio,
             source="Jellyfin",
             playback_client=session.get("Client"),
+            audio_passthrough=(
+                self.controller.audio_passthrough_configured()
+            ),
         )

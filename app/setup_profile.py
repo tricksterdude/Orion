@@ -415,6 +415,17 @@ class SetupProfileManager:
                 section="Player connection settings",
             )
 
+        jellyfin_audio_passthrough = playback.get(
+            "jellyfin_audio_passthrough",
+            False,
+        )
+
+        if not isinstance(jellyfin_audio_passthrough, bool):
+            raise SetupProfileError(
+                "The Jellyfin audio ownership switch is invalid.",
+                section="Player connection settings",
+            )
+
         try:
             emby_host = EmbyController.validate_host(
                 playback.get("emby_host"),
@@ -815,6 +826,9 @@ class SetupProfileManager:
                 **grace_settings,
                 "jellyfin_host": jellyfin_host,
                 "jellyfin_device_name": jellyfin_device_name,
+                "jellyfin_audio_passthrough": (
+                    jellyfin_audio_passthrough
+                ),
                 "emby_host": emby_host,
                 "emby_device_name": emby_device_name,
                 "emby_display_control": emby_display_control,

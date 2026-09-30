@@ -569,6 +569,17 @@
                             placeholder="e.g. Chrome"
                             value="{{ profile.media.playback.jellyfin_device_name if profile else '' }}"
                         >
+                        <label class="tile">
+                            <span class="tile-copy">
+                                <strong>Jellyfin sends audio directly to the receiver</strong>
+                                <span>Use only when your Jellyfin client is actually configured for HDMI passthrough - StreamGaffer can't read this setting from Jellyfin itself.</span>
+                            </span>
+                            <input
+                                type="checkbox"
+                                name="jellyfin_audio_passthrough"
+                                {% if profile and profile.media.playback.jellyfin_audio_passthrough %}checked{% endif %}
+                            >
+                        </label>
                         <label for="emby-host">Emby server address (optional)</label>
                         <input
                             id="emby-host" name="emby_host" type="text"

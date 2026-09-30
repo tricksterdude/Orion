@@ -1710,6 +1710,26 @@
                                 house is never picked up by mistake.
                             </p>
                         </div>
+                        <div class="field-full">
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="jellyfin_audio_passthrough"
+                                    {% if profile.media.playback.jellyfin_audio_passthrough %}checked{% endif %}
+                                >
+                                Jellyfin sends compressed audio directly to the receiver
+                            </label>
+                            <p class="hint">
+                                Turn this on only when your Jellyfin client
+                                (e.g. Jellyfin Media Player) is actually
+                                configured for HDMI passthrough or
+                                bitstreaming. StreamGaffer then leaves the
+                                Windows spatial-audio setting alone. Leave
+                                this off - the default - unless you have
+                                checked; StreamGaffer cannot read this
+                                setting from Jellyfin itself.
+                            </p>
+                        </div>
                         </div>
                         </details>
                         {% if playback_connections.jellyfin.configured %}
