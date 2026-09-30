@@ -133,6 +133,57 @@
             text-transform: uppercase;
             margin-bottom: 14px;
         }
+
+        .app-offer {
+            margin-top: 22px;
+            padding-top: 20px;
+            border-top: 1px solid var(--border);
+            text-align: left;
+        }
+
+        .app-offer p.muted {
+            margin: 0 0 14px;
+            text-align: center;
+        }
+
+        .pairing-qr {
+            display: block;
+            margin: 0 auto 16px;
+            border-radius: 12px;
+            background: #fff;
+            padding: 10px;
+            max-width: 100%;
+            width: 160px;
+            height: auto;
+        }
+
+        .copy-row {
+            display: flex;
+            gap: 8px;
+            margin-top: 8px;
+        }
+
+        .copy-row input {
+            flex: 1;
+            min-width: 0;
+            background: var(--background);
+            border: 1px solid var(--border);
+            color: var(--text);
+            border-radius: 8px;
+            padding: 8px 10px;
+            font-size: 13px;
+        }
+
+        .copy-row button {
+            font: inherit;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: transparent;
+            color: var(--text);
+            padding: 8px 12px;
+            cursor: pointer;
+            font-size: 13px;
+        }
     </style>
 </head>
 <body>
@@ -169,6 +220,25 @@
             <h1>{{ tv_name or 'The television' }} paired</h1>
             <p class="muted" style="margin-bottom: 0;">StreamGaffer can now check what's showing on this television. You can close this page.</p>
 
+            {% if mobile_qr_data_uri %}
+                <div class="app-offer">
+                    <p class="muted">Since you're already on another device - prefer controlling StreamGaffer from the StreamGaffer app instead? Scan this to connect it too.</p>
+                    <img
+                        class="pairing-qr"
+                        src="{{ mobile_qr_data_uri }}"
+                        alt="QR code to pair the StreamGaffer mobile app - contains this PC's address and the token below"
+                    >
+                    <div class="copy-row">
+                        <input id="mobile-api-address" type="text" value="http://{{ mobile_local_network_address }}:8765" readonly aria-label="StreamGaffer address">
+                        <button id="copy-mobile-api-address" type="button">Copy</button>
+                    </div>
+                    <div class="copy-row">
+                        <input id="mobile-api-token" type="text" value="{{ mobile_api_token }}" readonly aria-label="StreamGaffer mobile app token">
+                        <button id="copy-mobile-api-token" type="button">Copy</button>
+                    </div>
+                </div>
+            {% endif %}
+
         {% elif state == 'rejected' %}
             <div class="icon icon-muted">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16.2" r="1.1" fill="currentColor"/></svg>
@@ -186,6 +256,26 @@
     </div>
 
     <script>
+        (() => {
+            const wireCopyButton = (buttonId, inputId) => {
+                const button = document.getElementById(buttonId);
+                const input = document.getElementById(inputId);
+                if (!button || !input) return;
+                button.addEventListener("click", async () => {
+                    try {
+                        await navigator.clipboard.writeText(input.value);
+                    } catch (error) {
+                        input.select();
+                        document.execCommand("copy");
+                    }
+                    button.textContent = "Copied";
+                    setTimeout(() => { button.textContent = "Copy"; }, 2000);
+                });
+            };
+            wireCopyButton("copy-mobile-api-address", "mobile-api-address");
+            wireCopyButton("copy-mobile-api-token", "mobile-api-token");
+        })();
+
         (() => {
             const el = document.getElementById("link-countdown");
             if (!el) return;
