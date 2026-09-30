@@ -153,6 +153,28 @@ class JellyfinController:
 
         return host.rstrip("/")
 
+    def audio_passthrough_configured(self):
+
+        # Jellyfin's desktop clients (Jellyfin Desktop, Jellyfin Media
+        # Player) send supported formats straight to the receiver only
+        # when the user has actually set that up locally - there is no
+        # server-side setting to read live, and a tester found a real
+        # case where the default configuration sent plain stereo while
+        # StreamGaffer assumed passthrough. This is an explicit,
+        # user-confirmed setting, the same shape as MPC-HC's and
+        # PotPlayer's own equivalent Setup toggle - never guessed from
+        # the client name alone.
+        try:
+            media = self.configuration.read("media")
+            playback = media.get("playback") or {}
+        except Exception:
+            return False
+
+        return playback.get(
+            "jellyfin_audio_passthrough",
+            False,
+        ) is True
+
     def _configured_device_name(self):
 
         try:

@@ -64,6 +64,7 @@ PROFILE = {
             "state_healing_enabled": True,
             "jellyfin_host": "",
             "jellyfin_device_name": "",
+            "jellyfin_audio_passthrough": False,
             "emby_host": "",
             "emby_device_name": "",
             "emby_display_control": "streamgaffer",

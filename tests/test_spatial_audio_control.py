@@ -235,78 +235,112 @@ with TemporaryDirectory() as directory:
 
     print("✓ Verified DTS codecs select DTS:X and restore the prior setting")
 
+    # Real tester finding (2026-09-20): StreamGaffer used to assume any
+    # "Jellyfin Desktop"/"Jellyfin Media Player" client was passing
+    # audio straight through, purely from the client name - a real
+    # Jellyfin Media Player on default settings sent plain stereo PCM
+    # instead, and StreamGaffer still left Windows' spatial format
+    # alone, so the receiver never got the correct format. Ownership is
+    # now the same explicit, user-confirmed Setup toggle MPC-HC and
+    # PotPlayer already use (request.audio_passthrough), never guessed
+    # from the client name - and it applies uniformly to every Jellyfin
+    # client, not just ones with a recognised desktop-player name.
+
     player_tools = FakeTools(DTS)
     player_controller = SpatialAudioController(
         configuration=FakeConfiguration(),
         tools=player_tools,
         checkpoint_path=checkpoint,
     )
-    jellyfin_desktop_atmos = SimpleNamespace(
+    jellyfin_configured_atmos = SimpleNamespace(
         immersive_audio="Dolby Atmos",
         source="Jellyfin",
-        playback_client="Jellyfin Desktop",
+        playback_client="Jellyfin Media Player",
+        audio_passthrough=True,
     )
 
     player_managed = player_controller.begin(
-        jellyfin_desktop_atmos
+        jellyfin_configured_atmos
     )
 
-    assert player_managed["status"] == "player_managed"
+    assert player_managed["status"] == "player_passthrough"
     assert player_managed["changed"] is False
     assert player_tools.changes == []
     assert player_tools.current_guid == DTS
     assert not checkpoint.exists()
 
-    jellyfin_desktop_dts = SimpleNamespace(
+    jellyfin_configured_dts = SimpleNamespace(
         audio_codec="DTS-HD Master Audio",
         immersive_audio=None,
         source="Jellyfin",
-        playback_client="Jellyfin Desktop",
+        playback_client="Jellyfin Media Player",
+        audio_passthrough=True,
     )
-    assert player_controller.begin(jellyfin_desktop_dts)["status"] == "player_managed"
+    assert (
+        player_controller.begin(jellyfin_configured_dts)["status"]
+        == "player_passthrough"
+    )
     assert player_tools.changes == []
 
-    jellyfin_web_atmos = SimpleNamespace(
+    print(
+        "✓ Jellyfin only stands aside when its own Setup toggle is "
+        "explicitly turned on, the same as MPC-HC and PotPlayer"
+    )
+
+    # The bug itself: the client name alone ("Jellyfin Media Player",
+    # the exact real-world case the tester hit) must never be enough -
+    # with the toggle off (the default), Automatic mode still switches.
+    jellyfin_default_atmos = SimpleNamespace(
         immersive_audio="Dolby Atmos",
         source="Jellyfin",
-        playback_client="Jellyfin Web",
+        playback_client="Jellyfin Media Player",
+        audio_passthrough=False,
     )
-    web_managed = player_controller.begin(jellyfin_web_atmos)
+    default_result = player_controller.begin(jellyfin_default_atmos)
 
-    assert web_managed["status"] == "switched"
+    assert default_result["status"] == "switched"
     assert player_tools.current_guid == DOLBY
     assert checkpoint.is_file()
     assert player_controller.restore() is True
 
-    # Jellyfin Media Player (the stable 1.12.0 client) replaces the
-    # retired Jellyfin Desktop prerelease and must be recognised too.
+    print(
+        "✓ A recognised desktop-player client name with the toggle "
+        "off is switched normally, not silently assumed passthrough - "
+        "this is the exact real-world case a tester found broken"
+    )
+
+    # A request where the passthrough state genuinely isn't known
+    # (e.g. a caller that forgot to set it) is treated the same
+    # cautious way Kodi's own unconfirmed ownership already is -
+    # never silently switched, never silently left alone.
     media_player_tools = FakeTools(DTS)
     media_player_controller = SpatialAudioController(
         configuration=FakeConfiguration(),
         tools=media_player_tools,
         checkpoint_path=checkpoint,
     )
-    jellyfin_media_player_atmos = SimpleNamespace(
+    jellyfin_unknown_atmos = SimpleNamespace(
         immersive_audio="Dolby Atmos",
         source="Jellyfin",
         playback_client="Jellyfin Media Player",
+        audio_passthrough=None,
     )
 
-    media_player_managed = media_player_controller.begin(
-        jellyfin_media_player_atmos
+    unknown_result = media_player_controller.begin(
+        jellyfin_unknown_atmos
     )
 
-    assert media_player_managed["status"] == "player_managed"
-    assert media_player_managed["changed"] is False
+    assert unknown_result["status"] == "player_audio_unknown"
+    assert unknown_result["changed"] is False
     assert media_player_tools.changes == []
     assert media_player_tools.current_guid == DTS
     assert not checkpoint.exists()
 
     print(
-        "✓ Jellyfin's desktop players keep exclusive HDMI audio "
-        "attached"
+        "✓ An unreadable Jellyfin audio-ownership state is treated as "
+        "unconfirmed, the same cautious handling Kodi's own unknown "
+        "state already gets"
     )
-    print("✓ Other Jellyfin clients retain normal automatic spatial control")
 
     kodi_tools = FakeTools(DTS)
     kodi_controller = SpatialAudioController(
@@ -501,20 +535,15 @@ with TemporaryDirectory() as directory:
 
     assert (
         guided_recommendation_controller.guided_recommendation(
-            jellyfin_desktop_atmos
-        )
-        is None
-    )
-    assert (
-        guided_recommendation_controller.guided_recommendation(
-            jellyfin_media_player_atmos
+            jellyfin_configured_atmos
         )
         is None
     )
 
     print(
-        "✓ Jellyfin's own desktop players get no recommendation - "
-        "Windows' setting plays no part for them"
+        "✓ Jellyfin gets no recommendation once its Setup toggle "
+        "confirms it's handling audio directly - Windows' setting "
+        "plays no part then"
     )
 
     assert (
