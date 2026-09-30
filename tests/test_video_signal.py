@@ -69,6 +69,76 @@ assert hint["compatibility"] == "hint_only"
 
 print("✓ Filename-only format hints are labelled as unconfirmed")
 
+no_colour = verifier.assess(
+    {
+        "dynamic_range": "Dolby Vision",
+        "video_signal_source": "stream_metadata",
+        "color_transfer": "",
+        "color_primaries": None,
+    }
+)
+
+assert no_colour["status"] == "warning"
+assert no_colour["compatibility"] == "colour_metadata_missing"
+assert "green or purple" in no_colour["guidance"]
+
+unspecified = verifier.assess(
+    {
+        "dynamic_range": "Dolby Vision",
+        "video_signal_source": "stream_metadata",
+        "color_transfer": "smpte2084",
+        "color_primaries": "unspecified",
+    }
+)
+
+assert unspecified["compatibility"] == "colour_metadata_missing"
+
+print("✓ Dolby Vision without usable colour information warns")
+
+with_colour = verifier.assess(
+    {
+        "dynamic_range": "Dolby Vision",
+        "video_signal_source": "stream_metadata",
+        "color_transfer": "smpte2084",
+        "color_primaries": "BT.2020",
+    }
+)
+
+assert with_colour["status"] == "healthy"
+assert with_colour["compatibility"] == "configured"
+
+never_reported = verifier.assess(
+    {
+        "dynamic_range": "Dolby Vision",
+        "video_signal_source": "stream_metadata",
+    }
+)
+
+assert never_reported["status"] == "healthy"
+
+hint_no_colour = verifier.assess(
+    {
+        "dynamic_range": "Dolby Vision",
+        "video_signal_source": "filename_hint",
+        "color_transfer": "",
+    }
+)
+
+assert hint_no_colour["compatibility"] == "hint_only"
+
+not_hdr = verifier.assess(
+    {
+        "dynamic_range": "Dolby Vision",
+        "video_signal_source": "stream_metadata",
+        "color_transfer": "",
+    },
+    display_hdr_capable=False,
+)
+
+assert not_hdr["status"] == "action_required"
+
+print("✓ Present, never-reported and display-blocked cases are unchanged")
+
 sdr = verifier.assess(
     {
         "dynamic_range": "SDR",

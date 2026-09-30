@@ -960,6 +960,10 @@
                                 <br><span class="status-bad">
                                     Display profile does not confirm HDR support
                                 </span>
+                            {% elif video_signal.compatibility == 'colour_metadata_missing' %}
+                                <br><span class="no">
+                                    Dolby Vision colour information missing; check the picture
+                                </span>
                             {% elif video_signal.compatibility == 'hint_only' %}
                                 <br><span class="no">
                                     Format inferred from filename only

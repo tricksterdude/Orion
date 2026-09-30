@@ -23,6 +23,16 @@ mode Windows switched to. Windows reports the 23.976 mode as 23 Hz, so a
 23.976 fps film shows "23 Hz (the 23.976 mode)". The page does not add
 disclaimers to this line; it simply does not claim more than Windows reported.
 
+## Dolby Vision without usable colour information
+
+When FFprobe confirms a Dolby Vision stream but its colour transfer or colour
+primaries come back blank or "unspecified" (common for Profile 5), Orion shows
+a warning instead of a healthy result: a player or display that cannot decode
+Dolby Vision may show wrong colours, often a green or purple tint. Orion cannot
+see the picture, so the wording asks you to check it. Sources that never
+reported colour information at all, such as some media-server clients, are not
+warned about, because missing data is not evidence of a missing stream value.
+
 ## Evidence boundary
 
 Source compatibility is not proof of rendered output. FFprobe describes the
