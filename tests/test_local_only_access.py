@@ -102,6 +102,13 @@ routes.setup_profile_manager.snapshot = (
     _snapshot_with_network_access_and_mobile_api_on
 )
 
+original_completed = routes.setup_profile_manager.completed
+# Without this, home_route() falls through to its own "setup not
+# finished yet" redirect whenever the real on-disk profile hasn't been
+# marked complete - true by default on a clean checkout (e.g. CI),
+# which has nothing to do with the access check this file tests.
+routes.setup_profile_manager.completed = lambda: True
+
 try:
 
     server = OrionAPIServer(
@@ -257,6 +264,7 @@ finally:
 
     routes.secure_settings_store = original_store
     routes.setup_profile_manager.snapshot = original_snapshot
+    routes.setup_profile_manager.completed = original_completed
 
 print()
 print("✓ Local-only dashboard access test passed")
