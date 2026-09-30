@@ -924,7 +924,10 @@ class OrionRuntime:
 
     def recover_display_if_needed(self):
 
-        result = self.restore.recover_pending()
+        result = self._isolated_recovery(
+            "Display",
+            self.restore.recover_pending,
+        )
 
         spatial_audio = getattr(
             self,
@@ -934,7 +937,10 @@ class OrionRuntime:
 
         if spatial_audio is not None:
 
-            audio_recovery = spatial_audio.recover_pending()
+            audio_recovery = self._isolated_recovery(
+                "Spatial-audio",
+                spatial_audio.recover_pending,
+            )
 
             if audio_recovery["status"] == "restored":
 
@@ -958,7 +964,10 @@ class OrionRuntime:
 
         if receiver_coordinator is not None:
 
-            receiver_recovery = receiver_coordinator.recover_pending()
+            receiver_recovery = self._isolated_recovery(
+                "Receiver",
+                receiver_coordinator.recover_pending,
+            )
 
             if receiver_recovery["status"] == "restored":
 
@@ -1350,6 +1359,43 @@ class OrionRuntime:
 
         return True
 
+    @staticmethod
+    def _isolated_restore(label, action):
+
+        # One component failing to restore must never stop the others
+        # from being restored, or stop the session being recorded. A
+        # failure counts as "not restored", so its recovery checkpoint
+        # is kept for the next stop or startup.
+        try:
+
+            return action()
+
+        except Exception as error:
+
+            print(
+                f"✗ {label} restoration raised "
+                f"{type(error).__name__}: {error}"
+            )
+
+            return False
+
+    @staticmethod
+    def _isolated_recovery(label, action):
+
+        try:
+
+            return action()
+
+        except Exception as error:
+
+            return {
+                "status": "failed",
+                "message": (
+                    f"{label} recovery raised "
+                    f"{type(error).__name__}: {error}"
+                ),
+            }
+
     def stop_playback_session(self, reason="player"):
 
         print("✓ Playback stopped")
@@ -1392,13 +1438,22 @@ class OrionRuntime:
             # Release only after normal playback. If clearing the
             # checkpoint fails, restore instead so startup recovery
             # never mistakes an intentional retained mode for a crash.
-            display_intentionally_retained = self.restore.release()
+            display_intentionally_retained = self._isolated_restore(
+                "Display release",
+                self.restore.release,
+            )
             restored = (
                 True if display_intentionally_retained
-                else self.restore.restore()
+                else self._isolated_restore(
+                    "Display",
+                    self.restore.restore,
+                )
             )
         elif checkpoint_was_pending:
-            restored = self.restore.restore()
+            restored = self._isolated_restore(
+                "Display",
+                self.restore.restore,
+            )
         else:
             restored = True
 
@@ -1423,7 +1478,10 @@ class OrionRuntime:
 
         if spatial_audio is not None:
 
-            audio_restored = spatial_audio.restore()
+            audio_restored = self._isolated_restore(
+                "Windows spatial audio",
+                spatial_audio.restore,
+            )
 
         if not audio_restored:
 
@@ -1443,7 +1501,10 @@ class OrionRuntime:
 
         if receiver_coordinator is not None:
 
-            receiver_restored = receiver_coordinator.restore()
+            receiver_restored = self._isolated_restore(
+                "Receiver",
+                receiver_coordinator.restore,
+            )
 
         if not receiver_restored:
 
