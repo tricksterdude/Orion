@@ -151,8 +151,16 @@ except TelevisionUnavailableError:
 print("✓ Status refuses to run before the television is paired")
 
 
+accepted_token_connection = FakeConnection(
+    [
+        {"event": "ms.channel.connect", "data": {"token": "12345678"}},
+    ]
+)
 on_adapter = SamsungTizenTelevision(
     "192.168.1.50",
+    connection_factory=(
+        lambda *_args, **_kwargs: accepted_token_connection
+    ),
     request_get=FakeRequestGet(
         response=FakeResponse(
             document={
@@ -173,6 +181,7 @@ assert on_status["capabilities"]["power_state"] is False
 assert on_status["capabilities"]["foreground_app"] is False
 assert on_status["capabilities"]["control"] is False
 assert "host" not in on_status
+assert accepted_token_connection.closed is True
 
 print(
     "✓ A reachable television reports its real model, with no power-state "
@@ -184,6 +193,11 @@ print(
 
 unreachable_adapter = SamsungTizenTelevision(
     "192.168.1.50",
+    connection_factory=(
+        lambda *_args, **_kwargs: FakeConnection(
+            [{"event": "ms.channel.connect", "data": {"token": "12345678"}}]
+        )
+    ),
     request_get=FakeRequestGet(error=OSError("connection refused")),
 )
 
@@ -204,6 +218,11 @@ print(
 
 malformed_adapter = SamsungTizenTelevision(
     "192.168.1.50",
+    connection_factory=(
+        lambda *_args, **_kwargs: FakeConnection(
+            [{"event": "ms.channel.connect", "data": {"token": "12345678"}}]
+        )
+    ),
     request_get=FakeRequestGet(
         response=FakeResponse(status_code=500, document=None)
     ),
@@ -216,6 +235,43 @@ except TelevisionUnavailableError:
     pass
 
 print("✓ A non-200 response is treated the same way as unreachable")
+
+
+rejected_token_connection = FakeConnection(
+    [
+        {"event": "ms.channel.unauthorized"},
+    ]
+)
+rejected_token_adapter = SamsungTizenTelevision(
+    "192.168.1.50",
+    connection_factory=(
+        lambda *_args, **_kwargs: rejected_token_connection
+    ),
+    request_get=FakeRequestGet(
+        response=FakeResponse(
+            document={"device": {"modelName": "QN70H"}}
+        )
+    ),
+)
+
+try:
+    rejected_token_adapter.status("12345678")
+    raise AssertionError(
+        "A token the television no longer accepts was treated as a "
+        "valid status"
+    )
+except TelevisionUnavailableError as error:
+    assert "pair it again" in str(error)
+
+assert rejected_token_connection.closed is True
+
+print(
+    "✓ status() actually re-verifies the saved token against the "
+    "television instead of just checking one was ever saved - a "
+    "token the TV has since forgotten (re-paired with something "
+    "else, factory reset) is reported plainly rather than silently "
+    "treated as still paired"
+)
 
 
 for unsafe in (

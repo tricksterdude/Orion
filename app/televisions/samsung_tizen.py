@@ -260,11 +260,44 @@ class SamsungTizenTelevision(TelevisionAdapter):
 
         return document if isinstance(document, dict) else None
 
+    def _token_accepted(self, client_key):
+        # status() used to only check that a token had ever been
+        # saved, never that the TV still accepts it - re-pairing the
+        # TV with something else, or a factory reset, left StreamGaffer
+        # reporting "paired" forever with a token the TV had actually
+        # already forgotten. Reuses the same connect/await-event
+        # handshake pair() itself uses, just with the existing token
+        # instead of requesting a new one, and without pair()'s long
+        # 30s wait for an on-screen prompt - the TV answers a
+        # known-good token immediately, with no prompt involved.
+        connection = None
+
+        try:
+            connection = self._connect(self.timeout, token=client_key)
+            self._await_connect_event(connection, self.timeout)
+        except TelevisionPairingError:
+            return False
+        finally:
+            if connection is not None:
+                try:
+                    connection.close()
+                except Exception:
+                    pass
+
+        return True
+
     def status(self, client_key):
         if not str(client_key or "").strip():
             raise TelevisionUnavailableError(
                 "Pair the Samsung television from Setup before "
                 "monitoring it."
+            )
+
+        if not self._token_accepted(client_key):
+            raise TelevisionUnavailableError(
+                "The Samsung television no longer accepts "
+                "StreamGaffer's saved pairing - pair it again from "
+                "Setup."
             )
 
         document = self._device_info()
