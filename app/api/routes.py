@@ -4299,7 +4299,7 @@ def window_fallback_notify_route():
                 fcm_token,
                 "StreamGaffer",
                 "StreamGaffer opened in your browser instead of its "
-                "usual window - the native window couldn't start.",
+                "usual window.",
             )
         except PushNotificationError:
             pass
