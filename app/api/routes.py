@@ -2444,7 +2444,7 @@ def receiver_share_import_route():
             request.form.get("snippet", "")
         )
         service_status.reload()
-        status = "updated"
+        status = "shared"
         message = (
             "The shared receiver settings were applied."
         )
@@ -2475,7 +2475,7 @@ def player_share_import_route():
             request.form.get("snippet", "")
         )
         service_status.reload()
-        status = "updated"
+        status = "shared"
         message = (
             "The shared player settings were applied."
         )

@@ -1031,8 +1031,19 @@ try:
     assert manager.imported_receiver_snippet == (
         '{"kind": "receiver"}'
     )
-    assert "applied" in receiver_share_applied.get_data(
-        as_text=True
+    applied_page_text = receiver_share_applied.get_data(as_text=True)
+    assert "applied" in applied_page_text
+    assert 'data-auto-dismiss="true"' in applied_page_text
+    assert 'data-auto-dismiss-ms="5000"' in applied_page_text
+    notice_start = applied_page_text.index('id="setup-notice"')
+    notice_tag = applied_page_text[notice_start:notice_start + 300]
+    assert "notice-success" in notice_tag
+    assert "notice-error" not in notice_tag
+
+    print(
+        "✓ A successful shared-profile apply shows a green banner "
+        "that fades itself out after 5 seconds, not one that sits "
+        "there until the user dismisses it"
     )
 
     receiver_share_failed = client.post(

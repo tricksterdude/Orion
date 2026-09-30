@@ -1054,6 +1054,36 @@ with TemporaryDirectory() as directory:
         "refused, not silently applied over a mismatched setup"
     )
 
+    capitalised_snippet = json.dumps(
+        {
+            "streamgaffer_device_profile": 1,
+            "kind": "receiver",
+            # A real, valid adapter id, just hand-typed with different
+            # capitalisation - confirmed live 2026-09-30 that this used
+            # to produce the wrong error entirely ("not supported"
+            # instead of "wrong family, choose it first").
+            "adapter": "Yamaha",
+            "settings": {"receiver_control": "automatic"},
+        }
+    )
+
+    try:
+        manager.apply_receiver_share_snippet(capitalised_snippet)
+        raise AssertionError(
+            "A capitalised-but-valid adapter id was accepted despite "
+            "the mismatch"
+        )
+    except SetupProfileError as error:
+        assert "doesn't support" not in str(error)
+        assert "Yamaha" in str(error) or "yamaha" in str(error)
+
+    print(
+        "✓ A hand-typed adapter id with different capitalisation "
+        "(e.g. 'Yamaha' instead of 'yamaha') still matches correctly, "
+        "rather than wrongly claiming the receiver family isn't "
+        "supported at all"
+    )
+
     for bad in (
         "not json at all",
         json.dumps({"kind": "receiver"}),
