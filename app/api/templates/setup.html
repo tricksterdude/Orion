@@ -591,7 +591,7 @@
                 class="notice {% if result.status in ('restarted', 'opened', 'pairing_code', 'shared') %}notice-success{% else %}notice-error{% endif %}"
                 role="status"
                 {% if result.status == 'restarted' %}data-auto-dismiss="true"{% endif %}
-                {% if result.status == 'shared' %}data-auto-dismiss="true" data-auto-dismiss-ms="5000"{% endif %}
+                {% if result.status in ('shared', 'share_failed') %}data-auto-dismiss="true" data-auto-dismiss-ms="5000"{% endif %}
                 {% if result.section %}data-error-section="{{ result.section }}"{% endif %}
             >
                 <span id="setup-result-message">{{ result.message }}</span>
@@ -2349,7 +2349,7 @@
                     </div>
                 </details>
 
-                <details class="panel">
+                <details class="panel" data-no-remember>
                     <summary class="panel-header">
                         <h2>
                             <span
@@ -2371,7 +2371,7 @@
                             or player works with StreamGaffer.
                         </p>
                         {% if receiver_share_snippet %}
-                            <details class="advanced">
+                            <details class="advanced" data-no-remember>
                                 <summary>
                                     <span
                                         class="toggle-arrow"
@@ -2409,23 +2409,25 @@
                                 <div class="field-full">
                                     <textarea
                                         id="receiver-share-import"
-                                        name="snippet"
                                         placeholder="Paste a shared receiver profile here"
+                                        data-share-import
                                     ></textarea>
                                 </div>
                                 <div class="actions">
                                     <button
+                                        id="receiver-share-apply"
                                         class="secondary"
                                         type="submit"
                                         formmethod="post"
                                         formaction="{{ url_for('home.receiver_share_import_route') }}"
+                                        data-share-apply-for="receiver-share-import"
                                     >
                                         Apply shared settings
                                     </button>
                                 </div>
                             </details>
                         {% endif %}
-                        <details class="advanced">
+                        <details class="advanced" data-no-remember>
                             <summary>
                                 <span
                                     class="toggle-arrow"
@@ -2460,8 +2462,8 @@
                                 </label>
                                 <textarea
                                     id="player-share-import"
-                                    name="snippet"
                                     placeholder="Paste a shared player profile here"
+                                    data-share-import
                                 ></textarea>
                                 <p class="hint">
                                     Press <strong>Apply shared settings</strong>
@@ -2472,10 +2474,12 @@
                             </div>
                             <div class="actions">
                                 <button
+                                    id="player-share-apply"
                                     class="secondary"
                                     type="submit"
                                     formmethod="post"
                                     formaction="{{ url_for('home.player_share_import_route') }}"
+                                    data-share-apply-for="player-share-import"
                                 >
                                     Apply shared settings
                                 </button>
@@ -2589,7 +2593,7 @@
         const recordOpenSections = () => {
             try {
                 const openKeys = Array.from(
-                    document.querySelectorAll("details")
+                    document.querySelectorAll("details:not([data-no-remember])")
                 )
                     .filter((details) => details.open)
                     .map(detailsKey)
@@ -2609,7 +2613,9 @@
                 if (!raw) return;
                 const keys = new Set(JSON.parse(raw));
                 let lastOpened = null;
-                document.querySelectorAll("details").forEach((details) => {
+                document.querySelectorAll(
+                    "details:not([data-no-remember])"
+                ).forEach((details) => {
                     const key = detailsKey(details);
                     if (key && keys.has(key)) {
                         details.open = true;
@@ -2650,6 +2656,27 @@
         );
 
         window.setTimeout(restoreOpenSections, 0);
+
+        // A shared-profile import box has no "name" by default, so it
+        // is never part of ANY form submission - typing something in
+        // it and pressing the page's main save button (instead of the
+        // "Apply shared settings" button right below it) used to
+        // silently do nothing to the text while the rest of the form
+        // saved normally, which looked exactly like the pasted text
+        // had been accepted - confirmed live 2026-09-30. Only the
+        // matching "Apply shared settings" button's own click adds the
+        // name back, immediately before that specific submission.
+        document.querySelectorAll("[data-share-apply-for]").forEach(
+            (button) => {
+                const textarea = document.getElementById(
+                    button.dataset.shareApplyFor
+                );
+                if (!textarea) return;
+                button.addEventListener("click", () => {
+                    textarea.name = "snippet";
+                });
+            }
+        );
 
         // Purely informational countdown for the cross-device pairing
         // link's address box - the real expiry is enforced server-side

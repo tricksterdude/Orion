@@ -2449,7 +2449,7 @@ def receiver_share_import_route():
             "The shared receiver settings were applied."
         )
     except SetupProfileError as error:
-        status = "failed"
+        status = "share_failed"
         message = str(error)
 
     return redirect(
@@ -2480,7 +2480,7 @@ def player_share_import_route():
             "The shared player settings were applied."
         )
     except SetupProfileError as error:
-        status = "failed"
+        status = "share_failed"
         message = str(error)
 
     return redirect(

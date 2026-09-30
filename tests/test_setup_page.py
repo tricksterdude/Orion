@@ -1055,13 +1055,75 @@ try:
         follow_redirects=True,
     )
     assert receiver_share_failed.status_code == 200
-    assert "shared receiver profile" in (
-        receiver_share_failed.get_data(as_text=True)
-    )
+    failed_page_text = receiver_share_failed.get_data(as_text=True)
+    assert "shared receiver profile" in failed_page_text
+    assert 'data-auto-dismiss="true"' in failed_page_text
+    assert 'data-auto-dismiss-ms="5000"' in failed_page_text
+    failed_notice_start = failed_page_text.index('id="setup-notice"')
+    failed_notice_tag = failed_page_text[
+        failed_notice_start:failed_notice_start + 300
+    ]
+    assert "notice-error" in failed_notice_tag
 
     print(
         "✓ Applying a shared receiver profile is secured, and a "
-        "rejected one explains why rather than pretending to work"
+        "rejected one explains why rather than pretending to work - "
+        "and that red banner also fades itself out, not just the "
+        "green success one"
+    )
+
+    setup_page_text = client.get("/setup").get_data(as_text=True)
+
+    for import_id, apply_id in (
+        ("receiver-share-import", "receiver-share-apply"),
+        ("player-share-import", "player-share-apply"),
+    ):
+        textarea_start = setup_page_text.index(f'id="{import_id}"')
+        textarea_tag = setup_page_text[
+            textarea_start:setup_page_text.index(
+                "</textarea>", textarea_start
+            )
+        ]
+        assert 'name="snippet"' not in textarea_tag, (
+            f"{import_id} must not have a name by default - it would "
+            "be silently submitted (and silently ignored) by the "
+            "page's main save button"
+        )
+        assert f'data-share-apply-for="{import_id}"' in setup_page_text
+        assert f'id="{apply_id}"' in setup_page_text
+
+    print(
+        "✓ Both shared-profile import boxes have no form field name "
+        "by default - only their own 'Apply shared settings' button "
+        "gives them one, so the main save button can never silently "
+        "submit whatever is typed in them"
+    )
+
+    for title in (
+        "Share settings with other testers",
+        "Receiver settings",
+        "Player settings",
+    ):
+        heading_index = setup_page_text.index(title)
+        details_open_index = setup_page_text.rindex(
+            "<details", 0, heading_index
+        )
+        details_tag = setup_page_text[
+            details_open_index:setup_page_text.index(
+                ">", details_open_index
+            )
+        ]
+        assert "data-no-remember" in details_tag, (
+            f"{title!r} must opt out of the open-sections memory - "
+            "it should always start collapsed on a fresh visit, "
+            "never stay open just because it was open last time"
+        )
+
+    print(
+        "✓ The tester-sharing panel and its two sub-sections are all "
+        "excluded from the page's 'remember what was open' behaviour, "
+        "so they always start collapsed rather than staying open "
+        "indefinitely from an earlier visit"
     )
 
     player_share_denied = client.post(
