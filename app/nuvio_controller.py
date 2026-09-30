@@ -266,6 +266,42 @@ class WindowsWindowActivator:
                     False,
                 )
 
+    # _bring_forward() below calls AttachThreadInput/SetForegroundWindow
+    # against another process's window - if that window's own thread
+    # isn't currently pumping messages (busy, or a second launched
+    # instance stuck mid-handoff to the first), those calls can block
+    # this thread indefinitely. Confirmed live (2026-09-30): a second
+    # Nuvio launch spawned a genuine duplicate process, and StreamGaffer
+    # froze trying to activate its window - killing the stray process
+    # was what freed it, not anything timing out on its own. Running the
+    # attempt on its own thread and abandoning it past a bound is the
+    # only way to enforce a real timeout on a call Python itself cannot
+    # interrupt once it's blocked inside the Windows API.
+    def _bring_forward_bounded(self, api, handle, show_command, timeout):
+
+        result = {"value": False}
+
+        def attempt():
+            result["value"] = self._bring_forward(
+                api,
+                handle,
+                show_command,
+            )
+
+        worker = threading.Thread(target=attempt, daemon=True)
+        worker.start()
+        worker.join(max(float(timeout), 0.0))
+
+        if worker.is_alive():
+            # Still stuck against an unresponsive window - abandon it
+            # rather than let it block the caller forever. The thread
+            # leaks (Python cannot force-kill a blocked one), but it's
+            # pinned to this one stuck call, not something that
+            # accumulates under normal use.
+            return False
+
+        return result["value"]
+
     def activate(
         self,
         process_ids=None,
@@ -302,10 +338,16 @@ class WindowsWindowActivator:
                 title_hint,
             )
 
-            if handle is not None and self._bring_forward(
+            attempt_budget = min(
+                3.0,
+                max(deadline - time.monotonic(), 0.1),
+            )
+
+            if handle is not None and self._bring_forward_bounded(
                 api,
                 handle,
                 show_command,
+                attempt_budget,
             ):
                 now = time.monotonic()
 
@@ -356,6 +398,16 @@ class NuvioController:
         r"-Djpackage\.app-version=([^\r\n]+)"
     )
 
+    # A freshly launched Nuvio process is not always visible to
+    # is_running()'s process-name scan the instant Popen returns - a
+    # click on "Launch" arriving in that gap saw "not running" and
+    # spawned a genuine second instance (confirmed live 2026-09-30, two
+    # nuvio.exe processes in Task Manager, one of them stuck). Trusting
+    # the concrete process we just spawned ourselves, for this many
+    # seconds after launching it, closes that gap without waiting on the
+    # name scan to catch up.
+    LAUNCH_SETTLE_SECONDS = 15
+
     def __init__(
         self,
         process_iter=None,
@@ -389,6 +441,28 @@ class NuvioController:
             if executable is not None
             else self.nuvio_path(self.environment)
         )
+        self._recent_launch_process = None
+        self._recent_launch_at = None
+
+    def _recently_launched_process(self):
+
+        if (
+            self._recent_launch_process is None
+            or self._recent_launch_at is None
+        ):
+            return None
+
+        age = time.monotonic() - self._recent_launch_at
+
+        if age > self.LAUNCH_SETTLE_SECONDS:
+            return None
+
+        if self._recent_launch_process.poll() is not None:
+            # It already exited (crashed, or a fast clean run) - nothing
+            # to protect against re-launching over.
+            return None
+
+        return self._recent_launch_process
 
     @staticmethod
     def candidate_paths(environment=None):
@@ -644,6 +718,22 @@ class NuvioController:
     def launch(self):
 
         status = self.status()
+        settling = self._recently_launched_process()
+
+        if settling is not None and not status["running"]:
+            # is_running()'s process scan hasn't caught up to the
+            # process we ourselves spawned moments ago - trust that
+            # concrete process instead of falling through and spawning
+            # a genuine duplicate (confirmed live 2026-09-30: two real
+            # nuvio.exe processes, one of them stuck).
+            foregrounded = self._activate({settling.pid})
+
+            return {
+                "ok": True,
+                "foregrounded": foregrounded,
+                "playback_capture_active": self._capture_active,
+                "message": "Nuvio Desktop is still starting up.",
+            }
 
         if status["running"]:
             foregrounded = self._activate()
@@ -697,6 +787,9 @@ class NuvioController:
                 "ok": False,
                 "message": "StreamGaffer could not launch Nuvio Desktop.",
             }
+
+        self._recent_launch_process = process
+        self._recent_launch_at = time.monotonic()
 
         self._capture_output(process)
 

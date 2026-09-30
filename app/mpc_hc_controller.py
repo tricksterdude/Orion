@@ -1,6 +1,7 @@
 import os
 import re
 import subprocess
+import time
 from pathlib import Path
 
 import psutil
@@ -43,6 +44,13 @@ class MpcHcController:
     # responded immediately and genuinely toggled subtitles off.
     SUBTITLES_TOGGLE_COMMAND = 956
 
+    # See NuvioController.LAUNCH_SETTLE_SECONDS - same shared
+    # WindowsWindowActivator, same process-scan detection gap, same
+    # fix: trust the process we just spawned ourselves for a grace
+    # window instead of a second click racing the scan and spawning a
+    # duplicate.
+    LAUNCH_SETTLE_SECONDS = 15
+
     def __init__(
         self,
         configuration=None,
@@ -75,6 +83,26 @@ class MpcHcController:
             if executable is not None
             else self.installed_path(self.environment)
         )
+        self._recent_launch_process = None
+        self._recent_launch_at = None
+
+    def _recently_launched_process(self):
+
+        if (
+            self._recent_launch_process is None
+            or self._recent_launch_at is None
+        ):
+            return None
+
+        age = time.monotonic() - self._recent_launch_at
+
+        if age > self.LAUNCH_SETTLE_SECONDS:
+            return None
+
+        if self._recent_launch_process.poll() is not None:
+            return None
+
+        return self._recent_launch_process
 
     @staticmethod
     def _default_terminate(process_id):
@@ -527,16 +555,24 @@ class MpcHcController:
     def launch(self):
 
         status = self.status()
+        settling = self._recently_launched_process()
 
-        if status["running"]:
-            foregrounded = self._activate()
+        if status["running"] or settling is not None:
+            process_ids = (
+                {settling.pid} if settling is not None else None
+            )
+            foregrounded = self._activate(process_ids)
             return {
                 "ok": True,
                 "foregrounded": foregrounded,
                 "message": (
                     "MPC-HC was brought to the foreground."
                     if foregrounded
-                    else status["message"]
+                    else (
+                        "MPC-HC is still starting up."
+                        if settling is not None
+                        else status["message"]
+                    )
                 ),
             }
 
@@ -557,6 +593,9 @@ class MpcHcController:
                 "ok": False,
                 "message": "StreamGaffer could not launch MPC-HC.",
             }
+
+        self._recent_launch_process = process
+        self._recent_launch_at = time.monotonic()
 
         process_id = getattr(process, "pid", None)
         foregrounded = self._activate(
