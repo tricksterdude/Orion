@@ -98,6 +98,38 @@ try:
         "reports its actual status code, unchanged from before"
     )
 
+    # --- A 401 means the service is genuinely up - only Plex's own
+    # web root actually does this today (see ServiceStatus._health_url,
+    # which already routes around it via /identity), but the health
+    # check itself must not call a service "offline" just because it
+    # answered "not without credentials". ---
+
+    recording = RecordingRequests(response=FakeResponse(401))
+    health_manager_module.requests = recording
+
+    result = manager.check("http://192.168.1.50:32400")
+
+    assert result["healthy"] is True
+    assert result["status_code"] == 401
+
+    print(
+        "✓ A 401 response is treated as the service responding, not "
+        "offline - a container that isn't running can't produce one"
+    )
+
+    recording = RecordingRequests(response=FakeResponse(403))
+    health_manager_module.requests = recording
+
+    result = manager.check("http://192.168.1.50:8080")
+
+    assert result["healthy"] is False
+    assert result["status_code"] == 403
+
+    print(
+        "✓ Every other 4xx, including 403, is still reported unhealthy "
+        "- this only carves out 401 specifically, not the whole range"
+    )
+
     # --- A real network failure against a local address still fails
     # closed the same way it always did ---
 
