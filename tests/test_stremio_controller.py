@@ -101,6 +101,30 @@ class FakeMpv:
         return self.stop_playback_ok
 
 
+class FakeMpcHc:
+    # stop_playback() returns {"ok", "message"}, unlike FakeMpv's plain
+    # bool above - matches the real MpcHcController's own shape, since
+    # its stop_playback() is a stop-family action like close(), not a
+    # toggle like toggle_pause().
+
+    def __init__(self, stop_playback_ok=False):
+
+        self.stop_playback_ok = stop_playback_ok
+        self.stop_playback_calls = 0
+
+    def stop_playback(self):
+
+        self.stop_playback_calls += 1
+        return {
+            "ok": self.stop_playback_ok,
+            "message": (
+                "Playback was stopped. MPC-HC is still open."
+                if self.stop_playback_ok
+                else "StreamGaffer could not stop playback."
+            ),
+        }
+
+
 with TemporaryDirectory() as temporary_directory:
 
     executable = (
@@ -478,7 +502,70 @@ with TemporaryDirectory() as temporary_directory:
         "the window switch"
     )
 
-    non_mpv_soft_stop_controller = StremioController(
+    mpc_hc_soft_stop = FakeMpcHc(stop_playback_ok=True)
+    mpc_hc_soft_stop_activator = Activator()
+    mpc_hc_soft_stop_controller = StremioController(
+        probe=FakeProbe(),
+        process_iter=lambda attributes: [],
+        process_launcher=launch,
+        executable=executable,
+        window_activator=mpc_hc_soft_stop_activator,
+        audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(
+            stremio_external_player="mpc-hc"
+        ),
+        mpv_controller=FakeMpv(stop_playback_ok=True),
+        mpc_hc_controller=mpc_hc_soft_stop,
+    )
+
+    mpc_hc_soft_stop_result = (
+        mpc_hc_soft_stop_controller.stop_playback()
+    )
+
+    assert mpc_hc_soft_stop_result == {
+        "ok": True,
+        "message": "Playback was stopped. Stremio is still open.",
+    }
+    assert mpc_hc_soft_stop.stop_playback_calls == 1
+    assert len(mpc_hc_soft_stop_activator.calls) == 1
+
+    print(
+        "✓ stop_playback() dispatches to MPC-HC's own stop_playback() "
+        "when Stremio is configured for it, then re-foregrounds "
+        "Stremio's own window the same as the mpv case - confirmed "
+        "live 2026-10-01 that MPC-HC's ID_PLAY_STOP (890) is a real "
+        "soft stop too"
+    )
+
+    failing_mpc_hc_soft_stop = FakeMpcHc(stop_playback_ok=False)
+    failing_mpc_hc_soft_stop_activator = Activator()
+    failing_mpc_hc_soft_stop_controller = StremioController(
+        probe=FakeProbe(),
+        process_iter=lambda attributes: [],
+        process_launcher=launch,
+        executable=executable,
+        window_activator=failing_mpc_hc_soft_stop_activator,
+        audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(
+            stremio_external_player="mpc-hc"
+        ),
+        mpv_controller=FakeMpv(stop_playback_ok=True),
+        mpc_hc_controller=failing_mpc_hc_soft_stop,
+    )
+
+    failing_mpc_hc_soft_stop_result = (
+        failing_mpc_hc_soft_stop_controller.stop_playback()
+    )
+
+    assert failing_mpc_hc_soft_stop_result["ok"] is False
+    assert not failing_mpc_hc_soft_stop_activator.calls
+
+    print(
+        "✓ A failed MPC-HC stop_playback() is reported plainly and "
+        "never brings Stremio's window forward, same as the mpv case"
+    )
+
+    unsupported_soft_stop_controller = StremioController(
         probe=FakeProbe(),
         process_iter=lambda attributes: [],
         process_launcher=launch,
@@ -486,23 +573,24 @@ with TemporaryDirectory() as temporary_directory:
         window_activator=Activator(),
         audio_keepalive=FakeAudioKeepalive(),
         configuration=FakeConfiguration(
-            stremio_external_player="mpc-hc"
+            stremio_external_player="mpc-be"
         ),
         mpv_controller=FakeMpv(stop_playback_ok=True),
     )
 
-    non_mpv_soft_stop_result = (
-        non_mpv_soft_stop_controller.stop_playback()
+    unsupported_soft_stop_result = (
+        unsupported_soft_stop_controller.stop_playback()
     )
 
-    assert non_mpv_soft_stop_result["ok"] is False
-    assert "isn't supported" in non_mpv_soft_stop_result["message"]
+    assert unsupported_soft_stop_result["ok"] is False
+    assert (
+        "isn't supported" in unsupported_soft_stop_result["message"]
+    )
 
     print(
         "✓ stop_playback() refuses cleanly when Stremio is configured "
-        "for a different external player - only mpv has a real "
-        "unload-without-quitting command confirmed, so this doesn't "
-        "guess at MPC-HC/MPC-BE"
+        "for MPC-BE - no confirmed soft-stop command for it yet, so "
+        "this doesn't guess"
     )
 
     class InaccessibleExecutable:

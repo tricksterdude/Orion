@@ -4388,12 +4388,13 @@ def _players_catalog_with_track_switch_ids():
             stop_alias if stop_alias in _STOP_CONTROLLERS else None
         )
         # Same id as stop_id above (not track_switch_id/pause_id's
-        # alias) - a soft stop also targets Stremio itself, since it's
-        # stremio_controller.stop_playback() that knows how to tell
-        # whichever external player is configured to stop, then bring
-        # Stremio's own window back to front. Only Stremio has this
-        # entry at all - Jellyfin/Emby's existing stop_id is already a
-        # real soft stop, so they don't need a separate one.
+        # alias) - a soft stop targets the player itself (Stremio or
+        # MPC-HC), never the mpv/MPC-HC session underneath Stremio's
+        # own handoff, since it's each controller's own stop_playback()
+        # that knows how to do that properly (for Stremio, also
+        # bringing its own window back to front afterwards). Jellyfin/
+        # Emby's existing stop_id is already a real soft stop, so they
+        # don't need a separate entry here.
         player["soft_stop_id"] = (
             stop_alias if stop_alias in _SOFT_STOP_CONTROLLERS else None
         )
@@ -4618,15 +4619,20 @@ _STOP_PLAYER_ALIASES = {
 
 # Stop just the stream, not the app - distinct from _STOP_CONTROLLERS
 # above, which closes the whole app. Richard asked for this directly
-# 2026-10-01: Stremio's own "Stop" was really a hard close, with no way
-# to just end a title and pick something else without leaving Stremio
-# entirely. Jellyfin/Emby already don't have this problem - their
-# existing stop_id IS a real soft stop (the native Sessions/Playing/
-# Stop command), so only Stremio needs its own separate entry here.
-# stremio_controller.stop_playback() itself refuses cleanly if Stremio
-# isn't currently configured for mpv - see its own docstring for why.
+# 2026-10-01: both Stremio's and MPC-HC's own "Stop" were really a
+# hard close, with no way to just end a title and pick something else
+# without closing the app entirely. Jellyfin/Emby already don't have
+# this problem - their existing stop_id IS a real soft stop (the
+# native Sessions/Playing/Stop command), so neither needs a separate
+# entry here. MPC-HC's own ID_PLAY_STOP (890) confirmed live
+# 2026-10-01, same session as its pause command.
+# stremio_controller.stop_playback() dispatches to whichever external
+# player is actually configured (see its own docstring) and refuses
+# cleanly for one with no confirmed soft-stop command of its own yet
+# (MPC-BE).
 _SOFT_STOP_CONTROLLERS = {
     "stremio": lambda: stremio_controller,
+    "mpc-hc": lambda: mpc_hc_controller,
 }
 
 

@@ -56,6 +56,14 @@ class MpcHcController:
     # the first guess turned out to be.
     PLAY_PAUSE_TOGGLE_COMMAND = 889
 
+    # ID_PLAY_STOP - confirmed live (2026-10-01) with Richard's explicit
+    # go and watching the screen ("stopped"), and via /variables.html:
+    # stops playback and resets position to 0, while the file stays
+    # loaded and MPC-HC itself stays open - a real soft stop, distinct
+    # from close() above, which hard-kills the whole app. Same source
+    # (clsid2/mpc-hc's resource.h) as PLAY_PAUSE_TOGGLE_COMMAND above.
+    PLAY_STOP_COMMAND = 890
+
     # See NuvioController.LAUNCH_SETTLE_SECONDS - same shared
     # WindowsWindowActivator, same process-scan detection gap, same
     # fix: trust the process we just spawned ourselves for a grace
@@ -634,6 +642,23 @@ class MpcHcController:
         # already does this itself rather than needing to read the
         # current state first and pick a direction.
         return self._send_command(self.PLAY_PAUSE_TOGGLE_COMMAND)
+
+    def stop_playback(self):
+
+        # Just the stream, not the app - see close() below for the
+        # hard-kill version. Same {"ok", "message"} shape as close(),
+        # not toggle_pause()'s plain bool, since this is a stop-family
+        # action like close() rather than a toggle.
+        stopped = self._send_command(self.PLAY_STOP_COMMAND)
+
+        return {
+            "ok": stopped,
+            "message": (
+                "Playback was stopped. MPC-HC is still open."
+                if stopped
+                else "StreamGaffer could not stop playback."
+            ),
+        }
 
     def close(self):
 
