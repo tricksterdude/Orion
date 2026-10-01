@@ -250,14 +250,22 @@ def _program_files_roots(environment):
 
 
 def jellyfin_media_player_candidate_paths(environment):
-    # Not yet confirmed against a real install - Jellyfin Media Player's
-    # official NSIS build can land in either a per-machine Program Files
-    # location or a per-user one depending on install options, so both
-    # are offered. If detection ever misses a real install, the actual
-    # path should be added here explicitly rather than guessed again.
+    # Confirmed live (1 October 2026) against a real install: the
+    # actual path is nested one folder deeper than first guessed, and
+    # the exe itself has no spaces in its name.
+    #   C:\Program Files\Jellyfin\Jellyfin Media Player\JellyfinMediaPlayer.exe
+    # Still offering the originally-guessed shallower path and the
+    # per-user location as fallbacks, in case a different install
+    # layout is ever seen on another machine.
     candidates = []
 
     for root in _program_files_roots(environment):
+        candidates.append(
+            Path(root)
+            / "Jellyfin"
+            / "Jellyfin Media Player"
+            / "JellyfinMediaPlayer.exe"
+        )
         candidates.append(
             Path(root)
             / "Jellyfin Media Player"
@@ -269,6 +277,12 @@ def jellyfin_media_player_candidate_paths(environment):
     if local:
         candidates.append(
             Path(local)
+            / "Jellyfin"
+            / "Jellyfin Media Player"
+            / "JellyfinMediaPlayer.exe"
+        )
+        candidates.append(
+            Path(local)
             / "Jellyfin Media Player"
             / "Jellyfin Media Player.exe"
         )
@@ -277,16 +291,41 @@ def jellyfin_media_player_candidate_paths(environment):
 
 
 def emby_theater_candidate_paths(environment):
-    # Not yet confirmed against a real install - same caveat as
-    # Jellyfin Media Player above.
+    # Confirmed live (1 October 2026): on this machine, Emby Theater is
+    # installed as a Microsoft Store (UWP/MSIX) app, not a traditional
+    # Program Files install at all - found under
+    #   %LOCALAPPDATA%\Microsoft\WindowsApps\
+    #       EmbyMedia.EmbyTheater_<random>\EmbyClientWinUI.exe
+    # Windows also leaves a direct "app execution alias" stub at
+    #   %LOCALAPPDATA%\Microsoft\WindowsApps\EmbyClientWinUI.exe
+    # which exists specifically so a packaged app can be launched like
+    # an ordinary exe (the same mechanism behind typing "python" in a
+    # terminal to launch the Store's Python) - that alias, not the
+    # package-internal path (whose folder name includes a random,
+    # per-install suffix that can't be guessed), is what's offered
+    # here. Not yet live-tested whether DesktopClientLauncher's plain
+    # subprocess.Popen() launches a packaged app correctly through
+    # that alias - UWP apps can behave differently from a normal exe
+    # when launched outside Explorer, so this needs a real check.
+    # Still offering the originally-guessed traditional install paths
+    # too, in case a non-Store install is ever found on another
+    # machine.
     candidates = []
+
+    local = environment.get("LOCALAPPDATA")
+
+    if local:
+        candidates.append(
+            Path(local)
+            / "Microsoft"
+            / "WindowsApps"
+            / "EmbyClientWinUI.exe"
+        )
 
     for root in _program_files_roots(environment):
         candidates.append(
             Path(root) / "Emby" / "Emby Theater" / "EmbyTheater.exe"
         )
-
-    local = environment.get("LOCALAPPDATA")
 
     if local:
         candidates.append(
@@ -314,7 +353,11 @@ def emby_theater_launcher(**kwargs):
 
     return DesktopClientLauncher(
         name="Emby Theater",
-        process_names={"embytheater.exe"},
+        # embyclientwinui.exe confirmed live 1 October 2026 - the real
+        # process name for the Microsoft Store build. embytheater.exe
+        # kept too, in case a traditional (non-Store) install is ever
+        # found on another machine.
+        process_names={"embyclientwinui.exe", "embytheater.exe"},
         candidate_paths=emby_theater_candidate_paths,
         window_title_hint="Emby",
         **kwargs,
