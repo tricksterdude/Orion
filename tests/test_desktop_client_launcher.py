@@ -247,6 +247,12 @@ emby_launcher = emby_theater_launcher(
     environment={}, process_iter=lambda _fields: []
 )
 assert emby_launcher.name == "Emby Theater"
+# Confirmed live 1 October 2026 with the real app running - the
+# package's own reported process Name is "Emby.Client.WinUI.exe" WITH
+# dots, not the alias filename used to launch it. Richard hit this
+# live: launched fine, never detected as running because only the
+# no-dots guess was matched before this.
+assert "emby.client.winui.exe" in emby_launcher.process_names
 assert "embytheater.exe" in emby_launcher.process_names
 assert emby_launcher.window_title_hint == "Emby"
 

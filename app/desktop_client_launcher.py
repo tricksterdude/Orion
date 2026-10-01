@@ -353,11 +353,21 @@ def emby_theater_launcher(**kwargs):
 
     return DesktopClientLauncher(
         name="Emby Theater",
-        # embyclientwinui.exe confirmed live 1 October 2026 - the real
-        # process name for the Microsoft Store build. embytheater.exe
-        # kept too, in case a traditional (non-Store) install is ever
-        # found on another machine.
-        process_names={"embyclientwinui.exe", "embytheater.exe"},
+        # Confirmed live 1 October 2026, with the app actually running
+        # (not just the install path): launching through the
+        # EmbyClientWinUI.exe app-execution alias (no dots) starts a
+        # process whose own reported Name is "Emby.Client.WinUI.exe" -
+        # WITH dots - the package's real internal exe name, which
+        # differs from the alias filename used to launch it. Richard
+        # hit this live: launched fine, button never switched to
+        # Running because the no-dots guess never matched. Both
+        # spellings kept, plus embytheater.exe in case a traditional
+        # (non-Store) install is ever found on another machine.
+        process_names={
+            "emby.client.winui.exe",
+            "embyclientwinui.exe",
+            "embytheater.exe",
+        },
         candidate_paths=emby_theater_candidate_paths,
         window_title_hint="Emby",
         **kwargs,
