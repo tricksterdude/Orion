@@ -561,6 +561,45 @@ print(
     "never sent as a guess"
 )
 
+close_session_payload = playing(
+    "A Movie",
+    Id="sess-stop-1",
+    DeviceName="htpc",
+    RemoteEndPoint="127.0.0.1",
+)
+close_session = FakeSession(
+    response=FakeResponse(200, [close_session_payload]),
+    post_response=FakeResponse(204),
+)
+close_controller = make(session=close_session)
+
+close_result = close_controller.close()
+assert close_result == {"ok": True, "message": "Emby was stopped."}
+assert close_session.post_calls[-1]["url"] == (
+    "http://192.168.1.50:8097/Sessions/sess-stop-1/Playing/Stop"
+)
+assert close_session.post_calls[-1]["json"] == {}
+assert close_session.post_calls[-1]["headers"] == {"X-Emby-Token": KEY}
+
+print(
+    "✓ close() finds this PC's own session and sends the same "
+    "Playing/Stop shape Jellyfin uses - not yet confirmed live against "
+    "a real Emby server, unlike the track-switch calls above"
+)
+
+no_session_close_controller = make(
+    session=FakeSession(response=FakeResponse(200, []))
+)
+assert no_session_close_controller.close() == {
+    "ok": False,
+    "message": "Emby is not playing anything right now.",
+}
+
+print(
+    "✓ Stopping when nothing is playing locally is refused with a "
+    "clear error, not a crash or a silent no-op"
+)
+
 no_session_controller = make(
     session=FakeSession(response=FakeResponse(200, []))
 )

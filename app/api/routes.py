@@ -4244,14 +4244,25 @@ def mobile_api_player_stop_route(player_id):
     # itself regenerates each session), so a hard kill costs little
     # real resume state. MPC-HC: confirmed live (2026-09-28) that it
     # saves its resume position as it goes, so a hard kill doesn't
-    # cost it anything either. MPC-BE and Nuvio each have their own
-    # separate, still-untested resume behavior and stay refused with a
-    # clear error rather than silently doing nothing, so this boundary
-    # can't be bypassed by a client that forgets to check.
+    # cost it anything either. Jellyfin and Emby: close() sends the
+    # player's own native stop command through the server, the same
+    # thing pressing Stop in the app does - not a hard kill at all, so
+    # the usual resume-position question doesn't really apply, but this
+    # is NOT yet live-tested against a real Jellyfin/Emby session (built
+    # 1 October 2026, matching the real documented session-command API
+    # shape already used for track switching, not yet confirmed live).
+    # MPC-BE and Nuvio each have their own separate, still-untested
+    # resume behavior and stay refused with a clear error rather than
+    # silently doing nothing, so this boundary can't be bypassed by a
+    # client that forgets to check.
     if player_id == "stremio":
         controller = stremio_controller
     elif player_id == "mpc-hc":
         controller = mpc_hc_controller
+    elif player_id == "jellyfin":
+        controller = jellyfin_controller
+    elif player_id == "emby":
+        controller = emby_controller
     else:
         controller = None
 

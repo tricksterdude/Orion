@@ -446,3 +446,45 @@ class JellyfinController:
         return self._send_track_command(
             "SetSubtitleStreamIndex", "Subtitle", index
         )
+
+    def close(self):
+        """Stops the local session's playback, for the mobile app's
+        remote-stop button.
+
+        Unlike Stremio/MPC-HC's close() (which kill the whole player
+        process - the only way to stop those), this sends Jellyfin's own
+        playback-stop command through the session the player is already
+        connected with - the same thing pressing the player's own Stop
+        button does. The Jellyfin client itself keeps running; only
+        playback stops. That makes the "does a hard stop lose resume
+        position" question this allow-list otherwise exists for largely
+        moot here - this isn't a hard stop at all, it's the player's own
+        normal stop path, reached remotely instead of by hand.
+        """
+
+        session = self._local_session()
+
+        if session is None:
+            return {
+                "ok": False,
+                "message": "Jellyfin is not playing anything right now.",
+            }
+
+        session_id = session.get("Id")
+
+        if not session_id:
+            return {
+                "ok": False,
+                "message": "Jellyfin is not playing anything right now.",
+            }
+
+        if not self._post(f"/Sessions/{session_id}/Playing/Stop", {}):
+            return {
+                "ok": False,
+                "message": "StreamGaffer could not stop Jellyfin.",
+            }
+
+        return {
+            "ok": True,
+            "message": "Jellyfin was stopped.",
+        }
