@@ -26,7 +26,7 @@ class WindowsWavePlayback:
 
 
 class AudioKeepalive:
-    """Loops a silent WAV so Windows never lets the audio endpoint go idle - used by both Nuvio and Stremio."""
+    """Loops a near-silent WAV so Windows never lets the audio endpoint go idle - used by both Nuvio and Stremio."""
 
     SAMPLE_RATE = 48_000
     CHANNELS = 2
@@ -50,18 +50,24 @@ class AudioKeepalive:
     @classmethod
     def _write_silence(cls, path):
 
+        frame_count = cls.SAMPLE_RATE * cls.DURATION_SECONDS
+        frames = bytearray(frame_count * cls.CHANNELS * cls.SAMPLE_WIDTH)
+
+        # Found 2026-10-01: genuine digital silence (every sample zero,
+        # the previous version here) is exactly what the established
+        # tools for this problem (Sound Keeper, HdmiKeepAlive) deliberately
+        # avoid - Windows' audio stack or the receiver itself can still
+        # treat a truly-zero stream as "no signal" and drop the HDMI link
+        # even while something is nominally playing. One smallest-possible
+        # (quietest representable, amplitude 1 of 32767) sample per loop
+        # keeps the stream genuinely non-silent while staying inaudible.
+        frames[0] = 1
+
         with wave.open(str(path), "wb") as output:
             output.setnchannels(cls.CHANNELS)
             output.setsampwidth(cls.SAMPLE_WIDTH)
             output.setframerate(cls.SAMPLE_RATE)
-            output.writeframes(
-                bytes(
-                    cls.SAMPLE_RATE
-                    * cls.CHANNELS
-                    * cls.SAMPLE_WIDTH
-                    * cls.DURATION_SECONDS
-                )
-            )
+            output.writeframes(bytes(frames))
 
     def start(self):
 
