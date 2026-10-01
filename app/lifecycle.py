@@ -10,6 +10,7 @@ from pathlib import Path
 from app.product_identity import (
     INSTANCE_MUTEX_NAMES,
     STOP_EVENT_NAMES,
+    WINDOW_RELOAD_EVENT,
     dashboard_url,
 )
 
@@ -189,6 +190,34 @@ def signal_runtime_stop(kernel32=None):
     return signalled
 
 
+def signal_window_reload(kernel32=None):
+
+    # The native window process (app/desktop_window.py) creates and
+    # listens on this same named event - OpenEventW only succeeds once
+    # that process is actually running and has created it, so signalling
+    # before any window ever opened is a harmless no-op, not an error.
+    selected = kernel32 or _kernel32()
+
+    _configure_kernel32(selected)
+
+    if selected is None:
+        return False
+
+    handle = selected.OpenEventW(
+        EVENT_MODIFY_STATE,
+        False,
+        WINDOW_RELOAD_EVENT,
+    )
+
+    if not handle:
+        return False
+
+    try:
+        return bool(selected.SetEvent(handle))
+    finally:
+        selected.CloseHandle(handle)
+
+
 def runtime_is_running(kernel32=None):
 
     selected = kernel32 or _kernel32()
@@ -319,6 +348,96 @@ def wait_then_launch(
         return False
 
     launch()
+
+    return True
+
+
+WINDOW_RELOAD_WAIT_SECONDS = 20.0
+WINDOW_RELOAD_POLL_SECONDS = 0.25
+WINDOW_RELOAD_READINESS_PATH = "/tray/players"
+
+
+def wait_for_dashboard_ready(
+    url=None,
+    timeout=WINDOW_RELOAD_WAIT_SECONDS,
+    poll=WINDOW_RELOAD_POLL_SECONDS,
+    opener=None,
+    sleeper=time.sleep,
+    clock=time.monotonic,
+):
+    """True once the replacement runtime actually answers requests.
+
+    Uses the same cheap status endpoint app/desktop_window.py's own
+    readiness probe does (not the full dashboard page, which renders
+    slowly right after sign-in) - deliberately not imported from there,
+    to keep this foundational module from depending on the window
+    process's own module.
+    """
+
+    import urllib.error
+    import urllib.request
+
+    fetch = opener or urllib.request.urlopen
+    target = (
+        str(url or dashboard_url()).rstrip("/")
+        + WINDOW_RELOAD_READINESS_PATH
+    )
+    deadline = clock() + float(timeout)
+
+    while clock() < deadline:
+
+        try:
+            fetch(target, timeout=5.0)
+            return True
+        except urllib.error.HTTPError:
+            # Any HTTP status, even an error, proves the server answered.
+            return True
+        except (urllib.error.URLError, TimeoutError, OSError):
+            sleeper(poll)
+
+    return False
+
+
+def wait_then_reload_window(
+    is_running,
+    launch,
+    reload_signal=None,
+    ready=None,
+    timeout=RESTART_HELPER_TIMEOUT_SECONDS,
+    poll=RESTART_HELPER_POLL_SECONDS,
+    sleeper=time.sleep,
+    clock=time.monotonic,
+):
+    """wait_then_launch(), then tell any still-open window to reload.
+
+    spawn_restart_helper() (below) is only ever used for the two restart
+    paths that deliberately leave an existing window open (the
+    dashboard's own Restart button and a phone-triggered restart - see
+    keep_window_through_restart() above) - tray Stop/Restart/Exit close
+    the window directly and never go through this helper at all. So
+    reaching this point always means "reload if a window happens to be
+    open"; there's no need to know whether one actually is - signalling
+    the named event is a harmless no-op when no window process exists
+    to have created it.
+    """
+
+    launched = wait_then_launch(
+        is_running,
+        launch,
+        timeout=timeout,
+        poll=poll,
+        sleeper=sleeper,
+        clock=clock,
+    )
+
+    if not launched:
+        return False
+
+    confirm_ready = ready or wait_for_dashboard_ready
+    signal = reload_signal or signal_window_reload
+
+    if confirm_ready(sleeper=sleeper, clock=clock):
+        signal()
 
     return True
 
