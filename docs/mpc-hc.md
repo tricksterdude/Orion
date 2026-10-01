@@ -36,6 +36,32 @@ The localhost restriction matters because MPC-HC's web interface has no
 password. File browsing and remote-control pages are part of that interface,
 even though StreamGaffer itself uses only the read-only JSON status page.
 
+## Audio Renderer - avoid a startup delay
+
+**Found live 2026-10-01**, on Richard's own Denon setup: with MPC-HC's Audio
+Renderer (**Options → Playback → Output**) left on **System Default**, or set
+to a specific device via DirectSound, audio could take several seconds to
+arrive when playback started or resumed, even moments after the same title
+had just been playing audibly. Switching Audio Renderer to **MPC Audio
+Renderer** removed the delay reliably across repeated play/stop/resume tests,
+including after the display reverted from the cinema refresh rate - the
+DirectSound-to-named-device option still occasionally lost audio, MPC Audio
+Renderer never did. **Recommend MPC Audio Renderer**, not System Default or a
+DirectSound device, and not WASAPI Exclusive (which has its own well-known
+re-lock delay after an HDMI re-sync). This is confirmed only against this one
+real receiver and one real PC; it is not proven as a universal rule for every
+AVR.
+
+This combines with `app/audio/nuvio_keepalive.py`'s own fix the same day: its
+background keepalive stream (looped the whole time Stremio/MPC-HC's process
+is open, to stop Windows from treating the HDMI link as idle) used to be
+genuine digital silence, which some receivers and Windows' own audio stack
+can still treat as "no signal." It now plays one smallest-possible non-zero
+sample per loop instead, matching the technique dedicated tools for this
+class of problem use. The live test that confirmed MPC Audio Renderer above
+ran with this fix already in place; which of the two changes matters more
+was not isolated further once both together proved reliable.
+
 ## What StreamGaffer reads
 
 The status feed supplies the current file path, Playing/Paused/Stopped state,
