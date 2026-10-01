@@ -512,3 +512,39 @@ class EmbyController:
             "ok": True,
             "message": "Emby was stopped.",
         }
+
+    def toggle_pause(self):
+        """Flips play/pause, for the mobile app's remote pause button.
+
+        Same shape as JellyfinController.toggle_pause() - reads the
+        session's own reported PlayState.IsPaused first to decide
+        between Playing/Pause and Playing/Unpause, since Emby has no
+        single toggle command either. Pause/Unpause are Emby's own
+        documented Playstate commands (dev.emby.media), the same
+        Playing/{command} family close()'s Stop above already uses -
+        NOT the GeneralCommand shape set_audio_track()/
+        set_subtitle_track() above needed after Emby's real server was
+        found to silently ignore the documented URL-path form for
+        those. Modelled on that documented family, not yet confirmed
+        against a real Emby server the way close()'s own Stop isn't
+        either - treat with the same caution until live-tested.
+        """
+
+        session = self._local_session()
+
+        if session is None:
+            return False
+
+        session_id = session.get("Id")
+
+        if not session_id:
+            return False
+
+        play_state = session.get("PlayState") or {}
+        command = (
+            "Unpause" if play_state.get("IsPaused") else "Pause"
+        )
+
+        return self._post(
+            f"/Sessions/{session_id}/Playing/{command}", {}
+        )

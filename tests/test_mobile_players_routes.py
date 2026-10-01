@@ -246,12 +246,12 @@ try:
     assert response.status_code == 200
     body = response.get_json()
     assert body["players"] == [
-        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv", "stop_id": "stremio", "stop_kind": "close", "soft_stop_id": "stremio", "playing": False},
-        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None, "stop_kind": None, "soft_stop_id": None, "playing": False},
-        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": "mpc-hc", "stop_id": "mpc-hc", "stop_kind": "close", "soft_stop_id": None, "playing": False},
-        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": "mpc-be", "stop_id": "mpc-be", "stop_kind": "close", "soft_stop_id": None, "playing": False},
-        {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "stop_kind": "stop", "soft_stop_id": None, "playing": False},
-        {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": None, "stop_id": "emby", "stop_kind": "stop", "soft_stop_id": None, "playing": False},
+        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv", "stop_id": "stremio", "stop_kind": "close", "soft_stop_id": "stremio", "close_id": None, "playing": False},
+        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None, "stop_kind": None, "soft_stop_id": None, "close_id": None, "playing": False},
+        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": "mpc-hc", "stop_id": "mpc-hc", "stop_kind": "close", "soft_stop_id": None, "close_id": None, "playing": False},
+        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": "mpc-be", "stop_id": "mpc-be", "stop_kind": "close", "soft_stop_id": None, "close_id": None, "playing": False},
+        {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "stop_kind": "stop", "soft_stop_id": None, "close_id": "jellyfin-media-player", "playing": False},
+        {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": "emby", "stop_id": "emby", "stop_kind": "stop", "soft_stop_id": None, "close_id": "emby-theater", "playing": False},
     ]
 
     print(
@@ -550,14 +550,21 @@ try:
     assert mpc_be_pause.status_code == 200
     assert mpc_be.pause_toggles == 1
 
+    emby_pause = client.post(
+        "/api/mobile/players/emby/pause", headers=AUTH
+    )
+    assert emby_pause.status_code == 200
+    assert emby.pause_toggles == 1
+
     print(
-        "✓ mpv, Kodi, Jellyfin, MPC-HC and MPC-BE all toggle pause "
-        "through the same player-scoped route, one button either "
-        "pausing or resuming depending on the player's own current "
-        "state - MPC-HC's own ID_PLAY_PLAYPAUSE (889) confirmed live "
-        "2026-10-01, after a first guess (902) turned out to be a "
-        "different, momentary command; MPC-BE's own 889 read from its "
-        "own real source but not yet separately live-confirmed"
+        "✓ mpv, Kodi, Jellyfin, MPC-HC, MPC-BE and Emby all toggle "
+        "pause through the same player-scoped route, one button "
+        "either pausing or resuming depending on the player's own "
+        "current state - MPC-HC's own ID_PLAY_PLAYPAUSE (889) "
+        "confirmed live 2026-10-01, after a first guess (902) turned "
+        "out to be a different, momentary command; MPC-BE's own 889 "
+        "and Emby's own Pause/Unpause are each read from/modelled on "
+        "their own real source but not yet separately live-confirmed"
     )
 
     jellyfin.pause_ok = False
@@ -574,7 +581,7 @@ try:
     )
 
     unsupported_pause = client.post(
-        "/api/mobile/players/emby/pause", headers=AUTH
+        "/api/mobile/players/nuvio/pause", headers=AUTH
     )
     assert unsupported_pause.status_code == 404
     assert (
@@ -583,8 +590,8 @@ try:
 
     print(
         "✓ Pausing a player not on the allow-list is refused with a "
-        "clear error - Emby/VLC each still need their own pause "
-        "command confirmed first, not assumed from this shape"
+        "clear error - VLC still needs its own pause command "
+        "confirmed first, not assumed from this shape"
     )
 
     # --- Soft stop: just the stream, not the app ---
@@ -651,6 +658,59 @@ try:
         "stop through their existing stop_id, so they don't need a "
         "second one, and nothing else has a confirmed soft-stop "
         "command yet"
+    )
+
+    # --- Close: the GUI client app itself, not just the stream ---
+
+    no_token_close = client.post(
+        "/api/mobile/players/jellyfin-media-player/close"
+    )
+    assert no_token_close.status_code == 403
+    assert jellyfin_media_player.closes == 0
+
+    print("✓ Missing bearer token is refused for close too")
+
+    jmp_close = client.post(
+        "/api/mobile/players/jellyfin-media-player/close", headers=AUTH
+    )
+    assert jmp_close.status_code == 200
+    assert (
+        jmp_close.get_json()["message"]
+        == "Jellyfin Media Player was closed."
+    )
+    assert jellyfin_media_player.closes == 1
+
+    print(
+        "✓ Closing Jellyfin Media Player closes the GUI app itself, "
+        "separate from stop_id's existing stream-only stop"
+    )
+
+    emby_theater.close_ok = False
+
+    failed_emby_close = client.post(
+        "/api/mobile/players/emby-theater/close", headers=AUTH
+    )
+    assert failed_emby_close.status_code == 409
+    assert failed_emby_close.get_json()["ok"] is False
+    assert emby_theater.closes == 1
+
+    print(
+        "✓ A close failure for Emby Theater reports 409 with "
+        "ok=false, not a false-positive 200"
+    )
+
+    unsupported_close = client.post(
+        "/api/mobile/players/jellyfin/close", headers=AUTH
+    )
+    assert unsupported_close.status_code == 404
+    assert (
+        "isn't supported" in unsupported_close.get_json()["error"]
+    )
+
+    print(
+        "✓ Closing a player not on the allow-list is refused with a "
+        "clear error - the session controllers (jellyfin/emby) have "
+        "no window of their own to close, only their GUI clients do"
     )
 
     response = client.post(

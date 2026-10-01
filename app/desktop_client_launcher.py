@@ -234,6 +234,45 @@ class DesktopClientLauncher:
             "message": f"{self.name} was launched.",
         }
 
+    def close(self):
+        """Closes the whole app window - for Jellyfin Media Player/Emby
+        Theater, distinct from JellyfinController/EmbyController's own
+        close() (which only stops the current session's playback over
+        the server's Sessions API, the app itself stays open). Sends
+        WM_CLOSE (the same message the titlebar X button sends) via the
+        shared WindowsWindowActivator, the same graceful-exit mechanism
+        MPC-HC/MPC-BE's own close() use, rather than a hard kill - no
+        resume-position concern here the way there was for those two
+        (session playback state lives server-side, not in this GUI
+        client), but there is no reason to risk a hard kill's other
+        side effects either.
+        """
+
+        process_ids = self._running_process_ids()
+
+        if not process_ids:
+            return {
+                "ok": False,
+                "message": f"{self.name} is not running.",
+            }
+
+        closed = self.window_activator.close(
+            process_ids=process_ids,
+            title_hint=self.window_title_hint,
+            timeout=10.0,
+        )
+
+        if not closed:
+            return {
+                "ok": False,
+                "message": f"StreamGaffer could not close {self.name}.",
+            }
+
+        return {
+            "ok": True,
+            "message": f"{self.name} was closed.",
+        }
+
 
 def _program_files_roots(environment):
 
