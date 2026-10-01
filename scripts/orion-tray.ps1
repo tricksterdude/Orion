@@ -307,6 +307,18 @@ function Open-OrionWindow {
         return $true
     }
 
+    # EXPECTED on every source/dev install, every single time a window
+    # opens - $packagedWindow only exists in a packaged (Nuitka-built)
+    # install, never in a source checkout. This line does not mean the
+    # window failed to open; it just means the packaged-exe path was
+    # checked first (as it should be) and wasn't there, so the pythonw
+    # fallback below ran instead - which is the normal, working path for
+    # a source install. Re-confirmed live 1 October 2026 after this line
+    # was mistaken for a possible bug: the window opened correctly on the
+    # exact restart that logged it. If investigating a real "window
+    # didn't open" report, look for the actual symptom (no window on
+    # screen) rather than this line's presence - it appears on every
+    # restart regardless of whether anything is wrong.
     Write-TrayLog (
         "Native window was not found at $packagedWindow."
     )
