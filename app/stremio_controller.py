@@ -11,6 +11,10 @@ from app.local_configuration import LocalConfiguration
 from app.mpc_hc_controller import MpcHcController
 from app.mpv_controller import MpvController
 from app.nuvio_controller import WindowsWindowActivator
+from app.stremio_external_player import (
+    STREMIO_EXTERNAL_PLAYER_CHOICES,
+    STREMIO_EXTERNAL_PLAYER_DEFAULT,
+)
 from app.technical.stremio_probe import StremioProbe
 
 
@@ -510,13 +514,10 @@ class StremioController:
         }
 
     def _configured_external_player(self):
-        # Keep in sync with app.api.routes.STREMIO_EXTERNAL_PLAYER_CHOICES
-        # - duplicated rather than imported to avoid a circular import
-        # (routes.py already imports this module). Richard's own ask
-        # 2026-10-01: Stremio's external player is a setting inside
-        # Stremio itself, not something StreamGaffer can read, so
-        # anything that depends on which player Stremio actually hands
-        # off to has to ask Setup, never assume mpv.
+        # Richard's own ask 2026-10-01: Stremio's external player is a
+        # Windows-level setting, not something StreamGaffer can read
+        # directly, so anything that depends on which player Stremio
+        # actually hands off to has to ask Setup, never assume mpv.
 
         try:
             playback = (
@@ -531,8 +532,8 @@ class StremioController:
 
         return (
             configured
-            if configured in ("mpv", "mpc-hc", "mpc-be")
-            else "mpv"
+            if configured in STREMIO_EXTERNAL_PLAYER_CHOICES
+            else STREMIO_EXTERNAL_PLAYER_DEFAULT
         )
 
     def stop_playback(self):

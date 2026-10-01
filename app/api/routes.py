@@ -121,6 +121,10 @@ from app.setup_profile import (
     SetupProfileManager,
 )
 from app.stremio_controller import StremioController
+from app.stremio_external_player import (
+    STREMIO_EXTERNAL_PLAYER_CHOICES,
+    STREMIO_EXTERNAL_PLAYER_DEFAULT,
+)
 from app.system_diagnostics import SystemDiagnostics
 from app.televisions.android_tv import AndroidTVTelevision
 from app.televisions.base import (
@@ -1906,7 +1910,7 @@ def setup_stremio_player_windows_association_route():
             "home.setup_route",
             setup_status=status,
             setup_message=message,
-            setup_section="mpv",
+            setup_section="Player connection settings",
         )
     )
 
@@ -4586,9 +4590,14 @@ _TRACK_SWITCH_PLAYER_ALIASES = {
 # needs a real entry in _TRACK_SWITCH_CONTROLLERS/_PAUSE_CONTROLLERS to
 # actually be reachable once chosen. MPC-BE has no pause command
 # confirmed yet, so choosing it still leaves pause_id null - honest
-# about what's actually controllable, not a broken promise.
-STREMIO_EXTERNAL_PLAYER_CHOICES = ("mpv", "mpc-hc", "mpc-be")
-STREMIO_EXTERNAL_PLAYER_DEFAULT = "mpv"
+# about what's actually controllable, not a broken promise. Imported
+# from app.stremio_external_player (shared with setup_profile.py's own
+# validation and StremioController's _configured_external_player())
+# rather than defined here - found live 2026-10-01 that this value
+# silently defined-but-separately-duplicated across files is exactly
+# how Richard's saved Setup choice got dropped on every save: Setup's
+# own canonical field list in setup_profile.py never knew this field
+# existed at all.
 
 
 def _stremio_track_switch_alias():

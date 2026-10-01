@@ -1,0 +1,2 @@
+STREMIO_EXTERNAL_PLAYER_CHOICES = ("mpv", "mpc-hc", "mpc-be")
+STREMIO_EXTERNAL_PLAYER_DEFAULT = "mpv"
