@@ -1,6 +1,6 @@
 # Stop grace defaults and bounds shared by Setup and the runtime.
 EPISODE_DEFAULT = 30
-MOVIE_DEFAULT = 5
+MOVIE_DEFAULT = 10
 UNKNOWN_DEFAULT = 8
 
 EPISODE_MAX = 180
