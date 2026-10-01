@@ -8,6 +8,7 @@ import psutil
 
 from app.audio.nuvio_keepalive import AudioKeepalive
 from app.local_configuration import LocalConfiguration
+from app.mpc_be_controller import MpcBeController
 from app.mpc_hc_controller import MpcHcController
 from app.mpv_controller import MpvController
 from app.nuvio_controller import WindowsWindowActivator
@@ -35,6 +36,7 @@ class StremioController:
         configuration=None,
         mpv_controller=None,
         mpc_hc_controller=None,
+        mpc_be_controller=None,
         process_terminator=None,
     ):
 
@@ -61,6 +63,10 @@ class StremioController:
         self.mpc_hc = (
             mpc_hc_controller
             or MpcHcController(configuration=self.configuration)
+        )
+        self.mpc_be = (
+            mpc_be_controller
+            or MpcBeController(configuration=self.configuration)
         )
         self.process_terminator = (
             process_terminator or self._default_terminate
@@ -482,14 +488,27 @@ class StremioController:
             > 0
         )
 
-        # mpv, launched as Stremio's own external player, is not a
-        # child process of stremio-shell-ng - confirmed live
-        # (2026-09-28) that closing Stremio, by any means, StreamGaffer
-        # included, never stops it. Close it as its own explicit step
-        # rather than relying on it dying with Stremio.
-        mpv_closed = self.mpv.close()
+        # Whichever external player Stremio is actually configured for,
+        # not hardcoded to mpv - none of mpv/MPC-HC/MPC-BE are child
+        # processes of stremio-shell-ng, so none of them die with it on
+        # their own (confirmed live for mpv 2026-09-28). This used to
+        # always try mpv regardless of Setup's configured choice,
+        # silently leaving MPC-HC/MPC-BE running orphaned whenever
+        # either was the real configured player - found and fixed
+        # 2026-10-01 while extending MPC-BE support.
+        configured = self._configured_external_player()
 
-        if not stremio_closed and not mpv_closed:
+        if configured == "mpc-hc":
+            player_label = "MPC-HC"
+            player_closed = self.mpc_hc.close().get("ok", False)
+        elif configured == "mpc-be":
+            player_label = "MPC-BE"
+            player_closed = self.mpc_be.close().get("ok", False)
+        else:
+            player_label = "mpv"
+            player_closed = self.mpv.close()
+
+        if not stremio_closed and not player_closed:
             return {
                 "ok": False,
                 "message": (
@@ -501,12 +520,12 @@ class StremioController:
 
         self.audio_keepalive.stop()
 
-        if stremio_closed and mpv_closed:
-            message = "Stremio and its mpv playback were closed."
+        if stremio_closed and player_closed:
+            message = f"Stremio and its {player_label} playback were closed."
         elif stremio_closed:
             message = "Stremio was closed."
         else:
-            message = "mpv playback was closed."
+            message = f"{player_label} playback was closed."
 
         return {
             "ok": True,
@@ -549,11 +568,13 @@ class StremioController:
         action exists for leaving Stremio entirely. Dispatches to
         whichever external player Setup says Stremio is actually
         configured for, by closing it the same way its own standalone
-        tile would (mpv's "quit"; MPC-HC's own WM_CLOSE - the same
-        message its titlebar X button sends, confirmed live 2026-10-01
-        to be the only path that actually preserves a file's resume
-        position) rather than leaving it running idle or hard-killing
-        it. MPC-BE isn't wired here yet - refused rather than guessed.
+        tile would (mpv's "quit"; MPC-HC's and MPC-BE's own WM_CLOSE -
+        the same message their titlebar X button sends, confirmed live
+        2026-10-01 for MPC-HC to be the only path that actually
+        preserves a file's resume position - MPC-BE's own close() uses
+        the identical mechanism on the assumption it behaves the same
+        way, not yet separately confirmed live) rather than leaving it
+        running idle or hard-killing it.
         """
 
         configured = self._configured_external_player()
@@ -562,6 +583,8 @@ class StremioController:
             stopped = self.mpv.close()
         elif configured == "mpc-hc":
             stopped = self.mpc_hc.close().get("ok", False)
+        elif configured == "mpc-be":
+            stopped = self.mpc_be.close().get("ok", False)
         else:
             return {
                 "ok": False,

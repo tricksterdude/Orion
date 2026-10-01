@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 from app.mpc_be_controller import (
     MpcBeConfigurationError,
     MpcBeController,
@@ -56,6 +58,17 @@ class FakeSession:
             raise self.error
 
         return self.response
+
+
+class FakeActivator:
+
+    def __init__(self, close_result=True):
+        self.close_calls = []
+        self.close_result = close_result
+
+    def close(self, **options):
+        self.close_calls.append(options)
+        return self.close_result
 
 
 def variables_html(**fields):
@@ -571,6 +584,100 @@ finally:
     mpc_be_controller_module.MpcBeSlaveSession.installed_path = (
         _real_installed_path
     )
+
+# toggle_pause()/close() - built 2026-10-01 while extending MPC-BE
+# support to match MPC-HC's Pause/Stop/Close buttons. MPC-BE's own
+# web interface has the same /command.html?wm_command=<id> endpoint
+# MPC-HC's does, and its own resource.h defines identical numbering
+# (889 for ID_PLAY_PLAYPAUSE) - both read directly from MPC-BE's own
+# source, not assumed from MPC-HC just because the products share
+# heritage. NOT YET LIVE-VERIFIED against a real running MPC-BE - see
+# MpcBeController.PLAY_PAUSE_TOGGLE_COMMAND's own comment.
+pause_session = FakeSession(response=FakeResponse(status_code=200))
+pausable = MpcBeController(
+    configuration=FakeConfiguration(),
+    session=pause_session,
+    process_iter=lambda _fields: [],
+)
+
+assert pausable.toggle_pause() is True
+assert pause_session.calls[0]["url"] == (
+    "http://127.0.0.1:24680/command.html?wm_command=889"
+)
+
+print(
+    "✓ toggle_pause() sends MPC-BE's own ID_PLAY_PLAYPAUSE command "
+    "(889), read from its own real source - not yet live-confirmed "
+    "the same way MPC-HC's 889 was"
+)
+
+failed_pause = MpcBeController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(error=OSError("not listening")),
+    process_iter=lambda _fields: [],
+).toggle_pause()
+
+assert failed_pause is False
+
+print(
+    "✓ toggle_pause() when MPC-BE's web interface isn't reachable is "
+    "refused plainly, not a crash"
+)
+
+not_running_close = MpcBeController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(error=OSError("not listening")),
+    process_iter=lambda _fields: [],
+).close()
+
+assert not_running_close["ok"] is False
+assert "not running" in not_running_close["message"]
+
+print("✓ Closing MPC-BE when it isn't running is refused plainly")
+
+running_process = SimpleNamespace(
+    info={"name": "mpc-be64.exe", "pid": 888}
+)
+
+close_activator = FakeActivator(close_result=True)
+closeable = MpcBeController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(error=OSError("not listening")),
+    process_iter=lambda _fields: [running_process],
+    window_activator=close_activator,
+)
+
+close_result = closeable.close()
+
+assert close_result == {"ok": True, "message": "MPC-BE was closed."}
+assert close_activator.close_calls == [
+    {
+        "process_ids": {888},
+        "title_hint": "MPC-BE",
+        "timeout": 10.0,
+    }
+]
+
+print(
+    "✓ Closing a running MPC-BE sends it the same WM_CLOSE message "
+    "its own titlebar X button does - the same mechanism MPC-HC's "
+    "close() uses, on the assumption MPC-BE's own resume-position "
+    "save behaves the same way (not yet separately confirmed live)"
+)
+
+failed_close = MpcBeController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(error=OSError("not listening")),
+    process_iter=lambda _fields: [running_process],
+    window_activator=FakeActivator(close_result=False),
+).close()
+
+assert failed_close["ok"] is False
+assert "could not close" in failed_close["message"]
+
+print(
+    "✓ A failed MPC-BE close is reported plainly, not a false success"
+)
 
 print()
 print("✓ MPC-BE controller test passed")

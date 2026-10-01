@@ -2,6 +2,7 @@ import html
 import os
 import re
 
+import psutil
 import requests
 
 from app.local_configuration import local_configuration
@@ -11,6 +12,7 @@ from app.mpc_be_slave_client import (
     get_shared_slave_session,
     start_shared_slave_session,
 )
+from app.nuvio_controller import WindowsWindowActivator
 
 
 class MpcBeConfigurationError(RuntimeError):
@@ -21,6 +23,28 @@ class MpcBeController:
 
     DEFAULT_PORT = 13579
     REQUEST_TIMEOUT = 3.0
+    PROCESS_NAMES = {"mpc-be.exe", "mpc-be64.exe"}
+
+    # MPC-BE's own web interface has the same /command.html?wm_command=<id>
+    # endpoint MPC-HC's does (confirmed by reading WebServer.cpp in
+    # Aleksoid1978/MPC-BE - CWebClientSocket::OnCommand, registered at
+    # "/command.html"), and MPC-BE's own resource.h defines the identical
+    # numbering MPC-HC's fork does: ID_PLAY_PLAY 887, ID_PLAY_PAUSE 888,
+    # ID_PLAY_PLAYPAUSE 889, ID_PLAY_STOP 890. Both read directly from
+    # source, not memory. **NOT YET LIVE-VERIFIED** - MPC-HC's own 889 only
+    # became trustworthy after a live test proved an earlier guess (902)
+    # was wrong despite looking plausible; treat this the same way until
+    # Richard confirms it against a real running MPC-BE.
+    PLAY_PAUSE_TOGGLE_COMMAND = 889
+
+    # Deliberately no stop/close-via-wm_command constant here, same
+    # reasoning as MpcHcController: MPC-HC's ID_PLAY_STOP was confirmed
+    # live to reset a file's saved resume position to 0 rather than
+    # preserving it. MPC-BE shares enough heritage with MPC-HC that its
+    # own ID_PLAY_STOP (890) may well do the same - unconfirmed, and not
+    # worth the risk when close() below (WM_CLOSE, the same message the
+    # titlebar X button sends) is the one stop-family action already
+    # proven safe for MPC-HC.
 
     # MPC-BE's variables.html has no JSON endpoint - it is a fixed HTML
     # template (res/web/variables.html in Aleksoid1978/MPC-BE) with
@@ -49,6 +73,8 @@ class MpcBeController:
         slave_session=None,
         environment=None,
         slave_session_starter=None,
+        process_iter=None,
+        window_activator=None,
     ):
 
         self.configuration = configuration or local_configuration
@@ -57,6 +83,10 @@ class MpcBeController:
             dict(environment)
             if environment is not None
             else os.environ
+        )
+        self.process_iter = process_iter or psutil.process_iter
+        self.window_activator = (
+            window_activator or WindowsWindowActivator()
         )
         self._slave_session_starter = (
             slave_session_starter or start_shared_slave_session
@@ -138,6 +168,26 @@ class MpcBeController:
             f"{self._playback_settings()['port']}"
             "/variables.html"
         )
+
+    def _command_url(self, wm_command):
+
+        return (
+            "http://127.0.0.1:"
+            f"{self._playback_settings()['port']}"
+            f"/command.html?wm_command={wm_command}"
+        )
+
+    def _send_command(self, wm_command):
+
+        try:
+            response = self.session.get(
+                self._command_url(wm_command),
+                timeout=self.REQUEST_TIMEOUT,
+            )
+        except Exception:
+            return False
+
+        return response.status_code == 200
 
     @classmethod
     def _parse(cls, text):
@@ -420,3 +470,78 @@ class MpcBeController:
             return bool(session.set_subtitle_track(slave_index))
         except Exception:
             return False
+
+    def _running_process_ids(self):
+
+        identifiers = set()
+
+        try:
+            processes = self.process_iter(["name", "pid"])
+
+            for process in processes:
+                try:
+                    name = str(
+                        process.info.get("name") or ""
+                    ).casefold()
+
+                    if name not in self.PROCESS_NAMES:
+                        continue
+
+                    process_id = process.info.get("pid")
+
+                    if process_id:
+                        identifiers.add(int(process_id))
+                except (
+                    psutil.NoSuchProcess,
+                    psutil.AccessDenied,
+                    KeyError,
+                    TypeError,
+                    ValueError,
+                ):
+                    continue
+        except (psutil.Error, OSError):
+            pass
+
+        return identifiers
+
+    def toggle_pause(self):
+
+        # One button either pauses or resumes - see
+        # PLAY_PAUSE_TOGGLE_COMMAND's own comment above for exactly what
+        # is and isn't confirmed about this command id yet.
+        return self._send_command(self.PLAY_PAUSE_TOGGLE_COMMAND)
+
+    def close(self):
+
+        # Same reasoning and mechanism as MpcHcController.close(): sends
+        # WM_CLOSE (the titlebar X button's own message) rather than a
+        # stop command or a hard kill, since only a graceful exit is
+        # confirmed (for MPC-HC) to preserve a file's saved resume
+        # position. This works whether or not MPC-BE is running in slave
+        # mode - WM_CLOSE goes to its window directly, not over the
+        # WM_COPYDATA channel, so it isn't limited to a
+        # StreamGaffer-launched instance the way the audio-track getter is.
+        process_ids = self._running_process_ids()
+
+        if not process_ids:
+            return {
+                "ok": False,
+                "message": "MPC-BE is not running.",
+            }
+
+        closed = self.window_activator.close(
+            process_ids=process_ids,
+            title_hint="MPC-BE",
+            timeout=10.0,
+        )
+
+        if not closed:
+            return {
+                "ok": False,
+                "message": "StreamGaffer could not close MPC-BE.",
+            }
+
+        return {
+            "ok": True,
+            "message": "MPC-BE was closed.",
+        }
