@@ -70,6 +70,10 @@ from app.media_manager import MediaManager
 from app.media.title import friendly_media_title
 from app.mpc_hc_controller import MpcHcController
 from app.mpc_be_controller import MpcBeController
+from app.desktop_client_launcher import (
+    emby_theater_launcher,
+    jellyfin_media_player_launcher,
+)
 from app.mpv_controller import MpvController
 from app.mpv_privilege_bridge import shared_elevated_bridge
 from app.network_address import local_network_address
@@ -179,6 +183,8 @@ mpv_controller = MpvController()
 kodi_controller = KodiController()
 jellyfin_controller = JellyfinController()
 emby_controller = EmbyController()
+jellyfin_media_player = jellyfin_media_player_launcher()
+emby_theater = emby_theater_launcher()
 nuvio_bridge = nuvio_aiostreams_bridge
 aiostreams_template_updates = (
     AIOStreamsTemplateUpdates()
@@ -347,17 +353,31 @@ def _launch_mpc_be():
     return mpc_be_controller.launch()
 
 
+def _launch_jellyfin_media_player():
+
+    return jellyfin_media_player.launch()
+
+
+def _launch_emby_theater():
+
+    return emby_theater.launch()
+
+
 player_capability_registry = (
     PlayerCapabilityRegistry.for_controllers(
         stremio=lambda: stremio_controller,
         nuvio=lambda: nuvio_controller,
         mpc_hc=lambda: mpc_hc_controller,
         mpc_be=lambda: mpc_be_controller,
+        jellyfin_media_player=lambda: jellyfin_media_player,
+        emby_theater=lambda: emby_theater,
         launchers={
             "stremio": _launch_stremio,
             "nuvio": _launch_nuvio,
             "mpc-hc": _launch_mpc_hc,
             "mpc-be": _launch_mpc_be,
+            "jellyfin-media-player": _launch_jellyfin_media_player,
+            "emby-theater": _launch_emby_theater,
         },
     )
 )
@@ -3704,6 +3724,66 @@ def mpc_be_launch_route():
             ),
             update_message=result["message"],
             update_player_id="mpc-be",
+        )
+    )
+
+
+@home.post("/players/jellyfin-media-player/launch")
+def jellyfin_media_player_launch_route():
+
+    submitted_token = request.form.get(
+        "token",
+        "",
+    )
+
+    if not hmac.compare_digest(
+        submitted_token,
+        service_control_token,
+    ):
+        abort(403)
+
+    result = _launch_jellyfin_media_player()
+
+    return redirect(
+        url_for(
+            "home.home_route",
+            update_status=(
+                "updated"
+                if result["ok"]
+                else "failed"
+            ),
+            update_message=result["message"],
+            update_player_id="jellyfin-media-player",
+        )
+    )
+
+
+@home.post("/players/emby-theater/launch")
+def emby_theater_launch_route():
+
+    submitted_token = request.form.get(
+        "token",
+        "",
+    )
+
+    if not hmac.compare_digest(
+        submitted_token,
+        service_control_token,
+    ):
+        abort(403)
+
+    result = _launch_emby_theater()
+
+    return redirect(
+        url_for(
+            "home.home_route",
+            update_status=(
+                "updated"
+                if result["ok"]
+                else "failed"
+            ),
+            update_message=result["message"],
+            update_player_id="emby-theater",
         )
     )
 

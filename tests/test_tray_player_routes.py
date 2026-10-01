@@ -57,6 +57,8 @@ original_stremio = routes.stremio_controller
 original_nuvio = routes.nuvio_controller
 original_mpc_hc = routes.mpc_hc_controller
 original_mpc_be = routes.mpc_be_controller
+original_jellyfin_media_player = routes.jellyfin_media_player
+original_emby_theater = routes.emby_theater
 original_receiver = routes.receiver_coordinator
 
 try:
@@ -64,11 +66,21 @@ try:
     nuvio = Player("Nuvio")
     mpc_hc = Player("MPC-HC")
     mpc_be = Player("MPC-BE")
+    # Faked for the same reason as the others above - without this,
+    # the real DesktopClientLauncher would check the real filesystem of
+    # whatever machine happens to run this test, making the catalog
+    # below non-deterministic (it could show "available" if someone's
+    # actual dev machine happens to have Jellyfin Media Player/Emby
+    # Theater installed at one of the guessed candidate paths).
+    jellyfin_media_player = Player("Jellyfin Media Player")
+    emby_theater = Player("Emby Theater")
     receiver = Receiver()
     routes.stremio_controller = stremio
     routes.nuvio_controller = nuvio
     routes.mpc_hc_controller = mpc_hc
     routes.mpc_be_controller = mpc_be
+    routes.jellyfin_media_player = jellyfin_media_player
+    routes.emby_theater = emby_theater
     routes.receiver_coordinator = receiver
     client = OrionAPIServer().app.test_client()
 
@@ -98,6 +110,14 @@ try:
         },
         {
             "id": "mpc-be", "name": "MPC-BE",
+            "available": True, "can_open": True, "running": False,
+        },
+        {
+            "id": "jellyfin-media-player", "name": "Jellyfin Media Player",
+            "available": True, "can_open": True, "running": False,
+        },
+        {
+            "id": "emby-theater", "name": "Emby Theater",
             "available": True, "can_open": True, "running": False,
         },
     ]
@@ -156,6 +176,8 @@ finally:
     routes.nuvio_controller = original_nuvio
     routes.mpc_hc_controller = original_mpc_hc
     routes.mpc_be_controller = original_mpc_be
+    routes.jellyfin_media_player = original_jellyfin_media_player
+    routes.emby_theater = original_emby_theater
     routes.receiver_coordinator = original_receiver
 
 print()
