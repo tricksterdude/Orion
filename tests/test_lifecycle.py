@@ -184,6 +184,22 @@ assert state.running is False
 
 print("✓ Start, open, restart and safe stop are coordinated externally")
 
+# The tray's own Start/Restart action - unlike a restart from inside
+# the dashboard or the phone, there's no window open yet to keep open,
+# so this always opens a fresh one once the runtime is confirmed back.
+assert controller.open_dashboard()["ok"] is True
+state.opened.clear()
+
+assert controller.restart_and_open_dashboard()["ok"] is True
+assert state.stops == 3
+assert state.launches == 4
+assert state.opened == ["http://127.0.0.1:8765"]
+
+print(
+    "✓ The tray's own restart action opens the window once the "
+    "runtime is confirmed back, the same as Start from stopped"
+)
+
 
 class CountedRunning:
 

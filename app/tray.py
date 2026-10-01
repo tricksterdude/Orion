@@ -269,9 +269,9 @@ class TrayApplication:
     def _on_restart(self, _icon=None, _item=None):
 
         if self.controller.running():
-            self.controller.restart()
+            self.controller.restart_and_open_dashboard()
         else:
-            self.controller.start()
+            self.controller.open_dashboard()
 
     def _on_stop(self, _icon=None, _item=None):
 

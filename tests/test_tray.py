@@ -110,6 +110,10 @@ class FakeController:
 
         self.calls.append("open_dashboard")
 
+    def restart_and_open_dashboard(self):
+
+        self.calls.append("restart_and_open_dashboard")
+
 
 class FakeStartup:
 
@@ -149,16 +153,21 @@ app._on_open()
 assert controller.calls[-1] == "open_dashboard"
 
 app._on_restart()
-assert controller.calls[-1] == "restart"
+assert controller.calls[-1] == "restart_and_open_dashboard"
 
 controller._running = False
 app._on_restart()
-assert controller.calls[-1] == "start"
+assert controller.calls[-1] == "open_dashboard"
 
 app._on_stop()
 assert controller.calls[-1] == "stop"
 
 print("✓ Menu actions call through to the lifecycle controller")
+print(
+    "✓ Both Start and Restart from the tray open the window - unlike "
+    "a restart from inside the dashboard or the phone, there's no "
+    "existing window here to keep open, so the tray always opens one"
+)
 
 app._on_toggle_startup()
 assert startup.enabled() is True
