@@ -371,6 +371,76 @@ assert untrusted.request("now_playing") is None
 
 print("✓ A reply from an untrusted pipe server is never returned")
 
+# --- setup_complete gates the very first (automatic, background) launch
+
+not_set_up_calls = []
+not_set_up = ElevatedMpvBridge(
+    transact=must_not_connect,
+    launcher=started_launcher(calls=not_set_up_calls),
+    clock=FakeClock(),
+    sleep=sleeper,
+    setup_complete=lambda: False,
+)
+assert not_set_up.needs_setup() is True
+assert not_set_up.request("is_reachable") is None
+assert not_set_up_calls == []
+
+print(
+    "✓ Before the one-time Setup step has completed, the background "
+    "request path never triggers a UAC prompt on its own - no surprise "
+    "elevation mid-playback"
+)
+
+already_set_up_calls = []
+already_set_up = ElevatedMpvBridge(
+    transact=succeeding_transact,
+    launcher=started_launcher(calls=already_set_up_calls),
+    clock=FakeClock(),
+    sleep=sleeper,
+    setup_complete=lambda: True,
+)
+assert already_set_up.needs_setup() is False
+assert already_set_up.request("is_reachable") is True
+assert already_set_up_calls == [1]
+
+print(
+    "✓ Once Setup has completed, the background path launches and "
+    "works exactly as it always has"
+)
+
+# --- setup_now() is the explicit path that bypasses needs_setup() ------
+
+setup_now_calls = []
+setup_now_bridge = ElevatedMpvBridge(
+    transact=succeeding_transact,
+    launcher=started_launcher(calls=setup_now_calls),
+    clock=FakeClock(),
+    sleep=sleeper,
+    setup_complete=lambda: False,
+)
+assert setup_now_bridge.needs_setup() is True
+assert setup_now_bridge.setup_now() is True
+assert setup_now_calls == [1]
+
+print(
+    "✓ setup_now() launches the helper even while needs_setup() is "
+    "still true - this call is the consent, not something it waits for"
+)
+
+# A normal request now just talks to the already-running helper directly
+# (_send() only calls _try_launch() when there's no live helper yet) -
+# never launches a second one. needs_setup() still reports True here
+# since nothing updates _setup_complete() itself; the real signal (a
+# protected copy existing) only flips once the elevated helper has
+# actually run and installed it, which this fake launcher doesn't do.
+assert setup_now_bridge.request("is_reachable") is True
+assert setup_now_calls == [1]
+
+print(
+    "✓ After setup_now() has started the helper, a normal request "
+    "talks straight to it instead of launching a second one"
+)
+
 # --- NoFurtherElevation ------------------------------------------------
 
 assert NoFurtherElevation.request("is_reachable") is None
@@ -948,6 +1018,65 @@ print(
     "✓ The helper exits instead of running orphaned when its parent "
     "can't be opened, has exited, or its PID was reused"
 )
+
+# --- packaged _helper_command() prefers a protected copy once one exists
+
+from pathlib import Path  # noqa: E402
+from tempfile import TemporaryDirectory  # noqa: E402
+
+with TemporaryDirectory() as packaged_test_root:
+
+    root = Path(packaged_test_root)
+    per_user_exe = root / "install" / "mpv_elevation_helper.exe"
+    per_user_exe.parent.mkdir(parents=True)
+    per_user_exe.write_bytes(b"packaged build")
+    program_files = root / "Program Files"
+
+    original_program_files = os.environ.get("ProgramFiles")
+    os.environ["ProgramFiles"] = str(program_files)
+
+    try:
+        # _helper_command() resolves the per-user path (Path.resolve())
+        # before using it, so the expected value here must go through the
+        # same resolution - comparing against the raw, unresolved path
+        # happened to match on one machine's temp-directory layout but
+        # not another's (caught by CI, not local testing).
+        resolved_per_user_exe = per_user_exe.resolve()
+
+        command, _arguments = _helper_command(
+            argv0=str(per_user_exe), packaged=True
+        )
+        assert command == str(resolved_per_user_exe)
+
+        print(
+            "✓ With no protected copy installed yet, _helper_command() "
+            "falls back to the per-user path - the one elevation that "
+            "also bootstraps the protected copy"
+        )
+
+        protected_path = (
+            program_files
+            / "StreamGaffer"
+            / "mpv-helper"
+            / "mpv_elevation_helper.exe"
+        )
+        protected_path.parent.mkdir(parents=True)
+        protected_path.write_bytes(b"packaged build")
+
+        command, _arguments = _helper_command(
+            argv0=str(per_user_exe), packaged=True
+        )
+        assert command == str(protected_path)
+
+        print(
+            "✓ Once a matching protected copy exists, _helper_command() "
+            "chooses it over the per-user path"
+        )
+    finally:
+        if original_program_files is None:
+            os.environ.pop("ProgramFiles", None)
+        else:
+            os.environ["ProgramFiles"] = original_program_files
 
 # --- SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION (issue 7) --------
 

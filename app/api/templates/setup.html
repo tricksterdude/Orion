@@ -2021,6 +2021,56 @@
                                 It does not change mpv's own picture settings.
                             </p>
                         </div>
+                        <div class="field-full" id="mpv-bridge">
+                            <label>Stremio-launched mpv detection</label>
+                            <p class="hint">
+                                Stremio can hand a video off to a separate,
+                                real copy of mpv to play it. Windows runs
+                                that copy with extra permissions StreamGaffer
+                                does not have by default, so reading what it
+                                is playing needs a one-time Windows
+                                permission approval.
+                            </p>
+                            {% if mpv_bridge_needs_setup %}
+                                <p class="hint">
+                                    Clicking below opens a yellow Windows
+                                    prompt. Before approving it, check it
+                                    shows exactly:
+                                </p>
+                                <p class="hint">
+                                    Program name:
+                                    <code>StreamGaffer Playback Detection
+                                    Helper</code><br>
+                                    Verified publisher:
+                                    <code>Unknown publisher</code>
+                                    (expected - StreamGaffer is not yet
+                                    code-signed)
+                                </p>
+                                <p class="hint">
+                                    If the program name reads anything
+                                    else - a raw filename, a different
+                                    program, anything you do not
+                                    recognise - choose <strong>No</strong>
+                                    and tell Richard.
+                                </p>
+                                <button
+                                    class="secondary"
+                                    type="submit"
+                                    formmethod="post"
+                                    formaction="{{ url_for('home.setup_mpv_bridge_enable_route') }}"
+                                >
+                                    Turn on Stremio/mpv detection
+                                </button>
+                            {% else %}
+                                <p class="hint">
+                                    Already turned on. Windows will still
+                                    ask for this same permission again each
+                                    time StreamGaffer restarts and needs it
+                                    - that is normal and only happens once
+                                    per run, not once per film.
+                                </p>
+                            {% endif %}
+                        </div>
                         </div>
                         </details>
                         </div>
