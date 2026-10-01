@@ -4351,6 +4351,29 @@ def mobile_api_history_clear_route():
     return response
 
 
+def _player_has_active_session(track_switch_id):
+    # Backs the catalog's "playing" field - whether this player has
+    # something genuinely loaded and playing right now, not just
+    # whether the app itself is reachable/open. Reuses whichever
+    # controller track_switch_id already resolved to, since every
+    # entry in _TRACK_SWITCH_CONTROLLERS already has a real
+    # now_playing() that returns None when idle - the same check
+    # tracks()/pause/stop already rely on to refuse cleanly.
+
+    if not track_switch_id:
+        return False
+
+    controller_factory = _TRACK_SWITCH_CONTROLLERS.get(track_switch_id)
+
+    if controller_factory is None:
+        return False
+
+    try:
+        return controller_factory().now_playing() is not None
+    except Exception:
+        return False
+
+
 def _players_catalog_with_track_switch_ids():
 
     # Shared by the mobile route and the desktop remote-control page -
@@ -4397,6 +4420,17 @@ def _players_catalog_with_track_switch_ids():
         # real soft stop, so they don't need a separate entry here.
         player["soft_stop_id"] = (
             stop_alias if stop_alias in _SOFT_STOP_CONTROLLERS else None
+        )
+        # Richard's own ask 2026-10-01: Play/Pause/Stop in the mobile
+        # apps should stay disabled until something is genuinely
+        # playing, not just whenever the app itself is open - "running"
+        # above only means MPC-HC/mpv/etc. is reachable, which is true
+        # the moment it launches, well before (or after) anything is
+        # actually loaded. This calls the same controller
+        # track_switch_id already resolved to and asks it directly,
+        # rather than guessing from "running" alone.
+        player["playing"] = _player_has_active_session(
+            player["track_switch_id"]
         )
 
     return catalog

@@ -99,6 +99,7 @@ class TrackPlayer:
         track_list=None,
         close_ok=True,
         pause_ok=True,
+        now_playing_result=None,
     ):
         self.name = name
         self.audio_ok = audio_ok
@@ -110,6 +111,7 @@ class TrackPlayer:
         self.closes = 0
         self.pause_ok = pause_ok
         self.pause_toggles = 0
+        self.now_playing_result = now_playing_result
 
     def set_audio_track(self, index):
         self.audio_calls.append(index)
@@ -121,6 +123,9 @@ class TrackPlayer:
 
     def tracks(self):
         return self.track_list
+
+    def now_playing(self):
+        return self.now_playing_result
 
     def close(self):
         self.closes += 1
@@ -241,12 +246,12 @@ try:
     assert response.status_code == 200
     body = response.get_json()
     assert body["players"] == [
-        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv", "stop_id": "stremio", "soft_stop_id": "stremio"},
-        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None, "soft_stop_id": None},
-        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": "mpc-hc", "stop_id": "mpc-hc", "soft_stop_id": None},
-        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": None, "stop_id": None, "soft_stop_id": None},
-        {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "soft_stop_id": None},
-        {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": None, "stop_id": "emby", "soft_stop_id": None},
+        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv", "stop_id": "stremio", "soft_stop_id": "stremio", "playing": False},
+        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None, "soft_stop_id": None, "playing": False},
+        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": "mpc-hc", "stop_id": "mpc-hc", "soft_stop_id": None, "playing": False},
+        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": None, "stop_id": None, "soft_stop_id": None, "playing": False},
+        {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "soft_stop_id": None, "playing": False},
+        {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": None, "stop_id": "emby", "soft_stop_id": None, "playing": False},
     ]
 
     print(
@@ -288,6 +293,32 @@ try:
     print(
         "✓ The catalog reports whether a player is actually running, "
         "not just whether it's installed"
+    )
+
+    mpv.now_playing_result = {"path": r"C:\Media\Film.mkv"}
+
+    response = client.get("/api/mobile/players", headers=AUTH)
+    playing_body = response.get_json()
+    stremio_entry = next(
+        player for player in playing_body["players"] if player["id"] == "stremio"
+    )
+    assert stremio_entry["playing"] is True
+
+    mpv.now_playing_result = None
+
+    response = client.get("/api/mobile/players", headers=AUTH)
+    idle_body = response.get_json()
+    idle_stremio_entry = next(
+        player for player in idle_body["players"] if player["id"] == "stremio"
+    )
+    assert idle_stremio_entry["playing"] is False
+
+    print(
+        "✓ The catalog's 'playing' field reflects whether the "
+        "resolved controller (mpv, for Stremio) actually has a file "
+        "loaded right now, not just whether the app is running - "
+        "Richard's own ask 2026-10-01, so the apps can grey out Play/"
+        "Pause/Stop until there's really something to control"
     )
 
     # --- Successful launch ---
