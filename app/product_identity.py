@@ -43,6 +43,13 @@ TRAY_MUTEX_NAMES = (
     TRAY_MUTEX,
 )
 
+# Signalled by the restart helper once a replacement runtime is
+# confirmed actually answering requests, so a native window left open
+# through a dashboard or phone restart (see keep_window_through_restart
+# in app/lifecycle.py) reloads itself instead of sitting on a dead page.
+# New in this version - no legacy name needed.
+WINDOW_RELOAD_EVENT = "Local\\StreamGafferWindowReload"
+
 DOCKER_CLI_VARIABLES = (
     "STREAMGAFFER_DOCKER_CLI",
     "ORION_DOCKER_CLI",

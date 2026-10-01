@@ -138,10 +138,10 @@ def main():
         from app.lifecycle import (
             launch_runtime,
             runtime_is_running,
-            wait_then_launch,
+            wait_then_reload_window,
         )
 
-        wait_then_launch(runtime_is_running, launch_runtime)
+        wait_then_reload_window(runtime_is_running, launch_runtime)
         return
 
     logger = configure_logging()

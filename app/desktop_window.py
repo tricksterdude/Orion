@@ -1,13 +1,18 @@
 import ctypes
 import os
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
 import webbrowser
 from pathlib import Path
 
-from app.product_identity import dashboard_url, user_data_root
+from app.product_identity import (
+    WINDOW_RELOAD_EVENT,
+    dashboard_url,
+    user_data_root,
+)
 from app.webview2 import (
     notify_missing_webview2,
     webview2_runtime_available,
@@ -19,6 +24,8 @@ WINDOW_MUTEX_NAME = "Local\\StreamGafferWindow"
 ERROR_ALREADY_EXISTS = 183
 SW_RESTORE = 9
 WM_CLOSE = 0x0010
+WAIT_OBJECT_0 = 0
+INFINITE = 0xFFFFFFFF
 WINDOW_WIDTH = 1280
 WINDOW_HEIGHT = 800
 WINDOW_X = 80
@@ -181,6 +188,64 @@ def close_existing_window(user32=None):
     return True
 
 
+def start_reload_listener(window, kernel32=None, log=None):
+    """Reload this window whenever a restart helper signals it's ready.
+
+    A restart kept this window open on purpose (see
+    keep_window_through_restart() in app/lifecycle.py) rather than
+    closing it, on the promise that it would reload itself once
+    StreamGaffer was back - this is that promise kept. Auto-reset: each
+    signal wakes this loop once and clears itself, ready for the next
+    restart without any explicit reset call.
+    """
+
+    if os.name != "nt":
+        return None
+
+    selected = kernel32 or _kernel32()
+    record = log or write_window_log
+
+    handle = selected.CreateEventW(
+        None,
+        False,
+        False,
+        WINDOW_RELOAD_EVENT,
+    )
+
+    if not handle:
+        record(
+            "Window reload listener could not start: "
+            f"{ctypes.WinError()}"
+        )
+        return None
+
+    def watch():
+
+        while True:
+
+            result = selected.WaitForSingleObject(handle, INFINITE)
+
+            if result != WAIT_OBJECT_0:
+                continue
+
+            try:
+                window.load_url(dashboard_url())
+            except Exception as error:
+                record(
+                    "Window reload failed: "
+                    f"{type(error).__name__}: {error}"
+                )
+
+    thread = threading.Thread(
+        target=watch,
+        name="streamgaffer-window-reload",
+        daemon=True,
+    )
+    thread.start()
+
+    return handle
+
+
 def window_icon_path(argv0=None, exists=None):
 
     is_file = exists or (lambda path: Path(path).is_file())
@@ -217,6 +282,7 @@ def run(
     icon_path=None,
     log=None,
     fallback_notifier=None,
+    reload_listener=None,
 ):
     """Open the StreamGaffer dashboard in a native window.
 
@@ -292,7 +358,7 @@ def run(
                     f"{type(error).__name__}: {error}"
                 )
 
-        webview.create_window(
+        window = webview.create_window(
             WINDOW_TITLE,
             dashboard_url(),
             width=WINDOW_WIDTH,
@@ -302,6 +368,14 @@ def run(
             minimized=False,
             hidden=False,
         )
+
+        listen = (
+            reload_listener
+            if reload_listener is not None
+            else start_reload_listener
+        )
+        listen(window, kernel32, log=record)
+
         selected_icon = (
             icon_path if icon_path is not None else window_icon_path()
         )

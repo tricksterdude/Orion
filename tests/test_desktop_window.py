@@ -62,6 +62,26 @@ class FakeKernel:
         self.closed.append(handle)
         return True
 
+    def CreateEventW(self, _security, _manual_reset, _initial_state, name):
+
+        handle = self.next_handle
+        self.next_handle += 1
+        self.created.append(name)
+        return handle
+
+    def WaitForSingleObject(self, _handle, _timeout):
+
+        # A daemon listener thread calls this in a loop expecting it to
+        # actually block (real WaitForSingleObject does, with INFINITE).
+        # A fake that returned instantly would spin that thread at full
+        # CPU for the rest of the test run instead of idling like the
+        # real call does. Tests that exercise an actual signal replace
+        # this directly rather than relying on the sleep below.
+        import time as _time
+
+        _time.sleep(0.05)
+        return 258  # WAIT_TIMEOUT
+
 
 class FakeUser32:
 
@@ -92,6 +112,17 @@ class FakeUser32:
         return True
 
 
+class FakeWindow:
+
+    def __init__(self):
+
+        self.loaded_urls = []
+
+    def load_url(self, url):
+
+        self.loaded_urls.append(url)
+
+
 class FakeWebview:
 
     def __init__(self):
@@ -99,12 +130,14 @@ class FakeWebview:
         self.created = []
         self.started = False
         self.start_kwargs = None
+        self.window = FakeWindow()
         # Same default as the real pywebview: downloads are cancelled.
         self.settings = {"ALLOW_DOWNLOADS": False}
 
     def create_window(self, title, url, **_kwargs):
 
         self.created.append((title, url))
+        return self.window
 
     def start(self, **kwargs):
 
@@ -184,6 +217,79 @@ print("✓ The native window is given the StreamGaffer icon instead of pythonw")
 assert fresh_webview.settings["ALLOW_DOWNLOADS"] is True
 
 print("✓ Downloads are allowed in the native window (Save dialog, not silent cancel)")
+
+# --- Reload listener: the promise a kept-open window makes (it will
+# reload itself once StreamGaffer is back - see
+# keep_window_through_restart() in app/lifecycle.py) actually kept. ---
+
+import time as _time
+
+from app.desktop_window import WINDOW_RELOAD_EVENT, start_reload_listener
+
+
+class SignalOnceKernel(FakeKernel):
+    """WaitForSingleObject reports signalled exactly once, then idles.
+
+    Mirrors a real auto-reset event: one SetEvent() wakes the waiting
+    thread once and clears itself. Sleeps on every other call so the
+    daemon thread this backs doesn't spin at full CPU for the rest of
+    the test run, the same as the plain FakeKernel above.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.fired = False
+
+    def WaitForSingleObject(self, _handle, _timeout):
+        if not self.fired:
+            self.fired = True
+            return 0  # WAIT_OBJECT_0
+
+        _time.sleep(0.05)
+        return 258  # WAIT_TIMEOUT
+
+
+reload_kernel = SignalOnceKernel()
+reload_window = FakeWindow()
+
+handle = start_reload_listener(reload_window, kernel32=reload_kernel)
+
+assert handle is not None
+assert reload_kernel.created == [WINDOW_RELOAD_EVENT]
+
+deadline = _time.monotonic() + 2.0
+while not reload_window.loaded_urls and _time.monotonic() < deadline:
+    _time.sleep(0.01)
+
+assert reload_window.loaded_urls
+assert reload_window.loaded_urls[0].startswith("http://")
+
+print(
+    "✓ Signalling the reload event makes the open window reload the "
+    "real dashboard URL, on its own background thread"
+)
+
+run_reload_kernel = FakeKernel()
+run_reload_webview = FakeWebview()
+received_window = []
+
+run(
+    webview_module=run_reload_webview,
+    kernel32=run_reload_kernel,
+    user32=absent,
+    wait=lambda _url: True,
+    fallback_notifier=lambda _url: None,
+    reload_listener=lambda window, *_a, **_kw: received_window.append(
+        window
+    ),
+)
+
+assert received_window == [run_reload_webview.window]
+
+print(
+    "✓ run() wires the reload listener up to the exact window it just "
+    "created, not a stale or placeholder reference"
+)
 
 try:
     import webview as real_webview

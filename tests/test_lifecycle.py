@@ -9,9 +9,13 @@ from app.lifecycle import (
     running_frozen,
     runtime_is_running,
     signal_runtime_stop,
+    signal_window_reload,
     spawn_restart_helper,
+    wait_for_dashboard_ready,
     wait_then_launch,
+    wait_then_reload_window,
 )
+from app.product_identity import WINDOW_RELOAD_EVENT
 
 
 print("=" * 60)
@@ -27,6 +31,7 @@ class Kernel:
         self.closed = []
         self.signalled = []
         self.reset = []
+        self.opened = []
 
     def CreateEventW(self, *_):
         return 11
@@ -38,7 +43,8 @@ class Kernel:
     def WaitForSingleObject(self, handle, timeout):
         return 0 if self.signalled else 258
 
-    def OpenEventW(self, *_):
+    def OpenEventW(self, _access, _inherit, name):
+        self.opened.append(name)
         return 11
 
     def SetEvent(self, handle):
@@ -68,6 +74,73 @@ assert runtime_is_running(kernel32=kernel) is True
 assert kernel.closed[-1] == 12
 
 print("✓ Runtime stop requests use a cooperative Windows signal")
+
+reload_kernel = Kernel()
+assert signal_window_reload(kernel32=reload_kernel) is True
+assert reload_kernel.opened == [WINDOW_RELOAD_EVENT]
+assert reload_kernel.signalled == [11]
+assert reload_kernel.closed == [11]
+
+print(
+    "✓ A window reload request opens and signals the same named event "
+    "the window process itself listens on"
+)
+
+
+class NoWindowKernel(Kernel):
+    """No window process is running, so nothing ever created this
+    event - OpenEventW fails the way the real Windows API does."""
+
+    def OpenEventW(self, *args):
+        super().OpenEventW(*args)
+        return 0
+
+
+no_window_kernel = NoWindowKernel()
+assert signal_window_reload(kernel32=no_window_kernel) is False
+assert no_window_kernel.signalled == []
+
+print(
+    "✓ Signalling a reload when no window is open is a harmless no-op, "
+    "not an error"
+)
+
+
+class RecordingOpener:
+
+    def __init__(self, fail_times=0):
+        self.calls = 0
+        self.fail_times = fail_times
+
+    def __call__(self, url, timeout=None):
+        self.calls += 1
+        if self.calls <= self.fail_times:
+            raise OSError("connection refused")
+        return True
+
+
+flaky_opener = RecordingOpener(fail_times=2)
+assert wait_for_dashboard_ready(
+    "http://127.0.0.1:8765",
+    timeout=5,
+    opener=flaky_opener,
+    sleeper=lambda _delay: None,
+) is True
+assert flaky_opener.calls == 3
+
+never_opener = RecordingOpener(fail_times=float("inf"))
+assert wait_for_dashboard_ready(
+    "http://127.0.0.1:8765",
+    timeout=0.05,
+    opener=never_opener,
+    sleeper=lambda _delay: None,
+) is False
+
+print(
+    "✓ The replacement runtime is only considered ready once it "
+    "genuinely answers, and a server that never comes up is reported "
+    "honestly rather than hanging forever"
+)
 
 
 class RuntimeState:
@@ -155,6 +228,60 @@ assert never_launched == []
 print(
     "✓ The restart helper refuses to launch a second instance if the "
     "old one never exits"
+)
+
+reloaded = []
+ready_result = wait_then_reload_window(
+    CountedRunning(stop_after=2),
+    lambda: None,
+    reload_signal=lambda: reloaded.append(True),
+    ready=lambda **_kw: True,
+    timeout=5,
+    poll=0,
+    sleeper=lambda _delay: None,
+)
+assert ready_result is True
+assert reloaded == [True]
+
+print(
+    "✓ Once the replacement is confirmed ready, any open window is "
+    "told to reload"
+)
+
+not_reloaded = []
+not_ready_result = wait_then_reload_window(
+    CountedRunning(stop_after=2),
+    lambda: None,
+    reload_signal=lambda: not_reloaded.append(True),
+    ready=lambda **_kw: False,
+    timeout=5,
+    poll=0,
+    sleeper=lambda _delay: None,
+)
+assert not_ready_result is True
+assert not_reloaded == []
+
+print(
+    "✓ A replacement that never actually answers is never told to "
+    "reload a window onto a dead page"
+)
+
+never_launched_reload = []
+gave_up_reload = wait_then_reload_window(
+    lambda: True,
+    lambda: None,
+    reload_signal=lambda: never_launched_reload.append(True),
+    ready=lambda **_kw: True,
+    timeout=0.05,
+    poll=0,
+    sleeper=lambda _delay: None,
+)
+assert gave_up_reload is False
+assert never_launched_reload == []
+
+print(
+    "✓ If the old instance never actually exits, no replacement is "
+    "launched and no reload is attempted"
 )
 
 
