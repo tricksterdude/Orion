@@ -139,7 +139,6 @@
         .player-button:disabled { cursor: default; opacity: 0.5; }
 
         .restart-orion-button {
-            margin-left: auto;
             min-height: 38px;
             padding: 8px 16px;
             border: 1px solid var(--border);
@@ -397,7 +396,7 @@
             <div class="player-actions" aria-label="Launch a media player">
                 <span>Choose a player</span>
 
-                {% for player in player_capabilities if player.available %}
+                {% for player in player_capabilities_display if player.available %}
                     <form method="post" action="{{ url_for(player.launch_endpoint) }}" data-player-id="{{ player.id }}">
                         <input type="hidden" name="token" value="{{ service_control_token }}">
                         {% if player.id == 'stremio' %}

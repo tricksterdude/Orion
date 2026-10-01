@@ -686,6 +686,36 @@ def _dashboard_live_checks():
     }
 
 
+# Display order only, for the dashboard's "Launch a player" row - spreads
+# the two long names (Jellyfin Media Player, Emby Theater) apart from each
+# other so they don't both land in the same wrapped row and unbalance it.
+# This never touches PlayerCapabilityRegistry's own order, which the
+# mobile API and tray menu both depend on for their exact catalog shape.
+_DASHBOARD_PLAYER_BUTTON_ORDER = (
+    "stremio",
+    "jellyfin-media-player",
+    "nuvio",
+    "emby-theater",
+    "mpc-hc",
+    "mpc-be",
+)
+
+
+def _dashboard_player_button_order(player_capabilities):
+
+    rank = {
+        identifier: index
+        for index, identifier in enumerate(
+            _DASHBOARD_PLAYER_BUTTON_ORDER
+        )
+    }
+
+    return sorted(
+        player_capabilities,
+        key=lambda player: rank.get(player["id"], len(rank)),
+    )
+
+
 def _dashboard_static_context():
 
     sessions = history_store.read(
@@ -759,6 +789,9 @@ def _dashboard_static_context():
         "stremio_status": stremio_status,
         "nuvio_status": nuvio_status,
         "player_capabilities": player_capabilities,
+        "player_capabilities_display": (
+            _dashboard_player_button_order(player_capabilities)
+        ),
         "recovery_status_token": recovery_status_token,
         "nuvio_bridge_status": nuvio_bridge_status,
         "cinema_checkup": cinema_checkup.latest(),
