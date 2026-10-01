@@ -312,6 +312,44 @@ print(
     "relative to StreamGaffer"
 )
 
+stop_client = QuitTrackingClient()
+stoppable = MpvController(
+    configuration=MemoryConfiguration(r"\\.\pipe\mpv"),
+    opener=lambda _name: stop_client,
+)
+assert stoppable.stop_playback() is True
+assert stop_client.sent == [["stop"]]
+
+print(
+    "✓ stop_playback() sends mpv's own real stop command - unloads "
+    "the current file but leaves mpv running, unlike close()'s quit"
+)
+
+not_configured_stop_playback = MpvController(
+    configuration=MemoryConfiguration("")
+)
+assert not_configured_stop_playback.stop_playback() is False
+
+print(
+    "✓ stop_playback() on an unconfigured mpv pipe is refused "
+    "plainly, not a crash"
+)
+
+stop_playback_bridge = FakeBridge({"stop_playback": True})
+elevated_stop_playback = MpvController(
+    configuration=MemoryConfiguration(r"\\.\pipe\mpv"),
+    opener=denied_opener,
+    elevated_bridge=stop_playback_bridge,
+)
+assert elevated_stop_playback.stop_playback() is True
+assert stop_playback_bridge.requested == ["stop_playback"]
+
+print(
+    "✓ stop_playback() also falls back to the elevated detection "
+    "helper on the same Mandatory Integrity Control mismatch, same "
+    "as close()/toggle_pause()"
+)
+
 
 class TrackClient:
 

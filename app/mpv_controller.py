@@ -218,6 +218,24 @@ class MpvController:
 
         return True
 
+    def stop_playback(self):
+        # mpv's own real "unload the file" command - distinct from
+        # close()'s "quit", which exits mpv entirely. Leaves mpv
+        # running idle rather than closing it.
+
+        if not self.is_configured():
+            return False
+
+        try:
+            with self.opener(self.pipe_name()) as client:
+                client.request(["stop"])
+        except MpvAccessDeniedError:
+            return self._bridge().request("stop_playback") is True
+        except Exception:
+            return False
+
+        return True
+
     def set_audio_track(self, index):
 
         return self._set_track("aid", "set_audio_track", index)

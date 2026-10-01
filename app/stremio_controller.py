@@ -502,3 +502,70 @@ class StremioController:
             "ok": True,
             "message": message,
         }
+
+    def _configured_external_player(self):
+        # Keep in sync with app.api.routes.STREMIO_EXTERNAL_PLAYER_CHOICES
+        # - duplicated rather than imported to avoid a circular import
+        # (routes.py already imports this module). Richard's own ask
+        # 2026-10-01: Stremio's external player is a setting inside
+        # Stremio itself, not something StreamGaffer can read, so
+        # anything that depends on which player Stremio actually hands
+        # off to has to ask Setup, never assume mpv.
+
+        try:
+            playback = (
+                self.configuration.read("media").get("playback")
+                or {}
+            )
+            configured = str(
+                playback.get("stremio_external_player") or ""
+            ).strip()
+        except Exception:
+            configured = ""
+
+        return (
+            configured
+            if configured in ("mpv", "mpc-hc", "mpc-be")
+            else "mpv"
+        )
+
+    def stop_playback(self):
+        """Stops the current stream without closing Stremio itself.
+
+        Distinct from close() above, which hard-kills the whole app -
+        this is the "just stop the film, not the launcher" action
+        Richard asked for 2026-10-01. Only mpv has a real "unload the
+        file but keep running" command confirmed (mpv's own "stop"
+        command, as opposed to "quit") - MPC-HC/MPC-BE would need their
+        own equivalent confirmed live first, same bar as pause/stop
+        elsewhere in this codebase, so this stays refused rather than
+        silently doing nothing for those.
+        """
+
+        if self._configured_external_player() != "mpv":
+            return {
+                "ok": False,
+                "message": (
+                    "Stopping just the stream isn't supported yet for "
+                    "Stremio's current external player."
+                ),
+            }
+
+        if not self.mpv.stop_playback():
+            return {
+                "ok": False,
+                "message": "StreamGaffer could not stop playback.",
+            }
+
+        # mpv stays open with nothing loaded once "stop" (not "quit")
+        # runs - left alone, that's a blank mpv window sitting on top
+        # of Stremio's own library, looking exactly like nothing
+        # happened. Bring Stremio's own window back to the front
+        # instead, the same activation _activate() already does after
+        # a launch.
+        self._activate()
+
+        return {
+            "ok": True,
+            "message": "Playback was stopped. Stremio is still open.",
+        }

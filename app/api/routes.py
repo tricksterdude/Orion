@@ -61,6 +61,10 @@ from app.emby_controller import EmbyController
 from app.jellyfin_controller import JellyfinController
 from app.kodi_controller import KodiController
 from app.local_configuration import local_configuration
+from app.windows_file_associations import (
+    FileAssociationPickerError,
+    open_m3u_player_picker,
+)
 from app.lifecycle import (
     keep_window_through_restart,
     signal_runtime_stop,
@@ -1868,6 +1872,41 @@ def setup_mpv_bridge_enable_route():
             setup_status=status,
             setup_message=message,
             setup_section="mpv-bridge",
+        )
+    )
+
+
+@home.post("/setup/stremio-player/choose-windows-association")
+def setup_stremio_player_windows_association_route():
+    # Opens Windows' own "Open with" dialog for a .m3u file - see
+    # app/windows_file_associations.py's docstring for why this is the
+    # only honest, reliably-working way to let someone pick a
+    # different player for Stremio's handoff. StreamGaffer never
+    # writes the file-association registry itself.
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    try:
+        open_m3u_player_picker(local_configuration.user_data_root)
+    except FileAssociationPickerError as error:
+        status, message = "failed", str(error)
+    else:
+        status, message = "opened", (
+            "Windows' own \"Open with\" dialog should now be open for "
+            ".m3u files. Choose a player there and tick \"Always use "
+            "this app\", then set the same player above and save."
+        )
+
+    return redirect(
+        url_for(
+            "home.setup_route",
+            setup_status=status,
+            setup_message=message,
+            setup_section="mpv",
         )
     )
 
@@ -4348,6 +4387,16 @@ def _players_catalog_with_track_switch_ids():
         player["stop_id"] = (
             stop_alias if stop_alias in _STOP_CONTROLLERS else None
         )
+        # Same id as stop_id above (not track_switch_id/pause_id's
+        # alias) - a soft stop also targets Stremio itself, since it's
+        # stremio_controller.stop_playback() that knows how to tell
+        # whichever external player is configured to stop, then bring
+        # Stremio's own window back to front. Only Stremio has this
+        # entry at all - Jellyfin/Emby's existing stop_id is already a
+        # real soft stop, so they don't need a separate one.
+        player["soft_stop_id"] = (
+            stop_alias if stop_alias in _SOFT_STOP_CONTROLLERS else None
+        )
 
     return catalog
 
@@ -4563,6 +4612,19 @@ _STOP_PLAYER_ALIASES = {
     "emby-theater": "emby",
 }
 
+# Stop just the stream, not the app - distinct from _STOP_CONTROLLERS
+# above, which closes the whole app. Richard asked for this directly
+# 2026-10-01: Stremio's own "Stop" was really a hard close, with no way
+# to just end a title and pick something else without leaving Stremio
+# entirely. Jellyfin/Emby already don't have this problem - their
+# existing stop_id IS a real soft stop (the native Sessions/Playing/
+# Stop command), so only Stremio needs its own separate entry here.
+# stremio_controller.stop_playback() itself refuses cleanly if Stremio
+# isn't currently configured for mpv - see its own docstring for why.
+_SOFT_STOP_CONTROLLERS = {
+    "stremio": lambda: stremio_controller,
+}
+
 
 def _dispatch_track_switch(player_id, method_name):
 
@@ -4635,6 +4697,37 @@ def mobile_api_player_pause_route(player_id):
 
     response = jsonify({"ok": ok})
     response.status_code = 200 if ok else 409
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/api/mobile/players/<player_id>/soft-stop")
+def mobile_api_player_soft_stop_route(player_id):
+    # Stops just the stream, leaving the player's own app open - see
+    # _SOFT_STOP_CONTROLLERS above for why this exists separately from
+    # the stop route, which closes the whole app for Stremio/MPC-HC.
+
+    _require_mobile_api_token()
+
+    controller_factory = _SOFT_STOP_CONTROLLERS.get(player_id)
+
+    if controller_factory is None:
+        response = jsonify(
+            {
+                "error": (
+                    "Stopping just the stream isn't supported yet "
+                    "for this player."
+                )
+            }
+        )
+        response.status_code = 404
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    result = controller_factory().stop_playback()
+
+    response = jsonify(result)
+    response.status_code = 200 if result.get("ok") else 409
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 
