@@ -220,12 +220,12 @@ try:
     assert response.status_code == 200
     body = response.get_json()
     assert body["players"] == [
-        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv"},
-        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None},
-        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": None},
-        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": None},
-        {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None},
-        {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None},
+        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv", "stop_id": "stremio"},
+        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None},
+        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": None, "stop_id": "mpc-hc"},
+        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": None, "stop_id": None},
+        {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin"},
+        {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": None, "stop_id": "emby"},
     ]
 
     print(
@@ -239,6 +239,18 @@ try:
         "its mpv path is only optional/unconfirmed, not a documented "
         "fact the way Stremio's is - live-reported 2026-09-29 that "
         "guessing mpv for Nuvio produced 'No active session' errors"
+    )
+    print(
+        "✓ Jellyfin Media Player/Emby Theater now resolve track_switch_id/"
+        "pause_id/stop_id through their session controller (jellyfin/"
+        "emby) instead of coming back null for every control - found "
+        "live 2026-10-01 (Richard: Jellyfin Media Player stayed "
+        "'Running' with no Stop button reachable)"
+    )
+    print(
+        "✓ stop_id uses its own alias, separate from track_switch_id/"
+        "pause_id - Stremio stops itself (stop_id 'stremio'), not the "
+        "mpv session it plays tracks through (track_switch_id 'mpv')"
     )
 
     nuvio.running = True

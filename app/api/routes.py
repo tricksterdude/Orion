@@ -4280,6 +4280,19 @@ def _players_catalog_with_track_switch_ids():
         player["pause_id"] = (
             alias if alias in _PAUSE_CONTROLLERS else None
         )
+        # NOT the same alias as track_switch_id/pause_id above - Stremio
+        # is the one case where they genuinely differ. Stremio plays
+        # through mpv (alias "mpv" above), but Stremio itself is what
+        # gets stopped - stopping "mpv" would do nothing useful, so stop
+        # has its own alias dict that leaves Stremio as itself and only
+        # redirects Jellyfin Media Player/Emby Theater to their session
+        # controller, same as the other two ids.
+        stop_alias = _STOP_PLAYER_ALIASES.get(
+            player["id"], player["id"]
+        )
+        player["stop_id"] = (
+            stop_alias if stop_alias in _STOP_CONTROLLERS else None
+        )
 
     return catalog
 
@@ -4340,19 +4353,11 @@ def mobile_api_player_stop_route(player_id):
     # MPC-BE and Nuvio each have their own separate, still-untested
     # resume behavior and stay refused with a clear error rather than
     # silently doing nothing, so this boundary can't be bypassed by a
-    # client that forgets to check.
-    if player_id == "stremio":
-        controller = stremio_controller
-    elif player_id == "mpc-hc":
-        controller = mpc_hc_controller
-    elif player_id == "jellyfin":
-        controller = jellyfin_controller
-    elif player_id == "emby":
-        controller = emby_controller
-    else:
-        controller = None
+    # client that forgets to check. (Allow-list itself now lives in
+    # _STOP_CONTROLLERS, shared with the catalog's stop_id field.)
+    controller_factory = _STOP_CONTROLLERS.get(player_id)
 
-    if controller is None:
+    if controller_factory is None:
         response = jsonify(
             {
                 "error": (
@@ -4364,7 +4369,7 @@ def mobile_api_player_stop_route(player_id):
         response.headers["Cache-Control"] = "no-store, max-age=0"
         return response
 
-    result = controller.close()
+    result = controller_factory().close()
 
     response = jsonify(result)
     response.status_code = 200 if result.get("ok") else 409
@@ -4406,8 +4411,21 @@ _TRACK_SWITCH_CONTROLLERS = {
 # show the advanced MPV path enabled, and this is live-verified against
 # a real session), re-add "nuvio": "mpv" here with that confirmation
 # noted.
+#
+# Jellyfin Media Player and Emby Theater are the same shape again: the
+# catalog's launchable id is the installed GUI client
+# ("jellyfin-media-player"/"emby-theater"), but playback itself is
+# detected and controlled through the server's own Sessions API, whose
+# controllers are keyed "jellyfin"/"emby" - the same ids the mobile
+# stop/pause/track-switch routes actually dispatch on. Without these
+# two entries, track_switch_id/pause_id/stop_id all come back null for
+# the real running catalog rows and none of those controls are
+# reachable - found live 2026-10-01 (Richard: Jellyfin Media Player
+# stayed "Running" with no Stop button at all).
 _TRACK_SWITCH_PLAYER_ALIASES = {
     "stremio": "mpv",
+    "jellyfin-media-player": "jellyfin",
+    "emby-theater": "emby",
 }
 
 # Pause is a single toggle button on the mobile side, not separate
@@ -4423,6 +4441,26 @@ _PAUSE_CONTROLLERS = {
     "mpv": lambda: mpv_controller,
     "kodi": lambda: kodi_controller,
     "jellyfin": lambda: jellyfin_controller,
+}
+
+# Same allow-list principle as track switching and pause above, now
+# backing both the stop route's dispatch and the catalog's stop_id
+# field - see the stop route's own comment for why each of these four
+# is actually safe to hard-stop remotely.
+_STOP_CONTROLLERS = {
+    "stremio": lambda: stremio_controller,
+    "mpc-hc": lambda: mpc_hc_controller,
+    "jellyfin": lambda: jellyfin_controller,
+    "emby": lambda: emby_controller,
+}
+
+# Deliberately its own dict, not a reuse of _TRACK_SWITCH_PLAYER_ALIASES
+# - see the stop_id comment in _players_catalog_with_track_switch_ids()
+# for why Stremio can't share that alias here (it maps to "mpv" for
+# track-switch/pause, but Stremio stops itself, not mpv).
+_STOP_PLAYER_ALIASES = {
+    "jellyfin-media-player": "jellyfin",
+    "emby-theater": "emby",
 }
 
 
