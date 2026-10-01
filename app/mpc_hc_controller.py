@@ -44,6 +44,26 @@ class MpcHcController:
     # responded immediately and genuinely toggled subtitles off.
     SUBTITLES_TOGGLE_COMMAND = 956
 
+    # ID_PLAY_PLAYPAUSE - confirmed live (2026-10-01) with Richard
+    # watching the real screen and reading MPC-HC's own /variables.html
+    # state before/after: a single send genuinely paused playback and
+    # kept it paused (position frozen) until resumed, not a momentary
+    # blip. 902 was tried first on the assumption it was this same
+    # command and was wrong - it paused for about a second then resumed
+    # itself, some other command entirely. 889 is confirmed directly
+    # against MPC-HC's own real source (src/mpc-hc/resource.h in the
+    # maintained clsid2/mpc-hc fork), not just memory, given how wrong
+    # the first guess turned out to be.
+    PLAY_PAUSE_TOGGLE_COMMAND = 889
+
+    # ID_PLAY_STOP - confirmed live (2026-10-01) with Richard's explicit
+    # go and watching the screen ("stopped"), and via /variables.html:
+    # stops playback and resets position to 0, while the file stays
+    # loaded and MPC-HC itself stays open - a real soft stop, distinct
+    # from close() above, which hard-kills the whole app. Same source
+    # (clsid2/mpc-hc's resource.h) as PLAY_PAUSE_TOGGLE_COMMAND above.
+    PLAY_STOP_COMMAND = 890
+
     # See NuvioController.LAUNCH_SETTLE_SECONDS - same shared
     # WindowsWindowActivator, same process-scan detection gap, same
     # fix: trust the process we just spawned ourselves for a grace
@@ -612,6 +632,31 @@ class MpcHcController:
                     "MPC-HC was launched. Enable its local web "
                     "interface before using automatic cinema switching."
                 )
+            ),
+        }
+
+    def toggle_pause(self):
+
+        # One button either pauses or resumes, same shape as mpv/Kodi's
+        # real native toggle - MPC-HC's own ID_PLAY_PLAYPAUSE command
+        # already does this itself rather than needing to read the
+        # current state first and pick a direction.
+        return self._send_command(self.PLAY_PAUSE_TOGGLE_COMMAND)
+
+    def stop_playback(self):
+
+        # Just the stream, not the app - see close() below for the
+        # hard-kill version. Same {"ok", "message"} shape as close(),
+        # not toggle_pause()'s plain bool, since this is a stop-family
+        # action like close() rather than a toggle.
+        stopped = self._send_command(self.PLAY_STOP_COMMAND)
+
+        return {
+            "ok": stopped,
+            "message": (
+                "Playback was stopped. MPC-HC is still open."
+                if stopped
+                else "StreamGaffer could not stop playback."
             ),
         }
 

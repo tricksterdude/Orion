@@ -2021,6 +2021,57 @@
                                 It does not change mpv's own picture settings.
                             </p>
                         </div>
+                        <div class="field-full">
+                            <label for="stremio-external-player">
+                                Stremio's external player
+                            </label>
+                            <select
+                                id="stremio-external-player"
+                                name="stremio_external_player"
+                            >
+                                {% set chosen_stremio_player = (
+                                    profile.media.playback.stremio_external_player
+                                    or "mpv"
+                                ) %}
+                                {% for choice in stremio_external_player_choices %}
+                                    <option
+                                        value="{{ choice }}"
+                                        {% if choice == chosen_stremio_player %}selected{% endif %}
+                                    >
+                                        {{ {"mpv": "mpv", "mpc-hc": "MPC-HC", "mpc-be": "MPC-BE"}[choice] }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                            <p class="hint">
+                                Stremio hands a video off to whichever
+                                player Windows has set as the default app
+                                for <code>.m3u</code> playlist files - not
+                                a setting inside Stremio itself.
+                                StreamGaffer cannot read that from Windows
+                                directly, so it has to be told here to
+                                know which player to actually control for
+                                Stremio's pause, stop and track switching.
+                            </p>
+                            <button
+                                class="secondary"
+                                type="submit"
+                                formmethod="post"
+                                formaction="{{ url_for('home.setup_stremio_player_windows_association_route') }}"
+                            >
+                                Choose Stremio's player in Windows
+                            </button>
+                            <p class="hint">
+                                Opens Windows' own "Open with" dialog for
+                                a <code>.m3u</code> file. Most players,
+                                MPC-HC and MPC-BE included, never appear
+                                in Windows' own Default Apps list for this
+                                file type even though they can play one -
+                                choose "More apps" then "Look for another
+                                app on this PC" to browse to it directly,
+                                and tick "Always use this app". Then set
+                                the same player above and save.
+                            </p>
+                        </div>
                         <div class="field-full" id="mpv-bridge">
                             <label>Stremio-launched mpv detection</label>
                             <p class="hint">

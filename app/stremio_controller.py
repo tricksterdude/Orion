@@ -8,6 +8,7 @@ import psutil
 
 from app.audio.nuvio_keepalive import AudioKeepalive
 from app.local_configuration import LocalConfiguration
+from app.mpc_hc_controller import MpcHcController
 from app.mpv_controller import MpvController
 from app.nuvio_controller import WindowsWindowActivator
 from app.technical.stremio_probe import StremioProbe
@@ -29,6 +30,7 @@ class StremioController:
         audio_keepalive=None,
         configuration=None,
         mpv_controller=None,
+        mpc_hc_controller=None,
         process_terminator=None,
     ):
 
@@ -51,6 +53,10 @@ class StremioController:
         self.mpv = (
             mpv_controller
             or MpvController(configuration=self.configuration)
+        )
+        self.mpc_hc = (
+            mpc_hc_controller
+            or MpcHcController(configuration=self.configuration)
         )
         self.process_terminator = (
             process_terminator or self._default_terminate
@@ -501,4 +507,79 @@ class StremioController:
         return {
             "ok": True,
             "message": message,
+        }
+
+    def _configured_external_player(self):
+        # Keep in sync with app.api.routes.STREMIO_EXTERNAL_PLAYER_CHOICES
+        # - duplicated rather than imported to avoid a circular import
+        # (routes.py already imports this module). Richard's own ask
+        # 2026-10-01: Stremio's external player is a setting inside
+        # Stremio itself, not something StreamGaffer can read, so
+        # anything that depends on which player Stremio actually hands
+        # off to has to ask Setup, never assume mpv.
+
+        try:
+            playback = (
+                self.configuration.read("media").get("playback")
+                or {}
+            )
+            configured = str(
+                playback.get("stremio_external_player") or ""
+            ).strip()
+        except Exception:
+            configured = ""
+
+        return (
+            configured
+            if configured in ("mpv", "mpc-hc", "mpc-be")
+            else "mpv"
+        )
+
+    def stop_playback(self):
+        """Stops the current stream without closing Stremio itself.
+
+        Distinct from close() above, which hard-kills the whole app -
+        this is the "just stop the film, not the launcher" action
+        Richard asked for 2026-10-01. Dispatches to whichever external
+        player Setup says Stremio is actually configured for - only
+        mpv ("stop", as opposed to "quit") and MPC-HC (ID_PLAY_STOP,
+        confirmed live 2026-10-01, same session as mpv's) have a real
+        "unload the file but keep running" command confirmed. MPC-BE
+        would need its own equivalent confirmed live first, same bar
+        as everywhere else in this codebase, so this stays refused
+        rather than silently doing nothing for it.
+        """
+
+        configured = self._configured_external_player()
+
+        if configured == "mpv":
+            stopped = self.mpv.stop_playback()
+        elif configured == "mpc-hc":
+            stopped = self.mpc_hc.stop_playback().get("ok", False)
+        else:
+            return {
+                "ok": False,
+                "message": (
+                    "Stopping just the stream isn't supported yet for "
+                    "Stremio's current external player."
+                ),
+            }
+
+        if not stopped:
+            return {
+                "ok": False,
+                "message": "StreamGaffer could not stop playback.",
+            }
+
+        # The external player stays open with nothing loaded once a
+        # real stop (not a hard close) runs - left alone, that's a
+        # blank window sitting on top of Stremio's own library, looking
+        # exactly like nothing happened. Bring Stremio's own window
+        # back to the front instead, the same activation _activate()
+        # already does after a launch.
+        self._activate()
+
+        return {
+            "ok": True,
+            "message": "Playback was stopped. Stremio is still open.",
         }

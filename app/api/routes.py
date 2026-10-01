@@ -60,6 +60,11 @@ from app.display.switcher import DisplaySwitcher
 from app.emby_controller import EmbyController
 from app.jellyfin_controller import JellyfinController
 from app.kodi_controller import KodiController
+from app.local_configuration import local_configuration
+from app.windows_file_associations import (
+    FileAssociationPickerError,
+    open_m3u_player_picker,
+)
 from app.lifecycle import (
     keep_window_through_restart,
     signal_runtime_stop,
@@ -1350,6 +1355,13 @@ def first_run_finish_route():
         if value is not None:
             current["media"]["playback"][field] = value
 
+    if "stremio_external_player" in request.form:
+        current["media"]["playback"]["stremio_external_player"] = (
+            _validated_stremio_external_player(
+                request.form.get("stremio_external_player")
+            )
+        )
+
     current["media"]["playback"][
         "mpc_hc_display_refresh_managed"
     ] = (
@@ -1773,6 +1785,9 @@ def _render_setup_page(
             mpv_bridge_needs_setup=(
                 shared_elevated_bridge().needs_setup()
             ),
+            stremio_external_player_choices=(
+                STREMIO_EXTERNAL_PLAYER_CHOICES
+            ),
             result=result,
         )
     )
@@ -1857,6 +1872,41 @@ def setup_mpv_bridge_enable_route():
             setup_status=status,
             setup_message=message,
             setup_section="mpv-bridge",
+        )
+    )
+
+
+@home.post("/setup/stremio-player/choose-windows-association")
+def setup_stremio_player_windows_association_route():
+    # Opens Windows' own "Open with" dialog for a .m3u file - see
+    # app/windows_file_associations.py's docstring for why this is the
+    # only honest, reliably-working way to let someone pick a
+    # different player for Stremio's handoff. StreamGaffer never
+    # writes the file-association registry itself.
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    try:
+        open_m3u_player_picker(local_configuration.user_data_root)
+    except FileAssociationPickerError as error:
+        status, message = "failed", str(error)
+    else:
+        status, message = "opened", (
+            "Windows' own \"Open with\" dialog should now be open for "
+            ".m3u files. Choose a player there and tick \"Always use "
+            "this app\", then set the same player above and save."
+        )
+
+    return redirect(
+        url_for(
+            "home.setup_route",
+            setup_status=status,
+            setup_message=message,
+            setup_section="mpv",
         )
     )
 
@@ -2165,6 +2215,13 @@ def setup_save_route():
                     "mpv_ipc": request.form.get(
                         "mpv_ipc",
                         "",
+                    ),
+                    "stremio_external_player": (
+                        _validated_stremio_external_player(
+                            request.form.get(
+                                "stremio_external_player"
+                            )
+                        )
                     ),
                     "vlc_host": request.form.get(
                         "vlc_host",
@@ -4301,22 +4358,26 @@ def _players_catalog_with_track_switch_ids():
     catalog = player_capability_registry.public_catalog()
 
     for player in catalog:
-        alias = _TRACK_SWITCH_PLAYER_ALIASES.get(
-            player["id"], player["id"]
-        )
+        if player["id"] == "stremio":
+            alias = _stremio_track_switch_alias()
+        else:
+            alias = _TRACK_SWITCH_PLAYER_ALIASES.get(
+                player["id"], player["id"]
+            )
         player["track_switch_id"] = (
             alias if alias in _TRACK_SWITCH_CONTROLLERS else None
         )
-        # Same alias fact as track_switch_id above - Stremio plays
-        # through mpv, so pausing it means pausing mpv's own session,
+        # Same alias fact as track_switch_id above - pausing Stremio
+        # means pausing whichever external player it's actually using,
         # the same id the client already uses for Stremio's tracks.
         player["pause_id"] = (
             alias if alias in _PAUSE_CONTROLLERS else None
         )
         # NOT the same alias as track_switch_id/pause_id above - Stremio
         # is the one case where they genuinely differ. Stremio plays
-        # through mpv (alias "mpv" above), but Stremio itself is what
-        # gets stopped - stopping "mpv" would do nothing useful, so stop
+        # through whichever external player it's configured for, but
+        # Stremio itself is what gets stopped - stopping "mpv" (or
+        # whichever player) directly would do nothing useful, so stop
         # has its own alias dict that leaves Stremio as itself and only
         # redirects Jellyfin Media Player/Emby Theater to their session
         # controller, same as the other two ids.
@@ -4325,6 +4386,17 @@ def _players_catalog_with_track_switch_ids():
         )
         player["stop_id"] = (
             stop_alias if stop_alias in _STOP_CONTROLLERS else None
+        )
+        # Same id as stop_id above (not track_switch_id/pause_id's
+        # alias) - a soft stop targets the player itself (Stremio or
+        # MPC-HC), never the mpv/MPC-HC session underneath Stremio's
+        # own handoff, since it's each controller's own stop_playback()
+        # that knows how to do that properly (for Stremio, also
+        # bringing its own window back to front afterwards). Jellyfin/
+        # Emby's existing stop_id is already a real soft stop, so they
+        # don't need a separate entry here.
+        player["soft_stop_id"] = (
+            stop_alias if stop_alias in _SOFT_STOP_CONTROLLERS else None
         )
 
     return catalog
@@ -4425,12 +4497,20 @@ _TRACK_SWITCH_CONTROLLERS = {
     "emby": lambda: emby_controller,
 }
 
-# Stremio doesn't decode anything itself - it plays out through mpv
-# (see the _TRACK_SWITCH_CONTROLLERS comment above and docs/mpv.md,
-# "Stremio's own external-player launch uses mpv under the hood too")
-# - so a client that only sees "stremio" in the players list has no
-# way to know which id to actually call for track switching without
-# this.
+# Stremio doesn't decode anything itself - it plays out through
+# whichever external player its own settings are configured to use.
+# mpv is overwhelmingly the common case (Stremio's own default), so it
+# stays the fallback, but it's a setting a user can change inside
+# Stremio itself - StreamGaffer has no way to read or write that
+# setting, so it can only be told via Setup's own "Stremio's external
+# player" choice (STREMIO_EXTERNAL_PLAYER_CHOICES below), not assumed.
+# Richard raised this live 2026-10-01 after a genuinely unrelated
+# Windows file-association change that night made it look like a
+# StreamGaffer bug - it wasn't, but the underlying gap (StreamGaffer
+# would have silently tried to control the wrong player if Stremio's
+# own external-player setting were ever something other than mpv) was
+# real, so this isn't a hardcoded alias - see
+# _stremio_track_switch_alias() below.
 #
 # Nuvio is deliberately NOT aliased here. docs/nuvio.md describes an
 # "optional, advanced MPV path" for Nuvio Desktop - optional, not
@@ -4456,24 +4536,65 @@ _TRACK_SWITCH_CONTROLLERS = {
 # reachable - found live 2026-10-01 (Richard: Jellyfin Media Player
 # stayed "Running" with no Stop button at all).
 _TRACK_SWITCH_PLAYER_ALIASES = {
-    "stremio": "mpv",
     "jellyfin-media-player": "jellyfin",
     "emby-theater": "emby",
 }
 
+# The only external players Setup offers for Stremio - each one also
+# needs a real entry in _TRACK_SWITCH_CONTROLLERS/_PAUSE_CONTROLLERS to
+# actually be reachable once chosen. MPC-BE has no pause command
+# confirmed yet, so choosing it still leaves pause_id null - honest
+# about what's actually controllable, not a broken promise.
+STREMIO_EXTERNAL_PLAYER_CHOICES = ("mpv", "mpc-hc", "mpc-be")
+STREMIO_EXTERNAL_PLAYER_DEFAULT = "mpv"
+
+
+def _stremio_track_switch_alias():
+
+    try:
+        playback = (
+            local_configuration.read("media").get("playback") or {}
+        )
+        configured = str(
+            playback.get("stremio_external_player") or ""
+        ).strip()
+    except Exception:
+        configured = ""
+
+    return (
+        configured
+        if configured in STREMIO_EXTERNAL_PLAYER_CHOICES
+        else STREMIO_EXTERNAL_PLAYER_DEFAULT
+    )
+
+
+def _validated_stremio_external_player(submitted):
+
+    value = str(submitted or "").strip()
+
+    return (
+        value
+        if value in STREMIO_EXTERNAL_PLAYER_CHOICES
+        else STREMIO_EXTERNAL_PLAYER_DEFAULT
+    )
+
 # Pause is a single toggle button on the mobile side, not separate
 # pause/resume buttons - each controller's toggle_pause() decides
 # whether to pause or resume based on the player's own current state
-# (mpv/Kodi have a real native toggle command; Jellyfin checks its
-# session's own reported PlayState.IsPaused first). Only players with a
-# real, confirmed pause/toggle command reach this dict, same allow-list
-# principle as track switching and stop above - MPC-HC/MPC-BE/Emby/VLC
-# are real candidates too but need their own command confirmed first,
-# not assumed from this shape.
+# (mpv/Kodi/MPC-HC have a real native toggle command; Jellyfin checks
+# its session's own reported PlayState.IsPaused first). Only players
+# with a real, confirmed pause/toggle command reach this dict, same
+# allow-list principle as track switching and stop above - MPC-BE/
+# Emby/VLC are real candidates too but need their own command
+# confirmed first, not assumed from this shape. MPC-HC's own
+# ID_PLAY_PLAYPAUSE (889) confirmed live 2026-10-01 - see
+# MpcHcController.PLAY_PAUSE_TOGGLE_COMMAND for the full story,
+# including the wrong id (902) tried first.
 _PAUSE_CONTROLLERS = {
     "mpv": lambda: mpv_controller,
     "kodi": lambda: kodi_controller,
     "jellyfin": lambda: jellyfin_controller,
+    "mpc-hc": lambda: mpc_hc_controller,
 }
 
 # Same allow-list principle as track switching and pause above, now
@@ -4494,6 +4615,24 @@ _STOP_CONTROLLERS = {
 _STOP_PLAYER_ALIASES = {
     "jellyfin-media-player": "jellyfin",
     "emby-theater": "emby",
+}
+
+# Stop just the stream, not the app - distinct from _STOP_CONTROLLERS
+# above, which closes the whole app. Richard asked for this directly
+# 2026-10-01: both Stremio's and MPC-HC's own "Stop" were really a
+# hard close, with no way to just end a title and pick something else
+# without closing the app entirely. Jellyfin/Emby already don't have
+# this problem - their existing stop_id IS a real soft stop (the
+# native Sessions/Playing/Stop command), so neither needs a separate
+# entry here. MPC-HC's own ID_PLAY_STOP (890) confirmed live
+# 2026-10-01, same session as its pause command.
+# stremio_controller.stop_playback() dispatches to whichever external
+# player is actually configured (see its own docstring) and refuses
+# cleanly for one with no confirmed soft-stop command of its own yet
+# (MPC-BE).
+_SOFT_STOP_CONTROLLERS = {
+    "stremio": lambda: stremio_controller,
+    "mpc-hc": lambda: mpc_hc_controller,
 }
 
 
@@ -4568,6 +4707,37 @@ def mobile_api_player_pause_route(player_id):
 
     response = jsonify({"ok": ok})
     response.status_code = 200 if ok else 409
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/api/mobile/players/<player_id>/soft-stop")
+def mobile_api_player_soft_stop_route(player_id):
+    # Stops just the stream, leaving the player's own app open - see
+    # _SOFT_STOP_CONTROLLERS above for why this exists separately from
+    # the stop route, which closes the whole app for Stremio/MPC-HC.
+
+    _require_mobile_api_token()
+
+    controller_factory = _SOFT_STOP_CONTROLLERS.get(player_id)
+
+    if controller_factory is None:
+        response = jsonify(
+            {
+                "error": (
+                    "Stopping just the stream isn't supported yet "
+                    "for this player."
+                )
+            }
+        )
+        response.status_code = 404
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    result = controller_factory().stop_playback()
+
+    response = jsonify(result)
+    response.status_code = 200 if result.get("ok") else 409
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 

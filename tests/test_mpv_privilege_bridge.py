@@ -461,13 +461,16 @@ class StubController:
         reachable=True,
         playing=None,
         closed=True,
+        stop_playback_result=True,
         raise_error=None,
     ):
         self.reachable = reachable
         self.playing = playing
         self.closed = closed
+        self.stop_playback_result = stop_playback_result
         self.raise_error = raise_error
         self.close_calls = 0
+        self.stop_playback_calls = 0
 
     def is_reachable(self):
         if self.raise_error:
@@ -484,6 +487,12 @@ class StubController:
             raise self.raise_error
         self.close_calls += 1
         return self.closed
+
+    def stop_playback(self):
+        if self.raise_error:
+            raise self.raise_error
+        self.stop_playback_calls += 1
+        return self.stop_playback_result
 
     def set_audio_track(self, index):
         if self.raise_error:
@@ -521,6 +530,14 @@ close_response = _handle_request(
 )
 assert close_response == _json_line({"data": True})
 assert close_controller.close_calls == 1
+
+stop_playback_controller = StubController(stop_playback_result=True)
+stop_playback_response = _handle_request(
+    _json_line({"op": "stop_playback"}),
+    factory_for(stop_playback_controller),
+)
+assert stop_playback_response == _json_line({"data": True})
+assert stop_playback_controller.stop_playback_calls == 1
 
 track_controller = StubController()
 audio_track_response = _handle_request(

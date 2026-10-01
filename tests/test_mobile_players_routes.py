@@ -18,6 +18,8 @@ class Player:
         ok=True,
         running=False,
         close_ok=True,
+        stop_playback_ok=True,
+        pause_ok=True,
     ):
         self.name = name
         self.installed = installed
@@ -26,6 +28,10 @@ class Player:
         self.launches = 0
         self.close_ok = close_ok
         self.closes = 0
+        self.stop_playback_ok = stop_playback_ok
+        self.stop_playback_calls = 0
+        self.pause_ok = pause_ok
+        self.pause_toggles = 0
         self.audio_calls = []
         self.subtitle_calls = []
 
@@ -36,6 +42,10 @@ class Player:
     def set_subtitle_track(self, index):
         self.subtitle_calls.append(index)
         return True
+
+    def toggle_pause(self):
+        self.pause_toggles += 1
+        return self.pause_ok
 
     def status(self):
         return {
@@ -64,6 +74,17 @@ class Player:
                 f"{self.name} was closed."
                 if self.close_ok
                 else f"StreamGaffer could not close {self.name}."
+            ),
+        }
+
+    def stop_playback(self):
+        self.stop_playback_calls += 1
+        return {
+            "ok": self.stop_playback_ok,
+            "message": (
+                f"Playback was stopped. {self.name} is still open."
+                if self.stop_playback_ok
+                else "StreamGaffer could not stop playback."
             ),
         }
 
@@ -220,12 +241,12 @@ try:
     assert response.status_code == 200
     body = response.get_json()
     assert body["players"] == [
-        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv", "stop_id": "stremio"},
-        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None},
-        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": None, "stop_id": "mpc-hc"},
-        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": None, "stop_id": None},
-        {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin"},
-        {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": None, "stop_id": "emby"},
+        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv", "stop_id": "stremio", "soft_stop_id": "stremio"},
+        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None, "soft_stop_id": None},
+        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": "mpc-hc", "stop_id": "mpc-hc", "soft_stop_id": "mpc-hc"},
+        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": None, "stop_id": None, "soft_stop_id": None},
+        {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "soft_stop_id": None},
+        {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": None, "stop_id": "emby", "soft_stop_id": None},
     ]
 
     print(
@@ -467,10 +488,19 @@ try:
     assert jellyfin_pause.status_code == 200
     assert jellyfin.pause_toggles == 1
 
+    mpc_hc_pause = client.post(
+        "/api/mobile/players/mpc-hc/pause", headers=AUTH
+    )
+    assert mpc_hc_pause.status_code == 200
+    assert mpc_hc.pause_toggles == 1
+
     print(
-        "✓ mpv, Kodi and Jellyfin all toggle pause through the same "
-        "player-scoped route, one button either pausing or resuming "
-        "depending on the player's own current state"
+        "✓ mpv, Kodi, Jellyfin and MPC-HC all toggle pause through the "
+        "same player-scoped route, one button either pausing or "
+        "resuming depending on the player's own current state - "
+        "MPC-HC's own ID_PLAY_PLAYPAUSE (889) confirmed live "
+        "2026-10-01, after a first guess (902) turned out to be a "
+        "different, momentary command"
     )
 
     jellyfin.pause_ok = False
@@ -487,7 +517,7 @@ try:
     )
 
     unsupported_pause = client.post(
-        "/api/mobile/players/mpc-hc/pause", headers=AUTH
+        "/api/mobile/players/mpc-be/pause", headers=AUTH
     )
     assert unsupported_pause.status_code == 404
     assert (
@@ -496,8 +526,73 @@ try:
 
     print(
         "✓ Pausing a player not on the allow-list is refused with a "
-        "clear error - MPC-HC/MPC-BE/Emby/VLC each need their own "
-        "pause command confirmed first, not assumed from this shape"
+        "clear error - MPC-BE/Emby/VLC each need their own pause "
+        "command confirmed first, not assumed from this shape"
+    )
+
+    # --- Soft stop: just the stream, not the app ---
+
+    no_token_soft_stop = client.post(
+        "/api/mobile/players/stremio/soft-stop"
+    )
+    assert no_token_soft_stop.status_code == 403
+    assert stremio.stop_playback_calls == 0
+
+    print("✓ Missing bearer token is refused for soft stop too")
+
+    soft_stop_response = client.post(
+        "/api/mobile/players/stremio/soft-stop", headers=AUTH
+    )
+    assert soft_stop_response.status_code == 200
+    assert soft_stop_response.get_json()["ok"] is True
+    assert stremio.stop_playback_calls == 1
+
+    print(
+        "✓ Soft-stopping Stremio stops just the stream and reports "
+        "its result, a separate action from the stop route's hard "
+        "close above"
+    )
+
+    stremio.stop_playback_ok = False
+
+    failed_soft_stop = client.post(
+        "/api/mobile/players/stremio/soft-stop", headers=AUTH
+    )
+    assert failed_soft_stop.status_code == 409
+    assert failed_soft_stop.get_json()["ok"] is False
+
+    print(
+        "✓ A soft-stop failure reports 409 with ok=false, not a "
+        "false-positive 200"
+    )
+
+    mpc_hc_soft_stop_response = client.post(
+        "/api/mobile/players/mpc-hc/soft-stop", headers=AUTH
+    )
+    assert mpc_hc_soft_stop_response.status_code == 200
+    assert mpc_hc_soft_stop_response.get_json()["ok"] is True
+    assert mpc_hc.stop_playback_calls == 1
+
+    print(
+        "✓ Soft-stopping MPC-HC also works - its own real ID_PLAY_STOP "
+        "command (890), confirmed live 2026-10-01, separate from the "
+        "stop route's hard close"
+    )
+
+    unsupported_soft_stop = client.post(
+        "/api/mobile/players/jellyfin/soft-stop", headers=AUTH
+    )
+    assert unsupported_soft_stop.status_code == 404
+    assert (
+        "isn't supported" in unsupported_soft_stop.get_json()["error"]
+    )
+
+    print(
+        "✓ Soft-stopping a player not on the allow-list is refused "
+        "with a clear error - Jellyfin/Emby already have a real soft "
+        "stop through their existing stop_id, so they don't need a "
+        "second one, and nothing else has a confirmed soft-stop "
+        "command yet"
     )
 
     response = client.post(
@@ -595,6 +690,73 @@ try:
     assert no_token_tracks.status_code == 403
 
     print("✓ Missing bearer token is refused for listing tracks too")
+
+    # --- Stremio's external player is a Setup choice, not a hardcoded
+    # guess - found live 2026-10-01 after a Windows file-association
+    # change made it look like Stremio had stopped using mpv at all. If
+    # a user genuinely configures Stremio to use a different external
+    # player, StreamGaffer must follow that choice rather than keep
+    # trying to control mpv. ---
+
+    class FakeLocalConfiguration:
+
+        def __init__(self, playback):
+            self.playback = playback
+
+        def read(self, kind):
+            assert kind == "media"
+            return {"playback": self.playback}
+
+    original_local_configuration = routes.local_configuration
+
+    try:
+        routes.local_configuration = FakeLocalConfiguration(
+            {"stremio_external_player": "mpc-hc"}
+        )
+
+        response = client.get("/api/mobile/players", headers=AUTH)
+        stremio_entry = next(
+            player
+            for player in response.get_json()["players"]
+            if player["id"] == "stremio"
+        )
+
+        assert stremio_entry["track_switch_id"] == "mpc-hc"
+        # MPC-HC's own real pause command (confirmed live 2026-10-01)
+        # is in _PAUSE_CONTROLLERS now, so choosing it for Stremio
+        # correctly reaches it too.
+        assert stremio_entry["pause_id"] == "mpc-hc"
+        # Stop never follows this alias - Stremio always stops itself,
+        # regardless of which player it hands playback off to.
+        assert stremio_entry["stop_id"] == "stremio"
+
+        print(
+            "✓ Choosing MPC-HC as Stremio's external player in Setup "
+            "changes its track_switch_id and pause_id to mpc-hc too, "
+            "and leaves stop_id as 'stremio' (stopping Stremio never "
+            "means stopping whatever it's playing through)"
+        )
+
+        routes.local_configuration = FakeLocalConfiguration(
+            {"stremio_external_player": "not-a-real-choice"}
+        )
+
+        response = client.get("/api/mobile/players", headers=AUTH)
+        stremio_entry = next(
+            player
+            for player in response.get_json()["players"]
+            if player["id"] == "stremio"
+        )
+
+        assert stremio_entry["track_switch_id"] == "mpv"
+        assert stremio_entry["pause_id"] == "mpv"
+
+        print(
+            "✓ An invalid/corrupted stremio_external_player value "
+            "falls back to mpv rather than breaking the catalog"
+        )
+    finally:
+        routes.local_configuration = original_local_configuration
 
 finally:
 

@@ -626,6 +626,7 @@ try:
         "emby_device_name": "Chrome",
         "plex_host": "192.168.1.55:32400",
         "kodi_host": "192.168.1.55:8080",
+        "stremio_external_player": "mpc-hc",
         "mpc_hc_port": "24680",
         "mpc_hc_display_refresh_managed": "on",
         "mpc_hc_audio_passthrough": "on",
@@ -692,6 +693,9 @@ try:
     assert manager.saved["media"]["playback"][
         "kodi_host"
     ] == "192.168.1.55:8080"
+    assert manager.saved["media"]["playback"][
+        "stremio_external_player"
+    ] == "mpc-hc"
     assert manager.saved["media"]["playback"][
         "mpc_hc_port"
     ] == "24680"
@@ -1377,6 +1381,58 @@ try:
         "✓ Enabling Stremio/mpv detection requires the settings token, "
         "triggers the one explicit elevation, and reports granted, "
         "declined/cooldown, or already-on plainly - never silently"
+    )
+
+    original_open_m3u_player_picker = routes.open_m3u_player_picker
+    picker_calls = []
+
+    try:
+        def fake_picker(user_data_root, runner=None):
+            picker_calls.append(user_data_root)
+
+        routes.open_m3u_player_picker = fake_picker
+
+        denied_picker = client.post(
+            "/setup/stremio-player/choose-windows-association",
+            data={"token": "wrong"},
+        )
+        assert denied_picker.status_code == 403
+        assert picker_calls == []
+
+        opened_picker = client.post(
+            "/setup/stremio-player/choose-windows-association",
+            data={"token": routes.settings_management_token},
+        )
+        assert opened_picker.status_code == 302
+        assert picker_calls == [routes.local_configuration.user_data_root]
+        assert "setup_status=opened" in opened_picker.location
+
+        opened_picker_page = client.get(opened_picker.location)
+        opened_picker_html = opened_picker_page.get_data(as_text=True)
+        assert "Open with" in opened_picker_html
+
+        def failing_picker(user_data_root, runner=None):
+            raise routes.FileAssociationPickerError(
+                "StreamGaffer could not open Windows' player picker."
+            )
+
+        routes.open_m3u_player_picker = failing_picker
+
+        failed_picker = client.post(
+            "/setup/stremio-player/choose-windows-association",
+            data={"token": routes.settings_management_token},
+        )
+        assert "setup_status=failed" in failed_picker.location
+
+    finally:
+
+        routes.open_m3u_player_picker = original_open_m3u_player_picker
+
+    print(
+        "✓ Choosing Stremio's player in Windows requires the settings "
+        "token and opens the real Windows \"Open with\" dialog rather "
+        "than writing the file-association registry itself, reporting "
+        "a launch failure plainly rather than pretending it worked"
     )
 
     class FakeDetectAdapter:

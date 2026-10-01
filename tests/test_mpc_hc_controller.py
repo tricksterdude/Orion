@@ -277,6 +277,88 @@ failed_close = MpcHcController(
 assert failed_close["ok"] is False
 assert "could not close" in failed_close["message"]
 
+# toggle_pause() - confirmed live (2026-10-01) that wm_command=889
+# (ID_PLAY_PLAYPAUSE) genuinely pauses and keeps playback paused,
+# unlike a first guess (902) that only paused for about a second
+# before resuming itself. 889 is confirmed directly against MPC-HC's
+# real source (clsid2/mpc-hc's resource.h), not assumed from memory.
+pause_session = FakeSession(response=FakeResponse(status_code=200))
+pausable = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=pause_session,
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+)
+
+assert pausable.toggle_pause() is True
+assert pause_session.calls[0]["url"] == (
+    "http://127.0.0.1:24680/command.html?wm_command=889"
+)
+
+print(
+    "✓ toggle_pause() sends MPC-HC's own real ID_PLAY_PLAYPAUSE "
+    "command (889) - a genuine toggle, confirmed live to pause and "
+    "stay paused, not the momentary pause-then-resume a wrong first "
+    "guess (902) turned out to be"
+)
+
+failed_pause = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(error=OSError("not listening")),
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+).toggle_pause()
+
+assert failed_pause is False
+
+print(
+    "✓ toggle_pause() when MPC-HC's web interface isn't reachable is "
+    "refused plainly, not a crash"
+)
+
+# stop_playback() - ID_PLAY_STOP, confirmed live (2026-10-01) with
+# Richard's explicit go and watching the screen: stops playback and
+# resets position to 0 while MPC-HC itself stays open, a real soft
+# stop distinct from close()'s hard kill.
+stop_playback_session = FakeSession(
+    response=FakeResponse(status_code=200)
+)
+stoppable = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=stop_playback_session,
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+)
+
+stop_playback_result = stoppable.stop_playback()
+
+assert stop_playback_result == {
+    "ok": True,
+    "message": "Playback was stopped. MPC-HC is still open.",
+}
+assert stop_playback_session.calls[0]["url"] == (
+    "http://127.0.0.1:24680/command.html?wm_command=890"
+)
+
+print(
+    "✓ stop_playback() sends MPC-HC's own real ID_PLAY_STOP command "
+    "(890) and reports it as a real success, not just a 200 response"
+)
+
+failed_stop_playback = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(error=OSError("not listening")),
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+).stop_playback()
+
+assert failed_stop_playback["ok"] is False
+
+print(
+    "✓ stop_playback() when MPC-HC's web interface isn't reachable "
+    "is refused plainly, not a crash"
+)
+
 print(
     "✓ A termination failure is reported plainly, not claimed as "
     "success"
