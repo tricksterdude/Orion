@@ -4632,30 +4632,37 @@ def _validated_stremio_external_player(submitted):
 # Pause is a single toggle button on the mobile side, not separate
 # pause/resume buttons - each controller's toggle_pause() decides
 # whether to pause or resume based on the player's own current state
-# (mpv/Kodi/MPC-HC have a real native toggle command; Jellyfin checks
-# its session's own reported PlayState.IsPaused first). Only players
-# with a real, confirmed pause/toggle command reach this dict, same
-# allow-list principle as track switching and stop above - MPC-BE/
+# (mpv/Kodi/MPC-HC/MPC-BE have a real native toggle command; Jellyfin
+# checks its session's own reported PlayState.IsPaused first). Only
+# players with a real, confirmed pause/toggle command reach this dict,
+# same allow-list principle as track switching and stop above -
 # Emby/VLC are real candidates too but need their own command
 # confirmed first, not assumed from this shape. MPC-HC's own
 # ID_PLAY_PLAYPAUSE (889) confirmed live 2026-10-01 - see
 # MpcHcController.PLAY_PAUSE_TOGGLE_COMMAND for the full story,
-# including the wrong id (902) tried first.
+# including the wrong id (902) tried first. MPC-BE's own 889 is read
+# from its own real source (not assumed identical to MPC-HC just
+# because the products share heritage) but NOT yet live-confirmed the
+# same way - see MpcBeController.PLAY_PAUSE_TOGGLE_COMMAND.
 _PAUSE_CONTROLLERS = {
     "mpv": lambda: mpv_controller,
     "kodi": lambda: kodi_controller,
     "jellyfin": lambda: jellyfin_controller,
     "mpc-hc": lambda: mpc_hc_controller,
+    "mpc-be": lambda: mpc_be_controller,
 }
 
 # Same allow-list principle as track switching and pause above, now
 # backing both the stop route's dispatch and the catalog's stop_id
-# field - see the stop route's own comment for why each of these four
-# is actually safe to stop remotely (not all four the same way - see
-# _STOP_KINDS right below).
+# field - see the stop route's own comment for why each of these is
+# actually safe to stop remotely (not all the same way - see
+# _STOP_KINDS right below). mpc-be's own close() uses the identical
+# WM_CLOSE mechanism MPC-HC's does - see MpcBeController.close() for
+# what is and isn't yet live-confirmed about it.
 _STOP_CONTROLLERS = {
     "stremio": lambda: stremio_controller,
     "mpc-hc": lambda: mpc_hc_controller,
+    "mpc-be": lambda: mpc_be_controller,
     "jellyfin": lambda: jellyfin_controller,
     "emby": lambda: emby_controller,
 }
@@ -4664,13 +4671,14 @@ _STOP_CONTROLLERS = {
 # exact field 2026-10-01, after each had to hardcode their own guess
 # at which stop_id values are destructive - the same kind of mismatch
 # that caused tonight's whole MPC-HC resume-position bug. "close"
-# means the whole app closes (Stremio/MPC-HC's stop_id); "stop" means
-# only playback ends, the app/client stays open (Jellyfin/Emby's
+# means the whole app closes (Stremio/MPC-HC/MPC-BE's stop_id); "stop"
+# means only playback ends, the app/client stays open (Jellyfin/Emby's
 # existing stop_id, their real native Sessions/Playing/Stop command).
 # One source of truth here instead of three apps each guessing.
 _STOP_KINDS = {
     "stremio": "close",
     "mpc-hc": "close",
+    "mpc-be": "close",
     "jellyfin": "stop",
     "emby": "stop",
 }

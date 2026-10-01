@@ -116,6 +116,28 @@ class FakeMpcHc:
         }
 
 
+class FakeMpcBe:
+    # Same {"ok", "message"} shape as FakeMpcHc above - matches the
+    # real MpcBeController.close()'s own shape.
+
+    def __init__(self, close_ok=False):
+
+        self.close_ok = close_ok
+        self.close_calls = 0
+
+    def close(self):
+
+        self.close_calls += 1
+        return {
+            "ok": self.close_ok,
+            "message": (
+                "MPC-BE was closed."
+                if self.close_ok
+                else "StreamGaffer could not close MPC-BE."
+            ),
+        }
+
+
 with TemporaryDirectory() as temporary_directory:
 
     executable = (
@@ -432,6 +454,67 @@ with TemporaryDirectory() as temporary_directory:
         "a false 'Stremio is not running'"
     )
 
+    mpc_hc_full_close = FakeMpcHc(close_ok=True)
+    mpc_hc_full_close_controller = StremioController(
+        probe=FakeProbe(),
+        process_iter=lambda attributes: [running_process],
+        process_launcher=launch,
+        executable=executable,
+        window_activator=activator,
+        audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(
+            stremio_external_player="mpc-hc"
+        ),
+        mpv_controller=FakeMpv(close_ok=True),
+        mpc_hc_controller=mpc_hc_full_close,
+        process_terminator=lambda process_id: True,
+    )
+
+    mpc_hc_full_close_result = mpc_hc_full_close_controller.close()
+
+    assert mpc_hc_full_close_result == {
+        "ok": True,
+        "message": "Stremio and its MPC-HC playback were closed.",
+    }
+    assert mpc_hc_full_close.close_calls == 1
+
+    print(
+        "✓ Closing Stremio fully now closes MPC-HC when Stremio is "
+        "configured for it, not just mpv unconditionally - found and "
+        "fixed 2026-10-01: close() used to always try mpv regardless "
+        "of the configured external player, silently leaving MPC-HC/"
+        "MPC-BE running orphaned"
+    )
+
+    mpc_be_full_close = FakeMpcBe(close_ok=True)
+    mpc_be_full_close_controller = StremioController(
+        probe=FakeProbe(),
+        process_iter=lambda attributes: [],
+        process_launcher=launch,
+        executable=executable,
+        window_activator=activator,
+        audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(
+            stremio_external_player="mpc-be"
+        ),
+        mpv_controller=FakeMpv(close_ok=True),
+        mpc_be_controller=mpc_be_full_close,
+    )
+
+    mpc_be_full_close_result = mpc_be_full_close_controller.close()
+
+    assert mpc_be_full_close_result == {
+        "ok": True,
+        "message": "MPC-BE playback was closed.",
+    }
+    assert mpc_be_full_close.close_calls == 1
+
+    print(
+        "✓ Closing Stremio fully closes MPC-BE the same way when "
+        "Stremio is already gone but MPC-BE is still configured and "
+        "playing"
+    )
+
     # --- stop_playback(): end the title, not Stremio itself ---
     # Richard's refined design (2026-10-01): this closes the external
     # player's own window entirely (mpv's "quit", MPC-HC's process
@@ -559,31 +642,65 @@ with TemporaryDirectory() as temporary_directory:
         "brings Stremio's window forward, same as the mpv case"
     )
 
-    unsupported_soft_stop_controller = StremioController(
+    mpc_be_soft_stop = FakeMpcBe(close_ok=True)
+    mpc_be_soft_stop_activator = Activator()
+    mpc_be_soft_stop_controller = StremioController(
         probe=FakeProbe(),
         process_iter=lambda attributes: [],
         process_launcher=launch,
         executable=executable,
-        window_activator=Activator(),
+        window_activator=mpc_be_soft_stop_activator,
         audio_keepalive=FakeAudioKeepalive(),
         configuration=FakeConfiguration(
             stremio_external_player="mpc-be"
         ),
         mpv_controller=FakeMpv(close_ok=True),
+        mpc_be_controller=mpc_be_soft_stop,
     )
 
-    unsupported_soft_stop_result = (
-        unsupported_soft_stop_controller.stop_playback()
+    mpc_be_soft_stop_result = (
+        mpc_be_soft_stop_controller.stop_playback()
     )
 
-    assert unsupported_soft_stop_result["ok"] is False
-    assert (
-        "isn't supported" in unsupported_soft_stop_result["message"]
-    )
+    assert mpc_be_soft_stop_result == {
+        "ok": True,
+        "message": "Playback was stopped. Stremio is still open.",
+    }
+    assert mpc_be_soft_stop.close_calls == 1
+    assert len(mpc_be_soft_stop_activator.calls) == 1
 
     print(
-        "✓ stop_playback() refuses cleanly when Stremio is configured "
-        "for MPC-BE - not wired here yet, so this doesn't guess"
+        "✓ stop_playback() closes MPC-BE's own window the same way "
+        "when Stremio is configured for it, then re-foregrounds "
+        "Stremio's own window the same as the mpv/MPC-HC cases"
+    )
+
+    failing_mpc_be_soft_stop = FakeMpcBe(close_ok=False)
+    failing_mpc_be_soft_stop_activator = Activator()
+    failing_mpc_be_soft_stop_controller = StremioController(
+        probe=FakeProbe(),
+        process_iter=lambda attributes: [],
+        process_launcher=launch,
+        executable=executable,
+        window_activator=failing_mpc_be_soft_stop_activator,
+        audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(
+            stremio_external_player="mpc-be"
+        ),
+        mpv_controller=FakeMpv(close_ok=True),
+        mpc_be_controller=failing_mpc_be_soft_stop,
+    )
+
+    failing_mpc_be_soft_stop_result = (
+        failing_mpc_be_soft_stop_controller.stop_playback()
+    )
+
+    assert failing_mpc_be_soft_stop_result["ok"] is False
+    assert not failing_mpc_be_soft_stop_activator.calls
+
+    print(
+        "✓ A failed MPC-BE close is reported plainly and never "
+        "brings Stremio's window forward, same as the mpv/MPC-HC cases"
     )
 
     class InaccessibleExecutable:

@@ -249,7 +249,7 @@ try:
         {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv", "stop_id": "stremio", "stop_kind": "close", "soft_stop_id": "stremio", "playing": False},
         {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None, "stop_kind": None, "soft_stop_id": None, "playing": False},
         {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": "mpc-hc", "stop_id": "mpc-hc", "stop_kind": "close", "soft_stop_id": None, "playing": False},
-        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": None, "stop_id": None, "stop_kind": None, "soft_stop_id": None, "playing": False},
+        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": "mpc-be", "stop_id": "mpc-be", "stop_kind": "close", "soft_stop_id": None, "playing": False},
         {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "stop_kind": "stop", "soft_stop_id": None, "playing": False},
         {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": None, "stop_id": "emby", "stop_kind": "stop", "soft_stop_id": None, "playing": False},
     ]
@@ -399,7 +399,7 @@ try:
         "false-positive 200"
     )
 
-    for other_id in ("nuvio", "mpc-be", "plex-desktop"):
+    for other_id in ("nuvio", "plex-desktop"):
 
         refused_stop = client.post(
             f"/api/mobile/players/{other_id}/stop", headers=AUTH
@@ -409,7 +409,6 @@ try:
         assert "isn't supported" in refused_stop.get_json()["error"]
 
     assert nuvio.closes == 0
-    assert mpc_be.closes == 0
     # Still 2 from the Stremio-only calls above - never touched again
     # by any of the refused attempts.
     assert stremio.closes == 2
@@ -427,6 +426,19 @@ try:
     assert mpc_hc_stop.status_code == 200
     assert mpc_hc_stop.get_json()["message"] == "MPC-HC was closed."
     assert mpc_hc.closes == 1
+
+    mpc_be_stop = client.post(
+        "/api/mobile/players/mpc-be/stop", headers=AUTH
+    )
+
+    assert mpc_be_stop.status_code == 200
+    assert mpc_be_stop.get_json()["message"] == "MPC-BE was closed."
+    assert mpc_be.closes == 1
+
+    print(
+        "✓ Stopping MPC-BE closes it and returns its result, now on "
+        "the same allow-list as MPC-HC"
+    )
 
     print(
         "✓ MPC-HC is also on the stop allow-list, confirmed safe by "
@@ -532,13 +544,20 @@ try:
     assert mpc_hc_pause.status_code == 200
     assert mpc_hc.pause_toggles == 1
 
+    mpc_be_pause = client.post(
+        "/api/mobile/players/mpc-be/pause", headers=AUTH
+    )
+    assert mpc_be_pause.status_code == 200
+    assert mpc_be.pause_toggles == 1
+
     print(
-        "✓ mpv, Kodi, Jellyfin and MPC-HC all toggle pause through the "
-        "same player-scoped route, one button either pausing or "
-        "resuming depending on the player's own current state - "
-        "MPC-HC's own ID_PLAY_PLAYPAUSE (889) confirmed live "
+        "✓ mpv, Kodi, Jellyfin, MPC-HC and MPC-BE all toggle pause "
+        "through the same player-scoped route, one button either "
+        "pausing or resuming depending on the player's own current "
+        "state - MPC-HC's own ID_PLAY_PLAYPAUSE (889) confirmed live "
         "2026-10-01, after a first guess (902) turned out to be a "
-        "different, momentary command"
+        "different, momentary command; MPC-BE's own 889 read from its "
+        "own real source but not yet separately live-confirmed"
     )
 
     jellyfin.pause_ok = False
@@ -555,7 +574,7 @@ try:
     )
 
     unsupported_pause = client.post(
-        "/api/mobile/players/mpc-be/pause", headers=AUTH
+        "/api/mobile/players/emby/pause", headers=AUTH
     )
     assert unsupported_pause.status_code == 404
     assert (
@@ -564,7 +583,7 @@ try:
 
     print(
         "✓ Pausing a player not on the allow-list is refused with a "
-        "clear error - MPC-BE/Emby/VLC each need their own pause "
+        "clear error - Emby/VLC each still need their own pause "
         "command confirmed first, not assumed from this shape"
     )
 
