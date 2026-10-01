@@ -28,7 +28,10 @@ class FakePlayback:
             assert source.getsampwidth() == 2
             frames = source.readframes(source.getnframes())
             assert frames
-            assert not any(frames)
+            # Not genuine digital silence (see nuvio_keepalive.py) - exactly
+            # one smallest-possible non-zero sample per loop, the rest zero.
+            assert any(frames)
+            assert sum(frames) == 1
 
         self.starts.append(path)
 
