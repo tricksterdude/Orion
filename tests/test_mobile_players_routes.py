@@ -76,6 +76,7 @@ class TrackPlayer:
         audio_ok=True,
         subtitle_ok=True,
         track_list=None,
+        close_ok=True,
     ):
         self.name = name
         self.audio_ok = audio_ok
@@ -83,6 +84,8 @@ class TrackPlayer:
         self.audio_calls = []
         self.subtitle_calls = []
         self.track_list = track_list
+        self.close_ok = close_ok
+        self.closes = 0
 
     def set_audio_track(self, index):
         self.audio_calls.append(index)
@@ -94,6 +97,17 @@ class TrackPlayer:
 
     def tracks(self):
         return self.track_list
+
+    def close(self):
+        self.closes += 1
+        return {
+            "ok": self.close_ok,
+            "message": (
+                f"{self.name} was stopped."
+                if self.close_ok
+                else f"StreamGaffer could not stop {self.name}."
+            ),
+        }
 
 
 class FakeSecureSettingsStore:
@@ -326,6 +340,30 @@ try:
     print(
         "✓ MPC-HC is also on the stop allow-list, confirmed safe by "
         "its own separate live test"
+    )
+
+    jellyfin_stop = client.post(
+        "/api/mobile/players/jellyfin/stop", headers=AUTH
+    )
+
+    assert jellyfin_stop.status_code == 200
+    assert jellyfin_stop.get_json()["message"] == "Jellyfin was stopped."
+    assert jellyfin.closes == 1
+
+    emby.close_ok = False
+
+    emby_stop_failed = client.post(
+        "/api/mobile/players/emby/stop", headers=AUTH
+    )
+
+    assert emby_stop_failed.status_code == 409
+    assert emby_stop_failed.get_json()["ok"] is False
+    assert emby.closes == 1
+
+    print(
+        "✓ Jellyfin and Emby are also on the stop allow-list - a "
+        "native Playing/Stop command, not a hard kill, so a failure "
+        "still reports 409 cleanly rather than a false-positive 200"
     )
 
     # --- Track switching ---

@@ -469,3 +469,46 @@ class EmbyController:
         return self._send_track_command(
             "SetSubtitleStreamIndex", "Subtitle", index
         )
+
+    def close(self):
+        """Stops the local session's playback, for the mobile app's
+        remote-stop button - see JellyfinController.close()'s docstring
+        for why this is a soft, native stop command rather than a hard
+        kill, and why that makes the usual resume-position concern this
+        allow-list exists for largely moot here.
+
+        Built from Jellyfin's own documented Playing/Stop shape, not
+        confirmed against a real Emby server - worth real caution before
+        trusting it: set_audio_track()/set_subtitle_track() above look
+        identical on paper too, but a live test (2026-09-28) found Emby's
+        real server silently ignores the URL-path command its own docs
+        describe and needs GeneralCommand instead, which nothing but a
+        real test against a real server would have caught.
+        """
+
+        session = self._local_session()
+
+        if session is None:
+            return {
+                "ok": False,
+                "message": "Emby is not playing anything right now.",
+            }
+
+        session_id = session.get("Id")
+
+        if not session_id:
+            return {
+                "ok": False,
+                "message": "Emby is not playing anything right now.",
+            }
+
+        if not self._post(f"/Sessions/{session_id}/Playing/Stop", {}):
+            return {
+                "ok": False,
+                "message": "StreamGaffer could not stop Emby.",
+            }
+
+        return {
+            "ok": True,
+            "message": "Emby was stopped.",
+        }

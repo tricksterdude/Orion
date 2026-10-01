@@ -594,6 +594,59 @@ print(
     "never sent as a guess"
 )
 
+close_session = FakeSession(
+    response=FakeResponse(
+        200,
+        [
+            {
+                "Id": "session-stop-1",
+                "DeviceName": "Chrome",
+                "RemoteEndPoint": "127.0.0.1",
+                "NowPlayingItem": {
+                    "Name": "A Movie",
+                    "MediaStreams": MEDIA_STREAMS,
+                },
+            },
+        ],
+    ),
+    post_response=FakeResponse(204),
+)
+close_controller = JellyfinController(
+    configuration=FakeConfiguration(host="192.168.1.50:8096"),
+    secure_settings=FakeSecureSettings(key=KEY),
+    session=close_session,
+    hostname=lambda: "HTPC",
+)
+
+close_result = close_controller.close()
+assert close_result == {"ok": True, "message": "Jellyfin was stopped."}
+assert close_session.post_calls[-1]["url"] == (
+    "http://192.168.1.50:8096/Sessions/session-stop-1/Playing/Stop"
+)
+assert close_session.post_calls[-1]["json"] == {}
+
+print(
+    "✓ close() finds this PC's own session and sends Jellyfin's own "
+    "native Playing/Stop command - the same thing pressing Stop in "
+    "the app does, not a forced kill"
+)
+
+no_session_controller = JellyfinController(
+    configuration=FakeConfiguration(host="192.168.1.50:8096"),
+    secure_settings=FakeSecureSettings(key=KEY),
+    session=FakeSession(response=FakeResponse(200, [])),
+    hostname=lambda: "HTPC",
+)
+assert no_session_controller.close() == {
+    "ok": False,
+    "message": "Jellyfin is not playing anything right now.",
+}
+
+print(
+    "✓ Stopping when nothing is playing locally is refused with a "
+    "clear error, not a crash or a silent no-op"
+)
+
 no_session_track_controller = JellyfinController(
     configuration=FakeConfiguration(host="192.168.1.50:8096"),
     secure_settings=FakeSecureSettings(key=KEY),
