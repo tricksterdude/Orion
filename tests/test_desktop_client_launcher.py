@@ -19,13 +19,19 @@ print()
 
 class FakeActivator:
 
-    def __init__(self, foreground_result=True):
+    def __init__(self, foreground_result=True, close_result=True):
         self.calls = []
+        self.close_calls = []
         self.foreground_result = foreground_result
+        self.close_result = close_result
 
     def activate(self, **options):
         self.calls.append(options)
         return self.foreground_result
+
+    def close(self, **options):
+        self.close_calls.append(options)
+        return self.close_result
 
 
 class FakeProcess:
@@ -232,6 +238,76 @@ print(
     "✓ An already-running instance is brought to the foreground "
     "instead of launching a second copy, even with no installed path "
     "resolved at all (running is still detected by process name alone)"
+)
+
+# --- close(): the GUI app itself, not just the stream ------------------
+# Built 2026-10-01 for Jellyfin Media Player/Emby Theater - neither had
+# any way to be closed at all before this (JellyfinController/
+# EmbyController's own close() only stops the session's playback over
+# the server's API, the app itself stays open). Same WM_CLOSE mechanism
+# MPC-HC/MPC-BE's own close() use, via the shared WindowsWindowActivator.
+
+not_running_close = DesktopClientLauncher(
+    name="Example Client",
+    process_names={"example-client.exe"},
+    candidate_paths=lambda environment: [],
+    process_iter=lambda _fields: [],
+).close()
+
+assert not_running_close == {
+    "ok": False,
+    "message": "Example Client is not running.",
+}
+
+print("✓ Closing an app that isn't running is refused plainly")
+
+close_activator = FakeActivator(close_result=True)
+closeable_running_process = type(
+    "P", (), {"info": {"name": "example-client.exe", "pid": 555}}
+)()
+closeable_controller = DesktopClientLauncher(
+    name="Example Client",
+    process_names={"example-client.exe"},
+    candidate_paths=lambda environment: [],
+    process_iter=lambda _fields: [closeable_running_process],
+    window_activator=close_activator,
+)
+
+close_result = closeable_controller.close()
+
+assert close_result == {
+    "ok": True,
+    "message": "Example Client was closed.",
+}
+assert close_activator.close_calls == [
+    {
+        "process_ids": {555},
+        "title_hint": "Example Client",
+        "timeout": 10.0,
+    }
+]
+
+print(
+    "✓ Closing a running app sends it the same WM_CLOSE message its "
+    "own titlebar X button does, the same mechanism MPC-HC/MPC-BE's "
+    "own close() use"
+)
+
+failed_close = DesktopClientLauncher(
+    name="Example Client",
+    process_names={"example-client.exe"},
+    candidate_paths=lambda environment: [],
+    process_iter=lambda _fields: [closeable_running_process],
+    window_activator=FakeActivator(close_result=False),
+).close()
+
+assert failed_close == {
+    "ok": False,
+    "message": "StreamGaffer could not close Example Client.",
+}
+
+print(
+    "✓ A failed close is reported plainly, not a false success"
 )
 
 # --- factory functions wire the right name/process names/title hint ----

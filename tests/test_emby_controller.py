@@ -600,6 +600,66 @@ print(
     "clear error, not a crash or a silent no-op"
 )
 
+playing_pause_payload = playing(
+    "A Movie",
+    Id="sess-pause-1",
+    DeviceName="htpc",
+    RemoteEndPoint="127.0.0.1",
+    PlayState={"IsPaused": False},
+)
+playing_pause_session = FakeSession(
+    response=FakeResponse(200, [playing_pause_payload]),
+    post_response=FakeResponse(204),
+)
+playing_pause_controller = make(session=playing_pause_session)
+
+assert playing_pause_controller.toggle_pause() is True
+assert playing_pause_session.post_calls[-1]["url"] == (
+    "http://192.168.1.50:8097/Sessions/sess-pause-1/Playing/Pause"
+)
+
+print(
+    "✓ toggle_pause() while playing reads the session's own reported "
+    "PlayState.IsPaused and sends Playing/Pause - modelled on "
+    "Jellyfin's own confirmed-working shape and Emby's own documented "
+    "Playstate command family, not yet confirmed live against a real "
+    "Emby server, same caution as close()'s own Playing/Stop above"
+)
+
+paused_payload = playing(
+    "A Movie",
+    Id="sess-pause-2",
+    DeviceName="htpc",
+    RemoteEndPoint="127.0.0.1",
+    PlayState={"IsPaused": True},
+)
+paused_session = FakeSession(
+    response=FakeResponse(200, [paused_payload]),
+    post_response=FakeResponse(204),
+)
+paused_controller = make(session=paused_session)
+
+assert paused_controller.toggle_pause() is True
+assert paused_session.post_calls[-1]["url"] == (
+    "http://192.168.1.50:8097/Sessions/sess-pause-2/Playing/Unpause"
+)
+
+print(
+    "✓ toggle_pause() while already paused reads the same state and "
+    "sends Playing/Unpause instead, one button either direction - "
+    "same shape as Jellyfin's own toggle_pause()"
+)
+
+no_session_pause_controller = make(
+    session=FakeSession(response=FakeResponse(200, []))
+)
+assert no_session_pause_controller.toggle_pause() is False
+
+print(
+    "✓ toggle_pause() with no identifiable local session is refused, "
+    "never attempted against someone else's session"
+)
+
 no_session_controller = make(
     session=FakeSession(response=FakeResponse(200, []))
 )

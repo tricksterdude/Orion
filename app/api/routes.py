@@ -4433,6 +4433,19 @@ def _players_catalog_with_track_switch_ids():
         player["soft_stop_id"] = (
             stop_alias if stop_alias in _SOFT_STOP_CONTROLLERS else None
         )
+        # The reverse situation from soft_stop_id above: Jellyfin Media
+        # Player/Emby Theater's own stop_id (via the alias redirect) is
+        # already a soft stop - ends the stream, leaves the app open -
+        # so there was never a way to close the GUI client itself at
+        # all. close_id is keyed on the catalog's own real id directly
+        # (not the alias), since it closes the launchable client window
+        # - "jellyfin"/"emby" (the session controllers) have no window
+        # of their own to close. Richard's own ask 2026-10-01: give
+        # Jellyfin/Emby the same Pause/Stop/Close three-button shape
+        # Stremio already has.
+        player["close_id"] = (
+            player["id"] if player["id"] in _CLOSE_CONTROLLERS else None
+        )
         # Richard's own ask 2026-10-01: Play/Pause/Stop in the mobile
         # apps should stay disabled until something is genuinely
         # playing, not just whenever the app itself is open - "running"
@@ -4487,25 +4500,32 @@ def mobile_api_player_stop_route(player_id):
     _require_mobile_api_token()
 
     # Deliberately an allow-list, enforced here rather than left to the
-    # client - each player only joins once its own resume-on-hard-kill
-    # behavior has actually been tested live, not assumed to match
-    # another player's. Stremio: streamed debrid content barely
+    # client - each player only joins once its own stop/close behavior
+    # has actually been reasoned through or tested live, not assumed to
+    # match another player's. Stremio: streamed debrid content barely
     # resumes reliably even on a graceful stop (the streaming URL
-    # itself regenerates each session), so a hard kill costs little
-    # real resume state. MPC-HC: confirmed live (2026-09-28) that it
-    # saves its resume position as it goes, so a hard kill doesn't
-    # cost it anything either. Jellyfin and Emby: close() sends the
-    # player's own native stop command through the server, the same
-    # thing pressing Stop in the app does - not a hard kill at all, so
-    # the usual resume-position question doesn't really apply, but this
-    # is NOT yet live-tested against a real Jellyfin/Emby session (built
-    # 1 October 2026, matching the real documented session-command API
-    # shape already used for track switching, not yet confirmed live).
-    # MPC-BE and Nuvio each have their own separate, still-untested
-    # resume behavior and stay refused with a clear error rather than
-    # silently doing nothing, so this boundary can't be bypassed by a
-    # client that forgets to check. (Allow-list itself now lives in
-    # _STOP_CONTROLLERS, shared with the catalog's stop_id field.)
+    # itself regenerates each session). MPC-HC/MPC-BE: close() sends
+    # WM_CLOSE (the same message the titlebar X button sends), never a
+    # hard kill - corrected 2026-10-01 after Richard found a genuine
+    # hard kill, and MPC-HC's own ID_PLAY_STOP command, both reset a
+    # file's saved resume position to 0 rather than preserving it; only
+    # MPC-HC's WM_CLOSE path is confirmed live to preserve it, MPC-BE's
+    # identical mechanism is not yet separately confirmed. Jellyfin and
+    # Emby: close() sends the player's own native stop command through
+    # the server, the same thing pressing Stop in the app does - not a
+    # hard kill at all, so the usual resume-position question doesn't
+    # really apply, but neither is confirmed live yet against a real
+    # session - built matching the real documented session-command API
+    # shape already used for track switching, same caution as that
+    # (Emby's own track-switch shape was found live to need a different
+    # command family than its docs describe, despite looking identical
+    # to Jellyfin's on paper - see EmbyController._send_track_command).
+    # Nuvio has its own separate, still-untested resume behavior and
+    # stays refused with a clear error rather than silently doing
+    # nothing, so this
+    # boundary can't be bypassed by a client that forgets to check.
+    # (Allow-list itself now lives in _STOP_CONTROLLERS, shared with
+    # the catalog's stop_id field.)
     controller_factory = _STOP_CONTROLLERS.get(player_id)
 
     if controller_factory is None:
@@ -4632,24 +4652,28 @@ def _validated_stremio_external_player(submitted):
 # Pause is a single toggle button on the mobile side, not separate
 # pause/resume buttons - each controller's toggle_pause() decides
 # whether to pause or resume based on the player's own current state
-# (mpv/Kodi/MPC-HC/MPC-BE have a real native toggle command; Jellyfin
-# checks its session's own reported PlayState.IsPaused first). Only
-# players with a real, confirmed pause/toggle command reach this dict,
-# same allow-list principle as track switching and stop above -
-# Emby/VLC are real candidates too but need their own command
-# confirmed first, not assumed from this shape. MPC-HC's own
-# ID_PLAY_PLAYPAUSE (889) confirmed live 2026-10-01 - see
+# (mpv/Kodi/MPC-HC/MPC-BE have a real native toggle command; Jellyfin/
+# Emby check their session's own reported PlayState.IsPaused first).
+# Only players with a real, confirmed pause/toggle command reach this
+# dict, same allow-list principle as track switching and stop above -
+# VLC is a real candidate too but needs its own command confirmed
+# first, not assumed from this shape. MPC-HC's own ID_PLAY_PLAYPAUSE
+# (889) confirmed live 2026-10-01 - see
 # MpcHcController.PLAY_PAUSE_TOGGLE_COMMAND for the full story,
 # including the wrong id (902) tried first. MPC-BE's own 889 is read
 # from its own real source (not assumed identical to MPC-HC just
 # because the products share heritage) but NOT yet live-confirmed the
-# same way - see MpcBeController.PLAY_PAUSE_TOGGLE_COMMAND.
+# same way - see MpcBeController.PLAY_PAUSE_TOGGLE_COMMAND. Emby's own
+# Pause/Unpause is modelled on its documented Playstate command family
+# (the same one its own close()/Stop already uses), also not yet
+# live-confirmed - see EmbyController.toggle_pause().
 _PAUSE_CONTROLLERS = {
     "mpv": lambda: mpv_controller,
     "kodi": lambda: kodi_controller,
     "jellyfin": lambda: jellyfin_controller,
     "mpc-hc": lambda: mpc_hc_controller,
     "mpc-be": lambda: mpc_be_controller,
+    "emby": lambda: emby_controller,
 }
 
 # Same allow-list principle as track switching and pause above, now
@@ -4705,14 +4729,30 @@ _STOP_PLAYER_ALIASES = {
 # rather than preserving it, so it's not offered as a selectable
 # action at all (see MpcHcController's own comments). Stremio's
 # stop_playback() below is different: it actually closes whichever
-# external player is configured (mpv/MPC-HC) via that player's own
-# close(), the same WM_CLOSE-based close its own standalone Stop
-# button now uses - which Richard confirmed genuinely preserves resume
-# position, unlike a hard kill or ID_PLAY_STOP - and refuses cleanly
-# for a player with no confirmed close path wired yet (MPC-BE). See
-# its own docstring for the full story.
+# external player is configured (mpv/MPC-HC/MPC-BE) via that player's
+# own close(), the same WM_CLOSE-based close each one's own standalone
+# Stop button now uses - which Richard confirmed live 2026-10-01
+# genuinely preserves resume position for MPC-HC, unlike a hard kill
+# or ID_PLAY_STOP (MPC-BE's own close() uses the identical mechanism,
+# not yet separately confirmed the same way). See stop_playback()'s
+# own docstring for the full story.
 _SOFT_STOP_CONTROLLERS = {
     "stremio": lambda: stremio_controller,
+}
+
+# Jellyfin Media Player/Emby Theater's own stop_id (above, via the
+# alias redirect) already ends the stream - this is the missing third
+# action: fully closing the GUI client itself, which neither has ever
+# had a way to do. Keyed on the catalog's own real id directly, not an
+# alias, since it closes the launchable client's window -
+# "jellyfin"/"emby" (the session controllers) are server API clients
+# with no window of their own to close. Richard's own ask 2026-10-01:
+# give Jellyfin/Emby the same Pause/Stop/Close three-button shape
+# Stremio already has. Not yet live-confirmed - see
+# DesktopClientLauncher.close()'s own docstring.
+_CLOSE_CONTROLLERS = {
+    "jellyfin-media-player": lambda: jellyfin_media_player,
+    "emby-theater": lambda: emby_theater,
 }
 
 
@@ -4815,6 +4855,36 @@ def mobile_api_player_soft_stop_route(player_id):
         return response
 
     result = controller_factory().stop_playback()
+
+    response = jsonify(result)
+    response.status_code = 200 if result.get("ok") else 409
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/api/mobile/players/<player_id>/close")
+def mobile_api_player_close_route(player_id):
+    # Closes the GUI client app itself, for players whose existing
+    # stop_id only ends the stream - see _CLOSE_CONTROLLERS above for
+    # the full story of what this does and doesn't close.
+
+    _require_mobile_api_token()
+
+    controller_factory = _CLOSE_CONTROLLERS.get(player_id)
+
+    if controller_factory is None:
+        response = jsonify(
+            {
+                "error": (
+                    "Closing this player's app isn't supported yet."
+                )
+            }
+        )
+        response.status_code = 404
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    result = controller_factory().close()
 
     response = jsonify(result)
     response.status_code = 200 if result.get("ok") else 409
