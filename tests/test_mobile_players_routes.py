@@ -246,17 +246,24 @@ try:
     assert response.status_code == 200
     body = response.get_json()
     assert body["players"] == [
-        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv", "stop_id": "stremio", "soft_stop_id": "stremio", "playing": False},
-        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None, "soft_stop_id": None, "playing": False},
-        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": "mpc-hc", "stop_id": "mpc-hc", "soft_stop_id": None, "playing": False},
-        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": None, "stop_id": None, "soft_stop_id": None, "playing": False},
-        {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "soft_stop_id": None, "playing": False},
-        {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": None, "stop_id": "emby", "soft_stop_id": None, "playing": False},
+        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv", "stop_id": "stremio", "stop_kind": "close", "soft_stop_id": "stremio", "playing": False},
+        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None, "stop_kind": None, "soft_stop_id": None, "playing": False},
+        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": "mpc-hc", "stop_id": "mpc-hc", "stop_kind": "close", "soft_stop_id": None, "playing": False},
+        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": None, "stop_id": None, "stop_kind": None, "soft_stop_id": None, "playing": False},
+        {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "stop_kind": "stop", "soft_stop_id": None, "playing": False},
+        {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": None, "stop_id": "emby", "stop_kind": "stop", "soft_stop_id": None, "playing": False},
     ]
 
     print(
         "✓ The catalog reports the same available/can_open flags the "
         "PC homepage already uses"
+    )
+    print(
+        "✓ stop_kind tells clients what stop_id actually does - "
+        "'close' for Stremio/MPC-HC (the whole app exits), 'stop' for "
+        "Jellyfin/Emby (only playback ends) - both the Android and "
+        "iOS peer sessions independently asked for this 2026-10-01 "
+        "rather than each hardcoding their own guess"
     )
     print(
         "✓ Each entry also reports which id to actually call for track "

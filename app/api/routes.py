@@ -4410,6 +4410,14 @@ def _players_catalog_with_track_switch_ids():
         player["stop_id"] = (
             stop_alias if stop_alias in _STOP_CONTROLLERS else None
         )
+        # Tells clients what stop_id actually does, so none of them
+        # has to hardcode its own list of which players it's safe to
+        # tap without a confirmation - see _STOP_KINDS above.
+        player["stop_kind"] = (
+            _STOP_KINDS.get(player["stop_id"])
+            if player["stop_id"]
+            else None
+        )
         # Same id as stop_id above (not track_switch_id/pause_id's
         # alias) - only Stremio has a soft_stop_id at all now (see
         # _SOFT_STOP_CONTROLLERS below for why MPC-HC lost its own
@@ -4634,12 +4642,28 @@ _PAUSE_CONTROLLERS = {
 # Same allow-list principle as track switching and pause above, now
 # backing both the stop route's dispatch and the catalog's stop_id
 # field - see the stop route's own comment for why each of these four
-# is actually safe to hard-stop remotely.
+# is actually safe to stop remotely (not all four the same way - see
+# _STOP_KINDS right below).
 _STOP_CONTROLLERS = {
     "stremio": lambda: stremio_controller,
     "mpc-hc": lambda: mpc_hc_controller,
     "jellyfin": lambda: jellyfin_controller,
     "emby": lambda: emby_controller,
+}
+
+# Both the Android and iOS peer sessions independently proposed this
+# exact field 2026-10-01, after each had to hardcode their own guess
+# at which stop_id values are destructive - the same kind of mismatch
+# that caused tonight's whole MPC-HC resume-position bug. "close"
+# means the whole app closes (Stremio/MPC-HC's stop_id); "stop" means
+# only playback ends, the app/client stays open (Jellyfin/Emby's
+# existing stop_id, their real native Sessions/Playing/Stop command).
+# One source of truth here instead of three apps each guessing.
+_STOP_KINDS = {
+    "stremio": "close",
+    "mpc-hc": "close",
+    "jellyfin": "stop",
+    "emby": "stop",
 }
 
 # Deliberately its own dict, not a reuse of _TRACK_SWITCH_PLAYER_ALIASES
