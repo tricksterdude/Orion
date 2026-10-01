@@ -814,6 +814,29 @@ def _mobile_api_pairing_qr(address, token):
     ).decode("ascii")
 
 
+# The token is meant to be scanned or copy-pasted (mobile_connect.html
+# has Copy buttons for both), but a tester once had to read it off a
+# screen and type it by hand - "O" and "0" cost several minutes of
+# "wrong token" confusion. Excludes the letter/digit pairs people
+# genuinely confuse (0/O, 1/l/I) rather than the full base64url
+# alphabet; still well over 230 bits of entropy at this length, far
+# more than a bearer token needs.
+MOBILE_API_TOKEN_ALPHABET = (
+    "23456789"
+    "ABCDEFGHJKLMNPQRSTUVWXYZ"
+    "abcdefghijkmnopqrstuvwxyz"
+)
+MOBILE_API_TOKEN_LENGTH = 40
+
+
+def _generate_mobile_api_token():
+
+    return "".join(
+        secrets.choice(MOBILE_API_TOKEN_ALPHABET)
+        for _ in range(MOBILE_API_TOKEN_LENGTH)
+    )
+
+
 def _ensure_mobile_api_token():
 
     # Auto-provisions a token the first time it's needed (the wizard's
@@ -826,7 +849,7 @@ def _ensure_mobile_api_token():
     )
 
     if not token:
-        token = secrets.token_urlsafe(32)
+        token = _generate_mobile_api_token()
         secure_settings_store.set(
             SecureSettingsStore.MOBILE_API_TOKEN,
             token,
@@ -3737,7 +3760,7 @@ def mobile_api_token_generate_route():
     ):
         abort(403)
 
-    new_token = secrets.token_urlsafe(32)
+    new_token = _generate_mobile_api_token()
     secure_settings_store.set(
         SecureSettingsStore.MOBILE_API_TOKEN,
         new_token,
