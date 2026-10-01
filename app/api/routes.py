@@ -4388,13 +4388,13 @@ def _players_catalog_with_track_switch_ids():
             stop_alias if stop_alias in _STOP_CONTROLLERS else None
         )
         # Same id as stop_id above (not track_switch_id/pause_id's
-        # alias) - a soft stop targets the player itself (Stremio or
-        # MPC-HC), never the mpv/MPC-HC session underneath Stremio's
-        # own handoff, since it's each controller's own stop_playback()
-        # that knows how to do that properly (for Stremio, also
-        # bringing its own window back to front afterwards). Jellyfin/
-        # Emby's existing stop_id is already a real soft stop, so they
-        # don't need a separate entry here.
+        # alias) - only Stremio has a soft_stop_id at all now (see
+        # _SOFT_STOP_CONTROLLERS below for why MPC-HC lost its own
+        # standalone entry). stremio_controller.stop_playback() knows
+        # how to end a title properly - closing whichever external
+        # player is configured, then bringing Stremio's own window
+        # back to front. Jellyfin/Emby's existing stop_id is already a
+        # real soft stop, so they don't need a separate entry here.
         player["soft_stop_id"] = (
             stop_alias if stop_alias in _SOFT_STOP_CONTROLLERS else None
         )
@@ -4623,18 +4623,21 @@ _STOP_PLAYER_ALIASES = {
 # end a title and pick something else without leaving Stremio
 # entirely. Jellyfin/Emby already don't have this problem - their
 # existing stop_id IS a real soft stop (the native Sessions/Playing/
-# Stop command), so neither needs a separate entry here. MPC-HC's own
-# ID_PLAY_STOP (890) confirmed live 2026-10-01, same session as its
-# pause command - its own standalone entry here does genuinely leave
-# MPC-HC itself open. stremio_controller.stop_playback() is different
-# again: it actually closes whichever external player is configured
-# (mpv/MPC-HC) outright - Richard's own refined design, since a window
-# left open-but-idle behind Stremio looked like nothing had happened -
-# and refuses cleanly for one with no confirmed close path wired yet
-# (MPC-BE). See its own docstring for the full story.
+# Stop command), so neither needs a separate entry here. MPC-HC has no
+# standalone entry here either - its own ID_PLAY_STOP (890) was
+# confirmed live 2026-10-01 to genuinely stop playback, but Richard
+# separately found it resets a file's saved resume position to 0
+# rather than preserving it, so it's not offered as a selectable
+# action at all (see MpcHcController's own comments). Stremio's
+# stop_playback() below is different: it actually closes whichever
+# external player is configured (mpv/MPC-HC) via that player's own
+# close(), the same WM_CLOSE-based close its own standalone Stop
+# button now uses - which Richard confirmed genuinely preserves resume
+# position, unlike a hard kill or ID_PLAY_STOP - and refuses cleanly
+# for a player with no confirmed close path wired yet (MPC-BE). See
+# its own docstring for the full story.
 _SOFT_STOP_CONTROLLERS = {
     "stremio": lambda: stremio_controller,
-    "mpc-hc": lambda: mpc_hc_controller,
 }
 
 
@@ -4715,9 +4718,9 @@ def mobile_api_player_pause_route(player_id):
 
 @home.post("/api/mobile/players/<player_id>/soft-stop")
 def mobile_api_player_soft_stop_route(player_id):
-    # Stops just the stream, leaving the player's own app open - see
-    # _SOFT_STOP_CONTROLLERS above for why this exists separately from
-    # the stop route, which closes the whole app for Stremio/MPC-HC.
+    # Ends the current title without closing Stremio itself - see
+    # _SOFT_STOP_CONTROLLERS above for the full story of what this
+    # does and doesn't close.
 
     _require_mobile_api_token()
 

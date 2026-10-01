@@ -75,6 +75,23 @@ class FakeSession:
         return self.response
 
 
+class FakeActivator:
+
+    def __init__(self, foreground_result=True, close_result=True):
+        self.calls = []
+        self.close_calls = []
+        self.foreground_result = foreground_result
+        self.close_result = close_result
+
+    def activate(self, **options):
+        self.calls.append(options)
+        return self.foreground_result
+
+    def close(self, **options):
+        self.close_calls.append(options)
+        return self.close_result
+
+
 PLAYING = {
     "file": "Film.mkv",
     "path": r"C:\Media\Film.mkv",
@@ -244,26 +261,31 @@ running_process = SimpleNamespace(
     info={"name": "mpc-hc64.exe", "pid": 777}
 )
 
-terminated_ids = []
+close_activator = FakeActivator(close_result=True)
 closeable = MpcHcController(
     configuration=FakeConfiguration(),
     session=FakeSession(error=OSError("not listening")),
     process_iter=lambda _fields: [running_process],
     executable=Path("missing.exe"),
-    process_terminator=(
-        lambda process_id: terminated_ids.append(process_id) or True
-    ),
+    window_activator=close_activator,
 )
 
 close_result = closeable.close()
 
 assert close_result == {"ok": True, "message": "MPC-HC was closed."}
-assert terminated_ids == [777]
+assert close_activator.close_calls == [
+    {
+        "process_ids": {777},
+        "title_hint": "MPC-HC",
+        "timeout": 10.0,
+    }
+]
 
 print(
-    "✓ Closing a running MPC-HC terminates its process - confirmed "
-    "live (2026-09-28) that a hard kill doesn't cost it the resume "
-    "position it saves as it goes"
+    "✓ Closing a running MPC-HC sends it the same WM_CLOSE message "
+    "its own titlebar X button does - corrected 2026-10-01, since a "
+    "hard kill (what this used to do) turned out to lose the resume "
+    "position a graceful exit actually saves"
 )
 
 failed_close = MpcHcController(
@@ -271,7 +293,7 @@ failed_close = MpcHcController(
     session=FakeSession(error=OSError("not listening")),
     process_iter=lambda _fields: [running_process],
     executable=Path("missing.exe"),
-    process_terminator=lambda process_id: False,
+    window_activator=FakeActivator(close_result=False),
 ).close()
 
 assert failed_close["ok"] is False
@@ -314,54 +336,6 @@ assert failed_pause is False
 print(
     "✓ toggle_pause() when MPC-HC's web interface isn't reachable is "
     "refused plainly, not a crash"
-)
-
-# stop_playback() - ID_PLAY_STOP, confirmed live (2026-10-01) with
-# Richard's explicit go and watching the screen: stops playback and
-# resets position to 0 while MPC-HC itself stays open, a real soft
-# stop distinct from close()'s hard kill.
-stop_playback_session = FakeSession(
-    response=FakeResponse(status_code=200)
-)
-stoppable = MpcHcController(
-    configuration=FakeConfiguration(),
-    session=stop_playback_session,
-    process_iter=lambda _fields: [],
-    executable=Path("missing.exe"),
-)
-
-stop_playback_result = stoppable.stop_playback()
-
-assert stop_playback_result == {
-    "ok": True,
-    "message": "Playback was stopped. MPC-HC is still open.",
-}
-assert stop_playback_session.calls[0]["url"] == (
-    "http://127.0.0.1:24680/command.html?wm_command=890"
-)
-
-print(
-    "✓ stop_playback() sends MPC-HC's own real ID_PLAY_STOP command "
-    "(890) and reports it as a real success, not just a 200 response"
-)
-
-failed_stop_playback = MpcHcController(
-    configuration=FakeConfiguration(),
-    session=FakeSession(error=OSError("not listening")),
-    process_iter=lambda _fields: [],
-    executable=Path("missing.exe"),
-).stop_playback()
-
-assert failed_stop_playback["ok"] is False
-
-print(
-    "✓ stop_playback() when MPC-HC's web interface isn't reachable "
-    "is refused plainly, not a crash"
-)
-
-print(
-    "✓ A termination failure is reported plainly, not claimed as "
-    "success"
 )
 
 
@@ -580,16 +554,6 @@ print(
     "✓ tracks() while MPC-HC's web interface is unreachable is None, "
     "not a crash"
 )
-
-class FakeActivator:
-
-    def __init__(self, foreground_result=True):
-        self.calls = []
-        self.foreground_result = foreground_result
-
-    def activate(self, **options):
-        self.calls.append(options)
-        return self.foreground_result
 
 
 class FakeProcess:

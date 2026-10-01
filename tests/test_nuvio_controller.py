@@ -358,5 +358,70 @@ print(
     "hanging Win32 call rather than a fast, well-behaved fake"
 )
 
+# --- close(): WM_CLOSE, not a process kill - needed so MPC-HC (and
+# any other app with its own save-on-exit routine) gets a real chance
+# to save state, confirmed live 2026-10-01 that a hard kill or MPC-HC's
+# own Stop command both lose/reset its saved resume position. ---
+
+
+class NoWindowFound(WindowsWindowActivator):
+
+    def _find_window(self, api, process_ids, title_hint):
+        return None
+
+
+no_window_close_calls = []
+
+
+class RequestCloseTracker(WindowsWindowActivator):
+
+    def _find_window(self, api, process_ids, title_hint):
+        return 999
+
+    @staticmethod
+    def _request_close(api, handle, timeout):
+        no_window_close_calls.append((handle, timeout))
+        return True
+
+
+assert NoWindowFound().close(
+    process_ids={1}, title_hint="MPC-HC"
+) is False
+
+print(
+    "✓ close() returns False plainly when no matching window is "
+    "found, never guessing at a handle"
+)
+
+assert RequestCloseTracker().close(
+    process_ids={1}, title_hint="MPC-HC", timeout=5.0
+) is True
+assert no_window_close_calls == [(999, 5.0)]
+
+print(
+    "✓ close() finds the real window the same way activate() does, "
+    "then sends it the close request with the given timeout"
+)
+
+
+class FailingRequestClose(WindowsWindowActivator):
+
+    def _find_window(self, api, process_ids, title_hint):
+        return 999
+
+    @staticmethod
+    def _request_close(api, handle, timeout):
+        return False
+
+
+assert FailingRequestClose().close(
+    process_ids={1}, title_hint="MPC-HC"
+) is False
+
+print(
+    "✓ close() reports a window that never actually closed as a "
+    "plain failure, not a false success"
+)
+
 print()
 print("✓ Nuvio controller test passed")

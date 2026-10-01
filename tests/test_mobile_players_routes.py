@@ -243,7 +243,7 @@ try:
     assert body["players"] == [
         {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv", "stop_id": "stremio", "soft_stop_id": "stremio"},
         {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None, "soft_stop_id": None},
-        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": "mpc-hc", "stop_id": "mpc-hc", "soft_stop_id": "mpc-hc"},
+        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": "mpc-hc", "stop_id": "mpc-hc", "soft_stop_id": None},
         {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": None, "stop_id": None, "soft_stop_id": None},
         {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "soft_stop_id": None},
         {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": None, "stop_id": "emby", "soft_stop_id": None},
@@ -566,17 +566,18 @@ try:
         "false-positive 200"
     )
 
-    mpc_hc_soft_stop_response = client.post(
+    mpc_hc_unsupported_soft_stop = client.post(
         "/api/mobile/players/mpc-hc/soft-stop", headers=AUTH
     )
-    assert mpc_hc_soft_stop_response.status_code == 200
-    assert mpc_hc_soft_stop_response.get_json()["ok"] is True
-    assert mpc_hc.stop_playback_calls == 1
+    assert mpc_hc_unsupported_soft_stop.status_code == 404
 
     print(
-        "✓ Soft-stopping MPC-HC also works - its own real ID_PLAY_STOP "
-        "command (890), confirmed live 2026-10-01, separate from the "
-        "stop route's hard close"
+        "✓ MPC-HC has no standalone soft-stop of its own - its real "
+        "ID_PLAY_STOP command (890) was confirmed live 2026-10-01 to "
+        "reset a file's saved resume position to 0 rather than "
+        "preserving it, so it's never offered as a selectable action; "
+        "Stremio's own soft-stop still reaches MPC-HC through its "
+        "proper close() instead, which does preserve it"
     )
 
     unsupported_soft_stop = client.post(

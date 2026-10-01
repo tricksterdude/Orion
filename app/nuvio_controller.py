@@ -28,6 +28,7 @@ class WindowsWindowActivator:
     SWP_NOSIZE = 0x0001
     SWP_NOMOVE = 0x0002
     SWP_SHOWWINDOW = 0x0040
+    WM_CLOSE = 0x0010
 
     @staticmethod
     def _windows_api():
@@ -98,6 +99,16 @@ class WindowsWindowActivator:
 
         if switch is not None:
             switch.argtypes = [wintypes.HWND, wintypes.BOOL]
+
+        user32.PostMessageW.argtypes = [
+            wintypes.HWND,
+            wintypes.UINT,
+            wintypes.WPARAM,
+            wintypes.LPARAM,
+        ]
+        user32.PostMessageW.restype = wintypes.BOOL
+        user32.IsWindow.argtypes = [wintypes.HWND]
+        user32.IsWindow.restype = wintypes.BOOL
 
         kernel32.GetCurrentThreadId.restype = wintypes.DWORD
         return user32, kernel32, callback
@@ -368,6 +379,65 @@ class WindowsWindowActivator:
                 return False
 
             time.sleep(0.2)
+
+    def close(
+        self,
+        process_ids=None,
+        process_id_supplier=None,
+        title_hint="",
+        timeout=10.0,
+    ):
+        """Closes a window the same way its own titlebar X button does
+        (WM_CLOSE), not a process kill - lets the app run its own
+        normal shutdown/save routine rather than skipping it.
+
+        Confirmed necessary for MPC-HC specifically (2026-10-01):
+        MPC-HC only writes a file's final resume position to its
+        history on a graceful exit - a hard kill, or its own Stop menu
+        command, both lose or reset it instead.
+        """
+
+        api = self._windows_api()
+
+        if api is None:
+            return False
+
+        current_process_ids = set(process_ids or ())
+
+        if callable(process_id_supplier):
+            try:
+                current_process_ids.update(
+                    process_id_supplier() or ()
+                )
+            except (OSError, RuntimeError, TypeError, ValueError):
+                pass
+
+        handle = self._find_window(
+            api,
+            current_process_ids,
+            title_hint,
+        )
+
+        if handle is None:
+            return False
+
+        return self._request_close(api, handle, timeout)
+
+    @staticmethod
+    def _request_close(api, handle, timeout):
+
+        user32, _, _ = api
+
+        user32.PostMessageW(handle, WindowsWindowActivator.WM_CLOSE, 0, 0)
+
+        deadline = time.monotonic() + max(float(timeout), 0.0)
+
+        while time.monotonic() < deadline:
+            if not user32.IsWindow(handle):
+                return True
+            time.sleep(0.2)
+
+        return not user32.IsWindow(handle)
 
 
 class NuvioController:

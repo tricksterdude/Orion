@@ -548,9 +548,11 @@ class StremioController:
         action exists for leaving Stremio entirely. Dispatches to
         whichever external player Setup says Stremio is actually
         configured for, by closing it the same way its own standalone
-        tile would (mpv's "quit"; MPC-HC's process termination) rather
-        than leaving it running idle. MPC-BE isn't wired here yet -
-        refused rather than guessed.
+        tile would (mpv's "quit"; MPC-HC's own WM_CLOSE - the same
+        message its titlebar X button sends, confirmed live 2026-10-01
+        to be the only path that actually preserves a file's resume
+        position) rather than leaving it running idle or hard-killing
+        it. MPC-BE isn't wired here yet - refused rather than guessed.
         """
 
         configured = self._configured_external_player()
