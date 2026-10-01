@@ -153,15 +153,28 @@ take mobile access down entirely.
 
 This did not change the pairing payload, the QR code, or the plain-text
 address/token shown on `mobile_connect.html` for manual entry - those still
-point at the plain port's address for display purposes. Manual entry in the
-Android app itself needs to derive the TLS address (same host, port 8766)
-from whatever address the user types or pastes, rather than connecting to
-it directly, and trust the certificate it finds on that first manual
-connection (the same trust-on-first-use idea QR pairing already uses, just
-without a pre-known fingerprint to check against on that one first
-handshake) - see the companion repo's own tracking for that half of the
-fix. Until the Android side lands, a manually-entered connection will see
-plain requests refused once the server's TLS listener is active.
+point at the plain port's address for display purposes. Manual entry in
+each phone app derives the TLS address (same host, port 8766) from
+whatever address the user types or pastes, rather than connecting to the
+plain one directly, and trusts the certificate it finds on that first
+manual connection (the same trust-on-first-use idea QR pairing already
+uses, just without a pre-known fingerprint to check against on that one
+first handshake).
+
+**Status as of 1 October 2026: built on all three sides, none merged yet.**
+Orion PR `#245` (this fix, open). Android PR `#18` on
+`StreamGaffer-Android-App` (manual entry over TLS with TOFU pinning,
+unit-tested against fake certificates, real-device test still needed).
+iOS app, committed directly to `StreamGaffer-iOS-App` main (same approach,
+Keychain-pinned instead of Android's equivalent store, unit-tested against
+a fake local TLS server, real-device test planned for 2 October 2026).
+Coordination notes between the three sessions working on this live in
+`C:\SharedFolder\mobile-tls-plain-port-enforcement-2026-10-01.md` and
+`C:\SharedFolder\orion ios chat\`. **None of the three should be merged
+until Richard has tested manual entry on a real phone (Android and iOS
+both) against a PC running PR #245** - merging Orion's side first would
+lock out anyone still on an old app build, Richard's own test phones
+included.
 
 ## Live verification - 30 September 2026
 
