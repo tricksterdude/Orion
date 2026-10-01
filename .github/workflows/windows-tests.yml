@@ -170,6 +170,7 @@ jobs:
             "tests/test_display_restoration_grace.py",
             "tests/test_runtime_recovery.py",
             "tests/test_restore_stress.py",
+            "tests/test_display_handover_to_player.py",
             "tests/test_display_recovery.py",
             "tests/test_playback_recovery_manager.py",
             "tests/test_service_details_page.py",
