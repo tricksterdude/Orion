@@ -619,6 +619,30 @@ class OrionLifecycleController:
             ),
         }
 
+    def restart_and_open_dashboard(self):
+
+        # Pressed from the tray itself - unlike a restart triggered
+        # from inside the dashboard or the phone (see
+        # keep_window_through_restart() above), there is no window
+        # open yet to keep open here, so a tray-initiated restart
+        # opens a fresh one once the runtime is confirmed back.
+        restarted = self.restart()
+
+        if not restarted["ok"]:
+            return restarted
+
+        opened = bool(self.opener(dashboard_url()))
+
+        return {
+            "ok": opened,
+            "status": "running",
+            "message": (
+                "StreamGaffer restarted."
+                if opened
+                else "StreamGaffer restarted, but the window could not be opened."
+            ),
+        }
+
 
 class StartupRegistration:
 

@@ -289,35 +289,43 @@ function Wait-OrionDashboard {
     return $false
 }
 
+function Open-OrionWindow {
+    # Split out of Open-OrionDashboard so the tray's own Restart action
+    # (runtime already confirmed up by Restart-OrionRuntime, not
+    # Start-OrionRuntime) can reuse the exact same window-opening logic
+    # without starting a second runtime on top of the one just restarted.
+    $packagedWindow = Join-Path $script:ProjectRoot (
+        "desktop_window\desktop_window.exe"
+    )
+
+    if (Test-Path -LiteralPath $packagedWindow -PathType Leaf) {
+        Start-Process `
+            -FilePath $packagedWindow `
+            -WorkingDirectory (
+                [System.IO.Path]::GetDirectoryName($packagedWindow)
+            )
+        return $true
+    }
+
+    Write-TrayLog (
+        "Native window was not found at $packagedWindow."
+    )
+
+    if (Test-Path -LiteralPath $script:Pythonw -PathType Leaf) {
+        Start-Process `
+            -FilePath $script:Pythonw `
+            -ArgumentList ('"{0}"' -f $script:DesktopWindow) `
+            -WorkingDirectory $script:ProjectRoot
+    }
+    else {
+        Start-Process $script:OrionUrl
+    }
+    return $true
+}
+
 function Open-OrionDashboard {
     if (Start-OrionRuntime) {
-        $packagedWindow = Join-Path $script:ProjectRoot (
-            "desktop_window\desktop_window.exe"
-        )
-
-        if (Test-Path -LiteralPath $packagedWindow -PathType Leaf) {
-            Start-Process `
-                -FilePath $packagedWindow `
-                -WorkingDirectory (
-                    [System.IO.Path]::GetDirectoryName($packagedWindow)
-                )
-            return $true
-        }
-
-        Write-TrayLog (
-            "Native window was not found at $packagedWindow."
-        )
-
-        if (Test-Path -LiteralPath $script:Pythonw -PathType Leaf) {
-            Start-Process `
-                -FilePath $script:Pythonw `
-                -ArgumentList ('"{0}"' -f $script:DesktopWindow) `
-                -WorkingDirectory $script:ProjectRoot
-        }
-        else {
-            Start-Process $script:OrionUrl
-        }
-        return $true
+        return Open-OrionWindow
     }
     return $false
 }
@@ -766,11 +774,19 @@ try {
     })
 
     $restartItem.add_Click({
+        # Pressed from the tray itself - unlike a restart triggered from
+        # inside the dashboard or the phone (app/lifecycle.py's
+        # keep_window_through_restart), there is no window open yet to
+        # keep open here, so this always opens a fresh one once the
+        # runtime is confirmed back, whether that's a genuine restart
+        # or a first start from stopped.
         if (Test-OrionRuntime) {
-            Restart-OrionRuntime | Out-Null
+            if (Restart-OrionRuntime) {
+                Open-OrionWindow | Out-Null
+            }
         }
         else {
-            Start-OrionRuntime | Out-Null
+            Open-OrionDashboard | Out-Null
         }
     })
 
