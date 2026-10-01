@@ -1,5 +1,6 @@
 import copy
 import hashlib
+import http.client
 import secrets
 import socket
 import ssl
@@ -10,7 +11,11 @@ from tempfile import TemporaryDirectory
 
 from app.api import routes
 from app.api.server import OrionAPIServer
-from app.mobile_tls import MobileTlsCertificate
+from app.mobile_tls import (
+    MobileTlsCertificate,
+    mobile_tls_listener_active,
+    set_mobile_tls_listener_active,
+)
 from app.secure_settings import SecureSettingsError, SecureSettingsStore
 
 
@@ -178,6 +183,18 @@ def _tls_request(port, path, token=None):
     return response, hashlib.sha256(der_certificate).hexdigest()
 
 
+def _plain_request(port, path, token=None):
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    headers = {}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    connection.request("GET", path, headers=headers)
+    response = connection.getresponse()
+    status = response.status
+    connection.close()
+    return status
+
+
 with TemporaryDirectory() as directory:
     root = Path(directory)
     store = FakeSecureSettingsStore()
@@ -245,6 +262,19 @@ with TemporaryDirectory() as directory:
             "listener exactly as it does over the plain one - same "
             "Flask app, same routes, just a second, encrypted door in"
         )
+
+        assert mobile_tls_listener_active() is True
+
+        plain_status = _plain_request(
+            18765, "/api/mobile/status", token=token
+        )
+        assert plain_status == 403
+
+        print(
+            "✓ Once the TLS listener has genuinely started, the same "
+            "valid bearer token is refused over the plain port - the "
+            "encrypted door is no longer optional once it exists"
+        )
     finally:
         routes.secure_settings_store = original_secure_store
         routes.setup_profile_manager.snapshot = original_snapshot
@@ -277,6 +307,65 @@ print(
     "✓ With the mobile API switched off, the TLS listener never "
     "opens at all - only the existing plain dashboard port does"
 )
+
+# Fail-open: a certificate problem (or the listener simply not having
+# started yet) must never lock mobile access out entirely - the plain
+# port keeps answering until the TLS listener genuinely comes up.
+fake_store = FakeSecureSettingsStore()
+fake_token = secrets.token_urlsafe(32)
+fake_store.set(SecureSettingsStore.MOBILE_API_TOKEN, fake_token)
+
+original_secure_store = routes.secure_settings_store
+original_snapshot = routes.setup_profile_manager.snapshot
+routes.secure_settings_store = fake_store
+routes.setup_profile_manager.snapshot = lambda: {
+    "media": {
+        "playback": {
+            "network_access_enabled": True,
+            "mobile_api_enabled": True,
+        }
+    }
+}
+
+try:
+    client = OrionAPIServer().app.test_client()
+    auth = {"Authorization": f"Bearer {fake_token}"}
+
+    set_mobile_tls_listener_active(False)
+    response = client.get("/api/mobile/status", headers=auth)
+    assert response.status_code == 200
+
+    print(
+        "✓ Before the TLS listener has started, a valid token still "
+        "works over the plain port - a certificate problem must not "
+        "take mobile access down entirely"
+    )
+
+    set_mobile_tls_listener_active(True)
+    response = client.get("/api/mobile/status", headers=auth)
+    assert response.status_code == 403
+
+    response = client.get(
+        "/api/mobile/status",
+        headers=auth,
+        # The default OrionAPIServer() this client was built from uses
+        # the real MOBILE_TLS_PORT (8766), not the 18766 test port the
+        # live-socket server above used - the Host-header guard checks
+        # against the instance's own real port.
+        base_url="https://127.0.0.1:8766",
+    )
+    assert response.status_code == 200
+
+    print(
+        "✓ Once the TLS listener is active, the same request is "
+        "refused over a plain connection and accepted over a secure "
+        "one, via Flask's own is_secure - not just the live-socket "
+        "test above"
+    )
+finally:
+    routes.secure_settings_store = original_secure_store
+    routes.setup_profile_manager.snapshot = original_snapshot
+    set_mobile_tls_listener_active(False)
 
 print()
 print("✓ Mobile TLS listener test passed")

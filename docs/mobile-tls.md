@@ -130,6 +130,39 @@ removing the offer entirely (not gating it further); the TV pairing flow
 itself - code entry, wrong code, success, expired states, Setup's own
 pairing display - is unchanged.
 
+## Issue 3 - the plain port kept answering mobile requests even with TLS available
+
+Found during a Codex review on 1 October 2026: TLS being available never
+stopped the plain port (`8765`) from accepting mobile API requests too -
+`_require_mobile_api_token()` checked only the bearer token, identically on
+either port. A token captured off the LAN, an old app build still pointing
+at `http://`, or anyone who simply chose the plain address could use the
+mobile API in the clear regardless of whether a phone had ever paired over
+TLS.
+
+Fixed by making the mobile routes genuinely TLS-only once the TLS listener
+has actually started: `app/mobile_tls.py` now tracks
+`mobile_tls_listener_active()`, set once `OrionAPIServer._start_mobile_tls_listener`
+has resolved a certificate and started the listener thread.
+`_require_mobile_api_token()` rejects any request where that flag is true
+but `request.is_secure` is false. While the flag is still false (TLS hasn't
+started yet - most commonly a certificate problem) the plain port keeps
+answering exactly as before, the same fail-open principle
+`_start_mobile_tls_listener` itself already uses - a TLS problem must not
+take mobile access down entirely.
+
+This did not change the pairing payload, the QR code, or the plain-text
+address/token shown on `mobile_connect.html` for manual entry - those still
+point at the plain port's address for display purposes. Manual entry in the
+Android app itself needs to derive the TLS address (same host, port 8766)
+from whatever address the user types or pastes, rather than connecting to
+it directly, and trust the certificate it finds on that first manual
+connection (the same trust-on-first-use idea QR pairing already uses, just
+without a pre-known fingerprint to check against on that one first
+handshake) - see the companion repo's own tracking for that half of the
+fix. Until the Android side lands, a manually-entered connection will see
+plain requests refused once the server's TLS listener is active.
+
 ## Live verification - 30 September 2026
 
 Richard tested against his own real StreamGaffer instance, swapped
