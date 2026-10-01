@@ -9,6 +9,11 @@ from collections import namedtuple
 from ctypes import wintypes
 from pathlib import Path
 
+from app.mpv_helper_protection import (
+    ensure_protected_copy,
+    protected_copy_exists,
+    resolve_helper_launch_path,
+)
 from app.product_identity import running_packaged_install
 from app.windows_named_pipe import (
     PipeBusyError,
@@ -152,6 +157,7 @@ class ElevatedMpvBridge:
         pipe_name=None,
         clock=None,
         sleep=None,
+        setup_complete=None,
     ):
 
         self.transact = transact or _default_transact
@@ -159,6 +165,19 @@ class ElevatedMpvBridge:
         self.pipe_name = pipe_name or BRIDGE_PIPE
         self._clock = clock or time.monotonic
         self._sleep = sleep or time.sleep
+        # Gates the automatic background launch below - never the first
+        # one, which must go through an explained, explicit user action
+        # (the Setup toggle) instead of a surprise UAC prompt appearing
+        # mid-film. See app/mpv_helper_protection.py's module docstring.
+        # A dev/source install has no protected copy to check for at all
+        # (and a different threat model), so it's always considered set
+        # up already, matching the behaviour this class has always had.
+        self._setup_complete = setup_complete or (
+            lambda: (
+                not running_packaged_install()
+                or protected_copy_exists(HELPER_EXECUTABLE_NAME)
+            )
+        )
         self._declined = False
         self._last_launch_attempt = None
         self._helper = None
@@ -235,7 +254,39 @@ class ElevatedMpvBridge:
 
         return payload.get("data")
 
+    def needs_setup(self):
+        """Whether Stremio/mpv detection still needs its one-time Setup
+        step, for a dashboard notice to point at - see the module
+        docstring above and app/mpv_helper_protection.py."""
+
+        return not self._setup_complete()
+
     def _try_launch(self):
+
+        if not self._setup_complete():
+            # The very first elevation must come from an explicit,
+            # explained Setup action (see setup_now() below and
+            # needs_setup() for how a caller surfaces that), never fire
+            # silently from here - this is the normal background path
+            # every real mpv/is_reachable/etc. request goes through.
+            return False
+
+        return self._launch_locked()
+
+    def setup_now(self):
+        """Explicit, user-initiated first elevation (the Setup toggle).
+
+        Unlike _try_launch(), this runs regardless of needs_setup() -
+        this call *is* the one-time consent needs_setup() is waiting
+        for, triggered by a person reading an explanation and clicking a
+        button, never by StreamGaffer on its own. Shares the same
+        locking/cooldown/decline bookkeeping as the background path, so
+        the two can never race each other into launching twice.
+        """
+
+        return self._launch_locked()
+
+    def _launch_locked(self):
 
         with self._lock:
 
@@ -1029,10 +1080,21 @@ def _helper_command(argv0=None, packaged=None, parent_creation_time=None):
         arguments += f" --parent-created {parent_creation_time}"
 
     if running_packaged_install(argv0=executable, packaged=packaged):
-        helper_path = (
+        per_user_path = (
             Path(executable).resolve().parent / HELPER_EXECUTABLE_NAME
         )
-        return str(helper_path), arguments
+        # Prefer an already-installed protected copy (see
+        # app/mpv_helper_protection.py) - only the very first elevation
+        # per build ever runs the per-user-folder file; every one after
+        # that uses the copy nothing but an elevated process could have
+        # written, closing the substitution window for good.
+        try:
+            launch_path = resolve_helper_launch_path(
+                per_user_path, HELPER_EXECUTABLE_NAME
+            )
+        except RuntimeError:
+            launch_path = per_user_path
+        return str(launch_path), arguments
 
     script_path = (
         Path(__file__).resolve().parents[1]

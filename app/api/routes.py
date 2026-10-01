@@ -71,6 +71,7 @@ from app.media.title import friendly_media_title
 from app.mpc_hc_controller import MpcHcController
 from app.mpc_be_controller import MpcBeController
 from app.mpv_controller import MpvController
+from app.mpv_privilege_bridge import shared_elevated_bridge
 from app.network_address import local_network_address
 from app.nuvio_controller import NuvioController
 from app.nuvio_bridge import nuvio_aiostreams_bridge
@@ -1716,6 +1717,9 @@ def _render_setup_page(
                 _playback_connection_states(profile)
             ),
             service_slug=service_slug,
+            mpv_bridge_needs_setup=(
+                shared_elevated_bridge().needs_setup()
+            ),
             result=result,
         )
     )
@@ -1754,6 +1758,52 @@ def setup_tools_folder_open_route():
             "home.setup_route",
             setup_status="opened" if result["ok"] else "failed",
             setup_message=result["message"],
+        )
+    )
+
+
+@home.post("/setup/mpv-bridge/enable")
+def setup_mpv_bridge_enable_route():
+    # The one explicit, explained action that may trigger Stremio/mpv
+    # detection's first-ever Windows permission prompt - see
+    # app/mpv_helper_protection.py and ElevatedMpvBridge.setup_now() for
+    # why this must never happen silently in the background instead.
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+    bridge = shared_elevated_bridge()
+    started = bridge.setup_now()
+
+    if started:
+        status, message = "opened", (
+            "Permission granted. Stremio/mpv detection is turned on."
+        )
+    elif bridge.needs_setup():
+        # setup_now() itself only returns False for a declined prompt,
+        # an already-running helper, or a just-failed attempt still in
+        # its short retry cooldown - not distinguishable from here
+        # without reaching into the bridge's own private state, so this
+        # stays honestly general rather than guessing which one it was.
+        status, message = "failed", (
+            "That didn't complete - the Windows permission prompt may "
+            "have been declined, or it needs a moment before trying "
+            "again. Nothing else was changed."
+        )
+    else:
+        status, message = "current", (
+            "Stremio/mpv detection is already turned on."
+        )
+
+    return redirect(
+        url_for(
+            "home.setup_route",
+            setup_status=status,
+            setup_message=message,
+            setup_section="mpv-bridge",
         )
     )
 

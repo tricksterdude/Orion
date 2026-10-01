@@ -1302,6 +1302,83 @@ try:
         "reports success or failure plainly"
     )
 
+    class FakeElevatedBridge:
+
+        def __init__(self, setup_now_result=True, needs_setup_result=False):
+
+            self.setup_now_result = setup_now_result
+            self.needs_setup_result = needs_setup_result
+            self.setup_now_calls = 0
+
+        def setup_now(self):
+
+            self.setup_now_calls += 1
+            return self.setup_now_result
+
+        def needs_setup(self):
+
+            return self.needs_setup_result
+
+    original_shared_elevated_bridge = routes.shared_elevated_bridge
+
+    try:
+        denied_bridge = FakeElevatedBridge()
+        routes.shared_elevated_bridge = lambda: denied_bridge
+
+        denied = client.post(
+            "/setup/mpv-bridge/enable",
+            data={"token": "wrong"},
+        )
+        assert denied.status_code == 403
+        assert denied_bridge.setup_now_calls == 0
+
+        granted_bridge = FakeElevatedBridge(setup_now_result=True)
+        routes.shared_elevated_bridge = lambda: granted_bridge
+
+        granted = client.post(
+            "/setup/mpv-bridge/enable",
+            data={"token": routes.settings_management_token},
+        )
+        assert granted.status_code == 302
+        assert granted_bridge.setup_now_calls == 1
+        assert "setup_status=opened" in granted.location
+
+        granted_page = client.get(granted.location)
+        granted_page_html = granted_page.get_data(as_text=True)
+        assert "Stremio/mpv detection is turned on." in granted_page_html
+
+        declined_bridge = FakeElevatedBridge(
+            setup_now_result=False, needs_setup_result=True
+        )
+        routes.shared_elevated_bridge = lambda: declined_bridge
+
+        declined = client.post(
+            "/setup/mpv-bridge/enable",
+            data={"token": routes.settings_management_token},
+        )
+        assert "setup_status=failed" in declined.location
+
+        already_bridge = FakeElevatedBridge(
+            setup_now_result=False, needs_setup_result=False
+        )
+        routes.shared_elevated_bridge = lambda: already_bridge
+
+        already = client.post(
+            "/setup/mpv-bridge/enable",
+            data={"token": routes.settings_management_token},
+        )
+        assert "setup_status=current" in already.location
+
+    finally:
+
+        routes.shared_elevated_bridge = original_shared_elevated_bridge
+
+    print(
+        "✓ Enabling Stremio/mpv detection requires the settings token, "
+        "triggers the one explicit elevation, and reports granted, "
+        "declined/cooldown, or already-on plainly - never silently"
+    )
+
     class FakeDetectAdapter:
 
         def __init__(self, status=None, error=None):
