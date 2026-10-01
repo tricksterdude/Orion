@@ -49,6 +49,7 @@ WHITELISTED_OPS = frozenset(
         "is_reachable",
         "now_playing",
         "close",
+        "toggle_pause",
         "set_audio_track",
         "set_subtitle_track",
     }
@@ -421,6 +422,9 @@ def _handle_request(raw, controller_factory):
 
         if op == "close":
             return _json_line({"data": controller.close()})
+
+        if op == "toggle_pause":
+            return _json_line({"data": controller.toggle_pause()})
 
         if op == "set_audio_track":
             return _json_line(

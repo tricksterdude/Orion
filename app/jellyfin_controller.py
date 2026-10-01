@@ -447,6 +447,36 @@ class JellyfinController:
             "SetSubtitleStreamIndex", "Subtitle", index
         )
 
+    def toggle_pause(self):
+        """Flips play/pause, for the mobile app's remote pause button.
+
+        Unlike Kodi/mpv, Jellyfin's real session API has no single
+        "toggle" command - it has separate Playing/Pause and
+        Playing/Unpause commands, so this reads the session's own
+        reported PlayState.IsPaused first to decide which one to send.
+        Same soft, native command family as close() above, not a hard
+        kill - see its docstring for why that matters here.
+        """
+
+        session = self._local_session()
+
+        if session is None:
+            return False
+
+        session_id = session.get("Id")
+
+        if not session_id:
+            return False
+
+        play_state = session.get("PlayState") or {}
+        command = (
+            "Unpause" if play_state.get("IsPaused") else "Pause"
+        )
+
+        return self._post(
+            f"/Sessions/{session_id}/Playing/{command}", {}
+        )
+
     def close(self):
         """Stops the local session's playback, for the mobile app's
         remote-stop button.

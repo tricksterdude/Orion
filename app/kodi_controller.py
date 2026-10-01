@@ -242,6 +242,24 @@ class KodiController:
             else None
         )
 
+    def toggle_pause(self):
+
+        playerid = self._video_playerid()
+
+        if playerid is None:
+            return False
+
+        # Kodi's own real JSON-RPC method - "toggle" flips whichever
+        # state it's actually in, so this doesn't need to track or
+        # report the current pause state itself the way Jellyfin's
+        # separate Pause/Unpause commands do.
+        result = self._call(
+            "Player.PlayPause",
+            {"playerid": playerid, "play": "toggle"},
+        )
+
+        return result is not None
+
     def set_audio_track(self, index):
 
         playerid = self._video_playerid()

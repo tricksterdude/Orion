@@ -4274,6 +4274,12 @@ def _players_catalog_with_track_switch_ids():
         player["track_switch_id"] = (
             alias if alias in _TRACK_SWITCH_CONTROLLERS else None
         )
+        # Same alias fact as track_switch_id above - Stremio plays
+        # through mpv, so pausing it means pausing mpv's own session,
+        # the same id the client already uses for Stremio's tracks.
+        player["pause_id"] = (
+            alias if alias in _PAUSE_CONTROLLERS else None
+        )
 
     return catalog
 
@@ -4404,6 +4410,21 @@ _TRACK_SWITCH_PLAYER_ALIASES = {
     "stremio": "mpv",
 }
 
+# Pause is a single toggle button on the mobile side, not separate
+# pause/resume buttons - each controller's toggle_pause() decides
+# whether to pause or resume based on the player's own current state
+# (mpv/Kodi have a real native toggle command; Jellyfin checks its
+# session's own reported PlayState.IsPaused first). Only players with a
+# real, confirmed pause/toggle command reach this dict, same allow-list
+# principle as track switching and stop above - MPC-HC/MPC-BE/Emby/VLC
+# are real candidates too but need their own command confirmed first,
+# not assumed from this shape.
+_PAUSE_CONTROLLERS = {
+    "mpv": lambda: mpv_controller,
+    "kodi": lambda: kodi_controller,
+    "jellyfin": lambda: jellyfin_controller,
+}
+
 
 def _dispatch_track_switch(player_id, method_name):
 
@@ -4454,6 +4475,30 @@ def mobile_api_player_subtitle_track_route(player_id):
     _require_mobile_api_token()
 
     return _dispatch_track_switch(player_id, "set_subtitle_track")
+
+
+@home.post("/api/mobile/players/<player_id>/pause")
+def mobile_api_player_pause_route(player_id):
+
+    _require_mobile_api_token()
+
+    controller_factory = _PAUSE_CONTROLLERS.get(player_id)
+
+    if controller_factory is None:
+        response = jsonify(
+            {"error": "Pausing this player isn't supported yet."}
+        )
+        response.status_code = 404
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    controller = controller_factory()
+    ok = bool(controller.toggle_pause())
+
+    response = jsonify({"ok": ok})
+    response.status_code = 200 if ok else 409
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
 
 
 def _player_tracks_payload(player_id):
