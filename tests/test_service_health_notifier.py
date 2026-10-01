@@ -1,3 +1,4 @@
+from app.push_notifications import PushNotificationError
 from app.secure_settings import SecureSettingsStore
 from app.service_health_notifier import ServiceHealthNotifier
 
@@ -28,26 +29,36 @@ class FakePushNotifier:
     def __init__(self):
         self.sent = []
 
-    def send(self, fcm_token, title, body):
-        self.sent.append((fcm_token, title, body))
+    def broadcast(self, title, body, notification_type=None):
+        self.sent.append((title, body, notification_type))
         return True
 
 
 class FailingPushNotifier:
 
-    def send(self, fcm_token, title, body):
+    def broadcast(self, title, body, notification_type=None):
         raise RuntimeError("push send failed")
+
+
+class NoDevicesPushNotifier:
+
+    # Stands in for a real PushNotifier with nothing registered -
+    # broadcast() raises plainly, which must never interrupt the health
+    # check loop.
+
+    def __init__(self):
+        self.sent = []
+
+    def broadcast(self, title, body, notification_type=None):
+        raise PushNotificationError("No push token is registered yet.")
 
 
 class FakeSecureSettings:
 
-    def __init__(self, token=None, notify_service_unhealthy=None):
-        self.token = token
+    def __init__(self, notify_service_unhealthy=None):
         self.notify_service_unhealthy = notify_service_unhealthy
 
     def get(self, key, default=None):
-        if key == SecureSettingsStore.MOBILE_PUSH_TOKEN:
-            return self.token
         if key == SecureSettingsStore.MOBILE_NOTIFY_SERVICE_UNHEALTHY:
             return self.notify_service_unhealthy
         return default
@@ -57,9 +68,7 @@ fake_status = FakeServiceStatus()
 fake_push = FakePushNotifier()
 notifier = ServiceHealthNotifier(
     service_status=fake_status,
-    secure_settings=FakeSecureSettings(
-        token="a-real-fcm-registration-token"
-    ),
+    secure_settings=FakeSecureSettings(),
     push_notifier=fake_push,
 )
 
@@ -75,8 +84,9 @@ print(
 fake_status.statuses = [{"name": "Jellyfin", "healthy": False}]
 notifier.check_once()
 assert len(fake_push.sent) == 1
-assert fake_push.sent[0][0] == "a-real-fcm-registration-token"
-assert fake_push.sent[0][2] == "Jellyfin stopped responding."
+assert fake_push.sent[0][0] == "StreamGaffer"
+assert fake_push.sent[0][1] == "Jellyfin stopped responding."
+assert fake_push.sent[0][2] == "service_unhealthy"
 
 print("✓ A healthy-to-unhealthy transition sends exactly one push")
 
@@ -111,7 +121,7 @@ fake_status.statuses = [
     {"name": "Plex", "healthy": False},
 ]
 notifier.check_once()
-sent_bodies = {entry[2] for entry in fake_push.sent}
+sent_bodies = {entry[1] for entry in fake_push.sent}
 assert "Emby stopped responding." in sent_bodies
 assert "Plex stopped responding." in sent_bodies
 
@@ -120,24 +130,26 @@ print(
     "don't share or clobber each other's baseline"
 )
 
+no_devices_push = NoDevicesPushNotifier()
 no_token_notifier = ServiceHealthNotifier(
     service_status=fake_status,
-    secure_settings=FakeSecureSettings(token=None),
-    push_notifier=fake_push,
+    secure_settings=FakeSecureSettings(),
+    push_notifier=no_devices_push,
 )
-sent_before = len(fake_push.sent)
 fake_status.statuses = [{"name": "Jellyfin", "healthy": True}]
 no_token_notifier.check_once()
 fake_status.statuses = [{"name": "Jellyfin", "healthy": False}]
 no_token_notifier.check_once()
-assert len(fake_push.sent) == sent_before
+assert no_devices_push.sent == []
 
-print("✓ No push token configured means no notification is attempted")
+print(
+    "✓ No registered devices means broadcast() raising doesn't "
+    "interrupt the health check or get recorded as sent"
+)
 
 opted_out_notifier = ServiceHealthNotifier(
     service_status=fake_status,
     secure_settings=FakeSecureSettings(
-        token="a-real-fcm-registration-token",
         notify_service_unhealthy="off",
     ),
     push_notifier=fake_push,
@@ -153,9 +165,7 @@ print("✓ Turning the service-unhealthy preference off suppresses the push")
 
 failing_push_notifier = ServiceHealthNotifier(
     service_status=fake_status,
-    secure_settings=FakeSecureSettings(
-        token="a-real-fcm-registration-token"
-    ),
+    secure_settings=FakeSecureSettings(),
     push_notifier=FailingPushNotifier(),
 )
 fake_status.statuses = [{"name": "Jellyfin", "healthy": True}]
@@ -167,9 +177,7 @@ print("✓ A failing push notifier cannot interrupt the health check loop")
 
 failing_status_notifier = ServiceHealthNotifier(
     service_status=FailingServiceStatus(),
-    secure_settings=FakeSecureSettings(
-        token="a-real-fcm-registration-token"
-    ),
+    secure_settings=FakeSecureSettings(),
     push_notifier=fake_push,
 )
 failing_status_notifier.check_once()
@@ -181,7 +189,7 @@ print(
 
 thread_notifier = ServiceHealthNotifier(
     service_status=FakeServiceStatus(),
-    secure_settings=FakeSecureSettings(token=None),
+    secure_settings=FakeSecureSettings(),
     push_notifier=FakePushNotifier(),
 )
 thread_notifier.POLL_SECONDS = 0.05

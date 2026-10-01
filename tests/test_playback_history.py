@@ -9,6 +9,7 @@ from app.audio.windows_output import AudioEndpoint
 from app.display.mode import DisplayMode
 from app.now_playing_status import now_playing_status
 from app.playback.history import PlaybackHistory
+from app.push_notifications import PushNotificationError
 from app.secure_settings import SecureSettingsStore
 
 
@@ -732,20 +733,30 @@ class FakePushNotifier:
     def __init__(self):
         self.sent = []
 
-    def send(self, fcm_token, title, body):
-        self.sent.append((fcm_token, title, body))
+    def broadcast(self, title, body, notification_type=None):
+        self.sent.append((title, body, notification_type))
         return True
+
+
+class NoDevicesPushNotifier:
+
+    # Stands in for a real PushNotifier with nothing registered -
+    # broadcast() raises plainly, which must never interrupt playback
+    # history itself.
+
+    def __init__(self):
+        self.sent = []
+
+    def broadcast(self, title, body, notification_type=None):
+        raise PushNotificationError("No push token is registered yet.")
 
 
 class FakePushSecureSettings:
 
-    def __init__(self, token=None, notify_session_recap=None):
-        self.token = token
+    def __init__(self, notify_session_recap=None):
         self.notify_session_recap = notify_session_recap
 
     def get(self, key, default=None):
-        if key == SecureSettingsStore.MOBILE_PUSH_TOKEN:
-            return self.token
         if key == SecureSettingsStore.MOBILE_NOTIFY_SESSION_RECAP:
             return self.notify_session_recap
         return default
@@ -764,9 +775,7 @@ with TemporaryDirectory() as push_temporary_directory:
             configuration=FakeSpatialAudioConfiguration(),
         ),
         push_notifier=push_notifier,
-        secure_settings=FakePushSecureSettings(
-            token="a-real-fcm-registration-token"
-        ),
+        secure_settings=FakePushSecureSettings(),
     )
 
     push_history.start()
@@ -775,10 +784,10 @@ with TemporaryDirectory() as push_temporary_directory:
     push_history.finish(restored=True)
 
     assert len(push_notifier.sent) == 1
-    fcm_token, push_title, push_body = push_notifier.sent[0]
-    assert fcm_token == "a-real-fcm-registration-token"
+    push_title, push_body, notification_type = push_notifier.sent[0]
     assert push_title == "StreamGaffer"
     assert push_body == "You watched The Matrix - 2h 28m."
+    assert notification_type == "session_recap"
 
     print("✓ A session recap push fires with the title and duration")
 
@@ -790,6 +799,7 @@ with TemporaryDirectory() as push_temporary_directory:
 
     print("✓ A handover to the next title does not send a recap push")
 
+    no_devices_notifier = NoDevicesPushNotifier()
     no_token_history = PlaybackHistory(
         Path(push_temporary_directory) / "no_token_history.jsonl",
         audio_output=FakeAudioOutput(),
@@ -799,16 +809,19 @@ with TemporaryDirectory() as push_temporary_directory:
         spatial_audio=SpatialAudioController(
             configuration=FakeSpatialAudioConfiguration(),
         ),
-        push_notifier=push_notifier,
-        secure_settings=FakePushSecureSettings(token=None),
+        push_notifier=no_devices_notifier,
+        secure_settings=FakePushSecureSettings(),
     )
     no_token_history.start()
     no_token_history.attach_metadata(request)
     no_token_history.finish(restored=True)
 
-    assert len(push_notifier.sent) == 1
+    assert no_devices_notifier.sent == []
 
-    print("✓ No push token configured means no recap push is attempted")
+    print(
+        "✓ No registered devices means broadcast() raising doesn't "
+        "interrupt finishing playback history"
+    )
 
     opted_out_history = PlaybackHistory(
         Path(push_temporary_directory) / "opted_out_history.jsonl",
@@ -821,7 +834,6 @@ with TemporaryDirectory() as push_temporary_directory:
         ),
         push_notifier=push_notifier,
         secure_settings=FakePushSecureSettings(
-            token="a-real-fcm-registration-token",
             notify_session_recap="off",
         ),
     )

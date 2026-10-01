@@ -1,5 +1,6 @@
 import json
 import time
+from datetime import datetime, timezone
 
 import jwt
 import requests
@@ -12,6 +13,22 @@ class PushNotificationError(RuntimeError):
     pass
 
 
+class PushSendError(PushNotificationError):
+    """Raised by send() when FCM's HTTP v1 API answers with an HTTP
+    error. Carries the documented error.status string from the
+    response body (e.g. "UNREGISTERED", "INVALID_ARGUMENT",
+    "UNAVAILABLE") when one was present, so a caller like broadcast()
+    can tell a permanently dead token apart from a merely transient
+    failure (network error, rate limiting, an auth problem, ...)
+    without having to re-parse the FCM response itself.
+    """
+
+    def __init__(self, message, fcm_status=None):
+
+        super().__init__(message)
+        self.fcm_status = fcm_status
+
+
 class PushNotifier:
 
     TOKEN_URI = "https://oauth2.googleapis.com/token"
@@ -20,6 +37,13 @@ class PushNotifier:
     # Refresh a little before real expiry so a send never races it.
     TOKEN_REFRESH_MARGIN_SECONDS = 300
     REQUEST_TIMEOUT_SECONDS = 10
+    # FCM HTTP v1's own documented error.status values for "this
+    # registration token will never work again" - the only reasons
+    # broadcast() treats as safe to prune from the registered-device
+    # list. Anything else (a network error, UNAVAILABLE, an auth
+    # failure, rate limiting, ...) is transient and must not remove a
+    # device just because one send happened to fail.
+    DEAD_TOKEN_STATUSES = frozenset({"UNREGISTERED", "INVALID_ARGUMENT"})
 
     def __init__(self, credentials_path=None, secure_settings=None):
 
@@ -154,7 +178,7 @@ class PushNotifier:
 
         return access_token
 
-    def send(self, fcm_token, title, body):
+    def send(self, fcm_token, title, body, platform=None, data=None):
 
         credentials = self._load_credentials()
         access_token = self._access_token_value()
@@ -164,6 +188,28 @@ class PushNotifier:
             f"{credentials['project_id']}/messages:send"
         )
 
+        message = {
+            "token": fcm_token,
+            "notification": {
+                "title": title,
+                "body": body,
+            },
+        }
+
+        # Android's message shape must stay byte-for-byte what it is
+        # today - the apns block is only meaningful to iOS devices, and
+        # only added for one.
+        if platform == "ios":
+            message["apns"] = {
+                "headers": {"apns-priority": "10"},
+                "payload": {"aps": {"sound": "default"}},
+            }
+
+        if data:
+            message["data"] = {
+                str(key): str(value) for key, value in data.items()
+            }
+
         try:
             response = requests.post(
                 url,
@@ -171,22 +217,210 @@ class PushNotifier:
                     "Authorization": f"Bearer {access_token}",
                     "Content-Type": "application/json",
                 },
-                json={
-                    "message": {
-                        "token": fcm_token,
-                        "notification": {
-                            "title": title,
-                            "body": body,
-                        },
-                    }
-                },
+                json={"message": message},
                 timeout=self.REQUEST_TIMEOUT_SECONDS,
             )
             response.raise_for_status()
         except requests.RequestException as error:
-            raise PushNotificationError(
-                "StreamGaffer could not send the push notification."
+            raise PushSendError(
+                "StreamGaffer could not send the push notification.",
+                fcm_status=self._fcm_error_status(error),
             ) from error
+
+        return True
+
+    @staticmethod
+    def _fcm_error_status(error):
+
+        # FCM HTTP v1 documents its error body as
+        # {"error": {"status": "UNREGISTERED", ...}} - when the
+        # response carried one, hand the reason back to the caller
+        # instead of discarding it the way a bare raise_for_status()
+        # would. Any response shape that doesn't match (a non-JSON
+        # body, a network error with no response at all, ...) just
+        # yields None rather than raising a second exception out of
+        # error handling itself.
+        response = getattr(error, "response", None)
+
+        if response is None:
+            return None
+
+        try:
+            payload = response.json()
+        except ValueError:
+            return None
+
+        if not isinstance(payload, dict):
+            return None
+
+        return (payload.get("error") or {}).get("status")
+
+    def _load_devices(self):
+
+        stored = self._secure_settings.get(
+            SecureSettingsStore.MOBILE_PUSH_DEVICES
+        )
+        devices = []
+
+        if stored:
+
+            try:
+                parsed = json.loads(stored)
+            except ValueError:
+                parsed = None
+
+            if isinstance(parsed, list):
+                devices = [
+                    entry for entry in parsed if isinstance(entry, dict)
+                ]
+
+        # Lazy, one-time migration of the old single-token slot into
+        # the new list - the same non-destructive shape
+        # _load_credentials() above already uses for the Firebase
+        # credentials file: the legacy value is left in place, not
+        # deleted, so a failed or not-yet-run migration never loses the
+        # only copy, and it is only ever added once (checked on every
+        # load, rather than via a separate migration step or startup
+        # hook) because this method is the only place anything reads
+        # the device list from.
+        legacy_token = self._secure_settings.get(
+            SecureSettingsStore.MOBILE_PUSH_TOKEN
+        )
+
+        if legacy_token and not any(
+            device.get("fcm_token") == legacy_token for device in devices
+        ):
+            devices.append(
+                {
+                    "fcm_token": legacy_token,
+                    "platform": "android",
+                    "device_id": None,
+                    "registered_at": None,
+                }
+            )
+
+            try:
+                self._save_devices(devices)
+            except SecureSettingsError:
+                # Migrating into the new list is a courtesy, not a
+                # requirement for this call to work - if it fails, the
+                # legacy token is still found and migrated again on the
+                # next load.
+                pass
+
+        return devices
+
+    def _save_devices(self, devices):
+
+        self._secure_settings.set(
+            SecureSettingsStore.MOBILE_PUSH_DEVICES,
+            json.dumps(devices),
+        )
+
+    def register_device(self, fcm_token, platform=None, device_id=None):
+
+        fcm_token = str(fcm_token or "").strip()
+        platform = "ios" if platform == "ios" else "android"
+        device_id = str(device_id or "").strip() or None
+
+        devices = self._load_devices()
+
+        if device_id is not None:
+            existing_index = next(
+                (
+                    index
+                    for index, device in enumerate(devices)
+                    if device.get("device_id") == device_id
+                ),
+                None,
+            )
+        else:
+            existing_index = next(
+                (
+                    index
+                    for index, device in enumerate(devices)
+                    if device.get("device_id") is None
+                    and device.get("fcm_token") == fcm_token
+                ),
+                None,
+            )
+
+        entry = {
+            "fcm_token": fcm_token,
+            "platform": platform,
+            "device_id": device_id,
+            "registered_at": datetime.now(timezone.utc).isoformat(
+                timespec="seconds"
+            ),
+        }
+
+        if existing_index is None:
+            devices.append(entry)
+        else:
+            devices[existing_index] = entry
+
+        self._save_devices(devices)
+
+        return entry
+
+    def broadcast(self, title, body, notification_type=None):
+
+        devices = self._load_devices()
+
+        if not devices:
+            raise PushNotificationError(
+                "No push token is registered yet."
+            )
+
+        data = {"type": notification_type} if notification_type else None
+        remaining_devices = []
+        any_sent = False
+        last_error = None
+
+        for device in devices:
+
+            fcm_token = device.get("fcm_token")
+            platform = device.get("platform") or "android"
+
+            try:
+                self.send(
+                    fcm_token,
+                    title,
+                    body,
+                    platform=platform,
+                    data=data,
+                )
+            except PushSendError as error:
+                last_error = error
+
+                # Only FCM's own documented "this token is permanently
+                # dead" reasons drop a device from the list - a network
+                # error, an auth failure, rate limiting or anything
+                # else undocumented is treated as transient, and the
+                # device stays registered so the next broadcast tries
+                # it again.
+                if error.fcm_status in self.DEAD_TOKEN_STATUSES:
+                    continue
+
+                remaining_devices.append(device)
+            except PushNotificationError as error:
+                last_error = error
+                remaining_devices.append(device)
+            else:
+                any_sent = True
+                remaining_devices.append(device)
+
+        if len(remaining_devices) != len(devices):
+
+            try:
+                self._save_devices(remaining_devices)
+            except SecureSettingsError:
+                pass
+
+        if not any_sent:
+            raise last_error or PushNotificationError(
+                "StreamGaffer could not send the push notification."
+            )
 
         return True
 

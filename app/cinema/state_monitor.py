@@ -522,13 +522,6 @@ class CinemaStateMonitor:
             return
 
         try:
-            fcm_token = self.secure_settings.get(
-                SecureSettingsStore.MOBILE_PUSH_TOKEN
-            )
-
-            if not fcm_token:
-                return
-
             if (
                 self.secure_settings.get(
                     SecureSettingsStore.MOBILE_NOTIFY_RECEIVER_DISCONNECT
@@ -537,10 +530,10 @@ class CinemaStateMonitor:
             ):
                 return
 
-            self.push_notifier.send(
-                fcm_token,
+            self.push_notifier.broadcast(
                 "StreamGaffer",
                 "The receiver disconnected during playback.",
+                notification_type="receiver_disconnect",
             )
         except Exception:
             # A failed notification must never interrupt the actual
@@ -575,13 +568,6 @@ class CinemaStateMonitor:
             return
 
         try:
-            fcm_token = self.secure_settings.get(
-                SecureSettingsStore.MOBILE_PUSH_TOKEN
-            )
-
-            if not fcm_token:
-                return
-
             if (
                 self.secure_settings.get(
                     SecureSettingsStore.MOBILE_NOTIFY_CINEMA_MISMATCH
@@ -590,11 +576,11 @@ class CinemaStateMonitor:
             ):
                 return
 
-            self.push_notifier.send(
-                fcm_token,
+            self.push_notifier.broadcast(
                 "StreamGaffer",
                 f"{', '.join(newly_mismatched)} didn't switch as "
                 "expected during playback.",
+                notification_type="cinema_mismatch",
             )
         except Exception:
             pass

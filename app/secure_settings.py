@@ -30,6 +30,15 @@ class SecureSettingsStore:
     VLC_PASSWORD = "vlc.password"
     MOBILE_API_TOKEN = "mobile_api.token"
     MOBILE_PUSH_TOKEN = "mobile_api.push_token"
+    # The registered-devices list that replaced the single push token
+    # above (kept, unused for new writes, so an existing Android install
+    # migrated from it still has its original value on disk). Same
+    # one-JSON-blob-per-slot shape as FIREBASE_SERVICE_ACCOUNT_CREDENTIALS/
+    # MOBILE_TLS_CREDENTIALS below: a list of
+    # {fcm_token, platform, device_id, registered_at} objects rather than
+    # a single token, so it is kept as its own serialised JSON blob
+    # rather than split across several keys.
+    MOBILE_PUSH_DEVICES = "mobile_api.push_devices"
     MOBILE_NOTIFY_RECEIVER_DISCONNECT = (
         "mobile_api.notify_receiver_disconnect"
     )
@@ -155,6 +164,7 @@ class SecureSettingsStore:
         MOBILE_API_TOKEN,
         MOBILE_API_CONNECTED,
         MOBILE_PUSH_TOKEN,
+        MOBILE_PUSH_DEVICES,
         MOBILE_NOTIFY_RECEIVER_DISCONNECT,
         MOBILE_NOTIFY_SESSION_RECAP,
         MOBILE_NOTIFY_CINEMA_MISMATCH,
@@ -350,6 +360,44 @@ class SecureSettingsStore:
             raise SecureSettingsError(
                 "The mobile app push token is invalid."
             )
+
+        if key == cls.MOBILE_PUSH_DEVICES:
+
+            try:
+                payload = json.loads(value)
+            except ValueError as error:
+                raise SecureSettingsError(
+                    "The mobile app's registered devices are invalid."
+                ) from error
+
+            if not isinstance(payload, list):
+                raise SecureSettingsError(
+                    "The mobile app's registered devices are invalid."
+                )
+
+            for entry in payload:
+
+                if not isinstance(entry, dict):
+                    raise SecureSettingsError(
+                        "The mobile app's registered devices are invalid."
+                    )
+
+                token = str(entry.get("fcm_token") or "")
+
+                if not cls.MOBILE_PUSH_TOKEN_PATTERN.fullmatch(token):
+                    raise SecureSettingsError(
+                        "The mobile app's registered devices are invalid."
+                    )
+
+                platform = entry.get("platform")
+
+                if platform is not None and platform not in (
+                    "ios",
+                    "android",
+                ):
+                    raise SecureSettingsError(
+                        "The mobile app's registered devices are invalid."
+                    )
 
         if (
             key

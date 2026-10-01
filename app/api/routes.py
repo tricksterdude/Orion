@@ -4321,6 +4321,8 @@ def mobile_api_push_register_route():
 
     payload = request.get_json(silent=True) or {}
     fcm_token = str(payload.get("fcm_token") or "").strip()
+    platform = str(payload.get("platform") or "").strip().lower() or None
+    device_id = str(payload.get("device_id") or "").strip() or None
 
     if not fcm_token:
         response = jsonify(
@@ -4331,8 +4333,8 @@ def mobile_api_push_register_route():
         return response
 
     try:
-        secure_settings_store.set(
-            SecureSettingsStore.MOBILE_PUSH_TOKEN, fcm_token
+        push_notifier.register_device(
+            fcm_token, platform=platform, device_id=device_id
         )
     except SecureSettingsError as error:
         response = jsonify({"error": str(error)})
@@ -4409,23 +4411,11 @@ def mobile_api_push_test_route():
 
     _require_mobile_api_token()
 
-    fcm_token = secure_settings_store.get(
-        SecureSettingsStore.MOBILE_PUSH_TOKEN
-    )
-
-    if not fcm_token:
-        response = jsonify(
-            {"error": "No push token is registered yet."}
-        )
-        response.status_code = 400
-        response.headers["Cache-Control"] = "no-store, max-age=0"
-        return response
-
     try:
-        push_notifier.send(
-            fcm_token,
+        push_notifier.broadcast(
             "StreamGaffer",
             "This is a test notification from StreamGaffer.",
+            notification_type="test",
         )
     except PushNotificationError as error:
         response = jsonify({"error": str(error)})
@@ -4450,24 +4440,19 @@ def window_fallback_notify_route():
     # effort: a failed or skipped notification must never be treated as
     # an error by the caller, which has already opened the browser
     # fallback regardless by the time this is called.
-    fcm_token = secure_settings_store.get(
-        SecureSettingsStore.MOBILE_PUSH_TOKEN
-    )
-
     if (
-        fcm_token
-        and secure_settings_store.get(
+        secure_settings_store.get(
             SecureSettingsStore.MOBILE_NOTIFY_WINDOW_FALLBACK
         )
         != "off"
     ):
 
         try:
-            push_notifier.send(
-                fcm_token,
+            push_notifier.broadcast(
                 "StreamGaffer",
                 "StreamGaffer opened in your browser instead of its "
                 "usual window.",
+                notification_type="window_fallback",
             )
         except PushNotificationError:
             pass

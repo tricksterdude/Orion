@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 from app.audio.spatial_control import SpatialAudioController
 from app.cinema.state_monitor import CinemaStateMonitor
+from app.push_notifications import PushNotificationError
 from app.secure_settings import SecureSettingsStore
 
 
@@ -343,32 +344,42 @@ class FakePushNotifier:
     def __init__(self):
         self.sent = []
 
-    def send(self, fcm_token, title, body):
-        self.sent.append((fcm_token, title, body))
+    def broadcast(self, title, body, notification_type=None):
+        self.sent.append((title, body, notification_type))
         return True
 
 
 class FailingPushNotifier:
 
-    def send(self, fcm_token, title, body):
+    def broadcast(self, title, body, notification_type=None):
         raise RuntimeError("push send failed")
+
+
+class NoDevicesPushNotifier:
+
+    # Stands in for a real PushNotifier with nothing registered -
+    # broadcast() raises plainly (the same way it does with zero
+    # registered devices), which must never interrupt cinema-state
+    # observation, same as any other failing push.
+
+    def __init__(self):
+        self.sent = []
+
+    def broadcast(self, title, body, notification_type=None):
+        raise PushNotificationError("No push token is registered yet.")
 
 
 class FakePushSecureSettings:
 
     def __init__(
         self,
-        token=None,
         notify_receiver_disconnect=None,
         notify_cinema_mismatch=None,
     ):
-        self.token = token
         self.notify_receiver_disconnect = notify_receiver_disconnect
         self.notify_cinema_mismatch = notify_cinema_mismatch
 
     def get(self, key, default=None):
-        if key == SecureSettingsStore.MOBILE_PUSH_TOKEN:
-            return self.token
         if key == SecureSettingsStore.MOBILE_NOTIFY_RECEIVER_DISCONNECT:
             return self.notify_receiver_disconnect
         if key == SecureSettingsStore.MOBILE_NOTIFY_CINEMA_MISMATCH:
@@ -377,9 +388,7 @@ class FakePushSecureSettings:
 
 
 push_notifier = FakePushNotifier()
-push_settings = FakePushSecureSettings(
-    token="a-real-fcm-registration-token"
-)
+push_settings = FakePushSecureSettings()
 push_monitor = CinemaStateMonitor(
     display=FakeDisplay(),
     audio_output=FakeAudioOutput(),
@@ -392,10 +401,11 @@ push_monitor = CinemaStateMonitor(
 
 push_monitor._notify_if_receiver_disconnected("healthy", "unavailable")
 assert len(push_notifier.sent) == 1
-assert push_notifier.sent[0][0] == "a-real-fcm-registration-token"
-assert push_notifier.sent[0][2] == (
+assert push_notifier.sent[0][0] == "StreamGaffer"
+assert push_notifier.sent[0][1] == (
     "The receiver disconnected during playback."
 )
+assert push_notifier.sent[0][2] == "receiver_disconnect"
 
 push_monitor._notify_if_receiver_disconnected("mismatch", "unavailable")
 assert len(push_notifier.sent) == 2
@@ -417,19 +427,23 @@ print(
     "transition"
 )
 
-no_token_monitor = CinemaStateMonitor(
+no_devices_notifier = NoDevicesPushNotifier()
+no_devices_monitor = CinemaStateMonitor(
     display=FakeDisplay(),
     audio_output=FakeAudioOutput(),
     spatial_audio=SimpleNamespace(tools=FakeSpatialTools()),
     receiver_manager=FakeReceiverManager(),
     television_manager=NoTelevisionManager(),
-    push_notifier=push_notifier,
-    secure_settings=FakePushSecureSettings(token=None),
+    push_notifier=no_devices_notifier,
+    secure_settings=push_settings,
 )
-no_token_monitor._notify_if_receiver_disconnected("healthy", "unavailable")
-assert len(push_notifier.sent) == 2
+no_devices_monitor._notify_if_receiver_disconnected("healthy", "unavailable")
+assert no_devices_notifier.sent == []
 
-print("✓ No push token configured means no notification is attempted")
+print(
+    "✓ No registered devices means broadcast() raises, and that "
+    "failure doesn't interrupt observation or get recorded as sent"
+)
 
 failing_monitor = CinemaStateMonitor(
     display=FakeDisplay(),
@@ -453,9 +467,7 @@ integration_monitor = CinemaStateMonitor(
     receiver_manager=integration_receiver,
     television_manager=NoTelevisionManager(),
     push_notifier=integration_notifier,
-    secure_settings=FakePushSecureSettings(
-        token="a-real-fcm-registration-token"
-    ),
+    secure_settings=FakePushSecureSettings(),
 )
 integration_monitor.begin(
     receiver={"power": "on", "selected_input": "GAME", "muted": False},
@@ -499,7 +511,6 @@ opted_out_monitor = CinemaStateMonitor(
     television_manager=NoTelevisionManager(),
     push_notifier=opted_out_notifier,
     secure_settings=FakePushSecureSettings(
-        token="a-real-fcm-registration-token",
         notify_receiver_disconnect="off",
     ),
 )
@@ -540,9 +551,10 @@ mismatch_push_monitor._notify_if_cinema_mismatch(
     previous_all_healthy, new_one_mismatched
 )
 assert len(push_notifier.sent) == sent_before + 1
-assert push_notifier.sent[-1][2] == (
+assert push_notifier.sent[-1][1] == (
     "The display didn't switch as expected during playback."
 )
+assert push_notifier.sent[-1][2] == "cinema_mismatch"
 
 mismatch_push_monitor._notify_if_cinema_mismatch(
     new_one_mismatched, new_one_mismatched
@@ -559,23 +571,25 @@ print(
     "mismatch, not while it persists or when it recovers"
 )
 
+no_devices_mismatch_notifier = NoDevicesPushNotifier()
 no_token_mismatch_monitor = CinemaStateMonitor(
     display=FakeDisplay(),
     audio_output=FakeAudioOutput(),
     spatial_audio=SimpleNamespace(tools=FakeSpatialTools()),
     receiver_manager=FakeReceiverManager(),
     television_manager=NoTelevisionManager(),
-    push_notifier=push_notifier,
-    secure_settings=FakePushSecureSettings(token=None),
+    push_notifier=no_devices_mismatch_notifier,
+    secure_settings=push_settings,
 )
 no_token_mismatch_monitor._notify_if_cinema_mismatch(
     previous_all_healthy, new_one_mismatched
 )
+assert no_devices_mismatch_notifier.sent == []
 assert len(push_notifier.sent) == sent_before + 1
 
 print(
-    "✓ No push token configured means no cinema-mismatch notification "
-    "is attempted either"
+    "✓ No registered devices means no cinema-mismatch notification is "
+    "recorded as sent either"
 )
 
 opted_out_mismatch_monitor = CinemaStateMonitor(
@@ -586,7 +600,6 @@ opted_out_mismatch_monitor = CinemaStateMonitor(
     television_manager=NoTelevisionManager(),
     push_notifier=push_notifier,
     secure_settings=FakePushSecureSettings(
-        token="a-real-fcm-registration-token",
         notify_cinema_mismatch="off",
     ),
 )
@@ -610,7 +623,6 @@ integration_mismatch_monitor = CinemaStateMonitor(
     television_manager=NoTelevisionManager(),
     push_notifier=integration_mismatch_notifier,
     secure_settings=FakePushSecureSettings(
-        token="a-real-fcm-registration-token",
         notify_cinema_mismatch="on",
     ),
 )

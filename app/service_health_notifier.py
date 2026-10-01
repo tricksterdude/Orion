@@ -63,13 +63,6 @@ class ServiceHealthNotifier:
     def _notify(self, service_name):
 
         try:
-            fcm_token = self.secure_settings.get(
-                SecureSettingsStore.MOBILE_PUSH_TOKEN
-            )
-
-            if not fcm_token:
-                return
-
             if (
                 self.secure_settings.get(
                     SecureSettingsStore.MOBILE_NOTIFY_SERVICE_UNHEALTHY
@@ -78,11 +71,11 @@ class ServiceHealthNotifier:
             ):
                 return
 
-            self.push_notifier.send(
-                fcm_token,
+            self.push_notifier.broadcast(
                 "StreamGaffer",
                 f"{self._friendly_name(service_name)} stopped "
                 "responding.",
+                notification_type="service_unhealthy",
             )
         except Exception:
             # A failed notification must never interrupt the health

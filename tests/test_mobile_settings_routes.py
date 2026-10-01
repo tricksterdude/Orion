@@ -37,11 +37,20 @@ class FakePushNotifier:
     def __init__(self):
         self.sent = []
         self.raise_error = None
+        # Mirrors a real PushNotifier.broadcast() with nothing
+        # registered: it raises the same "No push token is registered
+        # yet." error rather than silently doing nothing, until a test
+        # flips this on to simulate at least one registered device.
+        self.has_devices = False
 
-    def send(self, fcm_token, title, body):
+    def broadcast(self, title, body, notification_type=None):
+        if not self.has_devices:
+            raise PushNotificationError(
+                "No push token is registered yet."
+            )
         if self.raise_error:
             raise self.raise_error
-        self.sent.append((fcm_token, title, body))
+        self.sent.append((title, body, notification_type))
         return True
 
 
@@ -187,9 +196,7 @@ try:
 
     # --- Test push: success ---
 
-    fake_store.values[SecureSettingsStore.MOBILE_PUSH_TOKEN] = (
-        "a-real-fcm-registration-token"
-    )
+    fake_push_notifier.has_devices = True
 
     response = client.post("/api/mobile/push/test", headers=AUTH)
 
@@ -197,13 +204,13 @@ try:
     assert response.get_json() == {"sent": True}
     assert fake_push_notifier.sent == [
         (
-            "a-real-fcm-registration-token",
             "StreamGaffer",
             "This is a test notification from StreamGaffer.",
+            "test",
         )
     ]
 
-    print("✓ A registered token gets a real test push sent to it")
+    print("✓ A registered device gets a real test push sent to it")
 
     # --- Test push: sending fails ---
 
@@ -234,7 +241,7 @@ try:
 
     print("✓ The fallback-notify route refuses a non-loopback caller")
 
-    fake_store.values.pop(SecureSettingsStore.MOBILE_PUSH_TOKEN, None)
+    fake_push_notifier.has_devices = False
 
     response = client.post("/window/fallback-notify")
     assert response.status_code == 200
@@ -242,28 +249,26 @@ try:
     assert fake_push_notifier.sent == []
 
     print(
-        "✓ With no push token registered, the route still acknowledges "
+        "✓ With no device registered, the route still acknowledges "
         "but sends nothing"
     )
 
-    fake_store.values[SecureSettingsStore.MOBILE_PUSH_TOKEN] = (
-        "a-real-fcm-registration-token"
-    )
+    fake_push_notifier.has_devices = True
 
     response = client.post("/window/fallback-notify")
     assert response.status_code == 200
     assert response.get_json() == {"acknowledged": True}
     assert fake_push_notifier.sent == [
         (
-            "a-real-fcm-registration-token",
             "StreamGaffer",
             "StreamGaffer opened in your browser instead of its "
             "usual window.",
+            "window_fallback",
         )
     ]
 
     print(
-        "✓ A registered token gets a real push when the native window "
+        "✓ A registered device gets a real push when the native window "
         "falls back to the browser"
     )
 
