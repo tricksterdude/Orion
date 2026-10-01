@@ -46,7 +46,7 @@ assert manager.stop_grace_seconds("movie") == 7
 assert manager.stop_grace_seconds(None) == 20
 manager.profile.playback = {}
 assert manager.stop_grace_seconds("episode") == 30
-assert manager.stop_grace_seconds("movie") == 5
+assert manager.stop_grace_seconds("movie") == 10
 assert manager.stop_grace_seconds(None) == 8
 
 runtime, events = fake_runtime()
@@ -87,23 +87,23 @@ assert events.count(("stop", "player")) == 1
 runtime, events = fake_runtime()
 state = cycle(runtime, 0, PlaybackRequest(content_type="movie"), received_at=0)
 state = cycle(runtime, 1, stopped=True, state=state)
-state = cycle(runtime, 6, started=True, state=state)
+state = cycle(runtime, 11, started=True, state=state)
 assert events == [
     "start", ("begin", "movie"), ("stop", "player"), "start",
 ]
 assert runtime.pending_stop_deadline is None
-state = cycle(runtime, 7, state=state)
+state = cycle(runtime, 12, state=state)
 assert events.count(("stop", "player")) == 1
 
 runtime, events = fake_runtime()
 state = cycle(runtime, 0, PlaybackRequest(content_type="movie"), received_at=0)
 state = cycle(runtime, 1, stopped=True, state=state)
-assert runtime.pending_stop_deadline == 6
+assert runtime.pending_stop_deadline == 11
 state = cycle(runtime, 4, started=True, state=state)
 assert runtime.pending_stop_deadline is None
 state = cycle(runtime, 8, stopped=True, state=state)
-assert runtime.pending_stop_deadline == 13
-state = cycle(runtime, 13, state=state)
+assert runtime.pending_stop_deadline == 18
+state = cycle(runtime, 18, state=state)
 assert events.count(("stop", "player")) == 1
 
 runtime, events = fake_runtime()
