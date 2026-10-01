@@ -347,19 +347,45 @@ class CinemaStateMonitor:
                     tracking["observations"] = 0
 
             if isinstance(audio, dict):
-                target_guid = self._normalise_guid(
-                    audio.get("target_guid")
-                )
-                if target_guid:
-                    changed = (
-                        target_guid != self._intent["spatial_guid"]
-                    )
-                    self._intent["spatial_guid"] = target_guid
-                    self._intent["spatial_name"] = self._spatial_name(
-                        target_guid
-                    )
+                if audio.get("status") == "restored":
+                    # spatial_control.transition()'s own "release_plain"
+                    # path: a real, successful action just put Windows
+                    # audio back to its plain/non-spatial format for a
+                    # plain track in the same title - there is no
+                    # target_guid in this dict because there is no
+                    # longer a spatial target at all, not because
+                    # nothing changed. Found live 2026-10-01 from a real
+                    # Emby session: a DTS target was set, the title then
+                    # changed to a plain TrueHD track ("restored", no
+                    # target_guid), and because this branch previously
+                    # did nothing without a target_guid, the stale DTS
+                    # target stayed expected for the rest of the
+                    # session - a real false "audio didn't switch as
+                    # expected" phone alert, not a transient blip.
+                    # "retained" is deliberately left alone below (falls
+                    # through to the no-target_guid case, which already
+                    # does nothing) - it means the current format,
+                    # spatial or not, continues unchanged, so the
+                    # existing intent is still correct.
+                    changed = self._intent["spatial_guid"] is not None
+                    self._intent["spatial_guid"] = None
+                    self._intent["spatial_name"] = None
                     if changed:
                         self._arm_healing("audio")
+                else:
+                    target_guid = self._normalise_guid(
+                        audio.get("target_guid")
+                    )
+                    if target_guid:
+                        changed = (
+                            target_guid != self._intent["spatial_guid"]
+                        )
+                        self._intent["spatial_guid"] = target_guid
+                        self._intent["spatial_name"] = self._spatial_name(
+                            target_guid
+                        )
+                        if changed:
+                            self._arm_healing("audio")
 
             if handover:
                 for tracking in self._healing_tracking.values():

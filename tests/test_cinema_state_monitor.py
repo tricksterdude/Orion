@@ -655,5 +655,119 @@ print(
     "uncorrected"
 )
 
+# --- "restored" audio status clears the stale spatial target --------
+# Found live 2026-10-01 from a real Emby session: a DTS target was set
+# mid-film, the title then changed to a plain TrueHD track
+# (spatial_control.transition()'s "restored" status, which carries no
+# target_guid since there's no longer a spatial target at all), and the
+# monitor kept expecting the old DTS format for the rest of the
+# session - a real false "audio didn't switch as expected" phone alert.
+
+restored_display = FakeDisplay()
+restored_audio = FakeAudioOutput()
+restored_spatial_tools = FakeSpatialTools()
+restored_spatial_tools.guid = SpatialAudioController.FORMAT_GUIDS[
+    "DTS:X"
+]
+restored_spatial = SimpleNamespace(tools=restored_spatial_tools)
+restored_receiver = FakeReceiverManager()
+restored_monitor = CinemaStateMonitor(
+    display=restored_display,
+    audio_output=restored_audio,
+    spatial_audio=restored_spatial,
+    receiver_manager=restored_receiver,
+    television_manager=NoTelevisionManager(),
+)
+restored_monitor.begin(
+    receiver={"power": "on", "selected_input": "GAME", "muted": False},
+    background=False,
+)
+
+# The DTS track: a real spatial target is set and matches what the
+# fake Windows endpoint already reports.
+restored_monitor.update_intent(
+    audio={
+        "status": "switched",
+        "changed": True,
+        "target_guid": SpatialAudioController.FORMAT_GUIDS["DTS:X"],
+    }
+)
+
+dts_state = restored_monitor.observe_once()
+assert dts_state["components"]["audio"]["status"] == "healthy"
+assert dts_state["components"]["audio"]["observed"] == (
+    "DENON-AVR HDMI · DTS:X"
+)
+
+# The title changes to a plain track - Windows is put back to its
+# non-spatial default, the same thing spatial_control.restore() does,
+# and transition() reports "restored" with no target_guid at all.
+restored_spatial_tools.guid = None
+restored_monitor.update_intent(
+    audio={
+        "status": "restored",
+        "changed": True,
+        "message": (
+            "The saved Windows sound format was restored for a plain "
+            "audio track in the same film."
+        ),
+    }
+)
+
+plain_state = restored_monitor.observe_once()
+assert plain_state["components"]["audio"]["status"] == "healthy"
+assert plain_state["components"]["audio"]["observed"] == "DENON-AVR HDMI"
+assert plain_state["status"] != "mismatch"
+
+print(
+    "✓ A successful 'restored' audio status clears the previous "
+    "spatial target instead of leaving it stale - a plain track no "
+    "longer reports a false mismatch against an old DTS/Atmos target"
+)
+
+# A failed restore attempt (restore() itself returned False) means
+# Windows audio didn't actually change - the old spatial target is
+# still the honest expectation, so it must NOT be cleared.
+failed_restore_monitor = CinemaStateMonitor(
+    display=FakeDisplay(),
+    audio_output=FakeAudioOutput(),
+    spatial_audio=SimpleNamespace(tools=FakeSpatialTools()),
+    receiver_manager=FakeReceiverManager(),
+    television_manager=NoTelevisionManager(),
+)
+failed_restore_monitor.begin(
+    receiver={"power": "on", "selected_input": "GAME", "muted": False},
+    background=False,
+)
+failed_restore_monitor.update_intent(
+    audio={
+        "status": "switched",
+        "changed": True,
+        "target_guid": SpatialAudioController.FORMAT_GUIDS[
+            "Dolby Atmos"
+        ],
+    }
+)
+failed_restore_monitor.update_intent(
+    audio={
+        "status": "failed",
+        "changed": False,
+        "message": (
+            "The saved Windows sound format could not be restored "
+            "for this plain audio track."
+        ),
+    }
+)
+
+assert (
+    failed_restore_monitor._intent["spatial_guid"]
+    == SpatialAudioController.FORMAT_GUIDS["Dolby Atmos"]
+)
+
+print(
+    "✓ A failed restore leaves the previous spatial target in place, "
+    "since Windows audio genuinely did not change"
+)
+
 print()
 print("✓ Read-only cinema state monitor test passed")
