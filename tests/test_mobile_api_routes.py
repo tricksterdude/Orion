@@ -210,6 +210,18 @@ try:
     assert len(new_token) >= 32
     assert fake_store.connected is False
 
+    # Someone occasionally has to read this off a screen and type it by
+    # hand (a tester mixed up O/0 mid-session and lost several minutes
+    # to "wrong token" confusion) - the generator must never produce the
+    # characters people genuinely confuse with each other.
+    assert not any(char in new_token for char in "0O1lI")
+    assert SecureSettingsStore.MOBILE_API_TOKEN_PATTERN.match(new_token)
+
+    print(
+        "✓ A freshly generated token excludes easily-confused characters "
+        "(0/O, 1/l/I) and still passes the real storage validation"
+    )
+
     print(
         "✓ Generating a token with the right token stores a fresh "
         "one and resets the connected marker"
