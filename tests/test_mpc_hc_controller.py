@@ -277,6 +277,45 @@ failed_close = MpcHcController(
 assert failed_close["ok"] is False
 assert "could not close" in failed_close["message"]
 
+# toggle_pause() - confirmed live (2026-10-01) that wm_command=889
+# (ID_PLAY_PLAYPAUSE) genuinely pauses and keeps playback paused,
+# unlike a first guess (902) that only paused for about a second
+# before resuming itself. 889 is confirmed directly against MPC-HC's
+# real source (clsid2/mpc-hc's resource.h), not assumed from memory.
+pause_session = FakeSession(response=FakeResponse(status_code=200))
+pausable = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=pause_session,
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+)
+
+assert pausable.toggle_pause() is True
+assert pause_session.calls[0]["url"] == (
+    "http://127.0.0.1:24680/command.html?wm_command=889"
+)
+
+print(
+    "✓ toggle_pause() sends MPC-HC's own real ID_PLAY_PLAYPAUSE "
+    "command (889) - a genuine toggle, confirmed live to pause and "
+    "stay paused, not the momentary pause-then-resume a wrong first "
+    "guess (902) turned out to be"
+)
+
+failed_pause = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(error=OSError("not listening")),
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+).toggle_pause()
+
+assert failed_pause is False
+
+print(
+    "✓ toggle_pause() when MPC-HC's web interface isn't reachable is "
+    "refused plainly, not a crash"
+)
+
 print(
     "✓ A termination failure is reported plainly, not claimed as "
     "success"

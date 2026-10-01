@@ -4541,9 +4541,9 @@ _TRACK_SWITCH_PLAYER_ALIASES = {
 
 # The only external players Setup offers for Stremio - each one also
 # needs a real entry in _TRACK_SWITCH_CONTROLLERS/_PAUSE_CONTROLLERS to
-# actually be reachable once chosen (MPC-HC has no pause command
+# actually be reachable once chosen. MPC-BE has no pause command
 # confirmed yet, so choosing it still leaves pause_id null - honest
-# about what's actually controllable, not a broken promise).
+# about what's actually controllable, not a broken promise.
 STREMIO_EXTERNAL_PLAYER_CHOICES = ("mpv", "mpc-hc", "mpc-be")
 STREMIO_EXTERNAL_PLAYER_DEFAULT = "mpv"
 
@@ -4580,16 +4580,20 @@ def _validated_stremio_external_player(submitted):
 # Pause is a single toggle button on the mobile side, not separate
 # pause/resume buttons - each controller's toggle_pause() decides
 # whether to pause or resume based on the player's own current state
-# (mpv/Kodi have a real native toggle command; Jellyfin checks its
-# session's own reported PlayState.IsPaused first). Only players with a
-# real, confirmed pause/toggle command reach this dict, same allow-list
-# principle as track switching and stop above - MPC-HC/MPC-BE/Emby/VLC
-# are real candidates too but need their own command confirmed first,
-# not assumed from this shape.
+# (mpv/Kodi/MPC-HC have a real native toggle command; Jellyfin checks
+# its session's own reported PlayState.IsPaused first). Only players
+# with a real, confirmed pause/toggle command reach this dict, same
+# allow-list principle as track switching and stop above - MPC-BE/
+# Emby/VLC are real candidates too but need their own command
+# confirmed first, not assumed from this shape. MPC-HC's own
+# ID_PLAY_PLAYPAUSE (889) confirmed live 2026-10-01 - see
+# MpcHcController.PLAY_PAUSE_TOGGLE_COMMAND for the full story,
+# including the wrong id (902) tried first.
 _PAUSE_CONTROLLERS = {
     "mpv": lambda: mpv_controller,
     "kodi": lambda: kodi_controller,
     "jellyfin": lambda: jellyfin_controller,
+    "mpc-hc": lambda: mpc_hc_controller,
 }
 
 # Same allow-list principle as track switching and pause above, now

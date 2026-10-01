@@ -44,6 +44,18 @@ class MpcHcController:
     # responded immediately and genuinely toggled subtitles off.
     SUBTITLES_TOGGLE_COMMAND = 956
 
+    # ID_PLAY_PLAYPAUSE - confirmed live (2026-10-01) with Richard
+    # watching the real screen and reading MPC-HC's own /variables.html
+    # state before/after: a single send genuinely paused playback and
+    # kept it paused (position frozen) until resumed, not a momentary
+    # blip. 902 was tried first on the assumption it was this same
+    # command and was wrong - it paused for about a second then resumed
+    # itself, some other command entirely. 889 is confirmed directly
+    # against MPC-HC's own real source (src/mpc-hc/resource.h in the
+    # maintained clsid2/mpc-hc fork), not just memory, given how wrong
+    # the first guess turned out to be.
+    PLAY_PAUSE_TOGGLE_COMMAND = 889
+
     # See NuvioController.LAUNCH_SETTLE_SECONDS - same shared
     # WindowsWindowActivator, same process-scan detection gap, same
     # fix: trust the process we just spawned ourselves for a grace
@@ -614,6 +626,14 @@ class MpcHcController:
                 )
             ),
         }
+
+    def toggle_pause(self):
+
+        # One button either pauses or resumes, same shape as mpv/Kodi's
+        # real native toggle - MPC-HC's own ID_PLAY_PLAYPAUSE command
+        # already does this itself rather than needing to read the
+        # current state first and pick a direction.
+        return self._send_command(self.PLAY_PAUSE_TOGGLE_COMMAND)
 
     def close(self):
 

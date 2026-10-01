@@ -19,6 +19,7 @@ class Player:
         running=False,
         close_ok=True,
         stop_playback_ok=True,
+        pause_ok=True,
     ):
         self.name = name
         self.installed = installed
@@ -29,6 +30,8 @@ class Player:
         self.closes = 0
         self.stop_playback_ok = stop_playback_ok
         self.stop_playback_calls = 0
+        self.pause_ok = pause_ok
+        self.pause_toggles = 0
         self.audio_calls = []
         self.subtitle_calls = []
 
@@ -39,6 +42,10 @@ class Player:
     def set_subtitle_track(self, index):
         self.subtitle_calls.append(index)
         return True
+
+    def toggle_pause(self):
+        self.pause_toggles += 1
+        return self.pause_ok
 
     def status(self):
         return {
@@ -236,7 +243,7 @@ try:
     assert body["players"] == [
         {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv", "stop_id": "stremio", "soft_stop_id": "stremio"},
         {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None, "soft_stop_id": None},
-        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": None, "stop_id": "mpc-hc", "soft_stop_id": None},
+        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": "mpc-hc", "stop_id": "mpc-hc", "soft_stop_id": None},
         {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": None, "stop_id": None, "soft_stop_id": None},
         {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "soft_stop_id": None},
         {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": None, "stop_id": "emby", "soft_stop_id": None},
@@ -481,10 +488,19 @@ try:
     assert jellyfin_pause.status_code == 200
     assert jellyfin.pause_toggles == 1
 
+    mpc_hc_pause = client.post(
+        "/api/mobile/players/mpc-hc/pause", headers=AUTH
+    )
+    assert mpc_hc_pause.status_code == 200
+    assert mpc_hc.pause_toggles == 1
+
     print(
-        "✓ mpv, Kodi and Jellyfin all toggle pause through the same "
-        "player-scoped route, one button either pausing or resuming "
-        "depending on the player's own current state"
+        "✓ mpv, Kodi, Jellyfin and MPC-HC all toggle pause through the "
+        "same player-scoped route, one button either pausing or "
+        "resuming depending on the player's own current state - "
+        "MPC-HC's own ID_PLAY_PLAYPAUSE (889) confirmed live "
+        "2026-10-01, after a first guess (902) turned out to be a "
+        "different, momentary command"
     )
 
     jellyfin.pause_ok = False
@@ -501,7 +517,7 @@ try:
     )
 
     unsupported_pause = client.post(
-        "/api/mobile/players/mpc-hc/pause", headers=AUTH
+        "/api/mobile/players/mpc-be/pause", headers=AUTH
     )
     assert unsupported_pause.status_code == 404
     assert (
@@ -510,8 +526,8 @@ try:
 
     print(
         "✓ Pausing a player not on the allow-list is refused with a "
-        "clear error - MPC-HC/MPC-BE/Emby/VLC each need their own "
-        "pause command confirmed first, not assumed from this shape"
+        "clear error - MPC-BE/Emby/VLC each need their own pause "
+        "command confirmed first, not assumed from this shape"
     )
 
     # --- Soft stop: just the stream, not the app ---
@@ -693,20 +709,19 @@ try:
         )
 
         assert stremio_entry["track_switch_id"] == "mpc-hc"
-        # MPC-HC has no pause command confirmed yet (not in
-        # _PAUSE_CONTROLLERS), so choosing it for Stremio honestly
-        # reports no pause control - not a broken promise.
-        assert stremio_entry["pause_id"] is None
+        # MPC-HC's own real pause command (confirmed live 2026-10-01)
+        # is in _PAUSE_CONTROLLERS now, so choosing it for Stremio
+        # correctly reaches it too.
+        assert stremio_entry["pause_id"] == "mpc-hc"
         # Stop never follows this alias - Stremio always stops itself,
         # regardless of which player it hands playback off to.
         assert stremio_entry["stop_id"] == "stremio"
 
         print(
             "✓ Choosing MPC-HC as Stremio's external player in Setup "
-            "changes its track_switch_id to mpc-hc, leaves pause_id "
-            "null (no confirmed MPC-HC pause command yet), and leaves "
-            "stop_id as 'stremio' (stopping Stremio never means "
-            "stopping whatever it's playing through)"
+            "changes its track_switch_id and pause_id to mpc-hc too, "
+            "and leaves stop_id as 'stremio' (stopping Stremio never "
+            "means stopping whatever it's playing through)"
         )
 
         routes.local_configuration = FakeLocalConfiguration(
