@@ -30,15 +30,14 @@ HELPER_EXECUTABLE_NAME = "mpv_elevation_helper.exe"
 
 # Any process that talks to the bridge - including a compromised
 # Medium-integrity one - can only ever ask for one of these fixed
-# operations, never a caller-supplied command. "close", "toggle_pause",
-# "stop_playback" and the two set_*_track ops are the non-read-only
-# entries: the worst any of them lets a caller do is quit mpv, toggle
-# its pause state, unload its current file, or switch its current
-# track, always the same single hardcoded IPC command shape every time
-# - every one of them except the track ops takes no parameter at all,
-# and the two track ops only ever accept a plain integer index,
-# validated (via int()) on both sides before it ever reaches mpv.
-# There is no op that lets a caller choose the mpv
+# operations, never a caller-supplied command. "close", "toggle_pause"
+# and the two set_*_track ops are the non-read-only entries: the worst
+# any of them lets a caller do is quit mpv, toggle its pause state, or
+# switch its current track, always the same single hardcoded IPC
+# command shape every time - every one of them except the track ops
+# takes no parameter at all, and the two track ops only ever accept a
+# plain integer index, validated (via int()) on both sides before it
+# ever reaches mpv. There is no op that lets a caller choose the mpv
 # property being set or the command being run - only StreamGaffer's own
 # code decides that, the same as every op here. Neither the pipe being
 # asked about nor which property a track op targets ever comes from
@@ -52,7 +51,6 @@ WHITELISTED_OPS = frozenset(
         "now_playing",
         "close",
         "toggle_pause",
-        "stop_playback",
         "set_audio_track",
         "set_subtitle_track",
     }
@@ -428,9 +426,6 @@ def _handle_request(raw, controller_factory):
 
         if op == "toggle_pause":
             return _json_line({"data": controller.toggle_pause()})
-
-        if op == "stop_playback":
-            return _json_line({"data": controller.stop_playback()})
 
         if op == "set_audio_track":
             return _json_line(

@@ -56,13 +56,15 @@ class MpcHcController:
     # the first guess turned out to be.
     PLAY_PAUSE_TOGGLE_COMMAND = 889
 
-    # ID_PLAY_STOP - confirmed live (2026-10-01) with Richard's explicit
-    # go and watching the screen ("stopped"), and via /variables.html:
-    # stops playback and resets position to 0, while the file stays
-    # loaded and MPC-HC itself stays open - a real soft stop, distinct
-    # from close() above, which hard-kills the whole app. Same source
-    # (clsid2/mpc-hc's resource.h) as PLAY_PAUSE_TOGGLE_COMMAND above.
-    PLAY_STOP_COMMAND = 890
+    # ID_PLAY_STOP (890) was tried as a soft stop and confirmed live
+    # (2026-10-01) to genuinely stop playback - but Richard separately
+    # found MPC-HC resets a file's saved resume position to 0 when
+    # stopped this way, rather than preserving it the way a graceful
+    # exit does. Deliberately not kept as a command constant here:
+    # close() below (WM_CLOSE, the same message the titlebar X button
+    # sends) is the only stop-family action that's actually safe to
+    # offer, so there is no separate "stop without closing" for MPC-HC
+    # any more.
 
     # See NuvioController.LAUNCH_SETTLE_SECONDS - same shared
     # WindowsWindowActivator, same process-scan detection gap, same
@@ -80,7 +82,6 @@ class MpcHcController:
         process_launcher=None,
         executable=None,
         window_activator=None,
-        process_terminator=None,
     ):
 
         self.configuration = configuration or local_configuration
@@ -94,9 +95,6 @@ class MpcHcController:
         self.process_launcher = process_launcher or subprocess.Popen
         self.window_activator = (
             window_activator or WindowsWindowActivator()
-        )
-        self.process_terminator = (
-            process_terminator or self._default_terminate
         )
         self.executable = (
             Path(executable)
@@ -123,15 +121,6 @@ class MpcHcController:
             return None
 
         return self._recent_launch_process
-
-    @staticmethod
-    def _default_terminate(process_id):
-
-        try:
-            psutil.Process(process_id).terminate()
-            return True
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
-            return False
 
     @classmethod
     def validate_port(cls, value):
@@ -643,29 +632,16 @@ class MpcHcController:
         # current state first and pick a direction.
         return self._send_command(self.PLAY_PAUSE_TOGGLE_COMMAND)
 
-    def stop_playback(self):
-
-        # Just the stream, not the app - see close() below for the
-        # hard-kill version. Same {"ok", "message"} shape as close(),
-        # not toggle_pause()'s plain bool, since this is a stop-family
-        # action like close() rather than a toggle.
-        stopped = self._send_command(self.PLAY_STOP_COMMAND)
-
-        return {
-            "ok": stopped,
-            "message": (
-                "Playback was stopped. MPC-HC is still open."
-                if stopped
-                else "StreamGaffer could not stop playback."
-            ),
-        }
-
     def close(self):
 
-        # Confirmed live (2026-09-28): unlike Stremio's streamed
-        # content, MPC-HC saves its resume position as it goes rather
-        # than only on a graceful exit, so a hard kill here does not
-        # cost the "remember file position" feature anything.
+        # Corrected 2026-10-01 - the previous comment here ("a hard
+        # kill costs nothing") was wrong. Richard found MPC-HC only
+        # writes a file's final resume position to its history on a
+        # graceful exit - a hard kill (what this used to do) skips
+        # that, same as ID_PLAY_STOP (tried as a soft stop, see the
+        # comment above PLAY_PAUSE_TOGGLE_COMMAND) resetting
+        # it outright. Sends the same WM_CLOSE message MPC-HC's own
+        # titlebar X button sends instead, which does save it.
         process_ids = self._running_process_ids()
 
         if not process_ids:
@@ -674,13 +650,13 @@ class MpcHcController:
                 "message": "MPC-HC is not running.",
             }
 
-        terminated = sum(
-            1
-            for process_id in process_ids
-            if self.process_terminator(process_id)
+        closed = self.window_activator.close(
+            process_ids=process_ids,
+            title_hint="MPC-HC",
+            timeout=10.0,
         )
 
-        if terminated == 0:
+        if not closed:
             return {
                 "ok": False,
                 "message": "StreamGaffer could not close MPC-HC.",
