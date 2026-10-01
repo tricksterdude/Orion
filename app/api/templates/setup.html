@@ -2454,6 +2454,22 @@
                                 >
                                 Enable automatic monitoring fallback
                             </label>
+                            <p class="hint">
+                                Leave this off unless you specifically want
+                                StreamGaffer to watch only one playback
+                                connection at a time. Off (the normal
+                                choice), every enabled player/server below
+                                is monitored at once - detection, display
+                                switching and everything else works for
+                                whichever one you actually use. On,
+                                StreamGaffer watches only "Preferred"
+                                below, switching to "Backup" only if
+                                Preferred stops responding - any other
+                                connection, even one that's actively
+                                playing something, is not monitored at all
+                                while Preferred stays healthy, with no
+                                separate warning that this is happening.
+                            </p>
                         </div>
                         <div>
                             <label for="preferred-provider">
