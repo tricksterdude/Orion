@@ -129,6 +129,7 @@ class OrionRuntime:
 
         self.display_checkpoint_ready = False
         self.player_managed_display = False
+        self.restore_after_player_handover = False
         self.stop_requested = stop_requested or (lambda: False)
 
         # Watches the actual desktop mode (any connected display, not the
@@ -625,9 +626,21 @@ class OrionRuntime:
 
         return released
 
+    def _keep_desktop_checkpoint_for_player(self):
+
+        # A handover from a StreamGaffer-managed title to a player-managed
+        # one happens after StreamGaffer has already switched the display,
+        # so its checkpoint holds the only copy of the real desktop mode.
+        # The player takes over switching, but the checkpoint must survive
+        # so the stop can still put the desktop back, rather than leaving
+        # whatever mode the player found.
+        self.player_managed_display = True
+        self.restore_after_player_handover = True
+
     def start_playback_session(self):
 
         self.player_managed_display = False
+        self.restore_after_player_handover = False
         self.engine.playback_started()
 
         print("✓ Playback started")
@@ -1267,7 +1280,20 @@ class OrionRuntime:
         )
 
         if player_managed_display:
-            self._release_display_to_player()
+            if self.display_checkpoint_ready:
+                self._keep_desktop_checkpoint_for_player()
+                print(
+                    f"✓ {request.source or 'The player'} now owns display "
+                    "switching; the desktop checkpoint is kept so stopping "
+                    "still restores it"
+                )
+            else:
+                self._release_display_to_player()
+        elif getattr(self, "restore_after_player_handover", False):
+            # Back to a title StreamGaffer manages: it takes the display
+            # over again, with the same checkpoint still in place.
+            self.player_managed_display = False
+            self.restore_after_player_handover = False
 
         if (
             request.fps is not None
@@ -1432,10 +1458,17 @@ class OrionRuntime:
         )
 
         checkpoint_was_pending = (
-            not getattr(
-                self,
-                "player_managed_display",
-                False,
+            (
+                not getattr(
+                    self,
+                    "player_managed_display",
+                    False,
+                )
+                or getattr(
+                    self,
+                    "restore_after_player_handover",
+                    False,
+                )
             )
             and (
                 self.display_checkpoint_ready
@@ -1484,6 +1517,7 @@ class OrionRuntime:
 
         self.display_checkpoint_ready = False
         self.player_managed_display = False
+        self.restore_after_player_handover = False
 
         if display_intentionally_retained:
             self._record_history("attach_display_retained")
