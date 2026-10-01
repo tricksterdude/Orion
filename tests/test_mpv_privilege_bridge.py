@@ -1036,10 +1036,17 @@ with TemporaryDirectory() as packaged_test_root:
     os.environ["ProgramFiles"] = str(program_files)
 
     try:
+        # _helper_command() resolves the per-user path (Path.resolve())
+        # before using it, so the expected value here must go through the
+        # same resolution - comparing against the raw, unresolved path
+        # happened to match on one machine's temp-directory layout but
+        # not another's (caught by CI, not local testing).
+        resolved_per_user_exe = per_user_exe.resolve()
+
         command, _arguments = _helper_command(
             argv0=str(per_user_exe), packaged=True
         )
-        assert command == str(per_user_exe)
+        assert command == str(resolved_per_user_exe)
 
         print(
             "✓ With no protected copy installed yet, _helper_command() "
