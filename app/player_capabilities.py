@@ -31,6 +31,8 @@ class PlayerCapabilityRegistry:
         nuvio,
         mpc_hc=None,
         mpc_be=None,
+        jellyfin_media_player=None,
+        emby_theater=None,
         launchers=None,
     ):
 
@@ -124,6 +126,51 @@ class PlayerCapabilityRegistry:
                     launch_endpoint="home.mpc_be_launch_route",
                     status=status_for(mpc_be, "MPC-BE"),
                     launch=launch_for("mpc-be", mpc_be),
+                )
+            )
+
+        # Jellyfin Media Player and Emby Theater are just the installed
+        # GUI client - not a profile_name here, since playback detection
+        # for both already goes through their server's own Sessions API
+        # (JellyfinController/EmbyController), never through this
+        # client. "provider" stays None for the same reason: this isn't
+        # a playback source choice, it's only a convenience launch
+        # button.
+        if jellyfin_media_player is not None:
+            players.append(
+                PlayerCapability(
+                    identifier="jellyfin-media-player",
+                    name="Jellyfin Media Player",
+                    profile_name="Jellyfin Media Player",
+                    provider=None,
+                    launch_endpoint=(
+                        "home.jellyfin_media_player_launch_route"
+                    ),
+                    status=status_for(
+                        jellyfin_media_player,
+                        "Jellyfin Media Player",
+                    ),
+                    launch=launch_for(
+                        "jellyfin-media-player",
+                        jellyfin_media_player,
+                    ),
+                )
+            )
+
+        if emby_theater is not None:
+            players.append(
+                PlayerCapability(
+                    identifier="emby-theater",
+                    name="Emby Theater",
+                    profile_name="Emby Theater",
+                    provider=None,
+                    launch_endpoint=(
+                        "home.emby_theater_launch_route"
+                    ),
+                    status=status_for(emby_theater, "Emby Theater"),
+                    launch=launch_for(
+                        "emby-theater", emby_theater
+                    ),
                 )
             )
 

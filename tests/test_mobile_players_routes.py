@@ -150,6 +150,8 @@ original_mpv = routes.mpv_controller
 original_kodi = routes.kodi_controller
 original_jellyfin = routes.jellyfin_controller
 original_emby = routes.emby_controller
+original_jellyfin_media_player = routes.jellyfin_media_player
+original_emby_theater = routes.emby_theater
 original_receiver = routes.receiver_coordinator
 original_snapshot = routes.setup_profile_manager.snapshot
 original_store = routes.secure_settings_store
@@ -163,6 +165,9 @@ kodi = TrackPlayer("Kodi")
 jellyfin = TrackPlayer("Jellyfin")
 emby = TrackPlayer("Emby", audio_ok=False)
 
+jellyfin_media_player = Player("Jellyfin Media Player")
+emby_theater = Player("Emby Theater")
+
 routes.stremio_controller = stremio
 routes.nuvio_controller = nuvio
 routes.mpc_hc_controller = mpc_hc
@@ -171,6 +176,12 @@ routes.mpv_controller = mpv
 routes.kodi_controller = kodi
 routes.jellyfin_controller = jellyfin
 routes.emby_controller = emby
+# Faked for the same reason as the launchable players above - without
+# this, the real DesktopClientLauncher would check the real filesystem
+# of whatever machine happens to run this test, making the catalog
+# assertion below non-deterministic.
+routes.jellyfin_media_player = jellyfin_media_player
+routes.emby_theater = emby_theater
 routes.receiver_coordinator = type(
     "R", (), {"begin": lambda self: {"status": "observe"}}
 )()
@@ -206,6 +217,8 @@ try:
         {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None},
         {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc"},
         {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be"},
+        {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": None},
+        {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": None},
     ]
 
     print(
@@ -514,6 +527,8 @@ finally:
     routes.kodi_controller = original_kodi
     routes.jellyfin_controller = original_jellyfin
     routes.emby_controller = original_emby
+    routes.jellyfin_media_player = original_jellyfin_media_player
+    routes.emby_theater = original_emby_theater
     routes.receiver_coordinator = original_receiver
     routes.setup_profile_manager.snapshot = original_snapshot
     routes.secure_settings_store = original_store
