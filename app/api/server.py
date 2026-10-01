@@ -10,7 +10,11 @@ from app.api.routes import (
     secure_settings_store,
 )
 from app.local_configuration import local_configuration
-from app.mobile_tls import MOBILE_TLS_PORT, MobileTlsCertificate
+from app.mobile_tls import (
+    MOBILE_TLS_PORT,
+    MobileTlsCertificate,
+    set_mobile_tls_listener_active,
+)
 
 # Some Windows/Python installs have no ".woff2" entry in their mimetypes
 # database, so Flask's static file handler would otherwise send the bundled
@@ -206,6 +210,10 @@ class OrionAPIServer:
             daemon=True,
         )
         thread.start()
+        # Certificate and key resolved and the listener thread is up -
+        # from here on, _require_mobile_api_token() stops accepting the
+        # plain port for mobile requests.
+        set_mobile_tls_listener_active(True)
 
     def start(self):
 

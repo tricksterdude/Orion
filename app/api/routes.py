@@ -88,7 +88,11 @@ from app.playback.analysis_status import (
 )
 from app.player_capabilities import PlayerCapabilityRegistry
 from app.providers.failover import provider_failover_status
-from app.mobile_tls import MOBILE_TLS_PORT, MobileTlsCertificate
+from app.mobile_tls import (
+    MOBILE_TLS_PORT,
+    MobileTlsCertificate,
+    mobile_tls_listener_active,
+)
 from app.recovery_status import display_recovery_status
 from app.receivers.base import (
     ReceiverConfigurationError,
@@ -3775,6 +3779,17 @@ def _require_mobile_api_token():
     )
 
     if not enabled or not stored_token:
+        abort(403)
+
+    # Once the TLS listener has genuinely started, the plain port no
+    # longer accepts mobile requests - the bearer token must not be
+    # usable in the clear just because a client (an old app build, a
+    # manually-typed address, anyone on the LAN with the token) chose
+    # not to use the encrypted door. While the listener hasn't started
+    # (certificate problem, or still starting up), this stays silent so
+    # mobile access keeps working rather than breaking outright - the
+    # same fail-open principle _start_mobile_tls_listener itself uses.
+    if mobile_tls_listener_active() and not request.is_secure:
         abort(403)
 
     authorization = request.headers.get("Authorization", "")

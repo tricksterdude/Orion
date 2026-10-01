@@ -25,6 +25,29 @@ class MobileTlsError(RuntimeError):
 MOBILE_TLS_PORT = 8766
 
 
+# Whether the TLS listener genuinely finished starting in this process
+# - not just whether settings say it should have. A certificate problem
+# must never take mobile access down entirely (see
+# OrionAPIServer._start_mobile_tls_listener's own fail-open comment),
+# so _require_mobile_api_token() only demands TLS once this is actually
+# true; while it's false, the plain port keeps answering mobile
+# requests exactly as it always has. Module-level rather than threaded
+# through routes.py, the same shape secure_settings_store already uses
+# for shared process state.
+_tls_listener_active = False
+
+
+def set_mobile_tls_listener_active(active):
+
+    global _tls_listener_active
+    _tls_listener_active = bool(active)
+
+
+def mobile_tls_listener_active():
+
+    return _tls_listener_active
+
+
 class MobileTlsCertificate:
 
     # A pairing-only identity, not a publicly trusted one - the mobile
