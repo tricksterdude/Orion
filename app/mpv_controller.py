@@ -200,6 +200,24 @@ class MpvController:
 
         return True
 
+    def toggle_pause(self):
+
+        if not self.is_configured():
+            return False
+
+        try:
+            with self.opener(self.pipe_name()) as client:
+                # mpv's own real toggle command - flips whichever state
+                # it's actually in, same shape as Kodi's "toggle" play
+                # parameter.
+                client.request(["cycle", "pause"])
+        except MpvAccessDeniedError:
+            return self._bridge().request("toggle_pause") is True
+        except Exception:
+            return False
+
+        return True
+
     def set_audio_track(self, index):
 
         return self._set_track("aid", "set_audio_track", index)

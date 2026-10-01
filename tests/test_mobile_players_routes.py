@@ -77,6 +77,7 @@ class TrackPlayer:
         subtitle_ok=True,
         track_list=None,
         close_ok=True,
+        pause_ok=True,
     ):
         self.name = name
         self.audio_ok = audio_ok
@@ -86,6 +87,8 @@ class TrackPlayer:
         self.track_list = track_list
         self.close_ok = close_ok
         self.closes = 0
+        self.pause_ok = pause_ok
+        self.pause_toggles = 0
 
     def set_audio_track(self, index):
         self.audio_calls.append(index)
@@ -108,6 +111,10 @@ class TrackPlayer:
                 else f"StreamGaffer could not stop {self.name}."
             ),
         }
+
+    def toggle_pause(self):
+        self.pause_toggles += 1
+        return self.pause_ok
 
 
 class FakeSecureSettingsStore:
@@ -213,12 +220,12 @@ try:
     assert response.status_code == 200
     body = response.get_json()
     assert body["players"] == [
-        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv"},
-        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None},
-        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc"},
-        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be"},
-        {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": None},
-        {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": None},
+        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv"},
+        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None},
+        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": None},
+        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": None},
+        {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None},
+        {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None},
     ]
 
     print(
@@ -419,6 +426,66 @@ try:
     print(
         "✓ mpv, Kodi and Jellyfin all switch tracks through the same "
         "player-scoped route, dispatched to each one's own controller"
+    )
+
+    # --- Pause: a single toggle button, not separate pause/resume ---
+
+    no_token_pause = client.post("/api/mobile/players/mpv/pause")
+    assert no_token_pause.status_code == 403
+    assert mpv.pause_toggles == 0
+
+    print("✓ Missing bearer token is refused for pause too")
+
+    pause_response = client.post(
+        "/api/mobile/players/mpv/pause", headers=AUTH
+    )
+    assert pause_response.status_code == 200
+    assert pause_response.get_json()["ok"] is True
+    assert mpv.pause_toggles == 1
+
+    kodi_pause = client.post(
+        "/api/mobile/players/kodi/pause", headers=AUTH
+    )
+    assert kodi_pause.status_code == 200
+    assert kodi.pause_toggles == 1
+
+    jellyfin_pause = client.post(
+        "/api/mobile/players/jellyfin/pause", headers=AUTH
+    )
+    assert jellyfin_pause.status_code == 200
+    assert jellyfin.pause_toggles == 1
+
+    print(
+        "✓ mpv, Kodi and Jellyfin all toggle pause through the same "
+        "player-scoped route, one button either pausing or resuming "
+        "depending on the player's own current state"
+    )
+
+    jellyfin.pause_ok = False
+
+    failed_pause = client.post(
+        "/api/mobile/players/jellyfin/pause", headers=AUTH
+    )
+    assert failed_pause.status_code == 409
+    assert failed_pause.get_json()["ok"] is False
+
+    print(
+        "✓ A pause failure reports 409 with ok=false, not a "
+        "false-positive 200"
+    )
+
+    unsupported_pause = client.post(
+        "/api/mobile/players/mpc-hc/pause", headers=AUTH
+    )
+    assert unsupported_pause.status_code == 404
+    assert (
+        "isn't supported" in unsupported_pause.get_json()["error"]
+    )
+
+    print(
+        "✓ Pausing a player not on the allow-list is refused with a "
+        "clear error - MPC-HC/MPC-BE/Emby/VLC each need their own "
+        "pause command confirmed first, not assumed from this shape"
     )
 
     response = client.post(

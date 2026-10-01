@@ -647,6 +647,90 @@ print(
     "clear error, not a crash or a silent no-op"
 )
 
+playing_pause_session = FakeSession(
+    response=FakeResponse(
+        200,
+        [
+            {
+                "Id": "session-pause-1",
+                "DeviceName": "Chrome",
+                "RemoteEndPoint": "127.0.0.1",
+                "PlayState": {"IsPaused": False},
+                "NowPlayingItem": {
+                    "Name": "A Movie",
+                    "MediaStreams": MEDIA_STREAMS,
+                },
+            },
+        ],
+    ),
+    post_response=FakeResponse(204),
+)
+playing_pause_controller = JellyfinController(
+    configuration=FakeConfiguration(host="192.168.1.50:8096"),
+    secure_settings=FakeSecureSettings(key=KEY),
+    session=playing_pause_session,
+    hostname=lambda: "HTPC",
+)
+assert playing_pause_controller.toggle_pause() is True
+assert playing_pause_session.post_calls[-1]["url"] == (
+    "http://192.168.1.50:8096/Sessions/session-pause-1/Playing/Pause"
+)
+
+print(
+    "✓ toggle_pause() while playing reads the session's own reported "
+    "PlayState.IsPaused and sends Playing/Pause, Jellyfin's own real "
+    "session command - not a hard kill"
+)
+
+paused_session = FakeSession(
+    response=FakeResponse(
+        200,
+        [
+            {
+                "Id": "session-pause-2",
+                "DeviceName": "Chrome",
+                "RemoteEndPoint": "127.0.0.1",
+                "PlayState": {"IsPaused": True},
+                "NowPlayingItem": {
+                    "Name": "A Movie",
+                    "MediaStreams": MEDIA_STREAMS,
+                },
+            },
+        ],
+    ),
+    post_response=FakeResponse(204),
+)
+paused_controller = JellyfinController(
+    configuration=FakeConfiguration(host="192.168.1.50:8096"),
+    secure_settings=FakeSecureSettings(key=KEY),
+    session=paused_session,
+    hostname=lambda: "HTPC",
+)
+assert paused_controller.toggle_pause() is True
+assert paused_session.post_calls[-1]["url"] == (
+    "http://192.168.1.50:8096/Sessions/session-pause-2/Playing/Unpause"
+)
+
+print(
+    "✓ toggle_pause() while already paused reads the same state and "
+    "sends Playing/Unpause instead - one button, the right direction "
+    "either way, unlike Kodi/mpv which have a real native toggle of "
+    "their own"
+)
+
+no_session_pause_controller = JellyfinController(
+    configuration=FakeConfiguration(host="192.168.1.50:8096"),
+    secure_settings=FakeSecureSettings(key=KEY),
+    session=FakeSession(response=FakeResponse(200, [])),
+    hostname=lambda: "HTPC",
+)
+assert no_session_pause_controller.toggle_pause() is False
+
+print(
+    "✓ toggle_pause() with no identifiable local session is refused, "
+    "never attempted against someone else's session"
+)
+
 no_session_track_controller = JellyfinController(
     configuration=FakeConfiguration(host="192.168.1.50:8096"),
     secure_settings=FakeSecureSettings(key=KEY),

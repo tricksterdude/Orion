@@ -267,6 +267,44 @@ elevated_close = MpvController(
 assert elevated_close.close() is True
 assert close_bridge.requested == ["close"]
 
+pause_client = QuitTrackingClient()
+pausable = MpvController(
+    configuration=MemoryConfiguration(r"\\.\pipe\mpv"),
+    opener=lambda _name: pause_client,
+)
+assert pausable.toggle_pause() is True
+assert pause_client.sent == [["cycle", "pause"]]
+
+print(
+    "✓ toggle_pause() sends mpv's own real cycle-pause command, which "
+    "flips whichever state it's actually in - no need to ask what "
+    "that state is first"
+)
+
+not_configured_pause = MpvController(
+    configuration=MemoryConfiguration("")
+)
+assert not_configured_pause.toggle_pause() is False
+
+print(
+    "✓ toggle_pause() on an unconfigured mpv pipe is refused plainly, "
+    "not a crash"
+)
+
+pause_bridge = FakeBridge({"toggle_pause": True})
+elevated_pause = MpvController(
+    configuration=MemoryConfiguration(r"\\.\pipe\mpv"),
+    opener=denied_opener,
+    elevated_bridge=pause_bridge,
+)
+assert elevated_pause.toggle_pause() is True
+assert pause_bridge.requested == ["toggle_pause"]
+
+print(
+    "✓ toggle_pause() also falls back to the elevated detection "
+    "helper on a Mandatory Integrity Control mismatch, same as close()"
+)
+
 print(
     "✓ close() falls back to the elevated helper on the same "
     "Mandatory Integrity Control mismatch is_reachable()/now_playing() "

@@ -539,6 +539,45 @@ print(
     "the wrong track"
 )
 
+pause_session = SequencedSession(
+    [
+        FakeResponse(
+            200,
+            rpc_result([{"playerid": 1, "type": "video"}]),
+        ),
+        FakeResponse(200, rpc_result("OK")),
+    ]
+)
+pause_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=pause_session,
+)
+assert pause_controller.toggle_pause() is True
+assert pause_session.calls[1]["json"]["method"] == "Player.PlayPause"
+assert pause_session.calls[1]["json"]["params"] == {
+    "playerid": 1,
+    "play": "toggle",
+}
+
+print(
+    "✓ toggle_pause() finds the active video player then sends Kodi's "
+    "own real Player.PlayPause with play=toggle, flipping whichever "
+    "state it's actually in"
+)
+
+no_player_pause_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=SequencedSession(
+        [FakeResponse(200, rpc_result([]))]
+    ),
+)
+assert no_player_pause_controller.toggle_pause() is False
+
+print(
+    "✓ toggle_pause() with no active video player is refused plainly, "
+    "not a crash"
+)
+
 subtitle_track_session = SequencedSession(
     [
         FakeResponse(
