@@ -60,18 +60,32 @@ technique already used elsewhere in StreamGaffer, not general HTML parsing.
 
 Enabled via **View → Options → Webinterface → "Listen on Port"** (default
 **13579** - the same default MPC-HC uses). There is no password/authentication
-in the web server code at all, the same as MPC-HC, and it is always
-localhost-only by design; StreamGaffer connects only through
-`http://127.0.0.1:<port>/variables.html` on this PC.
+in the web server code at all, the same as MPC-HC - StreamGaffer itself
+connects only through `http://127.0.0.1:<port>/` on this PC.
+
+**Correction, 2026-10-01: MPC-BE's web interface is NOT localhost-only by
+design** - a previous version of this document claimed it was, which was
+wrong. Read directly from MPC-BE's own real source
+(`AppSettings.cpp`/`WebServer.cpp` in `Aleksoid1978/MPC-BE`):
+`fWebServerLocalhostOnly` defaults to **false**, and is the separate
+**"Allow access from localhost only"** checkbox on the same Webinterface
+page - `WebServer.cpp`'s `OnAccept` only rejects a non-127.0.0.1 connection
+when that box is actually checked. Left off (the default), the web
+interface - now including the command endpoint `toggle_pause()`/`close()`
+use below, not just the read-only `variables.html` status page - is
+reachable from anywhere that can reach this PC's network, with no
+password. This matters more now than when this interface was read-only.
 
 In MPC-BE:
 
 1. Open **View → Options → Webinterface**.
 2. Turn on **Listen on Port**.
-3. If MPC-HC also runs on this PC, give MPC-BE a **different port** -
+3. Turn on **"Allow access from localhost only"** too - a separate
+   checkbox, not implied by the first one.
+4. If MPC-HC also runs on this PC, give MPC-BE a **different port** -
    both default to 13579, the same clash Jellyfin/Emby sharing port 8096
    already warns about.
-4. Enter the same port in StreamGaffer Setup.
+5. Enter the same port in StreamGaffer Setup.
 
 ## What StreamGaffer reads
 
@@ -598,16 +612,19 @@ doesn't fit it; a plain `_send()` helper was factored out of `_request()`
 (same `SendMessageTimeoutW`/`WM_COPYDATA` construction, no
 `threading.Event` wait) and `toggle_fullscreen()` built on top of it.
 
-There is no `CMD_OPENFILE` anywhere in this WM_COPYDATA protocol - the
-slave-mode channel never receives a file path at all; MPC-BE's actual file
-loading happens some other way, outside this channel entirely (this
-channel is a supplementary audio-track/state getter layered on top of the
-primary `variables.html`-based detection, per the design note at the top of
-this document). That means there is no "file just loaded" event inside this
-codebase to hook a toggle to. `toggle_fullscreen()` is instead called once,
-right after `connect()`'s handshake succeeds, and the useless `/fullscreen`
-CLI switch was removed from the slave-mode launch line since it was
-confirmed to do nothing there.
+**Correction, 2026-10-01**: this previously said there was no `CMD_OPENFILE`
+in this protocol at all - that was true when written (28 September), but
+MPC-BE's own upstream source has since gained one (`CMD_OPENFILE =
+0xA0000000`, confirmed directly in the current `mpcapi.h`). Not used
+anywhere in this codebase - nothing here currently launches MPC-BE with a
+file already queued over this channel, and adopting it is a separate,
+unevaluated piece of future work, not something this correction implies is
+now wired up. The practical point below stands regardless: this codebase's
+own `MpcBeSlaveSession.connect()` never sends a file path, so there is
+still no "file just loaded" event inside this code to hook a toggle to.
+`toggle_fullscreen()` is instead called once, right after `connect()`'s
+handshake succeeds, and the useless `/fullscreen` CLI switch was removed
+from the slave-mode launch line since it was confirmed to do nothing there.
 
 **Not yet live-verified** - this is protocol-logic-tested only (a fake
 `user32.SendMessageTimeoutW` confirms the right command ID goes out over
