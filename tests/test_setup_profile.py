@@ -73,6 +73,7 @@ PROFILE = {
             "kodi_host": "",
             "kodi_username": "",
             "mpv_ipc": "",
+            "stremio_external_player": "mpc-hc",
             "vlc_host": "",
             "mpc_hc_port": 13579,
             "mpc_hc_display_refresh_managed": False,
@@ -450,6 +451,48 @@ with TemporaryDirectory() as directory:
     assert kept_potplayer["potplayer_audio_passthrough"] is True
     assert "PotPlayer" in SetupProfileManager.SUPPORTED_PROVIDERS
     print("✓ PotPlayer ownership choices migrate off and save explicitly")
+
+    # Found live 2026-10-01: this field (added in #259) was accepted by
+    # routes.py/setup.html but never added to the canonical playback
+    # dict below, so every save silently dropped it - Richard's choice
+    # kept reverting to mpv no matter how many times he saved. The
+    # PROFILE fixture's own round-trip assertion above already covers
+    # the base case; these two cover the field directly.
+    configured_stremio_player = json.loads(json.dumps(PROFILE))
+    configured_stremio_player["media"]["playback"][
+        "stremio_external_player"
+    ] = "mpc-be"
+    kept_stremio_player = manager.validate(configured_stremio_player)[
+        "media"
+    ]["playback"]
+    assert kept_stremio_player["stremio_external_player"] == "mpc-be"
+
+    missing_stremio_player = json.loads(json.dumps(PROFILE))
+    missing_stremio_player["media"]["playback"].pop(
+        "stremio_external_player"
+    )
+    defaulted_stremio_player = manager.validate(missing_stremio_player)[
+        "media"
+    ]["playback"]
+    assert defaulted_stremio_player["stremio_external_player"] == "mpv"
+
+    invalid_stremio_player = json.loads(json.dumps(PROFILE))
+    invalid_stremio_player["media"]["playback"][
+        "stremio_external_player"
+    ] = "not-a-real-choice"
+    invalid_defaulted_stremio_player = manager.validate(
+        invalid_stremio_player
+    )["media"]["playback"]
+    assert (
+        invalid_defaulted_stremio_player["stremio_external_player"]
+        == "mpv"
+    )
+
+    print(
+        "✓ Stremio's external player choice actually survives a save - "
+        "a real, saved choice round-trips, and a missing or invalid "
+        "value falls back to mpv rather than breaking the save"
+    )
 
     enabled_failover = json.loads(json.dumps(PROFILE))
     enabled_failover["providers"] = [

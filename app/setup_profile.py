@@ -45,6 +45,10 @@ from app.local_configuration import (
 from app.audio.spatial_control import SoundVolumeTools
 from app.receivers.base import ReceiverConfigurationError
 from app.playback.grace import STOP_GRACE_FIELDS
+from app.stremio_external_player import (
+    STREMIO_EXTERNAL_PLAYER_CHOICES,
+    STREMIO_EXTERNAL_PLAYER_DEFAULT,
+)
 from app.receivers.manager import ReceiverManager
 from app.televisions.base import TelevisionConfigurationError
 from app.televisions.manager import TelevisionManager
@@ -497,6 +501,21 @@ class SetupProfileManager:
                 section="Player connection settings",
             )
 
+        # Found live 2026-10-01: this field existed in routes.py/
+        # setup.html (#259) but was never added here, so every save
+        # silently dropped it - the canonical playback dict below is
+        # the real source of truth for what a save actually keeps, not
+        # whatever routes.py happened to pass in. No dedicated
+        # validator needed (a plain fixed choice, not a port/pipe
+        # name) - an unrecognised value just falls back to the default
+        # rather than failing the whole save.
+        stremio_external_player = str(
+            playback.get("stremio_external_player") or ""
+        ).strip()
+
+        if stremio_external_player not in STREMIO_EXTERNAL_PLAYER_CHOICES:
+            stremio_external_player = STREMIO_EXTERNAL_PLAYER_DEFAULT
+
         try:
             vlc_host = VlcController.validate_host(
                 playback.get("vlc_host"),
@@ -837,6 +856,7 @@ class SetupProfileManager:
                 "kodi_host": kodi_host,
                 "kodi_username": kodi_username,
                 "mpv_ipc": mpv_ipc,
+                "stremio_external_player": stremio_external_player,
                 "vlc_host": vlc_host,
                 "mpc_hc_port": mpc_hc_port,
                 "mpc_hc_display_refresh_managed": (
