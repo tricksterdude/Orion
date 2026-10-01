@@ -1906,7 +1906,7 @@ def setup_stremio_player_windows_association_route():
             "home.setup_route",
             setup_status=status,
             setup_message=message,
-            setup_section="mpv",
+            setup_section="Player connection settings",
         )
     )
 
