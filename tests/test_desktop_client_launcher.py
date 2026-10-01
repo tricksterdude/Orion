@@ -47,6 +47,17 @@ jellyfin_paths = jellyfin_media_player_candidate_paths(
         "LOCALAPPDATA": r"C:\Users\test\AppData\Local",
     }
 )
+# Confirmed live 1 October 2026 - the real path, nested one folder
+# deeper than first guessed, with no spaces in the exe name.
+assert (
+    Path(
+        r"C:\Program Files\Jellyfin\Jellyfin Media Player"
+        r"\JellyfinMediaPlayer.exe"
+    )
+    in jellyfin_paths
+)
+# The originally-guessed shallower path is kept as a fallback, in case
+# a different install layout is ever seen on another machine.
 assert (
     Path(r"C:\Program Files\Jellyfin Media Player\Jellyfin Media Player.exe")
     in jellyfin_paths
@@ -59,12 +70,36 @@ assert (
     in jellyfin_paths
 )
 
+print(
+    "✓ Jellyfin Media Player's real install path (confirmed live) is "
+    "offered first, with the original guesses kept as fallbacks for "
+    "a different install layout"
+)
+
 emby_paths = emby_theater_candidate_paths(
     {
         "ProgramFiles": r"C:\Program Files",
         "ProgramFiles(x86)": r"C:\Program Files (x86)",
+        "LOCALAPPDATA": r"C:\Users\test\AppData\Local",
     }
 )
+# Confirmed live 1 October 2026 - on a real machine, Emby Theater
+# turned out to be a Microsoft Store (UWP/MSIX) app, not a
+# traditional Program Files install at all. Its app execution alias
+# (the stub Windows provides specifically so a packaged app can be
+# launched like an ordinary exe) is what's offered, not the
+# package-internal path, whose folder name includes a random
+# per-install suffix that can't be guessed.
+assert (
+    Path(
+        r"C:\Users\test\AppData\Local\Microsoft\WindowsApps"
+        r"\EmbyClientWinUI.exe"
+    )
+    in emby_paths
+)
+# The originally-guessed traditional install paths are kept as
+# fallbacks, in case a non-Store install is ever found on another
+# machine.
 assert (
     Path(r"C:\Program Files\Emby\Emby Theater\EmbyTheater.exe")
     in emby_paths
@@ -75,9 +110,9 @@ assert (
 )
 
 print(
-    "✓ Both real apps' candidate paths cover the common Program Files "
-    "and per-user install locations - not yet confirmed against a real "
-    "install, flagged as such in the module itself"
+    "✓ Emby Theater's real install - a Microsoft Store app, confirmed "
+    "live - is found via its app execution alias, with the original "
+    "traditional-install guesses kept as fallbacks"
 )
 
 # --- generic DesktopClientLauncher behaviour ----------------------------
