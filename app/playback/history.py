@@ -1181,13 +1181,6 @@ class PlaybackHistory:
             return
 
         try:
-            fcm_token = self.secure_settings.get(
-                SecureSettingsStore.MOBILE_PUSH_TOKEN
-            )
-
-            if not fcm_token:
-                return
-
             if (
                 self.secure_settings.get(
                     SecureSettingsStore.MOBILE_NOTIFY_SESSION_RECAP
@@ -1196,13 +1189,13 @@ class PlaybackHistory:
             ):
                 return
 
-            self.push_notifier.send(
-                fcm_token,
+            self.push_notifier.broadcast(
                 "StreamGaffer",
                 (
                     f"You watched {title} - "
                     f"{self._format_duration(duration_seconds)}."
                 ),
+                notification_type="session_recap",
             )
         except Exception:
             pass

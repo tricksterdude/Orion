@@ -382,5 +382,64 @@ with TemporaryDirectory() as directory:
         "the real store, not just a route-level fake"
     )
 
+    # The registered-device list that replaced the single push token -
+    # same real-store round trip as above, so a wiring mistake here
+    # (ALLOWED_KEYS/validate()) is caught the same way.
+    devices = json.dumps(
+        [
+            {
+                "fcm_token": "an-android-fcm-token",
+                "platform": "android",
+                "device_id": None,
+                "registered_at": "2026-09-30T00:00:00+00:00",
+            },
+            {
+                "fcm_token": "an-iphone-fcm-token",
+                "platform": "ios",
+                "device_id": "iphone-abc",
+                "registered_at": "2026-09-30T00:00:00+00:00",
+            },
+        ]
+    )
+    store.set(SecureSettingsStore.MOBILE_PUSH_DEVICES, devices)
+    assert store.get(SecureSettingsStore.MOBILE_PUSH_DEVICES) == devices
+
+    try:
+        store.set(SecureSettingsStore.MOBILE_PUSH_DEVICES, "not json")
+        raise AssertionError("Malformed device-list JSON was accepted")
+    except SecureSettingsError as error:
+        assert "registered devices" in str(error)
+
+    try:
+        store.set(
+            SecureSettingsStore.MOBILE_PUSH_DEVICES,
+            json.dumps([{"fcm_token": "short", "platform": "android"}]),
+        )
+        raise AssertionError("An implausibly short fcm_token was accepted")
+    except SecureSettingsError as error:
+        assert "registered devices" in str(error)
+
+    try:
+        store.set(
+            SecureSettingsStore.MOBILE_PUSH_DEVICES,
+            json.dumps(
+                [
+                    {
+                        "fcm_token": "an-android-fcm-token",
+                        "platform": "windows",
+                    }
+                ]
+            ),
+        )
+        raise AssertionError("An unsupported platform value was accepted")
+    except SecureSettingsError as error:
+        assert "registered devices" in str(error)
+
+    print(
+        "✓ The registered-device list round-trips through the real "
+        "store, and rejects malformed JSON, short tokens and "
+        "unsupported platform values"
+    )
+
 print()
 print("✓ Secure settings test passed")
