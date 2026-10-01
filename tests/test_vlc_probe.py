@@ -45,6 +45,7 @@ ATMOS_DOCUMENT = {
 
 
 original_run = vlc_probe_module.subprocess.run
+original_ffprobe = vlc_probe_module.ffprobe_executable
 
 
 def fake_subprocess_run(args, **kwargs):
@@ -64,6 +65,9 @@ fake_subprocess_run.stderr = ""
 fake_subprocess_run.document = ATMOS_DOCUMENT
 
 vlc_probe_module.subprocess.run = fake_subprocess_run
+# The tests count every subprocess call, so they must not depend on which
+# FFprobe happens to be installed on the machine running them.
+vlc_probe_module.ffprobe_executable = lambda: "ffprobe.exe"
 
 try:
     probe = VlcProbe()
@@ -99,6 +103,7 @@ try:
 
 finally:
     vlc_probe_module.subprocess.run = original_run
+    vlc_probe_module.ffprobe_executable = original_ffprobe
 
 print()
 print(
