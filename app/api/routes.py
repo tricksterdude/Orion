@@ -4617,19 +4617,21 @@ _STOP_PLAYER_ALIASES = {
     "emby-theater": "emby",
 }
 
-# Stop just the stream, not the app - distinct from _STOP_CONTROLLERS
-# above, which closes the whole app. Richard asked for this directly
-# 2026-10-01: both Stremio's and MPC-HC's own "Stop" were really a
-# hard close, with no way to just end a title and pick something else
-# without closing the app entirely. Jellyfin/Emby already don't have
-# this problem - their existing stop_id IS a real soft stop (the
-# native Sessions/Playing/Stop command), so neither needs a separate
-# entry here. MPC-HC's own ID_PLAY_STOP (890) confirmed live
-# 2026-10-01, same session as its pause command.
-# stremio_controller.stop_playback() dispatches to whichever external
-# player is actually configured (see its own docstring) and refuses
-# cleanly for one with no confirmed soft-stop command of its own yet
-# (MPC-BE).
+# Keeps Stremio open rather than closing it too, distinct from
+# _STOP_CONTROLLERS above. Richard asked for this directly 2026-10-01:
+# Stremio's own "Stop" was really a hard close, with no way to just
+# end a title and pick something else without leaving Stremio
+# entirely. Jellyfin/Emby already don't have this problem - their
+# existing stop_id IS a real soft stop (the native Sessions/Playing/
+# Stop command), so neither needs a separate entry here. MPC-HC's own
+# ID_PLAY_STOP (890) confirmed live 2026-10-01, same session as its
+# pause command - its own standalone entry here does genuinely leave
+# MPC-HC itself open. stremio_controller.stop_playback() is different
+# again: it actually closes whichever external player is configured
+# (mpv/MPC-HC) outright - Richard's own refined design, since a window
+# left open-but-idle behind Stremio looked like nothing had happened -
+# and refuses cleanly for one with no confirmed close path wired yet
+# (MPC-BE). See its own docstring for the full story.
 _SOFT_STOP_CONTROLLERS = {
     "stremio": lambda: stremio_controller,
     "mpc-hc": lambda: mpc_hc_controller,

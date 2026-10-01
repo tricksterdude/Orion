@@ -536,26 +536,29 @@ class StremioController:
         )
 
     def stop_playback(self):
-        """Stops the current stream without closing Stremio itself.
+        """Stops playback and closes the external player's own window,
+        without closing Stremio itself.
 
-        Distinct from close() above, which hard-kills the whole app -
-        this is the "just stop the film, not the launcher" action
-        Richard asked for 2026-10-01. Dispatches to whichever external
-        player Setup says Stremio is actually configured for - only
-        mpv ("stop", as opposed to "quit") and MPC-HC (ID_PLAY_STOP,
-        confirmed live 2026-10-01, same session as mpv's) have a real
-        "unload the file but keep running" command confirmed. MPC-BE
-        would need its own equivalent confirmed live first, same bar
-        as everywhere else in this codebase, so this stays refused
-        rather than silently doing nothing for it.
+        Distinct from close() above, which hard-kills Stremio too -
+        this is the "just end this title, not the launcher" action
+        Richard refined 2026-10-01: the external player's window
+        should actually close (not just blank out behind Stremio), so
+        Stremio's own window becomes the visible thing again and he
+        can pick another title from there. A separate "Close Stremio"
+        action exists for leaving Stremio entirely. Dispatches to
+        whichever external player Setup says Stremio is actually
+        configured for, by closing it the same way its own standalone
+        tile would (mpv's "quit"; MPC-HC's process termination) rather
+        than leaving it running idle. MPC-BE isn't wired here yet -
+        refused rather than guessed.
         """
 
         configured = self._configured_external_player()
 
         if configured == "mpv":
-            stopped = self.mpv.stop_playback()
+            stopped = self.mpv.close()
         elif configured == "mpc-hc":
-            stopped = self.mpc_hc.stop_playback().get("ok", False)
+            stopped = self.mpc_hc.close().get("ok", False)
         else:
             return {
                 "ok": False,
@@ -571,12 +574,9 @@ class StremioController:
                 "message": "StreamGaffer could not stop playback.",
             }
 
-        # The external player stays open with nothing loaded once a
-        # real stop (not a hard close) runs - left alone, that's a
-        # blank window sitting on top of Stremio's own library, looking
-        # exactly like nothing happened. Bring Stremio's own window
-        # back to the front instead, the same activation _activate()
-        # already does after a launch.
+        # Bring Stremio's own window back to the front now that the
+        # external player's window is gone, the same activation
+        # _activate() already does after a launch.
         self._activate()
 
         return {
