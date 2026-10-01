@@ -60,6 +60,7 @@ from app.display.switcher import DisplaySwitcher
 from app.emby_controller import EmbyController
 from app.jellyfin_controller import JellyfinController
 from app.kodi_controller import KodiController
+from app.local_configuration import local_configuration
 from app.lifecycle import (
     keep_window_through_restart,
     signal_runtime_stop,
@@ -1350,6 +1351,13 @@ def first_run_finish_route():
         if value is not None:
             current["media"]["playback"][field] = value
 
+    if "stremio_external_player" in request.form:
+        current["media"]["playback"]["stremio_external_player"] = (
+            _validated_stremio_external_player(
+                request.form.get("stremio_external_player")
+            )
+        )
+
     current["media"]["playback"][
         "mpc_hc_display_refresh_managed"
     ] = (
@@ -1773,6 +1781,9 @@ def _render_setup_page(
             mpv_bridge_needs_setup=(
                 shared_elevated_bridge().needs_setup()
             ),
+            stremio_external_player_choices=(
+                STREMIO_EXTERNAL_PLAYER_CHOICES
+            ),
             result=result,
         )
     )
@@ -2165,6 +2176,13 @@ def setup_save_route():
                     "mpv_ipc": request.form.get(
                         "mpv_ipc",
                         "",
+                    ),
+                    "stremio_external_player": (
+                        _validated_stremio_external_player(
+                            request.form.get(
+                                "stremio_external_player"
+                            )
+                        )
                     ),
                     "vlc_host": request.form.get(
                         "vlc_host",
@@ -4301,22 +4319,26 @@ def _players_catalog_with_track_switch_ids():
     catalog = player_capability_registry.public_catalog()
 
     for player in catalog:
-        alias = _TRACK_SWITCH_PLAYER_ALIASES.get(
-            player["id"], player["id"]
-        )
+        if player["id"] == "stremio":
+            alias = _stremio_track_switch_alias()
+        else:
+            alias = _TRACK_SWITCH_PLAYER_ALIASES.get(
+                player["id"], player["id"]
+            )
         player["track_switch_id"] = (
             alias if alias in _TRACK_SWITCH_CONTROLLERS else None
         )
-        # Same alias fact as track_switch_id above - Stremio plays
-        # through mpv, so pausing it means pausing mpv's own session,
+        # Same alias fact as track_switch_id above - pausing Stremio
+        # means pausing whichever external player it's actually using,
         # the same id the client already uses for Stremio's tracks.
         player["pause_id"] = (
             alias if alias in _PAUSE_CONTROLLERS else None
         )
         # NOT the same alias as track_switch_id/pause_id above - Stremio
         # is the one case where they genuinely differ. Stremio plays
-        # through mpv (alias "mpv" above), but Stremio itself is what
-        # gets stopped - stopping "mpv" would do nothing useful, so stop
+        # through whichever external player it's configured for, but
+        # Stremio itself is what gets stopped - stopping "mpv" (or
+        # whichever player) directly would do nothing useful, so stop
         # has its own alias dict that leaves Stremio as itself and only
         # redirects Jellyfin Media Player/Emby Theater to their session
         # controller, same as the other two ids.
@@ -4425,12 +4447,20 @@ _TRACK_SWITCH_CONTROLLERS = {
     "emby": lambda: emby_controller,
 }
 
-# Stremio doesn't decode anything itself - it plays out through mpv
-# (see the _TRACK_SWITCH_CONTROLLERS comment above and docs/mpv.md,
-# "Stremio's own external-player launch uses mpv under the hood too")
-# - so a client that only sees "stremio" in the players list has no
-# way to know which id to actually call for track switching without
-# this.
+# Stremio doesn't decode anything itself - it plays out through
+# whichever external player its own settings are configured to use.
+# mpv is overwhelmingly the common case (Stremio's own default), so it
+# stays the fallback, but it's a setting a user can change inside
+# Stremio itself - StreamGaffer has no way to read or write that
+# setting, so it can only be told via Setup's own "Stremio's external
+# player" choice (STREMIO_EXTERNAL_PLAYER_CHOICES below), not assumed.
+# Richard raised this live 2026-10-01 after a genuinely unrelated
+# Windows file-association change that night made it look like a
+# StreamGaffer bug - it wasn't, but the underlying gap (StreamGaffer
+# would have silently tried to control the wrong player if Stremio's
+# own external-player setting were ever something other than mpv) was
+# real, so this isn't a hardcoded alias - see
+# _stremio_track_switch_alias() below.
 #
 # Nuvio is deliberately NOT aliased here. docs/nuvio.md describes an
 # "optional, advanced MPV path" for Nuvio Desktop - optional, not
@@ -4456,10 +4486,47 @@ _TRACK_SWITCH_CONTROLLERS = {
 # reachable - found live 2026-10-01 (Richard: Jellyfin Media Player
 # stayed "Running" with no Stop button at all).
 _TRACK_SWITCH_PLAYER_ALIASES = {
-    "stremio": "mpv",
     "jellyfin-media-player": "jellyfin",
     "emby-theater": "emby",
 }
+
+# The only external players Setup offers for Stremio - each one also
+# needs a real entry in _TRACK_SWITCH_CONTROLLERS/_PAUSE_CONTROLLERS to
+# actually be reachable once chosen (MPC-HC has no pause command
+# confirmed yet, so choosing it still leaves pause_id null - honest
+# about what's actually controllable, not a broken promise).
+STREMIO_EXTERNAL_PLAYER_CHOICES = ("mpv", "mpc-hc", "mpc-be")
+STREMIO_EXTERNAL_PLAYER_DEFAULT = "mpv"
+
+
+def _stremio_track_switch_alias():
+
+    try:
+        playback = (
+            local_configuration.read("media").get("playback") or {}
+        )
+        configured = str(
+            playback.get("stremio_external_player") or ""
+        ).strip()
+    except Exception:
+        configured = ""
+
+    return (
+        configured
+        if configured in STREMIO_EXTERNAL_PLAYER_CHOICES
+        else STREMIO_EXTERNAL_PLAYER_DEFAULT
+    )
+
+
+def _validated_stremio_external_player(submitted):
+
+    value = str(submitted or "").strip()
+
+    return (
+        value
+        if value in STREMIO_EXTERNAL_PLAYER_CHOICES
+        else STREMIO_EXTERNAL_PLAYER_DEFAULT
+    )
 
 # Pause is a single toggle button on the mobile side, not separate
 # pause/resume buttons - each controller's toggle_pause() decides

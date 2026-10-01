@@ -2021,6 +2021,37 @@
                                 It does not change mpv's own picture settings.
                             </p>
                         </div>
+                        <div class="field-full">
+                            <label for="stremio-external-player">
+                                Stremio's external player
+                            </label>
+                            <select
+                                id="stremio-external-player"
+                                name="stremio_external_player"
+                            >
+                                {% set chosen_stremio_player = (
+                                    profile.media.playback.stremio_external_player
+                                    or "mpv"
+                                ) %}
+                                {% for choice in stremio_external_player_choices %}
+                                    <option
+                                        value="{{ choice }}"
+                                        {% if choice == chosen_stremio_player %}selected{% endif %}
+                                    >
+                                        {{ {"mpv": "mpv", "mpc-hc": "MPC-HC", "mpc-be": "MPC-BE"}[choice] }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                            <p class="hint">
+                                Whichever player Stremio's own settings are
+                                set to hand playback off to - check inside
+                                Stremio itself if unsure. StreamGaffer
+                                cannot read this from Stremio directly, so
+                                it has to be told here to know which player
+                                to actually control for Stremio's pause,
+                                stop and track switching.
+                            </p>
+                        </div>
                         <div class="field-full" id="mpv-bridge">
                             <label>Stremio-launched mpv detection</label>
                             <p class="hint">

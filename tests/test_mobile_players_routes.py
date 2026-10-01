@@ -596,6 +596,74 @@ try:
 
     print("✓ Missing bearer token is refused for listing tracks too")
 
+    # --- Stremio's external player is a Setup choice, not a hardcoded
+    # guess - found live 2026-10-01 after a Windows file-association
+    # change made it look like Stremio had stopped using mpv at all. If
+    # a user genuinely configures Stremio to use a different external
+    # player, StreamGaffer must follow that choice rather than keep
+    # trying to control mpv. ---
+
+    class FakeLocalConfiguration:
+
+        def __init__(self, playback):
+            self.playback = playback
+
+        def read(self, kind):
+            assert kind == "media"
+            return {"playback": self.playback}
+
+    original_local_configuration = routes.local_configuration
+
+    try:
+        routes.local_configuration = FakeLocalConfiguration(
+            {"stremio_external_player": "mpc-hc"}
+        )
+
+        response = client.get("/api/mobile/players", headers=AUTH)
+        stremio_entry = next(
+            player
+            for player in response.get_json()["players"]
+            if player["id"] == "stremio"
+        )
+
+        assert stremio_entry["track_switch_id"] == "mpc-hc"
+        # MPC-HC has no pause command confirmed yet (not in
+        # _PAUSE_CONTROLLERS), so choosing it for Stremio honestly
+        # reports no pause control - not a broken promise.
+        assert stremio_entry["pause_id"] is None
+        # Stop never follows this alias - Stremio always stops itself,
+        # regardless of which player it hands playback off to.
+        assert stremio_entry["stop_id"] == "stremio"
+
+        print(
+            "✓ Choosing MPC-HC as Stremio's external player in Setup "
+            "changes its track_switch_id to mpc-hc, leaves pause_id "
+            "null (no confirmed MPC-HC pause command yet), and leaves "
+            "stop_id as 'stremio' (stopping Stremio never means "
+            "stopping whatever it's playing through)"
+        )
+
+        routes.local_configuration = FakeLocalConfiguration(
+            {"stremio_external_player": "not-a-real-choice"}
+        )
+
+        response = client.get("/api/mobile/players", headers=AUTH)
+        stremio_entry = next(
+            player
+            for player in response.get_json()["players"]
+            if player["id"] == "stremio"
+        )
+
+        assert stremio_entry["track_switch_id"] == "mpv"
+        assert stremio_entry["pause_id"] == "mpv"
+
+        print(
+            "✓ An invalid/corrupted stremio_external_player value "
+            "falls back to mpv rather than breaking the catalog"
+        )
+    finally:
+        routes.local_configuration = original_local_configuration
+
 finally:
 
     routes.stremio_controller = original_stremio

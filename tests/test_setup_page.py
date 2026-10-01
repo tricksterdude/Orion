@@ -626,6 +626,7 @@ try:
         "emby_device_name": "Chrome",
         "plex_host": "192.168.1.55:32400",
         "kodi_host": "192.168.1.55:8080",
+        "stremio_external_player": "mpc-hc",
         "mpc_hc_port": "24680",
         "mpc_hc_display_refresh_managed": "on",
         "mpc_hc_audio_passthrough": "on",
@@ -692,6 +693,9 @@ try:
     assert manager.saved["media"]["playback"][
         "kodi_host"
     ] == "192.168.1.55:8080"
+    assert manager.saved["media"]["playback"][
+        "stremio_external_player"
+    ] == "mpc-hc"
     assert manager.saved["media"]["playback"][
         "mpc_hc_port"
     ] == "24680"
