@@ -4378,11 +4378,47 @@ def _player_has_active_session(track_switch_id):
         return False
 
 
+def _kodi_catalog_row():
+
+    # Kodi has no local launch capability - StreamGaffer can only
+    # detect/control an already-running Kodi over its own JSON-RPC
+    # API (a saved host/IP), never start it, so it was never a fit for
+    # player_capability_registry (the "StreamGaffer can launch this
+    # installed app" system behind home.html's own Launch-a-player
+    # row) - same reason VLC/PotPlayer/mpv have no homepage launch
+    # card either. Built as its own catalog row here instead, purely
+    # for the mobile apps' player list - Richard asked directly
+    # 2026-10-02 ("do we have a button for kodi in the app?") and the
+    # honest answer was no, because Kodi was never a row in this
+    # catalog at all, even though _TRACK_SWITCH_CONTROLLERS/
+    # _PAUSE_CONTROLLERS/_STOP_CONTROLLERS already had real "kodi"
+    # entries waiting to be reached. No row is returned until Kodi is
+    # actually configured, matching how a mobile client would have
+    # nothing useful to show for it before then.
+    if not kodi_controller.is_configured():
+        return None
+
+    reachable = kodi_controller.is_reachable()
+
+    return {
+        "id": "kodi",
+        "name": "Kodi",
+        "available": True,
+        "can_open": reachable,
+        "running": reachable,
+    }
+
+
 def _players_catalog_with_track_switch_ids():
 
     # Shared by the mobile route and the desktop remote-control page -
     # same underlying catalog call, different access gate.
     catalog = player_capability_registry.public_catalog()
+
+    kodi_row = _kodi_catalog_row()
+
+    if kodi_row is not None:
+        catalog.append(kodi_row)
 
     for player in catalog:
         if player["id"] == "stremio":
