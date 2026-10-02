@@ -173,7 +173,7 @@ class KodiController:
 
         return bool(self._base_url())
 
-    def _call(self, method, params=None):
+    def _call(self, method, params=None, timeout=None):
 
         base_url = self._base_url()
 
@@ -197,7 +197,11 @@ class KodiController:
                 f"{base_url}/jsonrpc",
                 json=payload,
                 auth=self._auth(),
-                timeout=self.REQUEST_TIMEOUT,
+                timeout=(
+                    timeout
+                    if timeout is not None
+                    else self.REQUEST_TIMEOUT
+                ),
             )
         except Exception:
             return None
@@ -215,9 +219,9 @@ class KodiController:
 
         return document["result"]
 
-    def is_reachable(self):
+    def is_reachable(self, timeout=None):
 
-        return self._call("JSONRPC.Ping") == "pong"
+        return self._call("JSONRPC.Ping", timeout=timeout) == "pong"
 
     def _video_playerid(self):
 

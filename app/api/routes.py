@@ -4398,13 +4398,31 @@ def _kodi_catalog_row():
     if not kodi_controller.is_configured():
         return None
 
-    reachable = kodi_controller.is_reachable()
+    # A short timeout of its own, not KodiController's own 3-second
+    # REQUEST_TIMEOUT (meant for user-triggered actions like Setup's
+    # test-connection button, where waiting a bit longer for a real
+    # answer is worth it) - found live 2026-10-02: the mobile apps
+    # poll /api/mobile/players every few seconds, so a slow/
+    # unreachable Kodi was adding a full 3s to every single poll,
+    # eventually tripping Android's own 10s client timeout and
+    # surfacing as "can't reach StreamGaffer" for every player, not
+    # just Kodi. MPC-HC's own status() already uses the same short
+    # kind of timeout (0.5s) for exactly this reason - a catalog/
+    # status check that runs on every poll can't afford to wait as
+    # long as a real command does.
+    reachable = kodi_controller.is_reachable(timeout=0.5)
 
     return {
         "id": "kodi",
         "name": "Kodi",
         "available": True,
-        "can_open": reachable,
+        # Always false, not "reachable" - iOS caught this live
+        # 2026-10-02 (046): can_open means "tapping Launch will do
+        # something", and there is currently no way for StreamGaffer
+        # to launch Kodi at all (see _kodi_catalog_row()'s own comment
+        # above). A reachable-but-can_open-true row told clients a
+        # launch tap was safe when it could only fail.
+        "can_open": False,
         "running": reachable,
     }
 

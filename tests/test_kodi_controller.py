@@ -290,6 +290,35 @@ print(
     "Kodi's own webserver has no authentication unless one is set"
 )
 
+assert no_auth_session.calls[0]["timeout"] == (
+    KodiController.REQUEST_TIMEOUT
+)
+
+print(
+    "✓ is_reachable() uses the controller's own full REQUEST_TIMEOUT "
+    "(3s) by default - the generous timeout real user-triggered "
+    "actions like Setup's test-connection button need"
+)
+
+short_timeout_session = FakeSession(
+    response=FakeResponse(200, rpc_result("pong"))
+)
+short_timeout_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=short_timeout_session,
+)
+
+assert short_timeout_controller.is_reachable(timeout=0.5) is True
+assert short_timeout_session.calls[0]["timeout"] == 0.5
+
+print(
+    "✓ is_reachable() accepts its own short timeout override - found "
+    "live 2026-10-02 that the mobile catalog's hot-path reachability "
+    "check needs a much shorter one than real commands do, the same "
+    "way MPC-HC's own status() already does, otherwise a slow/"
+    "unreachable Kodi stalls every single /api/mobile/players poll"
+)
+
 auth_session = FakeSession(
     response=FakeResponse(200, rpc_result("pong"))
 )

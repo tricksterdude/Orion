@@ -124,7 +124,7 @@ class TrackPlayer:
     def is_configured(self):
         return self.configured
 
-    def is_reachable(self):
+    def is_reachable(self, timeout=None):
         return self.reachable
 
     def set_audio_track(self, index):
@@ -266,7 +266,7 @@ try:
         {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": "mpc-be", "stop_id": "mpc-be", "stop_kind": "close", "soft_stop_id": None, "close_id": None, "playing": False},
         {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "stop_kind": "stop", "soft_stop_id": None, "close_id": "jellyfin-media-player", "playing": False},
         {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": "emby", "stop_id": "emby", "stop_kind": "stop", "soft_stop_id": None, "close_id": "emby-theater", "playing": False},
-        {"id": "kodi", "name": "Kodi", "available": True, "can_open": True, "running": True, "track_switch_id": "kodi", "pause_id": "kodi", "stop_id": "kodi", "stop_kind": "stop", "soft_stop_id": None, "close_id": None, "playing": False},
+        {"id": "kodi", "name": "Kodi", "available": True, "can_open": False, "running": True, "track_switch_id": "kodi", "pause_id": "kodi", "stop_id": "kodi", "stop_kind": "stop", "soft_stop_id": None, "close_id": None, "playing": False},
     ]
 
     print(
@@ -952,11 +952,29 @@ try:
 
     print(
         "✓ A configured but unreachable Kodi still gets a row - "
-        "'available' only means configured, 'running'/'can_open' "
-        "reflect whether it's actually reachable right now"
+        "'available' only means configured, 'running' reflects "
+        "whether it's actually reachable right now"
     )
 
     kodi.reachable = True
+
+    response = client.get("/api/mobile/players", headers=AUTH)
+    kodi_entry = next(
+        player
+        for player in response.get_json()["players"]
+        if player["id"] == "kodi"
+    )
+
+    assert kodi_entry["running"] is True
+    assert kodi_entry["can_open"] is False
+
+    print(
+        "✓ can_open stays false even when Kodi is reachable - there is "
+        "no way for StreamGaffer to launch Kodi at all, so a launch "
+        "tap could only ever fail (found live 2026-10-02, iOS message "
+        "046: a reachable-but-can_open-true row told clients a launch "
+        "tap was safe when it wasn't)"
+    )
 
 finally:
 
