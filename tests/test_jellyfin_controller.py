@@ -564,6 +564,154 @@ print(
     "-1 (subtitles off) still passes through untranslated"
 )
 
+# --- tracks() reports our own just-requested selection while --------
+# --- Jellyfin's server-side session state is still catching up ------
+# Found live 2026-10-02: Jellyfin Media Player switches tracks locally
+# and instantly, but only reports the new selection back to the server
+# on its own slow schedule - genuinely stale server data for a while,
+# not a polling-timing problem on the mobile apps' side.
+
+import app.jellyfin_controller as jellyfin_controller_module  # noqa: E402
+
+# tracks() only lists a stream that has a DisplayTitle or Language -
+# the plain MEDIA_STREAMS fixture above has neither (it only needs to
+# exist for _stream_index()'s position-translation tests), so this
+# test gets its own three-audio-track fixture instead.
+PENDING_MEDIA_STREAMS = [
+    {"Index": 0, "Type": "Video"},
+    {
+        "Index": 1,
+        "Type": "Audio",
+        "DisplayTitle": "English - Dolby TrueHD Atmos 7.1",
+        "Language": "eng",
+    },
+    {
+        "Index": 2,
+        "Type": "Audio",
+        "DisplayTitle": "English - Dolby Digital 5.1",
+        "Language": "eng",
+    },
+    {
+        "Index": 3,
+        "Type": "Audio",
+        "DisplayTitle": "English - DTS-HD MA 7.1",
+        "Language": "eng",
+    },
+]
+
+fake_clock = [1_000.0]
+real_monotonic = jellyfin_controller_module.time.monotonic
+jellyfin_controller_module.time.monotonic = lambda: fake_clock[0]
+
+try:
+    pending_session = FakeSession(
+        response=FakeResponse(
+            200,
+            [
+                {
+                    "Id": "session-pending-1",
+                    "DeviceName": "Chrome",
+                    "RemoteEndPoint": "127.0.0.1",
+                    "PlayState": {"AudioStreamIndex": 1},
+                    "NowPlayingItem": {
+                        "Name": "A Movie",
+                        "MediaStreams": PENDING_MEDIA_STREAMS,
+                    },
+                },
+            ],
+        ),
+        post_response=FakeResponse(204),
+    )
+    pending_controller = JellyfinController(
+        configuration=FakeConfiguration(host="192.168.1.50:8096"),
+        secure_settings=FakeSecureSettings(key=KEY),
+        session=pending_session,
+        hostname=lambda: "HTPC",
+    )
+
+    # The server still reports track 1 (combined index 1) selected -
+    # real life, before Jellyfin Media Player's own slow progress
+    # update has caught up.
+    before_switch = pending_controller.tracks()
+    assert before_switch["audio"][0]["selected"] is True
+    assert before_switch["audio"][1]["selected"] is False
+
+    # Switch to position 2 (combined index 2) - succeeds, but the
+    # server's own PlayState hasn't been told yet.
+    assert pending_controller.set_audio_track(2) is True
+
+    just_switched = pending_controller.tracks()
+    assert just_switched["audio"][0]["selected"] is False
+    assert just_switched["audio"][1]["selected"] is True
+
+    print(
+        "✓ tracks() reports the just-requested track as selected "
+        "immediately after a successful switch, even though the "
+        "server's own session still reports the old one"
+    )
+
+    # The server's own report catches up and agrees - the override
+    # clears itself rather than sticking around.
+    pending_session.response = FakeResponse(
+        200,
+        [
+            {
+                "Id": "session-pending-1",
+                "DeviceName": "Chrome",
+                "RemoteEndPoint": "127.0.0.1",
+                "PlayState": {"AudioStreamIndex": 2},
+                "NowPlayingItem": {
+                    "Name": "A Movie",
+                    "MediaStreams": PENDING_MEDIA_STREAMS,
+                },
+            },
+        ],
+    )
+    assert pending_controller._pending["Audio"] is not None
+    confirmed = pending_controller.tracks()
+    assert confirmed["audio"][1]["selected"] is True
+    assert pending_controller._pending["Audio"] is None
+
+    print(
+        "✓ Once the server's own report agrees, the override clears "
+        "itself instead of sticking around and masking a later "
+        "real change"
+    )
+
+    # A second switch that never gets confirmed by the server expires
+    # after the bounded timeout, instead of lying forever.
+    assert pending_controller.set_audio_track(3) is True
+    fake_clock[0] += (
+        JellyfinController.PENDING_SELECTION_SECONDS + 1
+    )
+    expired = pending_controller.tracks()
+    assert expired["audio"][1]["selected"] is True
+    assert expired["audio"][2]["selected"] is False
+    assert pending_controller._pending["Audio"] is None
+
+    print(
+        "✓ An override that's never confirmed by the server expires "
+        "after a bounded timeout rather than overriding the real "
+        "answer forever"
+    )
+
+    # A failed switch (no local session) never sets an override at all.
+    offline_controller = JellyfinController(
+        configuration=FakeConfiguration(host="192.168.1.50:8096"),
+        secure_settings=FakeSecureSettings(key=KEY),
+        session=FakeSession(response=FakeResponse(200, [])),
+        hostname=lambda: "HTPC",
+    )
+    assert offline_controller.set_audio_track(1) is False
+    assert offline_controller._pending["Audio"] is None
+
+    print(
+        "✓ A failed switch never sets a pending override, since "
+        "nothing was actually requested"
+    )
+finally:
+    jellyfin_controller_module.time.monotonic = real_monotonic
+
 out_of_range_track_controller = JellyfinController(
     configuration=FakeConfiguration(host="192.168.1.50:8096"),
     secure_settings=FakeSecureSettings(key=KEY),
