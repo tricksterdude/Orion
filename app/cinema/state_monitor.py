@@ -103,6 +103,7 @@ class CinemaStateMonitor:
         self._healing_tracking = self._empty_healing_tracking()
         self._state = self._inactive_state()
         self._emby_mismatch_since = None
+        self._mismatch_streaks = {}
 
     @staticmethod
     def _empty_healing_tracking():
@@ -240,6 +241,7 @@ class CinemaStateMonitor:
             self._stop_event = stop_event
             self._intent = intent
             self._emby_mismatch_since = None
+            self._mismatch_streaks = {}
             self._healing_active = healing_active
             self._healing_tracking = self._empty_healing_tracking()
 
@@ -415,6 +417,7 @@ class CinemaStateMonitor:
             self._stop_event = None
             self._intent = self._empty_intent()
             self._emby_mismatch_since = None
+            self._mismatch_streaks = {}
             self._healing_active = False
             self._healing_tracking = self._empty_healing_tracking()
             self._state = self._inactive_state()
@@ -573,24 +576,42 @@ class CinemaStateMonitor:
         "television": "The television",
     }
 
-    def _notify_if_cinema_mismatch(self, previous_components, new_components):
+    def _notify_if_cinema_mismatch(self, new_components):
 
-        # Same discipline as _notify_if_receiver_disconnected: only a
-        # component newly going wrong is worth a notification - not one
-        # that was already reporting mismatch on the previous poll too,
-        # which would otherwise fire again every few seconds for as
-        # long as it stays uncorrected.
-        newly_mismatched = [
-            self._MISMATCH_COMPONENT_LABELS.get(name, name)
-            for name, component in new_components.items()
-            if (
-                component.get("status") == "mismatch"
-                and previous_components.get(name, {}).get("status")
-                != "mismatch"
-            )
-        ]
+        # Found live 2026-10-02 from a real Jellyfin session: a single
+        # poll's mismatch can be a transient snapshot of StreamGaffer's
+        # own deliberate, expected action - specifically, the ~1-3
+        # second HDMI reconnect flip this same code triggers after a
+        # track/title change - rather than a genuine problem. The old
+        # version here notified the moment any component was newly
+        # "mismatch" on one poll, with no debounce at all, so a poll
+        # that happened to land mid-reconnect produced a real but false
+        # "display, audio didn't switch as expected" alert even though
+        # everything was correct a couple of seconds later. Self-healing
+        # already requires several consistent observations
+        # (mismatch_observations) before attempting any actual
+        # correction - this applies the same principle to notifications,
+        # with a shorter bar (one confirming poll, not several) since
+        # this only gates an alert, not a hardware action: a component
+        # must be freshly mismatched for two consecutive polls in a row
+        # before it's worth telling the user about, which reliably
+        # rides through a transient reconnect dip while still catching
+        # a real, persistent mismatch promptly.
+        streaks = self._mismatch_streaks
+        newly_confirmed = []
 
-        if not newly_mismatched:
+        for name, component in new_components.items():
+            if component.get("status") == "mismatch":
+                streak = streaks.get(name, 0) + 1
+                streaks[name] = streak
+                if streak == 2:
+                    newly_confirmed.append(
+                        self._MISMATCH_COMPONENT_LABELS.get(name, name)
+                    )
+            else:
+                streaks.pop(name, None)
+
+        if not newly_confirmed:
             return
 
         try:
@@ -604,7 +625,7 @@ class CinemaStateMonitor:
 
             self.push_notifier.broadcast(
                 "StreamGaffer",
-                f"{', '.join(newly_mismatched)} didn't switch as "
+                f"{', '.join(newly_confirmed)} didn't switch as "
                 "expected during playback.",
                 notification_type="cinema_mismatch",
             )
@@ -889,7 +910,6 @@ class CinemaStateMonitor:
             previous_receiver_status = self._state["components"].get(
                 "receiver", {}
             ).get("status")
-            previous_components = dict(self._state["components"])
             intent = {
                 **self._intent,
                 "display": (
@@ -925,7 +945,7 @@ class CinemaStateMonitor:
             previous_receiver_status,
             components["receiver"]["status"],
         )
-        self._notify_if_cinema_mismatch(previous_components, components)
+        self._notify_if_cinema_mismatch(components)
         mismatches = sum(
             component["status"] == "mismatch"
             for component in components.values()

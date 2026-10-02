@@ -546,29 +546,46 @@ new_one_mismatched = {
     "receiver": {"status": "healthy"},
 }
 
+# Found live 2026-10-02: a single poll's mismatch can be a transient
+# snapshot of StreamGaffer's own deliberate action (the HDMI reconnect
+# flip after a track change) rather than a genuine problem, so a push
+# now requires the SAME component to still be mismatched on the very
+# next poll too before it's trusted - the first poll only starts the
+# streak, it never notifies by itself.
 sent_before = len(push_notifier.sent)
-mismatch_push_monitor._notify_if_cinema_mismatch(
-    previous_all_healthy, new_one_mismatched
-)
+mismatch_push_monitor._notify_if_cinema_mismatch(new_one_mismatched)
+assert len(push_notifier.sent) == sent_before
+
+mismatch_push_monitor._notify_if_cinema_mismatch(new_one_mismatched)
 assert len(push_notifier.sent) == sent_before + 1
 assert push_notifier.sent[-1][1] == (
     "The display didn't switch as expected during playback."
 )
 assert push_notifier.sent[-1][2] == "cinema_mismatch"
 
-mismatch_push_monitor._notify_if_cinema_mismatch(
-    new_one_mismatched, new_one_mismatched
+print(
+    "✓ A cinema-state push only fires once the same component has "
+    "been mismatched on two consecutive polls, not from a single "
+    "poll that could just be catching StreamGaffer's own deliberate "
+    "action mid-flight"
 )
+
+mismatch_push_monitor._notify_if_cinema_mismatch(new_one_mismatched)
 assert len(push_notifier.sent) == sent_before + 1
 
-mismatch_push_monitor._notify_if_cinema_mismatch(
-    new_one_mismatched, previous_all_healthy
-)
+mismatch_push_monitor._notify_if_cinema_mismatch(previous_all_healthy)
 assert len(push_notifier.sent) == sent_before + 1
+
+mismatch_push_monitor._notify_if_cinema_mismatch(new_one_mismatched)
+assert len(push_notifier.sent) == sent_before + 1
+
+mismatch_push_monitor._notify_if_cinema_mismatch(new_one_mismatched)
+assert len(push_notifier.sent) == sent_before + 2
 
 print(
-    "✓ A cinema-state push fires only on a genuine transition into "
-    "mismatch, not while it persists or when it recovers"
+    "✓ A confirmed mismatch doesn't push again while it persists, a "
+    "recovery resets the streak, and a fresh recurrence after that "
+    "needs its own two-poll confirmation again"
 )
 
 no_devices_mismatch_notifier = NoDevicesPushNotifier()
@@ -581,11 +598,9 @@ no_token_mismatch_monitor = CinemaStateMonitor(
     push_notifier=no_devices_mismatch_notifier,
     secure_settings=push_settings,
 )
-no_token_mismatch_monitor._notify_if_cinema_mismatch(
-    previous_all_healthy, new_one_mismatched
-)
+no_token_mismatch_monitor._notify_if_cinema_mismatch(new_one_mismatched)
+no_token_mismatch_monitor._notify_if_cinema_mismatch(new_one_mismatched)
 assert no_devices_mismatch_notifier.sent == []
-assert len(push_notifier.sent) == sent_before + 1
 
 print(
     "✓ No registered devices means no cinema-mismatch notification is "
@@ -603,10 +618,9 @@ opted_out_mismatch_monitor = CinemaStateMonitor(
         notify_cinema_mismatch="off",
     ),
 )
-opted_out_mismatch_monitor._notify_if_cinema_mismatch(
-    previous_all_healthy, new_one_mismatched
-)
-assert len(push_notifier.sent) == sent_before + 1
+opted_out_mismatch_monitor._notify_if_cinema_mismatch(new_one_mismatched)
+opted_out_mismatch_monitor._notify_if_cinema_mismatch(new_one_mismatched)
+assert len(push_notifier.sent) == sent_before + 2
 
 print(
     "✓ Turning the cinema-mismatch preference off suppresses the push "
@@ -643,6 +657,16 @@ first_real_mismatch = integration_mismatch_monitor.observe_once()
 assert (
     first_real_mismatch["components"]["receiver"]["status"] == "mismatch"
 )
+# The first mismatched poll only starts the confirmation streak - a
+# push here would risk firing on a transient blip, same reasoning as
+# the cinema-mismatch tests above.
+assert integration_mismatch_notifier.sent == []
+
+confirmed_real_mismatch = integration_mismatch_monitor.observe_once()
+assert (
+    confirmed_real_mismatch["components"]["receiver"]["status"]
+    == "mismatch"
+)
 assert len(integration_mismatch_notifier.sent) == 1
 
 still_mismatched = integration_mismatch_monitor.observe_once()
@@ -651,7 +675,8 @@ assert len(integration_mismatch_notifier.sent) == 1
 
 print(
     "✓ A real mid-session mismatch triggers exactly one push, through "
-    "the actual observe_once pipeline, not one per poll while "
+    "the actual observe_once pipeline, only once confirmed on a "
+    "second consecutive poll, and never one push per poll while "
     "uncorrected"
 )
 
