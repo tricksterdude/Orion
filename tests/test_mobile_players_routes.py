@@ -132,6 +132,9 @@ class TrackPlayer:
     def is_reachable(self, timeout=None):
         return self.reachable
 
+    def cached_is_reachable(self, timeout=None, max_age=None):
+        return self.reachable
+
     def can_launch_locally(self):
         return self.can_launch
 

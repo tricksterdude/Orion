@@ -1,5 +1,6 @@
 import os
 import subprocess
+import threading
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -21,6 +22,38 @@ class KodiConfigurationError(RuntimeError):
     pass
 
 
+# Shared across every KodiController instance, keyed on the configured
+# host - the same module-level-store pattern already used for MPC-BE's
+# slave session and Jellyfin's pending-track-selection store, needed
+# for the same reason: the mobile API's own module-level singleton and
+# ProviderManager's separately-constructed instance are genuinely
+# different objects, so per-instance caching here would miss most
+# callers.
+#
+# Found live 2026-10-02: even with is_reachable()'s own 0.5s timeout
+# correctly bounding each individual network probe (confirmed by
+# timing 20 real calls against Richard's actual, genuinely-unreachable
+# configured host - every one landed at ~0.515s, never longer), the
+# mobile app fires bursts of 20-30+ concurrent /api/mobile/players
+# requests at once. Each one independently re-probing Kodi piles up
+# real aggregate blocking I/O under that burst, pushing some of those
+# concurrent requests past the client's own 10s timeout even though no
+# single probe ever ran long. Caching collapses a whole burst down to
+# roughly one real probe per refresh window, regardless of how many
+# requests arrive inside it.
+_reachability_lock = threading.Lock()
+_reachability_cache = {}
+
+
+def _reset_reachability_cache():
+    """Test-only - module-level state persists across every test
+    block in a single file run, same gotcha as Jellyfin's own
+    pending-selections store."""
+
+    with _reachability_lock:
+        _reachability_cache.clear()
+
+
 class KodiController:
 
     REQUEST_TIMEOUT = 3.0
@@ -28,6 +61,14 @@ class KodiController:
     PASSTHROUGH_INFO_BOOLEAN = "Player.Passthrough"
     REFRESH_RATE_SETTING = "videoplayer.adjustrefreshrate"
     PROCESS_NAMES = {"kodi.exe"}
+    # How long cached_is_reachable()'s result stays fresh before the
+    # next caller pays for a real probe - short enough that the
+    # mobile apps still see a state change (Kodi launched, or turned
+    # off) within a couple of polls, long enough to collapse a whole
+    # burst of concurrent requests down to about one real network
+    # probe. See _reachability_cache's own comment above for why this
+    # exists at all.
+    REACHABILITY_CACHE_SECONDS = 2.0
     # Only localhost/127.0.0.1/::1 - a configured host that merely
     # resolves to this machine's own LAN IP is deliberately NOT
     # treated as loopback here. Launching has to be certain it would
@@ -263,6 +304,39 @@ class KodiController:
     def is_reachable(self, timeout=None):
 
         return self._call("JSONRPC.Ping", timeout=timeout) == "pong"
+
+    def cached_is_reachable(self, timeout=None, max_age=None):
+        """Same answer as is_reachable(), but from a short-lived shared
+        cache instead of a fresh probe on every call - see
+        _reachability_cache's own comment for why this exists. Doesn't
+        guard against two callers racing a probe at the exact moment
+        the cache goes stale (both would each do their own real probe
+        rather than one waiting on the other) - an acceptable
+        trade-off, since those still run in parallel rather than
+        piling up serially, and it avoids the extra complexity of a
+        per-host single-flight lock for a race window this narrow.
+        """
+
+        base_url = self._base_url()
+        max_age = (
+            self.REACHABILITY_CACHE_SECONDS
+            if max_age is None
+            else max_age
+        )
+        now = time.monotonic()
+
+        with _reachability_lock:
+            cached = _reachability_cache.get(base_url)
+
+            if cached is not None and (now - cached[1]) < max_age:
+                return cached[0]
+
+        value = self.is_reachable(timeout=timeout)
+
+        with _reachability_lock:
+            _reachability_cache[base_url] = (value, time.monotonic())
+
+        return value
 
     def _video_playerid(self):
 
