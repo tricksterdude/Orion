@@ -11,7 +11,7 @@ from app.audio.guidance_status import audio_guidance_status
 from app.audio.spatial_control import SpatialAudioController
 from app.audio.spatial_processors import SpatialAudioProcessors
 from app.audio.windows_output import WindowsAudioOutput
-from app.media.title import friendly_media_title
+from app.media.title import title_or_cleaned_filename
 from app.now_playing_status import now_playing_status
 from app.output_signal import OutputSignalReadModel
 from app.push_notifications import push_notifier as default_push_notifier
@@ -527,14 +527,9 @@ class PlaybackHistory:
             # own bare name is checked too, so a title that's really
             # just "the file name, however that provider happened to
             # report it" is always recognised.
-            filename = getattr(request, "filename", None)
-
-            if title and filename and (
-                title == filename
-                or title == Path(filename).stem
-                or title == Path(filename).name
-            ):
-                title = friendly_media_title(filename) or title
+            title = title_or_cleaned_filename(
+                title, getattr(request, "filename", None)
+            )
 
             # Only Atmos/DTS:X tracks are "immersive" - a plain track
             # (Dolby Digital, DTS-HD Master Audio, TrueHD, ...) is real

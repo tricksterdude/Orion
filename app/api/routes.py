@@ -73,7 +73,10 @@ from app.lifecycle import (
 )
 from app.media_server_identity import saved_address_notes
 from app.media_manager import MediaManager
-from app.media.title import friendly_media_title
+from app.media.title import (
+    friendly_media_title,
+    title_or_cleaned_filename,
+)
 from app.mpc_hc_controller import MpcHcController
 from app.mpc_be_controller import MpcBeController
 from app.desktop_client_launcher import (
@@ -4227,15 +4230,18 @@ def _mobile_history_entry(session):
     # watch history actually wants.
     playback = session.get("playback") or {}
 
-    title = playback.get("title")
-    filename = playback.get("filename")
-
     # Some providers fall back to the raw filename as the title when
     # they have no proper media title of their own - same cleanup as
-    # the "now playing" status, applied per history entry, since the
-    # saved record itself was never cleaned up at write time.
-    if title and filename and title == filename:
-        title = friendly_media_title(filename) or title
+    # the "now playing" status (and the same helper), applied per
+    # history entry, since the saved record itself was never cleaned
+    # up at write time. Found live 2026-10-02: this used to check only
+    # for an exact match, so every MPC-HC/MPC-BE entry (bare file name
+    # as the title, full path as the filename) still showed raw in the
+    # iPhone's recently-watched list.
+    title = title_or_cleaned_filename(
+        playback.get("title"),
+        playback.get("filename"),
+    )
 
     # Only Atmos/DTS:X tracks are "immersive" - a plain track (Dolby
     # Digital, DTS-HD Master Audio, TrueHD, ...) is real audio

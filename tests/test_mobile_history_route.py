@@ -268,6 +268,89 @@ try:
             "not an error"
         )
 
+        # Real shapes from Richard's own history, 2026-10-02: MPC-HC
+        # and MPC-BE report the bare file name as the title while the
+        # filename is the full Windows path, so the two never match
+        # byte for byte. mpv drops the extension from its own
+        # media-title. Both were still showing raw in the iPhone's
+        # recently-watched list.
+        mpc_path_session = {
+            "session_id": "session-mpc",
+            "started_at": "2026-09-28T16:00:00+00:00",
+            "duration_seconds": 1800,
+            "playback": {
+                "title": (
+                    "Good.Luck.Have.Fun.Dont.Die.2025.iNTERNAL."
+                    "BluRay.1080p.REMUX.AVC.Atmos.DTS-HD.MA.7.1-"
+                    "Aisha.mkv"
+                ),
+                "filename": (
+                    "C:\\Media\\Movies\\Good.Luck.Have.Fun.Dont.Die."
+                    "2025.iNTERNAL.BluRay.1080p.REMUX.AVC.Atmos."
+                    "DTS-HD.MA.7.1-Aisha.mkv"
+                ),
+                "source": "MPC-HC",
+            },
+        }
+        mpv_stem_session = {
+            "session_id": "session-mpv-stem",
+            "started_at": "2026-09-28T15:00:00+00:00",
+            "duration_seconds": 1200,
+            "playback": {
+                "title": "The.Matrix.1999.2160p.BluRay",
+                "filename": "C:\\Media\\The.Matrix.1999.2160p.BluRay.mkv",
+                "source": "mpv",
+            },
+        }
+        real_title_session = {
+            "session_id": "session-real-title",
+            "started_at": "2026-09-28T14:00:00+00:00",
+            "duration_seconds": 600,
+            "playback": {
+                "title": "Led Zeppelin - The Song Remains the Same",
+                "filename": (
+                    "/media/movies/Led.Zeppelin.The.Song.Remains."
+                    "the.Same.1976.1080p.BluRay.REMUX.VC-1.TrueHD."
+                    "5.1-maniac.mkv"
+                ),
+                "source": "Jellyfin",
+            },
+        }
+
+        assert test_history._append(real_title_session)
+        assert test_history._append(mpv_stem_session)
+        assert test_history._append(mpc_path_session)
+
+        tidied = {
+            entry["session_id"]: entry["title"]
+            for entry in client.get(
+                "/api/mobile/history", headers=AUTH
+            ).get_json()["sessions"]
+        }
+
+        assert tidied["session-mpc"] == (
+            "Good Luck Have Fun Dont Die (2025)"
+        )
+
+        print(
+            "✓ MPC-HC/MPC-BE's bare file name (with the full Windows "
+            "path as the filename) is cleaned too - this is what the "
+            "iPhone's recently-watched list was still showing raw"
+        )
+
+        assert tidied["session-mpv-stem"] == "The Matrix (1999)"
+
+        print("✓ mpv's extension-less media title is cleaned as well")
+
+        assert tidied["session-real-title"] == (
+            "Led Zeppelin - The Song Remains the Same"
+        )
+
+        print(
+            "✓ A real title from Jellyfin/Emby is still left exactly "
+            "as reported, even though the filename next to it is raw"
+        )
+
 finally:
 
     routes.history_store = original_history_store
