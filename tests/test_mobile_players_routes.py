@@ -116,6 +116,7 @@ class TrackPlayer:
         self.pause_ok = pause_ok
         self.pause_toggles = 0
         self.now_playing_result = now_playing_result
+        self.now_playing_timeouts = []
         # Only the Kodi catalog row reads these - Kodi has no
         # installed-app detection of its own, just a saved host/IP, so
         # its catalog row is built from is_configured()/is_reachable()
@@ -160,7 +161,8 @@ class TrackPlayer:
     def tracks(self):
         return self.track_list
 
-    def now_playing(self):
+    def now_playing(self, timeout=None):
+        self.now_playing_timeouts.append(timeout)
         return self.now_playing_result
 
     def close(self):
@@ -295,6 +297,22 @@ try:
         "✓ The catalog reports the same available/can_open flags the "
         "PC homepage already uses"
     )
+
+    assert 0.5 in jellyfin.now_playing_timeouts
+    assert 0.5 in emby.now_playing_timeouts
+    assert 0.5 in kodi.now_playing_timeouts
+    assert None in mpv.now_playing_timeouts
+
+    print(
+        "✓ The catalog's own 'playing' check passes a short timeout "
+        "override for Kodi/Jellyfin/Emby's own now_playing() - found "
+        "live 2026-10-02 that an unreachable one of these paid its "
+        "full, multi-second REQUEST_TIMEOUT on every single poll, "
+        "one of several contributors to an ~8s Quick Launch load. "
+        "mpv has no such override (a local named pipe, not a network "
+        "call with a configurable timeout to begin with)"
+    )
+
     print(
         "✓ Kodi gets its own catalog row too, built from "
         "is_configured()/is_reachable() rather than the launchable-app "

@@ -294,7 +294,7 @@ class JellyfinController:
             version=self.CLIENT_VERSION,
         )
 
-    def _get(self, path):
+    def _get(self, path, timeout=None):
 
         base_url = self._base_url()
 
@@ -308,7 +308,11 @@ class JellyfinController:
             response = self.session.get(
                 f"{base_url}{path}",
                 headers={"Authorization": self._auth_header()},
-                timeout=self.REQUEST_TIMEOUT,
+                timeout=(
+                    timeout
+                    if timeout is not None
+                    else self.REQUEST_TIMEOUT
+                ),
             )
         except Exception:
             return None
@@ -344,9 +348,9 @@ class JellyfinController:
 
         return self._get("/Sessions") is not None
 
-    def _local_session(self):
+    def _local_session(self, timeout=None):
 
-        sessions = self._get("/Sessions")
+        sessions = self._get("/Sessions", timeout=timeout)
 
         if not isinstance(sessions, list):
             return None
@@ -361,9 +365,9 @@ class JellyfinController:
 
         return None
 
-    def now_playing(self):
+    def now_playing(self, timeout=None):
 
-        session = self._local_session()
+        session = self._local_session(timeout=timeout)
 
         if session is None:
             return None

@@ -22,7 +22,16 @@ class MpcBeConfigurationError(RuntimeError):
 class MpcBeController:
 
     DEFAULT_PORT = 13579
-    REQUEST_TIMEOUT = 3.0
+    # Always 127.0.0.1 (see _url()/_command_url() below) - no
+    # user-configured host the way Kodi/Jellyfin/Emby have, so there's
+    # no real case for tolerating more than a local web interface
+    # needs. Lowered from 3.0 to match MpcHcController's own proven
+    # value - found live 2026-10-02 that MPC-BE's old 3.0s was paid in
+    # full on every single /api/mobile/players poll whenever it wasn't
+    # running (both in player_capability_registry's own status() check
+    # and in now_playing()'s own "is anything playing" check), one of
+    # several contributors adding up to an ~8s Quick Launch load.
+    REQUEST_TIMEOUT = 0.5
     PROCESS_NAMES = {"mpc-be.exe", "mpc-be64.exe"}
 
     # MPC-BE's own web interface has the same /command.html?wm_command=<id>

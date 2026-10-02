@@ -486,6 +486,29 @@ assert not_a_list.now_playing() is None
 
 print("✓ A network error or bad reply is 'unreachable', never raised")
 
+timeout_session = FakeSession(response=FakeResponse(200, []))
+timeout_controller = make(session=timeout_session)
+
+timeout_controller.now_playing(timeout=0.5)
+
+assert timeout_session.calls[0]["timeout"] == 0.5
+
+timeout_controller.now_playing()
+
+assert timeout_session.calls[1]["timeout"] == (
+    EmbyController.REQUEST_TIMEOUT
+)
+
+print(
+    "✓ now_playing() accepts an optional short timeout override - "
+    "found live 2026-10-02 (same issue as Jellyfin/MPC-BE/Kodi) that "
+    "the mobile catalog's own 'is anything playing' check paid "
+    "Emby's full REQUEST_TIMEOUT on every single poll whenever it "
+    "was unreachable, one of several contributors to an ~8s Quick "
+    "Launch load. With no override, it keeps using the full, more "
+    "tolerant REQUEST_TIMEOUT real callers need"
+)
+
 # ---- Track switching -------------------------------------------------
 
 MEDIA_STREAMS = [

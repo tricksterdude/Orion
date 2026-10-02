@@ -361,9 +361,9 @@ class KodiController:
 
         return value
 
-    def _video_playerid(self):
+    def _video_playerid(self, timeout=None):
 
-        players = self._call("Player.GetActivePlayers")
+        players = self._call("Player.GetActivePlayers", timeout=timeout)
 
         if not isinstance(players, list):
             return None
@@ -525,9 +525,19 @@ class KodiController:
             ),
         }
 
-    def now_playing(self):
+    def now_playing(self, timeout=None):
+        """An optional short timeout for the mobile catalog's own
+        "is anything playing" check - found live 2026-10-02 alongside
+        the same issue for Jellyfin/Emby/MPC-BE: an unreachable Kodi
+        paid the full REQUEST_TIMEOUT here too, on every single
+        /api/mobile/players poll, one of several contributors to an
+        ~8s Quick Launch load. Real callers (tracks()/toggle_pause()/
+        set_audio_track() etc.) are untouched - they keep calling
+        _video_playerid() with no override, same generous timeout as
+        before.
+        """
 
-        playerid = self._video_playerid()
+        playerid = self._video_playerid(timeout=timeout)
 
         if playerid is None:
             return None
@@ -543,6 +553,7 @@ class KodiController:
                     "runtime",
                 ],
             },
+            timeout=timeout,
         )
 
         properties = self._call(
@@ -554,6 +565,7 @@ class KodiController:
                     "currentvideostream",
                 ],
             },
+            timeout=timeout,
         )
 
         passthrough_result = self._call(
@@ -563,6 +575,7 @@ class KodiController:
                     self.PASSTHROUGH_INFO_BOOLEAN,
                 ],
             },
+            timeout=timeout,
         )
 
         refresh_result = self._call(
@@ -570,6 +583,7 @@ class KodiController:
             {
                 "setting": self.REFRESH_RATE_SETTING,
             },
+            timeout=timeout,
         )
 
         if not isinstance(item_result, dict):

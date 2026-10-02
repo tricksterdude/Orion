@@ -4355,6 +4355,20 @@ def mobile_api_history_clear_route():
     return response
 
 
+# Only these three controllers' now_playing() has a real, meaningful
+# timeout to override here - mpv is a local named pipe (no network
+# timeout at all), and MPC-HC/MPC-BE's own web interfaces are always
+# loopback and already use a short, fixed REQUEST_TIMEOUT by default
+# (0.5s - MPC-BE's old 3.0s was found live 2026-10-02 to be one of
+# several contributors to an ~8s Quick Launch load, fixed at the
+# source in MpcBeController itself rather than here). Kodi/Jellyfin/
+# Emby can each have a genuinely slow/unreachable user-configured
+# host, so their own now_playing() needs the same short override the
+# catalog's other hot-path checks already use.
+_PLAYING_CHECK_TIMEOUT_IDS = {"kodi", "jellyfin", "emby"}
+_PLAYING_CHECK_TIMEOUT_SECONDS = 0.5
+
+
 def _player_has_active_session(track_switch_id):
     # Backs the catalog's "playing" field - whether this player has
     # something genuinely loaded and playing right now, not just
@@ -4373,7 +4387,17 @@ def _player_has_active_session(track_switch_id):
         return False
 
     try:
-        return controller_factory().now_playing() is not None
+        controller = controller_factory()
+
+        if track_switch_id in _PLAYING_CHECK_TIMEOUT_IDS:
+            return (
+                controller.now_playing(
+                    timeout=_PLAYING_CHECK_TIMEOUT_SECONDS
+                )
+                is not None
+            )
+
+        return controller.now_playing() is not None
     except Exception:
         return False
 
