@@ -20,6 +20,8 @@ from app.ffprobe_cli import (
     ffprobe_executable,
 )
 from app.local_configuration import LocalConfiguration
+from app.mpc_be_controller import MpcBeController
+from app.mpc_hc_controller import MpcHcController
 from app.mpv_controller import MpvController
 from app.output_signal import OutputSignalReadModel
 from app.potplayer_controller import PotPlayerController
@@ -110,6 +112,8 @@ class SystemDiagnostics:
         service_status=None,
         stremio_controller=None,
         mpv_controller=None,
+        mpc_hc_controller=None,
+        mpc_be_controller=None,
         potplayer_controller=None,
         configuration=None,
         project_root=None,
@@ -149,6 +153,14 @@ class SystemDiagnostics:
         self.mpv = (
             mpv_controller
             or MpvController(configuration=self.configuration)
+        )
+        self.mpc_hc = (
+            mpc_hc_controller
+            or MpcHcController(configuration=self.configuration)
+        )
+        self.mpc_be = (
+            mpc_be_controller
+            or MpcBeController(configuration=self.configuration)
         )
         self.docker_resolver = (
             docker_resolver or docker_executable
@@ -1161,30 +1173,51 @@ class SystemDiagnostics:
                 "No action is required.",
             )
 
-        if self._stremio_mpv_detection_ready():
+        # Self-contained rather than reaching into StremioController's
+        # own internals - deliberately not just status.get("ready")
+        # alone above, since status() can report "restart_required"
+        # distinctly from "no detection at all" and this check tells
+        # the two apart with its own summary/guidance wording. Found
+        # live 2026-10-02: this used to hardcode mpv directly, so
+        # configuring MPC-HC/MPC-BE as Stremio's external player in
+        # Setup still produced a false "mpv isn't running"
+        # action-required warning here forever, even when the
+        # configured player was genuinely running and reachable.
+        player_name = self._stremio_external_player_name()
+        controller = self._stremio_external_player_controller()
 
-            return self._check(
-                "stremio",
-                "AIOStreams detection",
-                "healthy",
-                (
-                    "Stremio is open, and StreamGaffer is detecting its "
-                    "playback through mpv."
-                ),
-                "No action is required.",
-            )
+        if self._stremio_external_player_configured():
 
-        if self._stremio_mpv_provider_configured():
+            try:
+                reachable = bool(
+                    controller is not None and controller.is_reachable()
+                )
+            except Exception:
+                reachable = False
+
+            if reachable:
+
+                return self._check(
+                    "stremio",
+                    "AIOStreams detection",
+                    "healthy",
+                    (
+                        "Stremio is open, and StreamGaffer is detecting "
+                        f"its playback through {player_name}."
+                    ),
+                    "No action is required.",
+                )
 
             return self._check(
                 "stremio",
                 "AIOStreams detection",
                 "action_required",
-                "Stremio is open, but mpv isn't currently running.",
+                f"Stremio is open, but {player_name} isn't currently running.",
                 (
-                    "StreamGaffer detects Stremio's playback through mpv, "
-                    "but mpv isn't running right now. Start or resume "
-                    "playback in Stremio to restore detection."
+                    "StreamGaffer detects Stremio's playback through "
+                    f"{player_name}, but {player_name} isn't running "
+                    "right now. Start or resume playback in Stremio to "
+                    "restore detection."
                 ),
             )
 
@@ -1201,7 +1234,48 @@ class SystemDiagnostics:
             ),
         )
 
-    def _stremio_mpv_provider_configured(self):
+    # Maps Setup's "Stremio's external player" choice onto the matching
+    # entry in the separate playback-provider checklist (app/managers/
+    # provider_manager.py's PROVIDERS keys) and the controller to check
+    # reachability on - same mapping StremioController itself uses, kept
+    # as its own small copy here rather than reaching into that class's
+    # private internals, since self.stremio can be a test double that
+    # only implements status()/is_running().
+    _STREMIO_EXTERNAL_PLAYER_PROVIDER_NAMES = {
+        "mpv": "mpv",
+        "mpc-hc": "MPC-HC",
+        "mpc-be": "MPC-BE",
+    }
+
+    def _stremio_configured_external_player(self):
+
+        try:
+            playback = (
+                self.configuration.read("media").get("playback") or {}
+            )
+            configured = str(
+                playback.get("stremio_external_player") or ""
+            ).strip()
+        except Exception:
+            configured = ""
+
+        return configured or "mpv"
+
+    def _stremio_external_player_name(self):
+
+        return self._STREMIO_EXTERNAL_PLAYER_PROVIDER_NAMES.get(
+            self._stremio_configured_external_player(), "mpv"
+        )
+
+    def _stremio_external_player_controller(self):
+
+        return {
+            "mpv": self.mpv,
+            "mpc-hc": self.mpc_hc,
+            "mpc-be": self.mpc_be,
+        }.get(self._stremio_configured_external_player())
+
+    def _stremio_external_player_configured(self):
 
         try:
             providers = self.configuration.read("providers").get(
@@ -1210,17 +1284,7 @@ class SystemDiagnostics:
         except Exception:
             return False
 
-        return "mpv" in providers
-
-    def _stremio_mpv_detection_ready(self):
-
-        if not self._stremio_mpv_provider_configured():
-            return False
-
-        try:
-            return self.mpv.is_reachable()
-        except Exception:
-            return False
+        return self._stremio_external_player_name() in providers
 
     def _potplayer_check(self):
 
