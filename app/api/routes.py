@@ -135,6 +135,7 @@ from app.televisions.base import (
 from app.televisions.lg_webos import LGWebOSTelevision
 from app.televisions.manager import TelevisionManager
 from app.televisions.samsung_tizen import SamsungTizenTelevision
+from app.track_labels import with_clean_audio_labels
 
 
 RESTART_STOP_DELAY_SECONDS = 0.4
@@ -5054,7 +5055,7 @@ def _player_tracks_payload(player_id):
             "error": "No active session was found for this player."
         }
 
-    return 200, tracks
+    return 200, with_clean_audio_labels(tracks)
 
 
 @home.get("/api/mobile/players/<player_id>/tracks")
