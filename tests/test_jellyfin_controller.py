@@ -4,6 +4,7 @@ from unittest.mock import patch
 from app.jellyfin_controller import (
     JellyfinConfigurationError,
     JellyfinController,
+    _reset_pending_selections,
 )
 from app.secure_settings import SecureSettingsStore
 
@@ -573,6 +574,12 @@ print(
 
 import app.jellyfin_controller as jellyfin_controller_module  # noqa: E402
 
+# The pending-selection store is module-level/shared, not per-instance
+# (see the comment above _pending_lock in jellyfin_controller.py for
+# why) - reset it before this block so the earlier subtitle-switching
+# tests above don't leak a pending entry into these assertions.
+_reset_pending_selections()
+
 # tracks() only lists a stream that has a DisplayTitle or Language -
 # the plain MEDIA_STREAMS fixture above has neither (it only needs to
 # exist for _stream_index()'s position-translation tests), so this
@@ -667,10 +674,15 @@ try:
             },
         ],
     )
-    assert pending_controller._pending["Audio"] is not None
+    assert (
+        jellyfin_controller_module._pending_selections["Audio"]
+        is not None
+    )
     confirmed = pending_controller.tracks()
     assert confirmed["audio"][1]["selected"] is True
-    assert pending_controller._pending["Audio"] is None
+    assert (
+        jellyfin_controller_module._pending_selections["Audio"] is None
+    )
 
     print(
         "✓ Once the server's own report agrees, the override clears "
@@ -687,7 +699,9 @@ try:
     expired = pending_controller.tracks()
     assert expired["audio"][1]["selected"] is True
     assert expired["audio"][2]["selected"] is False
-    assert pending_controller._pending["Audio"] is None
+    assert (
+        jellyfin_controller_module._pending_selections["Audio"] is None
+    )
 
     print(
         "✓ An override that's never confirmed by the server expires "
@@ -703,12 +717,90 @@ try:
         hostname=lambda: "HTPC",
     )
     assert offline_controller.set_audio_track(1) is False
-    assert offline_controller._pending["Audio"] is None
+    assert (
+        jellyfin_controller_module._pending_selections["Audio"] is None
+    )
 
     print(
         "✓ A failed switch never sets a pending override, since "
         "nothing was actually requested"
     )
+
+    # now_playing() gets the same override tracks() does - this is
+    # what actually closes the detection-lag gap, not just the mobile
+    # app's own displayed selection: JellyfinPlaybackProvider's own
+    # watch loop (app/providers/playback/jellyfin.py) keys directly on
+    # now_playing()'s PlayState.AudioStreamIndex to decide whether a
+    # new "continue" request should fire at all.
+    _reset_pending_selections()
+
+    now_playing_session = FakeSession(
+        response=FakeResponse(
+            200,
+            [
+                {
+                    "Id": "session-pending-2",
+                    "DeviceName": "Chrome",
+                    "RemoteEndPoint": "127.0.0.1",
+                    "PlayState": {"AudioStreamIndex": 1},
+                    "NowPlayingItem": {
+                        "Name": "A Movie",
+                        "MediaStreams": PENDING_MEDIA_STREAMS,
+                    },
+                },
+            ],
+        ),
+        post_response=FakeResponse(204),
+    )
+    now_playing_controller = JellyfinController(
+        configuration=FakeConfiguration(host="192.168.1.50:8096"),
+        secure_settings=FakeSecureSettings(key=KEY),
+        session=now_playing_session,
+        hostname=lambda: "HTPC",
+    )
+
+    assert now_playing_controller.set_audio_track(2) is True
+
+    live_session = now_playing_controller.now_playing()
+
+    assert live_session["PlayState"]["AudioStreamIndex"] == 2
+
+    print(
+        "✓ now_playing() reports the just-requested audio index "
+        "immediately too, the same override tracks() gets"
+    )
+
+    # The whole reason this is module-level rather than per-instance:
+    # ProviderManager constructs its own, separate JellyfinController
+    # for the actual polling playback provider (no controller= passed
+    # at all), independent from the mobile API's own module-level
+    # singleton in routes.py that actually sends the switch command -
+    # a pending override set by one has to be visible to the other.
+    detection_controller = JellyfinController(
+        configuration=FakeConfiguration(host="192.168.1.50:8096"),
+        secure_settings=FakeSecureSettings(key=KEY),
+        session=now_playing_session,
+        hostname=lambda: "HTPC",
+    )
+
+    detected_session = detection_controller.now_playing()
+
+    assert detected_session["PlayState"]["AudioStreamIndex"] == 2
+
+    print(
+        "✓ A pending override set by one JellyfinController instance "
+        "(the one that sent the switch) is visible through "
+        "now_playing() on a completely separate instance (the one "
+        "actually polling for playback detection) - the real fix for "
+        "the multi-second display-reconnect lag, not just the mobile "
+        "app's own highlight"
+    )
+
+    _reset_pending_selections()
+
+    # Clean handoff - don't leak this block's pending state into
+    # whatever test runs next.
+    _reset_pending_selections()
 finally:
     jellyfin_controller_module.time.monotonic = real_monotonic
 

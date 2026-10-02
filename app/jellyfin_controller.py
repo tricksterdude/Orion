@@ -1,4 +1,5 @@
 import socket
+import threading
 import time
 from urllib.parse import urlsplit
 
@@ -16,6 +17,32 @@ from app.secure_settings import SecureSettingsError, SecureSettingsStore
 
 class JellyfinConfigurationError(RuntimeError):
     pass
+
+
+# Module-level, not per-instance - the same "independently-constructed
+# controllers need one shared piece of state" problem already solved for
+# MPC-BE's slave session (app/mpc_be_slave_client.py). JellyfinController
+# instances are constructed independently in more than one place (the
+# mobile API's own module-level singleton in app/api/routes.py, and
+# ProviderManager's separate instance for the actual polling playback
+# provider, built with no controller= passed at all) with no link between
+# them - a pending track-switch override set by whichever instance sent
+# the command has to be visible to whichever instance is polling for
+# playback detection, since there's only one real Jellyfin server either
+# of them could mean. See _effective_index() below for why this exists.
+_pending_lock = threading.Lock()
+_pending_selections = {"Audio": None, "Subtitle": None}
+
+
+def _reset_pending_selections():
+    # Test-only reset hook - the shared state above is module-level by
+    # design, but tests construct many independent JellyfinController
+    # instances across unrelated cases within one process and need to
+    # start each pending-override test from genuinely clean state.
+    global _pending_selections
+
+    with _pending_lock:
+        _pending_selections = {"Audio": None, "Subtitle": None}
 
 
 class JellyfinController:
@@ -63,7 +90,6 @@ class JellyfinController:
         )
         self.session = session or requests
         self.hostname = hostname or socket.gethostname
-        self._pending = {"Audio": None, "Subtitle": None}
 
     @staticmethod
     def validate_device_name(value):
@@ -337,7 +363,35 @@ class JellyfinController:
 
     def now_playing(self):
 
-        return self._local_session()
+        session = self._local_session()
+
+        if session is None:
+            return None
+
+        # Found live 2026-10-02: JellyfinPlaybackProvider's own
+        # detection (app/providers/playback/jellyfin.py) keys directly
+        # on this method's raw PlayState.AudioStreamIndex, the same
+        # slow-to-update server field tracks()'s own _effective_index()
+        # override already exists for - so a mobile-triggered track
+        # switch was genuinely instant (confirmed by Richard watching
+        # the TV: the receiver/sound changed immediately), but
+        # StreamGaffer's own reconnect/metadata-refresh pipeline still
+        # wouldn't notice the switch happened until Jellyfin Media
+        # Player's own slow progress report finally reached the
+        # server - the dominant real cause of the multi-second display
+        # lag after an audio switch, confirmed from real orion.log
+        # timing. Reusing the exact same pending-override mechanism
+        # here closes that gap for detection too, not just the mobile
+        # app's own displayed selection.
+        play_state = dict(session.get("PlayState") or {})
+        play_state["AudioStreamIndex"] = self._effective_index(
+            "Audio", play_state.get("AudioStreamIndex")
+        )
+        play_state["SubtitleStreamIndex"] = self._effective_index(
+            "Subtitle", play_state.get("SubtitleStreamIndex")
+        )
+
+        return {**session, "PlayState": play_state}
 
     def tracks(self):
 
@@ -394,30 +448,35 @@ class JellyfinController:
             "subtitle": labelled("Subtitle"),
         }
 
-    def _effective_index(self, stream_type, reported_index):
+    @staticmethod
+    def _effective_index(stream_type, reported_index):
 
-        pending = self._pending.get(stream_type)
+        with _pending_lock:
+            pending = _pending_selections.get(stream_type)
 
-        if pending is None:
-            return reported_index
+            if pending is None:
+                return reported_index
 
-        pending_index, requested_at = pending
+            pending_index, requested_at = pending
 
-        if reported_index == pending_index:
-            # The server's own report has caught up and agrees -
-            # trust it directly from here on, same as if we'd never
-            # overridden it.
-            self._pending[stream_type] = None
-            return reported_index
+            if reported_index == pending_index:
+                # The server's own report has caught up and agrees -
+                # trust it directly from here on, same as if we'd
+                # never overridden it.
+                _pending_selections[stream_type] = None
+                return reported_index
 
-        if time.monotonic() - requested_at > self.PENDING_SELECTION_SECONDS:
-            # Bounded, so a request that never gets confirmed (e.g. it
-            # silently failed to actually apply) can't override the
-            # real answer forever.
-            self._pending[stream_type] = None
-            return reported_index
+            if (
+                time.monotonic() - requested_at
+                > JellyfinController.PENDING_SELECTION_SECONDS
+            ):
+                # Bounded, so a request that never gets confirmed
+                # (e.g. it silently failed to actually apply) can't
+                # override the real answer forever.
+                _pending_selections[stream_type] = None
+                return reported_index
 
-        return pending_index
+            return pending_index
 
     @staticmethod
     def _stream_index(session, stream_type, position):
@@ -480,11 +539,18 @@ class JellyfinController:
         )
 
         if sent:
-            # Remember what we just told Jellyfin to do - see
-            # PENDING_SELECTION_SECONDS/_effective_index() above for
-            # why tracks() needs this rather than trusting the
-            # session's own report immediately.
-            self._pending[stream_type] = (stream_index, time.monotonic())
+            # Remember what we just told Jellyfin to do, in the
+            # module-level shared store - see PENDING_SELECTION_SECONDS/
+            # _effective_index() above for why tracks()/now_playing()
+            # need this rather than trusting the session's own report
+            # immediately, and the comment above _pending_lock for why
+            # this has to be shared process-wide rather than kept on
+            # self.
+            with _pending_lock:
+                _pending_selections[stream_type] = (
+                    stream_index,
+                    time.monotonic(),
+                )
 
         return sent
 
