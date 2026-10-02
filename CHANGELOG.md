@@ -12,6 +12,60 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- Stremio's dashboard card gained a real Pause/Stop/Close three-button
+  shape instead of a single "Stop" that actually hard-closed Stremio:
+  Pause toggles whichever external player Stremio is configured for
+  (mpv/MPC-HC/MPC-BE), Stop ends just the current title (closing that
+  player's own window, then re-foregrounding Stremio) while preserving
+  the file's resume position, and a separate Close action closes
+  Stremio entirely - now correctly closing whichever external player
+  is actually configured too, fixing a real bug where it previously
+  always tried mpv regardless of Setup's choice. MPC-HC's and MPC-BE's
+  own standalone tiles gained the same Pause/Close actions. A new
+  Setup choice ("Stremio's external player": mpv/MPC-HC/MPC-BE) tells
+  StreamGaffer which player Windows will actually hand a Stremio file
+  to, since that's a Windows file-association setting StreamGaffer
+  can't read directly - a real Setup-save bug that silently dropped
+  this choice on every save was found and fixed the same session. All
+  of Pause/Stop/Close are live-confirmed for mpv and MPC-HC; MPC-BE's
+  equivalents are built the same way but not yet live-confirmed.
+- Jellyfin and Emby gained the matching Pause/Stop/Close shape: Emby's
+  Pause is new (previously only Jellyfin had one), and both apps can
+  now be closed entirely (not just have their stream stopped) via a
+  new `close_id`/`/close` API action - neither Jellyfin Media Player
+  nor Emby Theater had any way to be closed remotely before this.
+- A new `stop_kind` field on the mobile players API tells clients
+  whether a player's Stop action closes the whole app or just ends the
+  stream, replacing each client app's own guess.
+- MPC-HC's Pause now uses its real confirmed command
+  (`ID_PLAY_PLAYPAUSE`, found by reading MPC-HC's actual source after
+  an initial guess turned out to be a different, momentary command),
+  and its Stop/Close now sends the same graceful `WM_CLOSE` message its
+  own titlebar X button does, instead of a hard kill or its native Stop
+  command - both were found live to reset a file's saved resume
+  position to zero rather than preserving it.
+- Fixed a real audio delay on playback start/resume with Stremio/MPC-HC:
+  the background "keep the HDMI link awake" sound was genuine digital
+  silence, which some receivers and Windows' own audio stack can treat
+  as "no signal" and let the link drop anyway. Now plays a technically
+  non-zero, still-inaudible stream instead, the same technique
+  dedicated tools for this exact problem use. Documented alongside it:
+  MPC-HC's own Audio Renderer setting matters a lot here too - "MPC
+  Audio Renderer" proved reliable against a real receiver where "System
+  Default" and a DirectSound-named device both showed the delay.
+- Fixed a false "audio didn't switch as expected" phone alert: after a
+  title changed from an immersive (DTS/Atmos) track to a plain one, the
+  cinema-state monitor kept expecting the old spatial-audio target
+  forever instead of recognising that Windows audio had been correctly
+  restored to its plain format.
+- A real settings gap found and documented: the "Enable automatic
+  monitoring fallback" toggle in Setup, when on, silently stops
+  monitoring every player except whichever one is "Preferred" - this
+  caused a real, confusing night where Jellyfin/Emby playback and
+  display switching appeared to just stop working. The toggle's own
+  hint text now explains this directly, and a new
+  `docs/player-settings-reference.md` lists every player's required
+  StreamGaffer and native settings in one place.
 - Experimental, opt-in PotPlayer x64 playback monitoring for Windows through
   its unofficial local getter-message protocol. The provider is observation-
   only, exact-version gated to the controlled-tested 26.08.19 build, refuses
