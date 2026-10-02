@@ -77,16 +77,29 @@ class FakeMpv:
 
 class FakeConfiguration:
 
-    def __init__(self, providers=None):
+    def __init__(self, providers=None, stremio_external_player=None):
 
         self.providers = list(providers or [])
+        self.stremio_external_player = stremio_external_player
 
     def read(self, kind):
 
-        assert kind == "providers"
-        return {
-            "providers": list(self.providers),
-        }
+        if kind == "providers":
+            return {
+                "providers": list(self.providers),
+            }
+
+        if kind == "media":
+            playback = {}
+
+            if self.stremio_external_player is not None:
+                playback["stremio_external_player"] = (
+                    self.stremio_external_player
+                )
+
+            return {"playback": playback}
+
+        raise AssertionError(f"Unexpected configuration kind: {kind!r}")
 
 
 class FakeDisplay:
@@ -331,6 +344,7 @@ def build_diagnostics(
     processes=None,
     stremio=None,
     mpv=None,
+    mpc_be=None,
     potplayer=None,
     configuration=None,
     audio_output=None,
@@ -384,6 +398,9 @@ def build_diagnostics(
         ),
         mpv_controller=(
             mpv or FakeMpv()
+        ),
+        mpc_be_controller=(
+            mpc_be or FakeMpv()
         ),
         potplayer_controller=(
             potplayer or FakePotPlayer(ready=False)
@@ -930,6 +947,79 @@ try:
     print(
         "✓ Stremio open with mpv detecting its playback is not "
         "reported as needing action"
+    )
+
+    # Found live 2026-10-02: this check used to hardcode mpv directly,
+    # so configuring MPC-BE as Stremio's external player in Setup
+    # still produced a false "mpv isn't running" action-required
+    # warning here forever, even when MPC-BE was genuinely running and
+    # reachable. These two tests mirror the mpv ones directly above,
+    # but with MPC-BE configured.
+    stremio_mpc_be_configured_but_stopped = build_diagnostics(
+        root,
+        stremio=FakeStremio(
+            running=True,
+            ready=False,
+        ),
+        mpc_be=FakeMpv(reachable=False),
+        configuration=FakeConfiguration(
+            providers=["MPC-BE"],
+            stremio_external_player="mpc-be",
+        ),
+    )
+
+    stremio_mpc_be_stopped_snapshot = (
+        stremio_mpc_be_configured_but_stopped.run(services=services)
+    )
+
+    stremio_mpc_be_stopped_check = next(
+        check
+        for check in stremio_mpc_be_stopped_snapshot["checks"]
+        if check["id"] == "stremio"
+    )
+
+    assert stremio_mpc_be_stopped_check["status"] == "action_required"
+    assert "MPC-BE isn't currently running" in (
+        stremio_mpc_be_stopped_check["summary"]
+    )
+    assert "mpv" not in stremio_mpc_be_stopped_check["summary"]
+
+    print(
+        "✓ Configuring MPC-BE as Stremio's external player checks "
+        "MPC-BE's own reachability, with MPC-BE named in the "
+        "message - not a stale mpv-specific warning"
+    )
+
+    stremio_via_mpc_be = build_diagnostics(
+        root,
+        stremio=FakeStremio(
+            running=True,
+            ready=False,
+        ),
+        mpc_be=FakeMpv(reachable=True),
+        configuration=FakeConfiguration(
+            providers=["MPC-BE"],
+            stremio_external_player="mpc-be",
+        ),
+    )
+
+    stremio_via_mpc_be_snapshot = stremio_via_mpc_be.run(
+        services=services
+    )
+
+    stremio_via_mpc_be_check = next(
+        check
+        for check in stremio_via_mpc_be_snapshot["checks"]
+        if check["id"] == "stremio"
+    )
+
+    assert stremio_via_mpc_be_check["status"] == "healthy"
+    assert "MPC-BE" in stremio_via_mpc_be_check["summary"]
+    assert "mpv" not in stremio_via_mpc_be_check["summary"]
+
+    print(
+        "✓ Stremio open with MPC-BE detecting its playback is "
+        "reported healthy, naming MPC-BE, not mpv"
     )
 
     disabled_potplayer = FakePotPlayer(ready=True)
