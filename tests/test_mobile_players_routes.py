@@ -1,3 +1,5 @@
+import time
+
 from app.api import routes
 from app.api.server import OrionAPIServer
 from app.secure_settings import SecureSettingsStore
@@ -104,6 +106,7 @@ class TrackPlayer:
         reachable=True,
         can_launch=False,
         launch_ok=True,
+        playing_delay=0,
     ):
         self.name = name
         self.audio_ok = audio_ok
@@ -117,6 +120,10 @@ class TrackPlayer:
         self.pause_toggles = 0
         self.now_playing_result = now_playing_result
         self.now_playing_timeouts = []
+        # Only set by the dedicated concurrency test below - lets a
+        # single fake simulate a slow now_playing() without adding a
+        # real delay to every other test in this file.
+        self.playing_delay = playing_delay
         # Only the Kodi catalog row reads these - Kodi has no
         # installed-app detection of its own, just a saved host/IP, so
         # its catalog row is built from is_configured()/is_reachable()
@@ -163,6 +170,8 @@ class TrackPlayer:
 
     def now_playing(self, timeout=None):
         self.now_playing_timeouts.append(timeout)
+        if self.playing_delay:
+            time.sleep(self.playing_delay)
         return self.now_playing_result
 
     def close(self):
@@ -311,6 +320,31 @@ try:
         "one of several contributors to an ~8s Quick Launch load. "
         "mpv has no such override (a local named pipe, not a network "
         "call with a configurable timeout to begin with)"
+    )
+
+    PLAYING_CHECK_DELAY = 0.2
+
+    for player in (mpv, kodi, jellyfin, emby):
+        player.playing_delay = PLAYING_CHECK_DELAY
+
+    playing_check_start = time.monotonic()
+    client.get("/api/mobile/players", headers=AUTH)
+    playing_check_elapsed = time.monotonic() - playing_check_start
+
+    for player in (mpv, kodi, jellyfin, emby):
+        player.playing_delay = 0
+
+    assert playing_check_elapsed < 4 * PLAYING_CHECK_DELAY
+
+    print(
+        "✓ The catalog's own 'playing' check runs for every row at "
+        f"once, not one after another - 4 players each taking "
+        f"{PLAYING_CHECK_DELAY}s finished in "
+        f"{playing_check_elapsed:.3f}s, not {4 * PLAYING_CHECK_DELAY}s+"
+        " - found live 2026-10-02 that doing these one after another "
+        "was a real, meaningful contributor to the mobile apps' Quick "
+        "Launch menu taking several seconds to load, even after each "
+        "individual check's own timeout was already bounded"
     )
 
     print(

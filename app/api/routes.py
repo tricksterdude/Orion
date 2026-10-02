@@ -6,6 +6,7 @@ import re
 import secrets
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
 import qrcode
@@ -4539,17 +4540,33 @@ def _players_catalog_with_track_switch_ids():
         player["close_id"] = (
             player["id"] if player["id"] in _CLOSE_CONTROLLERS else None
         )
-        # Richard's own ask 2026-10-01: Play/Pause/Stop in the mobile
-        # apps should stay disabled until something is genuinely
-        # playing, not just whenever the app itself is open - "running"
-        # above only means MPC-HC/mpv/etc. is reachable, which is true
-        # the moment it launches, well before (or after) anything is
-        # actually loaded. This calls the same controller
-        # track_switch_id already resolved to and asks it directly,
-        # rather than guessing from "running" alone.
-        player["playing"] = _player_has_active_session(
-            player["track_switch_id"]
-        )
+
+    # Richard's own ask 2026-10-01: Play/Pause/Stop in the mobile apps
+    # should stay disabled until something is genuinely playing, not
+    # just whenever the app itself is open - "running" above only
+    # means MPC-HC/mpv/etc. is reachable, which is true the moment it
+    # launches, well before (or after) anything is actually loaded.
+    # This calls the same controller track_switch_id already resolved
+    # to and asks it directly, rather than guessing from "running"
+    # alone.
+    #
+    # Done for every row at once, not one after another - found live
+    # 2026-10-02 that even with each individual check's own timeout
+    # already bounded (see KodiController.now_playing()'s own
+    # docstring and the matching fix for Jellyfin/Emby/MPC-BE), doing
+    # them serially still added up to several real seconds of Quick
+    # Launch load time whenever several players were simultaneously
+    # unreachable - the normal case when only one or two are actually
+    # in use.
+    if catalog:
+        with ThreadPoolExecutor(max_workers=len(catalog)) as executor:
+            playing_results = executor.map(
+                _player_has_active_session,
+                [player["track_switch_id"] for player in catalog],
+            )
+
+        for player, playing in zip(catalog, playing_results):
+            player["playing"] = playing
 
     return catalog
 
