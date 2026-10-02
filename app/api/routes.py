@@ -4400,21 +4400,28 @@ def _kodi_catalog_row():
     if not kodi_controller.is_configured():
         return None
 
-    # A short timeout of its own, not KodiController's own 3-second
+    # A short timeout AND a short cache, not a live probe on every
+    # single poll - found live 2026-10-02 in two stages. First: the
+    # mobile apps poll /api/mobile/players every few seconds, and a
+    # slow/unreachable Kodi was adding KodiController's own full 3s
     # REQUEST_TIMEOUT (meant for user-triggered actions like Setup's
-    # test-connection button, where waiting a bit longer for a real
-    # answer is worth it) - found live 2026-10-02: the mobile apps
-    # poll /api/mobile/players every few seconds, so a slow/
-    # unreachable Kodi was adding a full 3s to every single poll,
-    # eventually tripping Android's own 10s client timeout and
-    # surfacing as "can't reach StreamGaffer" for every player, not
-    # just Kodi. MPC-HC's own status() already uses the same short
-    # kind of timeout (0.5s) for exactly this reason - a catalog/
-    # status check that runs on every poll can't afford to wait as
-    # long as a real command does. can_launch_locally() below only
-    # does fast, local filesystem/process checks - no network call,
-    # so it needs no timeout of its own.
-    reachable = kodi_controller.is_reachable(timeout=0.5)
+    # test-connection button) to every single poll, eventually
+    # tripping Android's own 10s client timeout. Fixed by passing a
+    # short 0.5s timeout instead, matching MPC-HC's own status(). But
+    # confirmed still live against Richard's real setup afterwards:
+    # even with every individual probe correctly bounded at ~0.5s
+    # (timed directly against his actual configured, genuinely-
+    # unreachable host), the mobile app fires bursts of 20-30+
+    # concurrent /api/mobile/players requests at once - each one
+    # independently re-probing Kodi piles up real aggregate blocking
+    # I/O under that burst, pushing some of those concurrent requests
+    # past the client's 10s timeout even though no single probe ever
+    # ran long. cached_is_reachable() collapses a whole burst down to
+    # roughly one real probe per 2-second window - see its own
+    # docstring and _reachability_cache's comment. can_launch_locally()
+    # below only does fast, local filesystem/process checks - no
+    # network call, so it needs no caching of its own.
+    reachable = kodi_controller.cached_is_reachable(timeout=0.5)
 
     return {
         "id": "kodi",

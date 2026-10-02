@@ -7,6 +7,7 @@ from unittest.mock import patch
 from app.kodi_controller import (
     KodiConfigurationError,
     KodiController,
+    _reset_reachability_cache,
 )
 from app.secure_settings import SecureSettingsStore
 
@@ -332,6 +333,102 @@ print(
     "way MPC-HC's own status() already does, otherwise a slow/"
     "unreachable Kodi stalls every single /api/mobile/players poll"
 )
+
+_reset_reachability_cache()
+
+counting_session = FakeSession(
+    response=FakeResponse(200, rpc_result("pong"))
+)
+cache_controller_a = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.71:8080"),
+    session=counting_session,
+)
+cache_controller_b = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.71:8080"),
+    session=counting_session,
+)
+
+assert cache_controller_a.cached_is_reachable(timeout=0.5) is True
+assert cache_controller_a.cached_is_reachable(timeout=0.5) is True
+assert cache_controller_b.cached_is_reachable(timeout=0.5) is True
+assert len(counting_session.calls) == 1
+
+print(
+    "✓ cached_is_reachable() only does one real probe for repeated "
+    "calls within the cache window - found live 2026-10-02 that even "
+    "with every individual probe correctly bounded to 0.5s, a burst "
+    "of 20-30+ concurrent /api/mobile/players requests each doing "
+    "their own probe piled up enough real blocking I/O to push some "
+    "of them past the mobile app's 10s client timeout"
+)
+
+assert len(counting_session.calls) == 1, (
+    "a second KodiController built for the same host must share the "
+    "cache, not keep its own - the mobile API's own module-level "
+    "singleton and ProviderManager's separately-constructed instance "
+    "are genuinely different objects, same reason Jellyfin's own "
+    "pending-selection store had to move to module-level state"
+)
+
+_reset_reachability_cache()
+
+fresh_probe_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.71:8080"),
+    session=counting_session,
+)
+
+assert fresh_probe_controller.cached_is_reachable(timeout=0.5) is True
+assert len(counting_session.calls) == 2
+
+print(
+    "✓ _reset_reachability_cache() genuinely clears the shared cache, "
+    "the next call pays for a real probe again"
+)
+
+different_host_session = FakeSession(
+    response=FakeResponse(200, rpc_result("pong"))
+)
+different_host_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.72:8080"),
+    session=different_host_session,
+)
+
+assert (
+    different_host_controller.cached_is_reachable(timeout=0.5) is True
+)
+assert len(different_host_session.calls) == 1
+assert len(counting_session.calls) == 2
+
+print(
+    "✓ The cache is keyed on the configured host, so a different "
+    "Kodi connection never serves another one's cached result"
+)
+
+expiring_session = FakeSession(
+    response=FakeResponse(200, rpc_result("pong"))
+)
+expiring_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.73:8080"),
+    session=expiring_session,
+)
+
+assert (
+    expiring_controller.cached_is_reachable(timeout=0.5, max_age=0.0)
+    is True
+)
+assert (
+    expiring_controller.cached_is_reachable(timeout=0.5, max_age=0.0)
+    is True
+)
+assert len(expiring_session.calls) == 2
+
+print(
+    "✓ A max_age of 0 (or once real time has actually passed beyond "
+    "it) means every call pays for a fresh probe again, confirming "
+    "the cache genuinely expires rather than sticking forever"
+)
+
+_reset_reachability_cache()
 
 auth_session = FakeSession(
     response=FakeResponse(200, rpc_result("pong"))
