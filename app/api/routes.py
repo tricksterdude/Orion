@@ -4520,9 +4520,14 @@ def mobile_api_player_stop_route(player_id):
     # (Emby's own track-switch shape was found live to need a different
     # command family than its docs describe, despite looking identical
     # to Jellyfin's on paper - see EmbyController._send_track_command).
-    # Nuvio has its own separate, still-untested resume behavior and
-    # stays refused with a clear error rather than silently doing
-    # nothing, so this
+    # Kodi: close() sends Kodi's own documented Player.Stop ("Stops
+    # playback") - confirmed 2026-10-02 against Kodi's official
+    # JSON-RPC API v13 docs, the one player controller here with a
+    # genuinely official, stable remote-control API rather than a
+    # reverse-engineered one. Not yet live-confirmed against a real
+    # Kodi session. Nuvio has its own separate, still-untested resume
+    # behavior and stays refused with a clear error rather than
+    # silently doing nothing, so this
     # boundary can't be bypassed by a client that forgets to check.
     # (Allow-list itself now lives in _STOP_CONTROLLERS, shared with
     # the catalog's stop_id field.)
@@ -4687,6 +4692,7 @@ _STOP_CONTROLLERS = {
     "stremio": lambda: stremio_controller,
     "mpc-hc": lambda: mpc_hc_controller,
     "mpc-be": lambda: mpc_be_controller,
+    "kodi": lambda: kodi_controller,
     "jellyfin": lambda: jellyfin_controller,
     "emby": lambda: emby_controller,
 }
@@ -4703,6 +4709,7 @@ _STOP_KINDS = {
     "stremio": "close",
     "mpc-hc": "close",
     "mpc-be": "close",
+    "kodi": "stop",
     "jellyfin": "stop",
     "emby": "stop",
 }
