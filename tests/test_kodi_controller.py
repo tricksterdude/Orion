@@ -430,6 +430,80 @@ print(
 
 _reset_reachability_cache()
 
+localhost_url_session = FakeSession(
+    response=FakeResponse(200, rpc_result("pong"))
+)
+localhost_url_controller = KodiController(
+    configuration=FakeConfiguration(host="localhost:8080"),
+    session=localhost_url_session,
+)
+localhost_url_controller.is_reachable()
+
+assert localhost_url_session.calls[0]["url"] == (
+    "http://127.0.0.1:8080/jsonrpc"
+)
+
+upper_localhost_session = FakeSession(
+    response=FakeResponse(200, rpc_result("pong"))
+)
+upper_localhost_controller = KodiController(
+    configuration=FakeConfiguration(host="LOCALHOST:8080"),
+    session=upper_localhost_session,
+)
+upper_localhost_controller.is_reachable()
+
+assert upper_localhost_session.calls[0]["url"] == (
+    "http://127.0.0.1:8080/jsonrpc"
+)
+
+no_port_session = FakeSession(
+    response=FakeResponse(200, rpc_result("pong"))
+)
+no_port_controller = KodiController(
+    configuration=FakeConfiguration(host="localhost"),
+    session=no_port_session,
+)
+no_port_controller.is_reachable()
+
+assert no_port_session.calls[0]["url"] == "http://127.0.0.1/jsonrpc"
+
+lan_url_session = FakeSession(
+    response=FakeResponse(200, rpc_result("pong"))
+)
+lan_url_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.55:8080"),
+    session=lan_url_session,
+)
+lan_url_controller.is_reachable()
+
+assert lan_url_session.calls[0]["url"] == (
+    "http://192.168.1.55:8080/jsonrpc"
+)
+
+print(
+    "✓ A configured 'localhost' host (any case, with or without a "
+    "port) connects to the literal 127.0.0.1 instead - found live "
+    "2026-10-02, timed directly against Richard's own real "
+    "'localhost:8080': Windows resolves 'localhost' to BOTH ::1 and "
+    "127.0.0.1, and urllib3 retries each with its own full connect "
+    "timeout, doubling every attempt (~1.0s instead of ~0.5s). A LAN "
+    "address is left exactly as configured, since it's already a "
+    "literal IP with nothing to resolve"
+)
+
+assert KodiController.validate_host("localhost:8080") == (
+    "localhost:8080"
+)
+
+print(
+    "✓ The saved/displayed host string in Setup is untouched by this "
+    "- only the URL actually used to connect is rewritten, so "
+    "Richard's own saved 'localhost:8080' still reads back exactly "
+    "as he typed it"
+)
+
+_reset_reachability_cache()
+
 auth_session = FakeSession(
     response=FakeResponse(200, rpc_result("pong"))
 )
