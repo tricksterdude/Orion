@@ -1,4 +1,5 @@
 import socket
+import time
 from urllib.parse import urlsplit
 
 import requests
@@ -32,6 +33,20 @@ class JellyfinController:
     # server reached by any client type, including a browser.
     LOOPBACK_ADDRESSES = {"127.0.0.1", "::1", "localhost"}
 
+    # Found live 2026-10-02, independently confirmed by two separate
+    # reviews of Jellyfin Media Player's own source: it switches tracks
+    # locally and instantly (the receiver changes format right away),
+    # but only reports its new selection back to the Jellyfin server on
+    # its own slow schedule (commonly several seconds, sometimes 10+) -
+    # setAudioStreamIndex does not itself trigger a progress update, only
+    # pause/unpause do. tracks() reading PlayState.AudioStreamIndex/
+    # SubtitleStreamIndex is therefore reading genuinely stale
+    # server-side data for a while after a real, successful switch - no
+    # amount of polling from a mobile app fixes this, since the server's
+    # own session cache is what's behind, not the app. See
+    # _effective_index() below.
+    PENDING_SELECTION_SECONDS = 15.0
+
     def __init__(
         self,
         configuration=None,
@@ -48,6 +63,7 @@ class JellyfinController:
         )
         self.session = session or requests
         self.hostname = hostname or socket.gethostname
+        self._pending = {"Audio": None, "Subtitle": None}
 
     @staticmethod
     def validate_device_name(value):
@@ -333,10 +349,17 @@ class JellyfinController:
         # PlayState carries the combined-index of whichever stream is
         # actually selected right now - the same combined numbering
         # _stream_index() below translates into/out of for switching.
+        # _effective_index() overrides this with our own just-requested
+        # index while the server's own report is still catching up -
+        # see PENDING_SELECTION_SECONDS above for why.
         play_state = session.get("PlayState") or {}
         current_indexes = {
-            "Audio": play_state.get("AudioStreamIndex"),
-            "Subtitle": play_state.get("SubtitleStreamIndex"),
+            "Audio": self._effective_index(
+                "Audio", play_state.get("AudioStreamIndex")
+            ),
+            "Subtitle": self._effective_index(
+                "Subtitle", play_state.get("SubtitleStreamIndex")
+            ),
         }
 
         def labelled(stream_type):
@@ -370,6 +393,31 @@ class JellyfinController:
             "audio": labelled("Audio"),
             "subtitle": labelled("Subtitle"),
         }
+
+    def _effective_index(self, stream_type, reported_index):
+
+        pending = self._pending.get(stream_type)
+
+        if pending is None:
+            return reported_index
+
+        pending_index, requested_at = pending
+
+        if reported_index == pending_index:
+            # The server's own report has caught up and agrees -
+            # trust it directly from here on, same as if we'd never
+            # overridden it.
+            self._pending[stream_type] = None
+            return reported_index
+
+        if time.monotonic() - requested_at > self.PENDING_SELECTION_SECONDS:
+            # Bounded, so a request that never gets confirmed (e.g. it
+            # silently failed to actually apply) can't override the
+            # real answer forever.
+            self._pending[stream_type] = None
+            return reported_index
+
+        return pending_index
 
     @staticmethod
     def _stream_index(session, stream_type, position):
@@ -426,10 +474,19 @@ class JellyfinController:
         # GeneralCommand.Arguments is a Dictionary<string, string> on
         # Jellyfin's own side (confirmed in its server source) - the
         # index has to travel as a string, not a JSON number.
-        return self._post(
+        sent = self._post(
             f"/Sessions/{session_id}/Command",
             {"Name": name, "Arguments": {"Index": str(stream_index)}},
         )
+
+        if sent:
+            # Remember what we just told Jellyfin to do - see
+            # PENDING_SELECTION_SECONDS/_effective_index() above for
+            # why tracks() needs this rather than trusting the
+            # session's own report immediately.
+            self._pending[stream_type] = (stream_index, time.monotonic())
+
+        return sent
 
     def set_audio_track(self, index):
 
