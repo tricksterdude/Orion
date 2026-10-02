@@ -100,6 +100,8 @@ class TrackPlayer:
         close_ok=True,
         pause_ok=True,
         now_playing_result=None,
+        configured=True,
+        reachable=True,
     ):
         self.name = name
         self.audio_ok = audio_ok
@@ -112,6 +114,18 @@ class TrackPlayer:
         self.pause_ok = pause_ok
         self.pause_toggles = 0
         self.now_playing_result = now_playing_result
+        # Only the Kodi catalog row reads these - Kodi has no
+        # installed-app detection of its own, just a saved host/IP, so
+        # its catalog row is built from is_configured()/is_reachable()
+        # rather than player_capability_registry's usual status().
+        self.configured = configured
+        self.reachable = reachable
+
+    def is_configured(self):
+        return self.configured
+
+    def is_reachable(self):
+        return self.reachable
 
     def set_audio_track(self, index):
         self.audio_calls.append(index)
@@ -252,11 +266,18 @@ try:
         {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": "mpc-be", "stop_id": "mpc-be", "stop_kind": "close", "soft_stop_id": None, "close_id": None, "playing": False},
         {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "stop_kind": "stop", "soft_stop_id": None, "close_id": "jellyfin-media-player", "playing": False},
         {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": "emby", "stop_id": "emby", "stop_kind": "stop", "soft_stop_id": None, "close_id": "emby-theater", "playing": False},
+        {"id": "kodi", "name": "Kodi", "available": True, "can_open": True, "running": True, "track_switch_id": "kodi", "pause_id": "kodi", "stop_id": "kodi", "stop_kind": "stop", "soft_stop_id": None, "close_id": None, "playing": False},
     ]
 
     print(
         "✓ The catalog reports the same available/can_open flags the "
         "PC homepage already uses"
+    )
+    print(
+        "✓ Kodi gets its own catalog row too, built from "
+        "is_configured()/is_reachable() rather than the launchable-app "
+        "registry every other row comes from - Richard's own ask "
+        "2026-10-02 after finding Kodi had no button in either app"
     )
     print(
         "✓ stop_kind tells clients what stop_id actually does - "
@@ -899,6 +920,43 @@ try:
         )
     finally:
         routes.local_configuration = original_local_configuration
+
+    # --- Kodi's own catalog row ---
+
+    kodi.configured = False
+
+    response = client.get("/api/mobile/players", headers=AUTH)
+    ids = [player["id"] for player in response.get_json()["players"]]
+
+    assert "kodi" not in ids
+
+    print(
+        "✓ Kodi has no catalog row at all until a host is actually "
+        "configured - nothing useful to show a mobile client before "
+        "then"
+    )
+
+    kodi.configured = True
+    kodi.reachable = False
+
+    response = client.get("/api/mobile/players", headers=AUTH)
+    kodi_entry = next(
+        player
+        for player in response.get_json()["players"]
+        if player["id"] == "kodi"
+    )
+
+    assert kodi_entry["available"] is True
+    assert kodi_entry["running"] is False
+    assert kodi_entry["can_open"] is False
+
+    print(
+        "✓ A configured but unreachable Kodi still gets a row - "
+        "'available' only means configured, 'running'/'can_open' "
+        "reflect whether it's actually reachable right now"
+    )
+
+    kodi.reachable = True
 
 finally:
 
