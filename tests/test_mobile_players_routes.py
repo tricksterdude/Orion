@@ -890,11 +890,21 @@ try:
     )
 
     assert response.status_code == 200
-    assert response.get_json() == mpv.track_list
+    assert response.get_json() == {
+        "audio": [
+            {"index": 1, "label": "Dolby TrueHD"},
+            {"index": 2, "label": "Dolby Digital"},
+        ],
+        "subtitle": [{"index": 1, "label": "English (SDH)"}],
+    }
+    # The player's own list is never modified, only what's sent out.
+    assert mpv.track_list["audio"][0]["label"] == "English TrueHD 7.1"
 
     print(
-        "✓ Listing tracks returns each type's real labelled tracks for "
-        "a supported player"
+        "✓ Listing tracks returns each type's real tracks for a "
+        "supported player, with audio names cleaned down to just the "
+        "format (Richard's own ask 2026-10-02) and subtitle names "
+        "left exactly as the player gave them"
     )
 
     kodi.track_list = None
