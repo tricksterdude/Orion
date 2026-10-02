@@ -703,5 +703,70 @@ print(
     "✓ tracks() with no active video player is None, not a crash"
 )
 
+close_session = SequencedSession(
+    [
+        FakeResponse(
+            200,
+            rpc_result([{"playerid": 1, "type": "video"}]),
+        ),
+        FakeResponse(200, rpc_result("OK")),
+    ]
+)
+close_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=close_session,
+)
+close_result = close_controller.close()
+
+assert close_result == {"ok": True, "message": "Kodi was stopped."}
+assert close_session.calls[1]["json"]["method"] == "Player.Stop"
+assert close_session.calls[1]["json"]["params"] == {"playerid": 1}
+
+print(
+    "✓ close() finds the active video player then sends Kodi's own "
+    "real Player.Stop - a soft stop, Kodi itself stays open, same as "
+    "Jellyfin/Emby's close()"
+)
+
+no_player_close_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=not_playing_session,
+)
+no_player_close_result = no_player_close_controller.close()
+
+assert no_player_close_result == {
+    "ok": False,
+    "message": "Kodi is not playing anything right now.",
+}
+
+print(
+    "✓ close() with no active video player is refused plainly, not a "
+    "crash"
+)
+
+failed_close_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=SequencedSession(
+        [
+            FakeResponse(
+                200,
+                rpc_result([{"playerid": 1, "type": "video"}]),
+            ),
+            FakeResponse(200, payload={"jsonrpc": "2.0", "id": 1}),
+        ]
+    ),
+)
+failed_close_result = failed_close_controller.close()
+
+assert failed_close_result == {
+    "ok": False,
+    "message": "StreamGaffer could not stop Kodi.",
+}
+
+print(
+    "✓ close() reports failure plainly when Kodi's own response has "
+    "no result"
+)
+
 print()
 print("✓ Kodi controller test passed")

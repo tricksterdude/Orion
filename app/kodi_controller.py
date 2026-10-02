@@ -468,3 +468,34 @@ class KodiController:
             "audio_passthrough": passthrough,
             "display_refresh_managed": refresh_managed,
         }
+
+    def close(self):
+        """Stops the local session's playback, for the mobile app's
+        remote-stop button - a real soft stop (Kodi's own documented
+        Player.Stop: "Stops playback", confirmed 2026-10-02 against
+        Kodi's official JSON-RPC API v13 docs), not a hard kill and not
+        closing Kodi itself. Same shape and same reasoning as
+        JellyfinController.close()/EmbyController.close() - Kodi is a
+        full standalone media-center app a user would want to keep
+        using, so there's no separate "close the whole app" action
+        here the way Stremio/MPC-HC/MPC-BE have.
+        """
+
+        playerid = self._video_playerid()
+
+        if playerid is None:
+            return {
+                "ok": False,
+                "message": "Kodi is not playing anything right now.",
+            }
+
+        if self._call("Player.Stop", {"playerid": playerid}) is None:
+            return {
+                "ok": False,
+                "message": "StreamGaffer could not stop Kodi.",
+            }
+
+        return {
+            "ok": True,
+            "message": "Kodi was stopped.",
+        }

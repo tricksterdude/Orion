@@ -469,6 +469,30 @@ try:
         "still reports 409 cleanly rather than a false-positive 200"
     )
 
+    kodi_stop = client.post(
+        "/api/mobile/players/kodi/stop", headers=AUTH
+    )
+
+    assert kodi_stop.status_code == 200
+    assert kodi_stop.get_json()["message"] == "Kodi was stopped."
+    assert kodi.closes == 1
+
+    kodi.close_ok = False
+
+    kodi_stop_failed = client.post(
+        "/api/mobile/players/kodi/stop", headers=AUTH
+    )
+
+    assert kodi_stop_failed.status_code == 409
+    assert kodi_stop_failed.get_json()["ok"] is False
+    assert kodi.closes == 2
+
+    print(
+        "✓ Kodi is also on the stop allow-list - its own native "
+        "Player.Stop command, not a hard kill, same shape as Jellyfin "
+        "and Emby"
+    )
+
     # --- Track switching ---
 
     no_token_track = client.post("/api/mobile/players/mpv/audio-track")
