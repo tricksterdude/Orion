@@ -93,3 +93,27 @@ def friendly_media_title(filename):
         return f"{title} ({year})"
 
     return title
+
+
+def title_or_cleaned_filename(title, filename):
+    """The title as reported, unless it is really just the file name,
+    in which case it is tidied the same way friendly_media_title()
+    does.
+
+    A provider's "title" is often the file name in disguise, in a
+    different form from the saved "filename": mpv drops the extension,
+    and MPC-HC/MPC-BE report the bare name ("Film.mkv") while the
+    filename is the full path ("C:\\Media\\Film.mkv"). All of those
+    count. A real title is left exactly as reported, since
+    friendly_media_title() always re-cases its result and would mangle
+    an already-good one."""
+
+    if not title or not filename:
+        return title
+
+    path = Path(str(filename))
+
+    if title in (filename, path.stem, path.name):
+        return friendly_media_title(filename) or title
+
+    return title
