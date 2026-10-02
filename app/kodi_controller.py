@@ -1,5 +1,10 @@
+import os
+import subprocess
+import time
+from pathlib import Path
 from urllib.parse import urlsplit
 
+import psutil
 import requests
 
 from app.local_configuration import local_configuration
@@ -8,6 +13,7 @@ from app.network_address import (
     host_address_problem,
     is_local_network_url,
 )
+from app.nuvio_controller import WindowsWindowActivator
 from app.secure_settings import SecureSettingsError, SecureSettingsStore
 
 
@@ -21,6 +27,19 @@ class KodiController:
     DEFAULT_USERNAME = "kodi"
     PASSTHROUGH_INFO_BOOLEAN = "Player.Passthrough"
     REFRESH_RATE_SETTING = "videoplayer.adjustrefreshrate"
+    PROCESS_NAMES = {"kodi.exe"}
+    # Only localhost/127.0.0.1/::1 - a configured host that merely
+    # resolves to this machine's own LAN IP is deliberately NOT
+    # treated as loopback here. Launching has to be certain it would
+    # start the same Kodi the configured host actually controls, not
+    # some unrelated local install that happens to share the PC.
+    LOOPBACK_HOSTNAMES = {"localhost", "127.0.0.1", "::1"}
+    # See NuvioController.LAUNCH_SETTLE_SECONDS / MpcHcController's
+    # own copy - same shared WindowsWindowActivator, same
+    # process-scan detection gap, same fix: trust the process this
+    # controller just spawned itself for a grace window instead of a
+    # second click racing the scan and spawning a duplicate.
+    LAUNCH_SETTLE_SECONDS = 15
 
     # Unlike Jellyfin/Plex, Kodi is a single-user local player, not a
     # shared server - there is no other client's session to
@@ -32,6 +51,11 @@ class KodiController:
         configuration=None,
         secure_settings=None,
         session=None,
+        environment=None,
+        process_iter=None,
+        process_launcher=None,
+        executable=None,
+        window_activator=None,
     ):
 
         self.configuration = (
@@ -41,6 +65,23 @@ class KodiController:
             secure_settings or SecureSettingsStore()
         )
         self.session = session or requests
+        self.environment = (
+            dict(environment)
+            if environment is not None
+            else os.environ
+        )
+        self.process_iter = process_iter or psutil.process_iter
+        self.process_launcher = process_launcher or subprocess.Popen
+        self.window_activator = (
+            window_activator or WindowsWindowActivator()
+        )
+        self.executable = (
+            Path(executable)
+            if executable is not None
+            else self.installed_path(self.environment)
+        )
+        self._recent_launch_process = None
+        self._recent_launch_at = None
 
     @staticmethod
     def validate_username(value):
@@ -173,7 +214,7 @@ class KodiController:
 
         return bool(self._base_url())
 
-    def _call(self, method, params=None):
+    def _call(self, method, params=None, timeout=None):
 
         base_url = self._base_url()
 
@@ -197,7 +238,11 @@ class KodiController:
                 f"{base_url}/jsonrpc",
                 json=payload,
                 auth=self._auth(),
-                timeout=self.REQUEST_TIMEOUT,
+                timeout=(
+                    timeout
+                    if timeout is not None
+                    else self.REQUEST_TIMEOUT
+                ),
             )
         except Exception:
             return None
@@ -215,9 +260,9 @@ class KodiController:
 
         return document["result"]
 
-    def is_reachable(self):
+    def is_reachable(self, timeout=None):
 
-        return self._call("JSONRPC.Ping") == "pong"
+        return self._call("JSONRPC.Ping", timeout=timeout) == "pong"
 
     def _video_playerid(self):
 
@@ -498,4 +543,225 @@ class KodiController:
         return {
             "ok": True,
             "message": "Kodi was stopped.",
+        }
+
+    @staticmethod
+    def candidate_paths(environment=None):
+        """Kodi's own real default install locations (confirmed
+        2026-10-02 against Kodi's official Windows install docs,
+        kodi.wiki/view/HOW-TO:Install_Kodi_for_Windows: "The Kodi
+        program is installed by default to C:\\Program Files\\Kodi\\,
+        or in C:\\Program Files (x86)\\Kodi\\ if you upgraded from an
+        older version.") - same two-root shape as
+        MpcHcController.candidate_paths(), confirmed live against
+        Richard's own real install at C:\\Program Files\\Kodi\\
+        kodi.exe. Deliberately doesn't look for the Microsoft Store
+        build - that's a separate UWP/MSIX package with no plain .exe
+        path to launch the same way.
+        """
+
+        environment = environment or os.environ
+        candidates = []
+
+        for variable in ("ProgramFiles", "ProgramFiles(x86)"):
+            root = environment.get(variable)
+
+            if not root:
+                continue
+
+            path = Path(root) / "Kodi" / "kodi.exe"
+
+            if path not in candidates:
+                candidates.append(path)
+
+        return tuple(candidates)
+
+    @classmethod
+    def installed_path(cls, environment=None):
+
+        for path in cls.candidate_paths(environment):
+            try:
+                if path.is_file():
+                    return path
+            except OSError:
+                continue
+
+        return Path()
+
+    def _installed(self):
+
+        try:
+            return self.executable.is_file()
+        except OSError:
+            return False
+
+    def _running_process_ids(self):
+
+        identifiers = set()
+
+        try:
+            processes = self.process_iter(["name", "pid"])
+
+            for process in processes:
+                try:
+                    name = str(
+                        process.info.get("name") or ""
+                    ).casefold()
+
+                    if name not in self.PROCESS_NAMES:
+                        continue
+
+                    process_id = process.info.get("pid")
+
+                    if process_id:
+                        identifiers.add(int(process_id))
+                except (
+                    psutil.NoSuchProcess,
+                    psutil.AccessDenied,
+                    KeyError,
+                    TypeError,
+                    ValueError,
+                ):
+                    continue
+        except (psutil.Error, OSError):
+            pass
+
+        return identifiers
+
+    def is_running(self):
+
+        return bool(self._running_process_ids())
+
+    def host_is_loopback(self):
+        """Whether the configured kodi_host is this machine itself,
+        not just somewhere on the local network. Launching only ever
+        makes sense when it's True - see LOOPBACK_HOSTNAMES above for
+        why a LAN address isn't treated the same as loopback here.
+        """
+
+        base_url = self._base_url()
+
+        if not base_url:
+            return False
+
+        hostname = urlsplit(base_url).hostname or ""
+
+        return hostname.casefold() in self.LOOPBACK_HOSTNAMES
+
+    def can_launch_locally(self):
+        """Whether tapping "launch" could plausibly start the SAME
+        Kodi the configured host actually controls - requires both a
+        loopback-configured host and a real local Kodi install (or
+        one already running, in case the exe moved after it started).
+        """
+
+        return self.host_is_loopback() and (
+            self._installed() or self.is_running()
+        )
+
+    def _activate(self, process_ids=None):
+
+        try:
+            return bool(
+                self.window_activator.activate(
+                    process_ids=(
+                        set(process_ids or ())
+                        | self._running_process_ids()
+                    ),
+                    process_id_supplier=self._running_process_ids,
+                    title_hint="Kodi",
+                    timeout=10.0,
+                )
+            )
+        except (OSError, RuntimeError, TypeError, ValueError):
+            return False
+
+    def _recently_launched_process(self):
+
+        if (
+            self._recent_launch_process is None
+            or self._recent_launch_at is None
+        ):
+            return None
+
+        age = time.monotonic() - self._recent_launch_at
+
+        if age > self.LAUNCH_SETTLE_SECONDS:
+            return None
+
+        if self._recent_launch_process.poll() is not None:
+            return None
+
+        return self._recent_launch_process
+
+    def launch(self):
+        """Starts Kodi locally, for the mobile app's Quick Launch tile
+        - Richard's own ask 2026-10-02, after confirming his real Kodi
+        runs on this same PC. Only ever attempted when
+        can_launch_locally() is True - a non-loopback configured host
+        means the Kodi StreamGaffer actually controls is somewhere
+        else, and starting a local kodi.exe in that case would open an
+        unrelated, unconfigured instance rather than the real one.
+        """
+
+        if not self.host_is_loopback():
+            return {
+                "ok": False,
+                "message": (
+                    "Kodi's configured address isn't this PC, so "
+                    "StreamGaffer can't launch it remotely."
+                ),
+            }
+
+        settling = self._recently_launched_process()
+
+        if self.is_reachable(timeout=0.5) or self.is_running():
+            process_ids = (
+                {settling.pid} if settling is not None else None
+            )
+            foregrounded = self._activate(process_ids)
+
+            return {
+                "ok": True,
+                "foregrounded": foregrounded,
+                "message": (
+                    "Kodi was brought to the foreground."
+                    if foregrounded
+                    else "Kodi is already running."
+                ),
+            }
+
+        if not self._installed():
+            return {
+                "ok": False,
+                "message": "StreamGaffer could not find Kodi.",
+            }
+
+        try:
+            process = self.process_launcher(
+                [str(self.executable)],
+                creationflags=getattr(
+                    subprocess,
+                    "CREATE_NO_WINDOW",
+                    0,
+                ),
+            )
+        except (OSError, subprocess.SubprocessError):
+            return {
+                "ok": False,
+                "message": "StreamGaffer could not launch Kodi.",
+            }
+
+        self._recent_launch_process = process
+        self._recent_launch_at = time.monotonic()
+
+        process_id = getattr(process, "pid", None)
+        foregrounded = self._activate(
+            {process_id} if process_id else None
+        )
+
+        return {
+            "ok": True,
+            "foregrounded": foregrounded,
+            "message": "Kodi was launched.",
         }

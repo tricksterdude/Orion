@@ -102,6 +102,8 @@ class TrackPlayer:
         now_playing_result=None,
         configured=True,
         reachable=True,
+        can_launch=False,
+        launch_ok=True,
     ):
         self.name = name
         self.audio_ok = audio_ok
@@ -120,12 +122,29 @@ class TrackPlayer:
         # rather than player_capability_registry's usual status().
         self.configured = configured
         self.reachable = reachable
+        self.can_launch = can_launch
+        self.launch_ok = launch_ok
+        self.launches = 0
 
     def is_configured(self):
         return self.configured
 
-    def is_reachable(self):
+    def is_reachable(self, timeout=None):
         return self.reachable
+
+    def can_launch_locally(self):
+        return self.can_launch
+
+    def launch(self):
+        self.launches += 1
+        return {
+            "ok": self.launch_ok,
+            "message": (
+                "Kodi was launched."
+                if self.launch_ok
+                else "StreamGaffer could not launch Kodi."
+            ),
+        }
 
     def set_audio_track(self, index):
         self.audio_calls.append(index)
@@ -266,7 +285,7 @@ try:
         {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": "mpc-be", "stop_id": "mpc-be", "stop_kind": "close", "soft_stop_id": None, "close_id": None, "playing": False},
         {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "stop_kind": "stop", "soft_stop_id": None, "close_id": "jellyfin-media-player", "playing": False},
         {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": "emby", "stop_id": "emby", "stop_kind": "stop", "soft_stop_id": None, "close_id": "emby-theater", "playing": False},
-        {"id": "kodi", "name": "Kodi", "available": True, "can_open": True, "running": True, "track_switch_id": "kodi", "pause_id": "kodi", "stop_id": "kodi", "stop_kind": "stop", "soft_stop_id": None, "close_id": None, "playing": False},
+        {"id": "kodi", "name": "Kodi", "available": True, "can_open": False, "running": True, "track_switch_id": "kodi", "pause_id": "kodi", "stop_id": "kodi", "stop_kind": "stop", "soft_stop_id": None, "close_id": None, "playing": False},
     ]
 
     print(
@@ -951,12 +970,83 @@ try:
     assert kodi_entry["can_open"] is False
 
     print(
-        "✓ A configured but unreachable Kodi still gets a row - "
-        "'available' only means configured, 'running'/'can_open' "
-        "reflect whether it's actually reachable right now"
+        "✓ A configured but unreachable, not-locally-launchable Kodi "
+        "still gets a row - 'available' only means configured, "
+        "'running' reflects whether it's actually reachable right now"
+    )
+
+    kodi.can_launch = True
+
+    response = client.get("/api/mobile/players", headers=AUTH)
+    kodi_entry = next(
+        player
+        for player in response.get_json()["players"]
+        if player["id"] == "kodi"
+    )
+
+    assert kodi_entry["running"] is False
+    assert kodi_entry["can_open"] is True
+
+    print(
+        "✓ can_open turns true once Kodi genuinely needs launching AND "
+        "StreamGaffer could plausibly do it (configured host is this "
+        "PC, a local install exists) - Richard's own ask 2026-10-02, "
+        "once he confirmed his real Kodi runs on the same PC"
     )
 
     kodi.reachable = True
+
+    response = client.get("/api/mobile/players", headers=AUTH)
+    kodi_entry = next(
+        player
+        for player in response.get_json()["players"]
+        if player["id"] == "kodi"
+    )
+
+    assert kodi_entry["running"] is True
+    assert kodi_entry["can_open"] is False
+
+    print(
+        "✓ can_open goes back to false once Kodi is actually reachable "
+        "- even though local launch is possible, there's nothing left "
+        "to launch (found live 2026-10-02, iOS message 046: a "
+        "reachable-but-can_open-true row told clients a launch tap "
+        "was safe when it wasn't - this is the fix for that, now that "
+        "can_open has a real meaning rather than always being false)"
+    )
+
+    kodi.can_launch = False
+
+    no_token_kodi_launch = client.post(
+        "/api/mobile/players/kodi/launch"
+    )
+    assert no_token_kodi_launch.status_code == 403
+    assert kodi.launches == 0
+
+    kodi_launch = client.post(
+        "/api/mobile/players/kodi/launch", headers=AUTH
+    )
+
+    assert kodi_launch.status_code == 200
+    assert kodi_launch.get_json()["message"] == "Kodi was launched."
+    assert kodi.launches == 1
+
+    kodi.launch_ok = False
+
+    kodi_launch_failed = client.post(
+        "/api/mobile/players/kodi/launch", headers=AUTH
+    )
+
+    assert kodi_launch_failed.status_code == 409
+    assert kodi_launch_failed.get_json()["ok"] is False
+    assert kodi.launches == 2
+
+    print(
+        "✓ Kodi's own launch route works through the same generic "
+        "/api/mobile/players/<id>/launch endpoint every other "
+        "launchable player uses, via its own small fallback since "
+        "Kodi isn't registered in player_capability_registry"
+    )
 
 finally:
 
