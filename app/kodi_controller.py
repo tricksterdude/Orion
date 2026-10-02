@@ -3,7 +3,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import psutil
 import requests
@@ -213,7 +213,30 @@ class KodiController:
         ):
             host = f"http://{host}"
 
-        return host.rstrip("/")
+        host = host.rstrip("/")
+
+        # "localhost" resolves to BOTH ::1 and 127.0.0.1 on Windows,
+        # and urllib3 retries each resolved address with its own full
+        # connect timeout when the first one doesn't answer - found
+        # live 2026-10-02, timed directly against Richard's own real
+        # "localhost:8080": every connection attempt took ~1.0s, not
+        # the expected ~0.5s, exactly double. Rewritten to the literal
+        # loopback address here, in the URL actually used to connect,
+        # not in what's stored or shown in Setup - Richard's own saved
+        # "localhost:8080" keeps reading back the way he typed it.
+        parsed = urlsplit(host)
+
+        if (parsed.hostname or "").casefold() == "localhost":
+            netloc = (
+                f"127.0.0.1:{parsed.port}"
+                if parsed.port
+                else "127.0.0.1"
+            )
+            host = urlunsplit(
+                (parsed.scheme, netloc, parsed.path, "", "")
+            )
+
+        return host
 
     def _username(self):
 
