@@ -1,4 +1,7 @@
 import socket
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from app.kodi_controller import (
@@ -92,6 +95,17 @@ class FakeSecureSettings:
     def get(self, name):
 
         return self.password if name == self.KODI_PASSWORD else None
+
+
+class FakeActivator:
+
+    def __init__(self, foreground_result=True):
+        self.calls = []
+        self.foreground_result = foreground_result
+
+    def activate(self, **options):
+        self.calls.append(options)
+        return self.foreground_result
 
 
 class FakeResponse:
@@ -795,6 +809,201 @@ assert failed_close_result == {
 print(
     "✓ close() reports failure plainly when Kodi's own response has "
     "no result"
+)
+
+# ---- Local launch (Richard's own ask 2026-10-02, once he confirmed --
+# ---- his real Kodi runs on this same PC) -----------------------------
+
+with TemporaryDirectory() as directory:
+    root = Path(directory)
+    kodi_exe = root / "Kodi" / "kodi.exe"
+    kodi_exe.parent.mkdir()
+    kodi_exe.write_bytes(b"test")
+
+    found = KodiController.installed_path(
+        environment={"ProgramFiles": str(root)}
+    )
+    assert found == kodi_exe
+
+    not_found = KodiController.installed_path(
+        environment={"PATH": "C:\\Windows"}
+    )
+    assert not_found == Path()
+
+print(
+    "✓ installed_path() finds Kodi at its own real default install "
+    "location (confirmed live 2026-10-02 against Richard's actual "
+    "C:\\Program Files\\Kodi\\kodi.exe, and against Kodi's own "
+    "official install docs) and returns an empty path when it isn't "
+    "there"
+)
+
+loopback_controller = KodiController(
+    configuration=FakeConfiguration(host="localhost:8080"),
+)
+lan_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+)
+unconfigured_controller = KodiController(
+    configuration=FakeConfiguration(host=""),
+)
+
+assert loopback_controller.host_is_loopback() is True
+assert lan_controller.host_is_loopback() is False
+assert unconfigured_controller.host_is_loopback() is False
+
+print(
+    "✓ host_is_loopback() is only true for localhost/127.0.0.1/::1 - "
+    "a LAN address is deliberately NOT treated as loopback, since "
+    "launching has to be certain it would start the same Kodi the "
+    "configured host actually controls, not some unrelated local "
+    "install that happens to share the PC"
+)
+
+with TemporaryDirectory() as directory:
+    executable = Path(directory) / "kodi.exe"
+    executable.write_bytes(b"test")
+
+    not_loopback_launch = KodiController(
+        configuration=FakeConfiguration(host="192.168.1.60:8080"),
+        session=FakeSession(error=OSError("offline")),
+        process_iter=lambda _fields: [],
+        executable=executable,
+    ).launch()
+
+    assert not_loopback_launch == {
+        "ok": False,
+        "message": (
+            "Kodi's configured address isn't this PC, so "
+            "StreamGaffer can't launch it remotely."
+        ),
+    }
+
+print(
+    "✓ launch() refuses outright when the configured host isn't this "
+    "PC, before touching the filesystem or spawning anything"
+)
+
+already_reachable_activator = FakeActivator()
+already_reachable_launch = KodiController(
+    configuration=FakeConfiguration(host="localhost:8080"),
+    session=FakeSession(response=FakeResponse(200, rpc_result("pong"))),
+    process_iter=lambda _fields: [],
+    window_activator=already_reachable_activator,
+).launch()
+
+assert already_reachable_launch == {
+    "ok": True,
+    "foregrounded": True,
+    "message": "Kodi was brought to the foreground.",
+}
+assert len(already_reachable_activator.calls) == 1
+
+print(
+    "✓ launch() brings an already-reachable Kodi to the foreground "
+    "instead of starting a second instance"
+)
+
+running_not_reachable_activator = FakeActivator()
+running_process = SimpleNamespace(
+    info={"name": "kodi.exe", "pid": 777}
+)
+running_not_reachable_launch = KodiController(
+    configuration=FakeConfiguration(host="localhost:8080"),
+    session=FakeSession(error=OSError("not listening")),
+    process_iter=lambda _fields: [running_process],
+    window_activator=running_not_reachable_activator,
+).launch()
+
+assert running_not_reachable_launch["ok"] is True
+assert (
+    running_not_reachable_launch["message"]
+    == "Kodi was brought to the foreground."
+)
+
+print(
+    "✓ launch() also activates a Kodi that's running but not yet "
+    "reachable (its own web interface not enabled/wrong port) rather "
+    "than trying to start a second instance"
+)
+
+not_installed_launch = KodiController(
+    configuration=FakeConfiguration(host="localhost:8080"),
+    session=FakeSession(error=OSError("not listening")),
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+).launch()
+
+assert not_installed_launch == {
+    "ok": False,
+    "message": "StreamGaffer could not find Kodi.",
+}
+
+print(
+    "✓ launch() is refused plainly when no local Kodi install was "
+    "found, not a crash"
+)
+
+with TemporaryDirectory() as directory:
+    executable = Path(directory) / "kodi.exe"
+    executable.write_bytes(b"test")
+    launches = []
+
+    def launch_process(command, **options):
+        launches.append((command, options))
+
+        class FakeProcess:
+            pid = 4242
+
+            def poll(self):
+                return None
+
+        return FakeProcess()
+
+    launch_activator = FakeActivator()
+    launched = KodiController(
+        configuration=FakeConfiguration(host="localhost:8080"),
+        session=FakeSession(error=OSError("not listening")),
+        process_iter=lambda _fields: [],
+        process_launcher=launch_process,
+        executable=executable,
+        window_activator=launch_activator,
+    ).launch()
+
+    assert launched["ok"] is True
+    assert launched["message"] == "Kodi was launched."
+    assert launches[0][0] == [str(executable)]
+
+print(
+    "✓ launch() starts kodi.exe plainly, with no forced fullscreen "
+    "flag the way MPC-HC's own launch does - Kodi's own windowing is "
+    "controlled by its own persistent setting, not a per-launch "
+    "command-line choice"
+)
+
+with TemporaryDirectory() as directory:
+    executable = Path(directory) / "kodi.exe"
+    executable.write_bytes(b"test")
+
+    def failing_launch(command, **options):
+        raise OSError("blocked")
+
+    failed_launch = KodiController(
+        configuration=FakeConfiguration(host="localhost:8080"),
+        session=FakeSession(error=OSError("not listening")),
+        process_iter=lambda _fields: [],
+        process_launcher=failing_launch,
+        executable=executable,
+    ).launch()
+
+assert failed_launch == {
+    "ok": False,
+    "message": "StreamGaffer could not launch Kodi.",
+}
+
+print(
+    "✓ A launch failure (e.g. blocked by security software) is "
+    "reported plainly, not raised"
 )
 
 print()

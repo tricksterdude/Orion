@@ -4380,17 +4380,19 @@ def _player_has_active_session(track_switch_id):
 
 def _kodi_catalog_row():
 
-    # Kodi has no local launch capability - StreamGaffer can only
-    # detect/control an already-running Kodi over its own JSON-RPC
-    # API (a saved host/IP), never start it, so it was never a fit for
-    # player_capability_registry (the "StreamGaffer can launch this
-    # installed app" system behind home.html's own Launch-a-player
-    # row) - same reason VLC/PotPlayer/mpv have no homepage launch
-    # card either. Built as its own catalog row here instead, purely
-    # for the mobile apps' player list - Richard asked directly
-    # 2026-10-02 ("do we have a button for kodi in the app?") and the
-    # honest answer was no, because Kodi was never a row in this
-    # catalog at all, even though _TRACK_SWITCH_CONTROLLERS/
+    # Kodi is a hybrid, not a plain locally-launchable app the way
+    # MPC-HC/Stremio are - StreamGaffer only ever controls it over its
+    # own JSON-RPC API (a saved host/IP), and can only START it when
+    # that host happens to be this same PC (see
+    # KodiController.can_launch_locally()). That mismatch is why it
+    # was never a fit for player_capability_registry (the "one local
+    # exe, launch it or don't" system behind home.html's own
+    # Launch-a-player row) - same reason VLC/PotPlayer/mpv have no
+    # homepage launch card either. Built as its own catalog row here
+    # instead, purely for the mobile apps' player list - Richard asked
+    # directly 2026-10-02 ("do we have a button for kodi in the app?")
+    # and the honest answer was no, because Kodi was never a row in
+    # this catalog at all, even though _TRACK_SWITCH_CONTROLLERS/
     # _PAUSE_CONTROLLERS/_STOP_CONTROLLERS already had real "kodi"
     # entries waiting to be reached. No row is returned until Kodi is
     # actually configured, matching how a mobile client would have
@@ -4409,20 +4411,26 @@ def _kodi_catalog_row():
     # just Kodi. MPC-HC's own status() already uses the same short
     # kind of timeout (0.5s) for exactly this reason - a catalog/
     # status check that runs on every poll can't afford to wait as
-    # long as a real command does.
+    # long as a real command does. can_launch_locally() below only
+    # does fast, local filesystem/process checks - no network call,
+    # so it needs no timeout of its own.
     reachable = kodi_controller.is_reachable(timeout=0.5)
 
     return {
         "id": "kodi",
         "name": "Kodi",
         "available": True,
-        # Always false, not "reachable" - iOS caught this live
-        # 2026-10-02 (046): can_open means "tapping Launch will do
-        # something", and there is currently no way for StreamGaffer
-        # to launch Kodi at all (see _kodi_catalog_row()'s own comment
-        # above). A reachable-but-can_open-true row told clients a
-        # launch tap was safe when it could only fail.
-        "can_open": False,
+        # True only while Kodi genuinely needs launching (not already
+        # reachable) AND StreamGaffer could plausibly be the one to do
+        # it (configured host is this PC, and a local Kodi install was
+        # found or is already running) - iOS caught live 2026-10-02
+        # (046) that this used to just mean "reachable", which told
+        # clients a launch tap was always safe when it could only
+        # fail. Real local launch added the same day, Richard's own
+        # ask, once he confirmed his Kodi runs on this same PC.
+        "can_open": (
+            not reachable and kodi_controller.can_launch_locally()
+        ),
         "running": reachable,
     }
 
@@ -4535,12 +4543,23 @@ def mobile_api_player_launch_route(player_id):
     try:
         result = player_capability_registry.launch(player_id)
     except KeyError:
-        response = jsonify(
-            {"error": "That player is not available to launch."}
-        )
-        response.status_code = 404
-        response.headers["Cache-Control"] = "no-store, max-age=0"
-        return response
+        # Kodi isn't registered in player_capability_registry at all
+        # (see _kodi_catalog_row()'s own comment for why) - this is
+        # its own, separate fallback rather than a real registry
+        # entry, so launching it still goes through
+        # KodiController.launch() directly, with its own
+        # can_launch_locally() safety check already baked in.
+        controller_factory = _LAUNCH_CONTROLLERS.get(player_id)
+
+        if controller_factory is None:
+            response = jsonify(
+                {"error": "That player is not available to launch."}
+            )
+            response.status_code = 404
+            response.headers["Cache-Control"] = "no-store, max-age=0"
+            return response
+
+        result = controller_factory().launch()
 
     response = jsonify(result)
     response.status_code = 200 if result.get("ok") else 409
@@ -4733,6 +4752,18 @@ _PAUSE_CONTROLLERS = {
     "mpc-hc": lambda: mpc_hc_controller,
     "mpc-be": lambda: mpc_be_controller,
     "emby": lambda: emby_controller,
+}
+
+# Kodi's own launch fallback for mobile_api_player_launch_route, used
+# only when player_capability_registry.launch() doesn't recognise the
+# id - Kodi was deliberately never registered there (see
+# _kodi_catalog_row()'s own comment), so this is its own small
+# allow-list rather than a real registry entry. KodiController.launch()
+# already refuses on its own (via can_launch_locally()) when the
+# configured host isn't this PC, so nothing further needs checking
+# here before dispatching.
+_LAUNCH_CONTROLLERS = {
+    "kodi": lambda: kodi_controller,
 }
 
 # Same allow-list principle as track switching and pause above, now
