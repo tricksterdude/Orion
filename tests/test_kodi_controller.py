@@ -586,7 +586,9 @@ class SequencedSession:
 
     def post(self, url, json=None, auth=None, timeout=None):
 
-        self.calls.append({"url": url, "json": json})
+        self.calls.append(
+            {"url": url, "json": json, "timeout": timeout}
+        )
 
         return self.responses[
             min(len(self.calls) - 1, len(self.responses) - 1)
@@ -666,6 +668,39 @@ assert video_session.calls[4]["json"]["params"] == {
 print(
     "✓ A genuine video player's item, stream properties and live "
     "audio/display ownership are returned together"
+)
+
+no_player_timeout_session = SequencedSession(
+    [FakeResponse(200, rpc_result([]))]
+)
+KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=no_player_timeout_session,
+).now_playing(timeout=0.5)
+
+assert no_player_timeout_session.calls[0]["timeout"] == 0.5
+
+default_timeout_session = SequencedSession(
+    [FakeResponse(200, rpc_result([]))]
+)
+KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=default_timeout_session,
+).now_playing()
+
+assert default_timeout_session.calls[0]["timeout"] == (
+    KodiController.REQUEST_TIMEOUT
+)
+
+print(
+    "✓ now_playing() accepts an optional short timeout override - "
+    "found live 2026-10-02 (same issue as Jellyfin/Emby/MPC-BE) that "
+    "the mobile catalog's own 'is anything playing' check paid "
+    "Kodi's full REQUEST_TIMEOUT on every single poll whenever it "
+    "was unreachable, one of several contributors to an ~8s Quick "
+    "Launch load. With no override, _call() falls back to the full, "
+    "more tolerant REQUEST_TIMEOUT real callers like toggle_pause() "
+    "still get"
 )
 
 unknown_ownership_session = SequencedSession(

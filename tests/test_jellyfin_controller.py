@@ -487,6 +487,33 @@ print(
     "never raised"
 )
 
+timeout_session = FakeSession(response=FakeResponse(200, payload=[]))
+timeout_controller = JellyfinController(
+    configuration=FakeConfiguration(host="192.168.1.50:8096"),
+    secure_settings=FakeSecureSettings(key=KEY),
+    session=timeout_session,
+)
+
+timeout_controller.now_playing(timeout=0.5)
+
+assert timeout_session.calls[0]["timeout"] == 0.5
+
+timeout_controller.now_playing()
+
+assert timeout_session.calls[1]["timeout"] == (
+    JellyfinController.REQUEST_TIMEOUT
+)
+
+print(
+    "✓ now_playing() accepts an optional short timeout override - "
+    "found live 2026-10-02 that the mobile catalog's own 'is "
+    "anything playing' check paid Jellyfin's full REQUEST_TIMEOUT on "
+    "every single poll whenever it was unreachable, one of several "
+    "contributors to an ~8s Quick Launch load. With no override, it "
+    "keeps using the full, more tolerant REQUEST_TIMEOUT real "
+    "callers like tracks() need"
+)
+
 MEDIA_STREAMS = [
     {"Index": 0, "Type": "Video"},
     {"Index": 1, "Type": "Audio"},

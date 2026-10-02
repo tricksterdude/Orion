@@ -126,6 +126,17 @@ print(
     "(variables.html itself reports none)"
 )
 
+assert MpcBeController.REQUEST_TIMEOUT == 0.5
+assert session.calls[0]["timeout"] == 0.5
+
+print(
+    "✓ REQUEST_TIMEOUT is short (0.5s, same as MPC-HC's), not the "
+    "old 3.0s - MPC-BE's web interface is always 127.0.0.1, no "
+    "user-configured host to tolerate extra latency for, and the old "
+    "3.0s was found live 2026-10-02 to be paid in full on every "
+    "single /api/mobile/players poll whenever MPC-BE wasn't running"
+)
+
 
 class FakeSlaveSession:
 
