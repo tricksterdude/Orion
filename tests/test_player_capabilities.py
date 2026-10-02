@@ -1,3 +1,5 @@
+import time
+
 from app.player_capabilities import (
     PlayerCapability,
     PlayerCapabilityRegistry,
@@ -213,5 +215,53 @@ assert safe_status["available"] is False
 assert "private local failure" not in safe_status["message"]
 
 print("✓ Detection failures remain safe and do not expose local details")
+
+
+def slow_status(delay):
+    def read_status():
+        time.sleep(delay)
+        return {
+            "state": "unavailable",
+            "ready": False,
+            "can_launch": False,
+        }
+
+    return read_status
+
+
+SLOW_PLAYER_COUNT = 5
+SLOW_PLAYER_DELAY = 0.2
+
+slow_registry = PlayerCapabilityRegistry(
+    tuple(
+        PlayerCapability(
+            identifier=f"slow-{index}",
+            name=f"Slow Player {index}",
+            profile_name=f"Slow Player {index}",
+            provider=None,
+            launch_endpoint="home.slow",
+            status=slow_status(SLOW_PLAYER_DELAY),
+        )
+        for index in range(SLOW_PLAYER_COUNT)
+    )
+)
+
+slow_start = time.monotonic()
+slow_snapshot = slow_registry.snapshot()
+slow_elapsed = time.monotonic() - slow_start
+
+assert len(slow_snapshot) == SLOW_PLAYER_COUNT
+assert slow_elapsed < SLOW_PLAYER_COUNT * SLOW_PLAYER_DELAY
+
+print(
+    "✓ snapshot() checks every player at once, not one after another "
+    f"- {SLOW_PLAYER_COUNT} players each taking {SLOW_PLAYER_DELAY}s "
+    f"finished in {slow_elapsed:.3f}s, not "
+    f"{SLOW_PLAYER_COUNT * SLOW_PLAYER_DELAY}s+ - found live "
+    "2026-10-02 that doing these one after another was a real, "
+    "meaningful contributor to the mobile apps' Quick Launch menu "
+    "taking several seconds to load"
+)
+
 print()
 print("✓ Player capability registry test passed")

@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Callable
 
@@ -213,26 +214,41 @@ class PlayerCapabilityRegistry:
             "can_open": can_open,
         }
 
+    def _status_for_player(self, player):
+
+        try:
+            status = dict(player.status() or {})
+        except Exception:
+            status = {
+                "state": "unavailable",
+                "ready": False,
+                "can_launch": False,
+                "message": (
+                    f"{player.name} detection is unavailable."
+                ),
+            }
+
+        return self._normalise(player, status)
+
     def snapshot(self):
 
-        snapshot = []
+        # Each player's own status() is an independent check (a
+        # network request, a process scan) - done one after another,
+        # an unreachable or closed player's own timeout adds to every
+        # other player's, serially. Found live 2026-10-02 contributing
+        # to the mobile apps' own Quick Launch menu taking several
+        # seconds to load even after each individual check's own
+        # timeout was already bounded - same fix shape as
+        # service_status.py's own get_all() already uses.
+        if not self._players:
+            return []
 
-        for player in self._players:
-            try:
-                status = dict(player.status() or {})
-            except Exception:
-                status = {
-                    "state": "unavailable",
-                    "ready": False,
-                    "can_launch": False,
-                    "message": (
-                        f"{player.name} detection is unavailable."
-                    ),
-                }
-
-            snapshot.append(self._normalise(player, status))
-
-        return snapshot
+        with ThreadPoolExecutor(
+            max_workers=len(self._players)
+        ) as executor:
+            return list(
+                executor.map(self._status_for_player, self._players)
+            )
 
     def profile_names(self):
 
