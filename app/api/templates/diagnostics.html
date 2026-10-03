@@ -277,6 +277,32 @@
             color: var(--text);
         }
 
+        .check-fixes {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 16px;
+        }
+
+        .fix-button {
+            border-color: var(--cyan);
+        }
+
+        .fix-button.opening {
+            opacity: 0.7;
+        }
+
+        .fix-result {
+            margin: 0 0 18px;
+            padding: 18px 22px;
+            border: 1px solid currentColor;
+            border-radius: 18px;
+            background: rgba(13, 23, 40, 0.9);
+            font-size: 17px;
+            font-weight: 750;
+            line-height: 1.5;
+        }
+
         .report-panel {
             padding: 28px 30px;
             border: 1px solid var(--border);
@@ -448,6 +474,15 @@
                 </div>
             </div>
 
+            {% if fix_result %}
+                <p
+                    class="fix-result status-{{ 'healthy' if fix_result.ok else 'action_required' }}"
+                    role="status"
+                >
+                    {{ fix_result.message }}
+                </p>
+            {% endif %}
+
             <div class="check-list">
                 {% for check in diagnostics.checks %}
                     <article class="check">
@@ -469,6 +504,29 @@
                                 <p class="check-guidance">
                                     <strong>What to do:</strong>
                                     {{ check.guidance }}
+                                </p>
+                            {% endif %}
+                            {% if check.fixes %}
+                                <div class="check-fixes">
+                                    {% for fix in check.fixes %}
+                                        <form
+                                            method="post"
+                                            action="{{ url_for('home.diagnostics_fix_player_connection_route') }}"
+                                        >
+                                            <input type="hidden" name="token" value="{{ service_control_token }}">
+                                            <input type="hidden" name="player_id" value="{{ fix.player_id }}">
+                                            <button class="button fix-button" type="submit">
+                                                Fix {{ fix.name }} for me
+                                            </button>
+                                        </form>
+                                    {% endfor %}
+                                </div>
+                                <p class="check-detail">
+                                    StreamGaffer will close the player if
+                                    it is open (your place in the film is
+                                    saved), move it to a connection Windows
+                                    has not taken, and remember the new one.
+                                    Nothing else is changed.
                                 </p>
                             {% endif %}
                         </div>
@@ -507,8 +565,9 @@
         </section>
 
         <footer>
-            Diagnostics are read-only and do not change Docker,
+            The checks themselves are read-only and do not change Docker,
             Stremio, audio, display settings or StreamGaffer configuration.
+            Something is only changed when you press a Fix button.
         </footer>
     </main>
 
@@ -536,6 +595,13 @@
                 });
             });
         }
+
+        document.querySelectorAll('.fix-button').forEach((button) => {
+            button.closest('form').addEventListener('submit', () => {
+                button.classList.add('opening');
+                button.textContent = 'Fixing…';
+            });
+        });
 
         const copyButton = document.getElementById('copy-report');
         const report = document.getElementById('diagnostic-report');

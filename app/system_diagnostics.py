@@ -28,6 +28,7 @@ from app.mpc_be_controller import MpcBeController
 from app.mpc_hc_controller import MpcHcController
 from app.mpv_controller import MpvController
 from app.output_signal import OutputSignalReadModel
+from app.player_port_fix import default_player_port_fixes
 from app.plex_controller import PlexController
 from app.potplayer_controller import PotPlayerController
 from app.product_identity import user_data_root as resolve_user_data_root
@@ -122,6 +123,7 @@ class SystemDiagnostics:
         mpc_be_controller=None,
         potplayer_controller=None,
         player_connection_sources=None,
+        player_port_fixes=None,
         mobile_connection_problem=None,
         configuration=None,
         project_root=None,
@@ -201,6 +203,11 @@ class SystemDiagnostics:
                     PlexController(configuration=self.configuration),
                 ),
             )
+        )
+        self.player_port_fixes = (
+            tuple(player_port_fixes)
+            if player_port_fixes is not None
+            else default_player_port_fixes(self.mpc_hc, self.mpc_be)
         )
         self.mobile_connection_problem = (
             mobile_connection_problem or mobile_tls_listener_problem
@@ -1404,21 +1411,75 @@ class SystemDiagnostics:
         if mobile:
             problems.append(mobile)
 
+        # Players StreamGaffer can repair itself - see
+        # app/player_port_fix.py. Each becomes one button on the row.
+        fixes = []
+
+        for fix in self.player_port_fixes:
+            try:
+                if not fix.controller.is_installed():
+                    continue
+
+                plan = fix.plan()
+            except Exception:
+                continue
+
+            if not plan:
+                continue
+
+            # A reserved port was already described by the loop above.
+            if plan["kind"] != "reserved":
+                problems.append(plan["message"])
+
+            if plan["can_fix"]:
+                fixes.append(
+                    {"player_id": fix.player_id, "name": fix.name}
+                )
+
         if not problems:
             return None
 
-        return self._check(
+        check = self._check(
             "connections",
             "Player and phone connections",
             "action_required",
             " ".join(problems),
             (
-                "After changing a player's number in both places, "
-                "close and reopen that player, then refresh "
-                "diagnostics. Nothing is wrong with the player or "
-                "with StreamGaffer's own files."
+                (
+                    "Press the Fix button and StreamGaffer will sort "
+                    "it out for you. Nothing is wrong with the "
+                    "player or with StreamGaffer's own files."
+                )
+                if fixes
+                else (
+                    "After changing a player's number in both "
+                    "places, close and reopen that player, then "
+                    "refresh diagnostics. Nothing is wrong with the "
+                    "player or with StreamGaffer's own files."
+                )
             ),
         )
+        check["fixes"] = fixes
+
+        return check
+
+    def fix_player_connection(self, player_id):
+        """Runs the one-click repair for one player and forgets the
+        cached snapshot, so the page that follows shows the result."""
+
+        for fix in self.player_port_fixes:
+            if fix.player_id == player_id:
+                result = fix.fix()
+
+                with self._cache_lock:
+                    self._cache = None
+
+                return result
+
+        return {
+            "ok": False,
+            "message": "StreamGaffer cannot fix that player itself.",
+        }
 
     def _service_check(self, services):
 
