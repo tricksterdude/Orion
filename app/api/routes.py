@@ -3121,6 +3121,30 @@ def diagnostics_protect_connections_route():
     )
 
 
+@home.post("/diagnostics/restart")
+def diagnostics_restart_route():
+
+    # Same mechanism as Setup's own restart (/setup/restart), offered
+    # here so finishing connection protection never means leaving the
+    # page to find the tray icon.
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        service_control_token,
+    ):
+        abort(403)
+
+    keep_window_through_restart()
+    spawn_restart_helper()
+    schedule_runtime_stop()
+
+    return jsonify(
+        {
+            "status": "restarting",
+            "previous_instance": runtime_instance_id,
+        }
+    )
+
+
 @home.post("/diagnostics/fix-player-connection")
 def diagnostics_fix_player_connection_route():
 

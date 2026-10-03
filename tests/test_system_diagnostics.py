@@ -1538,6 +1538,10 @@ try:
     assert exposed["status"] == "warning"
     assert "Docker or WSL" in exposed["summary"]
     assert "next time StreamGaffer starts" in exposed["summary"]
+    assert exposed["restart"] is True
+    assert exposed["protect"] is False
+    assert "Press Restart StreamGaffer" in exposed["guidance"]
+    assert optional["restart"] is False
 
     print(
         "✓ Protection is a warning only on a PC where Windows really "

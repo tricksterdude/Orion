@@ -373,6 +373,26 @@ try:
         "token, and reports the result"
     )
 
+    assert 'class="button fix-button restart-button"' not in protect_page
+
+    SNAPSHOT["checks"][-1]["protect"] = False
+    SNAPSHOT["checks"][-1]["restart"] = True
+
+    restart_page = client.get("/diagnostics").get_data(as_text=True)
+
+    assert 'class="button fix-button restart-button"' in restart_page
+    assert 'action="/diagnostics/protect-connections"' not in restart_page
+    assert "This page reloads by itself" in restart_page
+    # Only the refusal is exercised: a real call would restart the app.
+    assert client.post(
+        "/diagnostics/restart", data={"token": "wrong"}
+    ).status_code == 403
+
+    print(
+        "✓ When only a restart is left, the row offers Restart "
+        "StreamGaffer right there instead of the Protect button"
+    )
+
 finally:
 
     routes.system_diagnostics = original_diagnostics

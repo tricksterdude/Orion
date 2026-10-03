@@ -1522,11 +1522,20 @@ class SystemDiagnostics:
                 )
             ),
             (
-                "Press Protect my connections. Windows will ask for "
-                "permission once."
+                (
+                    "Press Restart StreamGaffer. Windows will ask "
+                    "for permission once more as it starts."
+                )
+                if status["pending"]
+                else (
+                    "Press Protect my connections. Windows will ask "
+                    "for permission once."
+                )
             ),
         )
-        check["protect"] = True
+        # Half done: only a restart is left, so that is the button.
+        check["protect"] = not status["pending"]
+        check["restart"] = bool(status["pending"])
 
         return check
 

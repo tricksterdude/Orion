@@ -321,6 +321,7 @@ class PortProtection:
 
         return {
             "ok": True,
+            "restart": True,
             "message": (
                 (
                     f"{_join(done)} {'is' if len(done) == 1 else 'are'}"
@@ -329,8 +330,9 @@ class PortProtection:
                     else ""
                 )
                 + f"{_join(remaining)} could not be protected while "
-                "in use. Restart StreamGaffer to finish: Windows "
-                "will ask for permission once more as it starts."
+                "in use. Press Restart StreamGaffer to finish: "
+                "Windows will ask for permission once more as it "
+                "starts."
             ),
         }
 
