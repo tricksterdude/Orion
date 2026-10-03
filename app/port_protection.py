@@ -25,6 +25,7 @@ from pathlib import Path
 
 from app.product_identity import user_data_root
 from app.windows_port_reservations import (
+    loopback_port,
     port_reservations as default_port_reservations,
 )
 
@@ -144,7 +145,14 @@ class PortProtection:
         reservations=None,
         elevate=None,
         pending_path=None,
+        own_names=None,
     ):
+
+        # Names in targets() that are StreamGaffer itself. None means
+        # all of them, which is what a restart can finish.
+        self._own_names = (
+            None if own_names is None else set(own_names)
+        )
 
         # targets() -> [(name, port), ...] for everything that should
         # be protected on this PC right now.
@@ -160,6 +168,14 @@ class PortProtection:
             if pending_path is not None
             else _default_pending_path()
         )
+
+    @property
+    def own_names(self):
+
+        if self._own_names is None:
+            return {name for name, _port in self._targets()}
+
+        return self._own_names
 
     def _targets(self):
 
@@ -308,7 +324,15 @@ class PortProtection:
                 ),
             }
 
-        self._set_pending(bool(remaining))
+        # StreamGaffer's own connections are finished by restarting
+        # StreamGaffer; a player's only by closing that player, which
+        # a restart of StreamGaffer does nothing for.
+        own = [name for name in remaining if name in self.own_names]
+        others = [
+            name for name in remaining if name not in self.own_names
+        ]
+
+        self._set_pending(bool(own))
 
         if not remaining:
             return {
@@ -319,21 +343,31 @@ class PortProtection:
                 ),
             }
 
+        message = (
+            f"{_join(done)} {'is' if len(done) == 1 else 'are'}"
+            " now protected. "
+            if done
+            else ""
+        )
+
+        if others:
+            message += (
+                f"{_join(others)} could not be protected while "
+                f"open. Close {'it' if len(others) == 1 else 'them'}"
+                " and press Protect my connections again. "
+            )
+
+        if own:
+            message += (
+                f"{_join(own)} could not be protected while in use. "
+                "Press Restart StreamGaffer to finish: Windows will "
+                "ask for permission once more as it starts."
+            )
+
         return {
             "ok": True,
-            "restart": True,
-            "message": (
-                (
-                    f"{_join(done)} {'is' if len(done) == 1 else 'are'}"
-                    " now protected. "
-                    if done
-                    else ""
-                )
-                + f"{_join(remaining)} could not be protected while "
-                "in use. Press Restart StreamGaffer to finish: "
-                "Windows will ask for permission once more as it "
-                "starts."
-            ),
+            "restart": bool(own),
+            "message": message.strip(),
         }
 
     def finish_pending(self):
@@ -364,9 +398,12 @@ def _join(names):
     return ", ".join(names[:-1]) + " and " + names[-1]
 
 
-def default_targets(own_ports, players):
+def default_targets(own_ports, players, address_players=()):
     """own_ports: [(name, port)] for StreamGaffer itself. players:
-    [(name, controller)] - each installed player's saved port."""
+    [(name, controller)] - each installed player's saved port.
+    address_players: [(name, controller)] for players and servers
+    whose address the user types in (Kodi, VLC, Jellyfin, Emby,
+    Plex) - only when that address is this PC itself."""
 
     def targets():
 
@@ -380,6 +417,18 @@ def default_targets(own_ports, players):
                     )
             except Exception:
                 continue
+
+        for name, controller in address_players:
+            try:
+                if not controller.is_configured():
+                    continue
+
+                port = loopback_port(controller._base_url())
+            except Exception:
+                continue
+
+            if port is not None:
+                result.append((name, port))
 
         return result
 

@@ -102,7 +102,9 @@ from app.playback.analysis_status import (
 )
 from app.player_capabilities import PlayerCapabilityRegistry
 from app.providers.failover import provider_failover_status
+from app.plex_controller import PlexController
 from app.port_protection import PortProtection, default_targets
+from app.vlc_controller import VlcController
 from app.mobile_tls import (
     MOBILE_TLS_PORT,
     MobileTlsCertificate,
@@ -219,7 +221,16 @@ port_protection = PortProtection(
             ("MPC-HC", mpc_hc_controller),
             ("MPC-BE", mpc_be_controller),
         ),
-    )
+        # Only counted when the saved address is this PC itself.
+        (
+            ("Kodi", kodi_controller),
+            ("VLC", VlcController()),
+            ("Jellyfin", jellyfin_controller),
+            ("Emby", emby_controller),
+            ("Plex", PlexController()),
+        ),
+    ),
+    own_names=("StreamGaffer", "the phone apps' connection"),
 )
 system_diagnostics = SystemDiagnostics(
     service_status=service_status,
