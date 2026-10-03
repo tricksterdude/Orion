@@ -124,6 +124,7 @@ class SystemDiagnostics:
         potplayer_controller=None,
         player_connection_sources=None,
         player_port_fixes=None,
+        port_protection=None,
         mobile_connection_problem=None,
         configuration=None,
         project_root=None,
@@ -209,6 +210,8 @@ class SystemDiagnostics:
             if player_port_fixes is not None
             else default_player_port_fixes(self.mpc_hc, self.mpc_be)
         )
+        # None (the default) leaves the protection row out entirely.
+        self.port_protection = port_protection
         self.mobile_connection_problem = (
             mobile_connection_problem or mobile_tls_listener_problem
         )
@@ -1463,6 +1466,85 @@ class SystemDiagnostics:
 
         return check
 
+    def _protection_check(self):
+        """Whether Windows has been told to leave StreamGaffer's and
+        the players' ports alone - see app/port_protection.py. The
+        prevention for what _connection_check() reports after the
+        fact."""
+
+        if self.port_protection is None:
+            return None
+
+        status = self.port_protection.status()
+        unprotected = status["unprotected"]
+
+        if not unprotected:
+            if not status["protected"]:
+                return None
+
+            return self._check(
+                "connection_protection",
+                "Connection protection",
+                "healthy",
+                (
+                    "Windows has been told to leave the connections "
+                    "StreamGaffer and your players use alone."
+                ),
+                "No action is required.",
+            )
+
+        names = [entry["name"] for entry in unprotected]
+        listed = (
+            names[0]
+            if len(names) == 1
+            else ", ".join(names[:-1]) + " and " + names[-1]
+        )
+        at_risk = status["at_risk"]
+
+        check = self._check(
+            "connection_protection",
+            "Connection protection",
+            "warning" if at_risk else "healthy",
+            (
+                (
+                    "This PC runs software (such as Docker or WSL) "
+                    "that lets Windows take over connections other "
+                    "programs use, usually after a restart. "
+                    if at_risk
+                    else "Optional. "
+                )
+                + f"Not yet protected: {listed}."
+                + (
+                    " Protection will finish the next time "
+                    "StreamGaffer starts."
+                    if status["pending"]
+                    else ""
+                )
+            ),
+            (
+                "Press Protect my connections. Windows will ask for "
+                "permission once."
+            ),
+        )
+        check["protect"] = True
+
+        return check
+
+    def protect_connections(self):
+
+        if self.port_protection is None:
+            return {
+                "ok": False,
+                "message": "Connection protection is not available.",
+            }
+
+        result = self.port_protection.protect()
+
+        with self._cache_lock:
+            self._cache = None
+
+        return result
+
     def fix_player_connection(self, player_id):
         """Runs the one-click repair for one player and forgets the
         cached snapshot, so the page that follows shows the result."""
@@ -1621,6 +1703,11 @@ class SystemDiagnostics:
                 "connections",
                 "Player and phone connections",
                 self._connection_check,
+            ),
+            (
+                "connection_protection",
+                "Connection protection",
+                self._protection_check,
             ),
             (
                 "services",

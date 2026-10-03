@@ -7,6 +7,7 @@ from app.api.host_guard import host_header_allowed
 from app.api.routes import (
     history,
     home,
+    port_protection,
     secure_settings_store,
 )
 from app.local_configuration import local_configuration
@@ -275,6 +276,14 @@ class OrionAPIServer:
         self.network_access_active = (
             bind_host == self.ALL_INTERFACES
         )
+
+        # Only does anything when the Protect button left work behind
+        # (see app/port_protection.py) - has to happen here, before
+        # StreamGaffer's own ports are opened below.
+        try:
+            port_protection.finish_pending()
+        except Exception:
+            pass
 
         if self._mobile_api_enabled():
             self._start_mobile_tls_listener(bind_host)

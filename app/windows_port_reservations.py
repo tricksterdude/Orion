@@ -151,6 +151,14 @@ class WindowsPortReservations:
 
         return ranges
 
+    def forget(self):
+        """Drops the cached ranges - for right after something has
+        changed them (see app/port_protection.py)."""
+
+        with self._lock:
+            self._ranges = None
+            self._ranges_at = None
+
     def _in_excluded_range(self, port, administered=None):
 
         return any(

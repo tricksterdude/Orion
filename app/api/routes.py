@@ -102,6 +102,7 @@ from app.playback.analysis_status import (
 )
 from app.player_capabilities import PlayerCapabilityRegistry
 from app.providers.failover import provider_failover_status
+from app.port_protection import PortProtection, default_targets
 from app.mobile_tls import (
     MOBILE_TLS_PORT,
     MobileTlsCertificate,
@@ -206,10 +207,25 @@ aiostreams_template_updates = (
 secure_settings_store = SecureSettingsStore()
 television_manager = TelevisionManager()
 receiver_manager = ReceiverManager()
+# 8765 is OrionAPIServer.PORT (app/api/server.py imports this module,
+# so the number cannot be imported from there).
+port_protection = PortProtection(
+    default_targets(
+        (
+            ("StreamGaffer", 8765),
+            ("the phone apps' connection", MOBILE_TLS_PORT),
+        ),
+        (
+            ("MPC-HC", mpc_hc_controller),
+            ("MPC-BE", mpc_be_controller),
+        ),
+    )
+)
 system_diagnostics = SystemDiagnostics(
     service_status=service_status,
     stremio_controller=stremio_controller,
     television_manager=television_manager,
+    port_protection=port_protection,
 )
 setup_profile_manager = SetupProfileManager()
 monitored_service_removal = MonitoredServiceRemoval(
@@ -3073,6 +3089,35 @@ def diagnostics_route():
             if fix_status in ("fixed", "failed")
             else None
         ),
+    )
+
+
+@home.post("/diagnostics/protect-connections")
+def diagnostics_protect_connections_route():
+
+    submitted_token = request.form.get(
+        "token",
+        "",
+    )
+
+    if not hmac.compare_digest(
+        submitted_token,
+        service_control_token,
+    ):
+        abort(403)
+
+    result = system_diagnostics.protect_connections()
+
+    return redirect(
+        url_for(
+            "home.diagnostics_route",
+            fix_status=(
+                "fixed"
+                if result["ok"]
+                else "failed"
+            ),
+            fix_message=result["message"],
+        )
     )
 
 

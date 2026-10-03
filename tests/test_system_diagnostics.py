@@ -1478,6 +1478,86 @@ try:
         "old results; an unknown player is refused"
     )
 
+    # ---- Connection protection row -----------------------------------
+
+    class FakeProtection:
+
+        def __init__(self, unprotected=(), protected=(), at_risk=False,
+                     pending=False):
+            self._status = {
+                "unprotected": [{"name": n} for n in unprotected],
+                "protected": [{"name": n} for n in protected],
+                "at_risk": at_risk,
+                "pending": pending,
+            }
+            self.protect_calls = 0
+
+        def status(self):
+            return self._status
+
+        def protect(self):
+            self.protect_calls += 1
+            return {"ok": True, "message": "Protected."}
+
+    def protection_check(protection):
+        diagnostics = SystemDiagnostics.__new__(SystemDiagnostics)
+        diagnostics.port_protection = protection
+
+        return diagnostics._protection_check()
+
+    assert protection_check(None) is None
+    assert protection_check(FakeProtection()) is None
+    assert not any(
+        check["id"] == "connection_protection"
+        for check in build_diagnostics(root).run(
+            services=services, force=True
+        )["checks"]
+    )
+
+    done = protection_check(FakeProtection(protected=("StreamGaffer",)))
+
+    assert done["status"] == "healthy"
+    assert "protect" not in done
+
+    optional = protection_check(
+        FakeProtection(unprotected=("StreamGaffer", "MPC-HC"))
+    )
+
+    assert optional["status"] == "healthy"
+    assert optional["protect"] is True
+    assert optional["summary"] == (
+        "Optional. Not yet protected: StreamGaffer and MPC-HC."
+    )
+
+    exposed = protection_check(
+        FakeProtection(
+            unprotected=("StreamGaffer",), at_risk=True, pending=True
+        )
+    )
+
+    assert exposed["status"] == "warning"
+    assert "Docker or WSL" in exposed["summary"]
+    assert "next time StreamGaffer starts" in exposed["summary"]
+
+    print(
+        "✓ Protection is a warning only on a PC where Windows really "
+        "takes connections, optional elsewhere, and absent in tests"
+    )
+
+    protector = build_diagnostics(root)
+    protector.port_protection = FakeProtection(unprotected=("MPC-HC",))
+    protector.run(services=services, force=True)
+
+    assert protector.protect_connections()["ok"] is True
+    assert protector.port_protection.protect_calls == 1
+    assert protector.cached_snapshot() is None
+
+    protector.port_protection = None
+
+    assert protector.protect_connections()["ok"] is False
+
+    print("✓ Pressing Protect runs it and throws away the old results")
+
 finally:
 
     temporary.cleanup()
