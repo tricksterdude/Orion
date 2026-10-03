@@ -117,6 +117,7 @@ try:
         "configured": True,
         "available": True,
         "power": "on",
+        "model": None,
     }
 
     print(
@@ -160,13 +161,71 @@ try:
     ).get_json()
 
     assert samsung_unknown["power"] is None
-    assert "model" not in samsung_unknown
+    assert samsung_unknown["model"] is None
     assert "picture_mode" not in samsung_unknown
 
     print(
         "✓ A television that doesn't report power (Samsung) reports "
-        "power as null rather than guessing, and no other fields leak "
-        "through"
+        "power as null rather than guessing, and no other fields "
+        "leak through"
+    )
+
+    routes.television_manager = FakeTelevisionManager(
+        {
+            "available": True,
+            "power": "Active",
+            "model": "OLED65C4PUA",
+            "foreground_app": "Netflix",
+            "picture_mode": "cinema",
+        }
+    )
+
+    with_model = client.get(
+        "/api/mobile/tv/status", headers=headers
+    ).get_json()
+
+    assert with_model == {
+        "configured": True,
+        "available": True,
+        "power": "on",
+        "model": "OLED65C4PUA",
+    }
+
+    print(
+        "✓ A television that reports its model name has it passed "
+        "through, for the phone's pairing screen - and still nothing "
+        "else (foreground app, picture mode) leaks"
+    )
+
+    for blank in ("", "   ", None):
+        routes.television_manager = FakeTelevisionManager(
+            {"available": True, "power": "Active", "model": blank}
+        )
+
+        blank_model = client.get(
+            "/api/mobile/tv/status", headers=headers
+        ).get_json()
+
+        assert blank_model["model"] is None
+
+    print(
+        "✓ A blank or missing model comes back as null, never an "
+        "empty string for the phone to display"
+    )
+
+    routes.television_manager = FakeTelevisionManager(
+        {"available": False, "error": "The television did not answer."}
+    )
+
+    still_unavailable = client.get(
+        "/api/mobile/tv/status", headers=headers
+    ).get_json()
+
+    assert "model" not in still_unavailable
+
+    print(
+        "✓ An unreachable television still reports only the error, "
+        "no model"
     )
 
 finally:
