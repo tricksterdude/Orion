@@ -239,6 +239,88 @@ try:
 
     print("✓ Live Emby refresh warning appears in Diagnostics and safe report")
 
+    # ---- One-click fix for a player's blocked connection -------------
+
+    assert "fix-player-connection" not in page
+
+    SNAPSHOT["checks"].append(
+        {
+            "id": "connections",
+            "name": "Player and phone connections",
+            "status": "action_required",
+            "label": "Action required",
+            "summary": "Windows has taken over the connection MPC-HC uses.",
+            "guidance": "Press the Fix button.",
+            "detail": None,
+            "fixes": [{"player_id": "mpc-hc", "name": "MPC-HC"}],
+        }
+    )
+
+    fix_calls = []
+
+    def fake_fix(player_id):
+        fix_calls.append(player_id)
+        return {
+            "ok": player_id == "mpc-hc",
+            "message": f"Result for {player_id}.",
+        }
+
+    fake_diagnostics.fix_player_connection = fake_fix
+
+    fix_page = client.get("/diagnostics").get_data(as_text=True)
+
+    assert 'action="/diagnostics/fix-player-connection"' in fix_page
+    assert 'name="player_id" value="mpc-hc"' in fix_page
+    assert "Fix MPC-HC for me" in fix_page
+    assert "your place in the film is" in fix_page
+    assert f'name="token" value="{routes.service_control_token}"' in fix_page
+
+    print("✓ A fixable connection problem shows one plain Fix button")
+
+    refused = client.post(
+        "/diagnostics/fix-player-connection",
+        data={"player_id": "mpc-hc", "token": "wrong"},
+    )
+
+    assert refused.status_code == 403
+    assert fix_calls == []
+
+    print("✓ The fix is refused without the page's own token")
+
+    fixed = client.post(
+        "/diagnostics/fix-player-connection",
+        data={
+            "player_id": "mpc-hc",
+            "token": routes.service_control_token,
+        },
+    )
+
+    assert fixed.status_code == 302
+    assert fix_calls == ["mpc-hc"]
+    assert "fix_status=fixed" in fixed.headers["Location"]
+
+    result_page = client.get(fixed.headers["Location"]).get_data(
+        as_text=True
+    )
+
+    assert "Result for mpc-hc." in result_page
+    assert "fix-result status-healthy" in result_page
+
+    failed = client.post(
+        "/diagnostics/fix-player-connection",
+        data={
+            "player_id": "vlc",
+            "token": routes.service_control_token,
+        },
+    )
+
+    assert "fix_status=failed" in failed.headers["Location"]
+    assert "fix-result status-action_required" in client.get(
+        failed.headers["Location"]
+    ).get_data(as_text=True)
+
+    print("✓ Pressing Fix runs the repair and shows what happened")
+
 finally:
 
     routes.system_diagnostics = original_diagnostics

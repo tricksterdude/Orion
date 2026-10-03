@@ -354,6 +354,7 @@ def build_diagnostics(
     clock=None,
     ffprobe_bundle_missing=None,
     player_connection_sources=(),
+    player_port_fixes=(),
     mobile_connection_problem=None,
 ):
 
@@ -364,6 +365,7 @@ def build_diagnostics(
     return SystemDiagnostics(
         project_root=root,
         player_connection_sources=player_connection_sources,
+        player_port_fixes=player_port_fixes,
         mobile_connection_problem=(
             mobile_connection_problem or (lambda: None)
         ),
@@ -1225,10 +1227,11 @@ try:
         def port_problem(self):
             return self.problem
 
-    def connection_check(sources=(), mobile=None):
+    def connection_check(sources=(), mobile=None, fixes=()):
         snapshot = build_diagnostics(
             root,
             player_connection_sources=sources,
+            player_port_fixes=fixes,
             mobile_connection_problem=(lambda: mobile),
         ).run(services=services, force=True)
 
@@ -1373,6 +1376,106 @@ try:
     print(
         "✓ A player check that fails outright is skipped, never "
         "turned into a false alarm"
+    )
+
+    # ---- One-click fix buttons on the connections row ----------------
+
+    class FakeFix:
+
+        def __init__(self, plan, installed=True):
+            self.player_id = "mpc-hc"
+            self.name = "MPC-HC"
+            self.controller = ConnectionPlayer(installed=installed)
+            self._plan = plan
+            self.fixed = 0
+
+        def plan(self):
+            return self._plan
+
+        def fix(self):
+            self.fixed += 1
+            return {"ok": True, "message": "Fixed."}
+
+    reserved_fix = FakeFix(
+        {"kind": "reserved", "can_fix": True, "message": HC_MESSAGE}
+    )
+    fixable = connection_check(
+        sources=(
+            (
+                "MPC-HC",
+                ConnectionPlayer(problem={"message": HC_MESSAGE}),
+            ),
+        ),
+        fixes=(reserved_fix,),
+    )
+
+    assert fixable["summary"] == HC_MESSAGE
+    assert fixable["fixes"] == [
+        {"player_id": "mpc-hc", "name": "MPC-HC"}
+    ]
+    assert "Press the Fix button" in fixable["guidance"]
+    assert blocked["fixes"] == []
+
+    print(
+        "✓ A blocked player StreamGaffer can repair gets a Fix button "
+        "and is not described twice"
+    )
+
+    MISMATCH = "MPC-HC and StreamGaffer are set to different numbers."
+    mismatch = connection_check(
+        fixes=(
+            FakeFix(
+                {"kind": "mismatch", "can_fix": True, "message": MISMATCH}
+            ),
+        )
+    )
+
+    assert mismatch["summary"] == MISMATCH
+    assert len(mismatch["fixes"]) == 1
+
+    print(
+        "✓ A player set to a different number from StreamGaffer is "
+        "reported and fixable - what Richard's PC was really left in"
+    )
+
+    unfixable = connection_check(
+        fixes=(
+            FakeFix(
+                {"kind": "mismatch", "can_fix": False, "message": MISMATCH}
+            ),
+        )
+    )
+
+    assert unfixable["fixes"] == []
+    assert "close and reopen that player" in unfixable["guidance"]
+    assert connection_check(fixes=(FakeFix(None),)) is None
+    assert connection_check(
+        fixes=(
+            FakeFix(
+                {"kind": "mismatch", "can_fix": True, "message": MISMATCH},
+                installed=False,
+            ),
+        )
+    ) is None
+
+    print(
+        "✓ No button when StreamGaffer cannot do it itself, and no "
+        "row for a healthy or missing player"
+    )
+
+    runner = build_diagnostics(root, player_port_fixes=(reserved_fix,))
+    runner.run(services=services, force=True)
+
+    assert runner.cached_snapshot() is not None
+    assert runner.fix_player_connection("mpc-hc")["ok"] is True
+    assert reserved_fix.fixed == 1
+    assert runner.cached_snapshot() is None
+    assert runner.fix_player_connection("vlc")["ok"] is False
+    assert reserved_fix.fixed == 1
+
+    print(
+        "✓ Pressing Fix runs that player's repair and throws away the "
+        "old results; an unknown player is refused"
     )
 
 finally:

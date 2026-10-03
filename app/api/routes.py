@@ -3055,6 +3055,8 @@ def diagnostics_route():
         ),
     )
 
+    fix_status = request.args.get("fix_status")
+
     return render_template(
         "diagnostics.html",
         diagnostics=snapshot,
@@ -3062,6 +3064,46 @@ def diagnostics_route():
         safe_report=system_diagnostics.report(
             snapshot
         ),
+        service_control_token=service_control_token,
+        fix_result=(
+            {
+                "ok": fix_status == "fixed",
+                "message": request.args.get("fix_message", ""),
+            }
+            if fix_status in ("fixed", "failed")
+            else None
+        ),
+    )
+
+
+@home.post("/diagnostics/fix-player-connection")
+def diagnostics_fix_player_connection_route():
+
+    submitted_token = request.form.get(
+        "token",
+        "",
+    )
+
+    if not hmac.compare_digest(
+        submitted_token,
+        service_control_token,
+    ):
+        abort(403)
+
+    result = system_diagnostics.fix_player_connection(
+        request.form.get("player_id", "")
+    )
+
+    return redirect(
+        url_for(
+            "home.diagnostics_route",
+            fix_status=(
+                "fixed"
+                if result["ok"]
+                else "failed"
+            ),
+            fix_message=result["message"],
+        )
     )
 
 
