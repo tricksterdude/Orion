@@ -448,5 +448,96 @@ print(
     "never raised"
 )
 
+class FakeReservations:
+    """Stands in for Windows' own port reservations, so these tests
+    never depend on what the PC running them happens to have reserved."""
+
+    def __init__(self, reserved=(), free=(24680, 24681)):
+        self.reserved = set(reserved)
+        self.free = list(free)
+        self.checked = []
+
+    def is_reserved(self, port):
+        self.checked.append(port)
+        return port in self.reserved
+
+    def suggest_port(self, avoid=()):
+        taken = {int(port) for port in avoid if port}
+        return next(
+            (port for port in self.free if port not in taken), None
+        )
+
+
+class ExplodingReservations:
+
+    def is_reserved(self, port):
+        raise OSError("netsh is missing")
+
+
+def vlc_with(host, reservations):
+    return VlcController(
+        configuration=FakeConfiguration(host=host),
+        port_reservations=reservations,
+    )
+
+
+assert vlc_with(
+    "localhost:8081", FakeReservations()
+).port_problem() is None
+
+vlc_blocked = vlc_with(
+    "localhost:8081", FakeReservations(reserved={8081})
+).port_problem()
+
+assert vlc_blocked["port"] == 8081
+assert vlc_blocked["suggested_port"] == 24680
+assert "Windows has taken over" in vlc_blocked["message"]
+assert "not a fault in VLC" in vlc_blocked["message"]
+assert "HTTP server port" in vlc_blocked["message"]
+assert "127.0.0.1:24680" in vlc_blocked["message"]
+
+print(
+    "✓ When Windows has reserved VLC's own port on this PC, "
+    "port_problem() says so in plain words and which number to "
+    "change it to"
+)
+
+for local_form in ("127.0.0.1:8081", "LOCALHOST:8081"):
+    assert vlc_with(
+        local_form, FakeReservations(reserved={8081})
+    ).port_problem() is not None
+
+remote_reservations = FakeReservations(reserved={8081})
+
+assert vlc_with(
+    "192.168.1.60:8081", remote_reservations
+).port_problem() is None
+assert remote_reservations.checked == []
+
+print(
+    "✓ A VLC on another device is never checked - it opens its "
+    "port there, where this PC's reservations do not apply"
+)
+
+assert vlc_with("", FakeReservations()).port_problem() is None
+
+vlc_none_free = vlc_with(
+    "localhost:8081",
+    FakeReservations(reserved={8081}, free=()),
+).port_problem()
+
+assert vlc_none_free["suggested_port"] is None
+assert "a different number" in vlc_none_free["message"]
+assert "None" not in vlc_none_free["message"]
+
+assert vlc_with(
+    "localhost:8081", ExplodingReservations()
+).port_problem() is None
+
+print(
+    "✓ No address saved, no free number, or the check itself failing "
+    "never produces a broken message or a crash"
+)
+
 print()
 print("✓ VLC controller test passed")

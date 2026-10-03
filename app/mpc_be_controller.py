@@ -13,6 +13,9 @@ from app.mpc_be_slave_client import (
     start_shared_slave_session,
 )
 from app.nuvio_controller import WindowsWindowActivator
+from app.windows_port_reservations import (
+    port_reservations as default_port_reservations,
+)
 
 
 class MpcBeConfigurationError(RuntimeError):
@@ -84,9 +87,15 @@ class MpcBeController:
         slave_session_starter=None,
         process_iter=None,
         window_activator=None,
+        port_reservations=None,
     ):
 
         self.configuration = configuration or local_configuration
+        self.port_reservations = (
+            port_reservations
+            if port_reservations is not None
+            else default_port_reservations
+        )
         self.session = session or requests
         self.environment = (
             dict(environment)
@@ -243,6 +252,72 @@ class MpcBeController:
     def is_reachable(self):
 
         return self._read_variables() is not None
+
+    def is_installed(self):
+
+        return (
+            MpcBeSlaveSession.installed_path(self.environment)
+            is not None
+        )
+
+    def port_problem(self):
+        """None, or why MPC-BE cannot open its web-interface port
+        even though it is switched on: Windows has reserved that port
+        for itself. Same finding as MpcHcController.port_problem() -
+        see app/windows_port_reservations.py. Only worth calling once
+        the web interface has already failed to answer."""
+
+        port = self._playback_settings()["port"]
+
+        try:
+            if not self.port_reservations.is_reserved(port):
+                return None
+
+            try:
+                playback = (
+                    self.configuration.read("media").get("playback")
+                    or {}
+                )
+            except Exception:
+                playback = {}
+
+            # MPC-HC is always offered the first free port, so MPC-BE
+            # takes the next one - both can be blocked at once (their
+            # defaults are neighbours) and must not be sent to the
+            # same number.
+            taken = (port, playback.get("mpc_hc_port"))
+            for_mpc_hc = self.port_reservations.suggest_port(
+                avoid=taken
+            )
+            suggested = self.port_reservations.suggest_port(
+                avoid=taken + (for_mpc_hc,)
+            )
+        except Exception:
+            return None
+
+        change = (
+            f"change \"Listen on Port\" to {suggested}, then enter "
+            f"{suggested} for MPC-BE in StreamGaffer's Setup too."
+            if suggested
+            else (
+                "change \"Listen on Port\" to a different number, "
+                "then enter the same number for MPC-BE in "
+                "StreamGaffer's Setup."
+            )
+        )
+
+        return {
+            "port": port,
+            "suggested_port": suggested,
+            "message": (
+                "Windows has taken over the connection MPC-BE uses to "
+                "tell StreamGaffer what is playing (port "
+                f"{port}), so MPC-BE cannot use it. This can happen "
+                "after a restart, and it is not a fault in MPC-BE. In "
+                "MPC-BE, open View > Options > Webinterface and "
+                f"{change}"
+            ),
+        }
 
     def _active_slave_session(self):
 

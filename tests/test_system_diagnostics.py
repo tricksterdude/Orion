@@ -353,10 +353,20 @@ def build_diagnostics(
     spatial_audio_controller=None,
     clock=None,
     ffprobe_bundle_missing=None,
+    player_connection_sources=(),
+    mobile_connection_problem=None,
 ):
 
+    # player_connection_sources defaults to none at all, never the
+    # real MPC-HC/MPC-BE on whichever PC runs this test - found
+    # 2026-10-03 when Richard's own PC really did have MPC-HC's port
+    # reserved by Windows and every "healthy" assertion here failed.
     return SystemDiagnostics(
         project_root=root,
+        player_connection_sources=player_connection_sources,
+        mobile_connection_problem=(
+            mobile_connection_problem or (lambda: None)
+        ),
         docker_resolver=lambda: "docker.exe",
         ffprobe_resolver=lambda: "ffprobe.exe",
         ffprobe_bundle_missing=(
@@ -1197,6 +1207,173 @@ try:
 
     print("✓ Safe report redacts secrets, URLs and account paths")
     print("✓ Safe report redacts bare IP addresses and hostname:port pairs")
+
+    # ---- Windows reserving a player's (or StreamGaffer's) port --------
+
+    class ConnectionPlayer:
+
+        def __init__(self, installed=True, problem=None, explode=False):
+            self.installed = installed
+            self.problem = problem
+            self.explode = explode
+
+        def is_installed(self):
+            if self.explode:
+                raise RuntimeError("private local failure")
+            return self.installed
+
+        def port_problem(self):
+            return self.problem
+
+    def connection_check(sources=(), mobile=None):
+        snapshot = build_diagnostics(
+            root,
+            player_connection_sources=sources,
+            mobile_connection_problem=(lambda: mobile),
+        ).run(services=services, force=True)
+
+        return next(
+            (
+                check
+                for check in snapshot["checks"]
+                if check["id"] == "connections"
+            ),
+            None,
+        )
+
+    assert connection_check() is None
+    assert connection_check(
+        sources=(
+            ("MPC-HC", ConnectionPlayer()),
+            ("MPC-BE", ConnectionPlayer()),
+        )
+    ) is None
+
+    print(
+        "✓ With every connection working there is no connections row "
+        "at all - nothing for a user to read or worry about"
+    )
+
+    HC_MESSAGE = (
+        "Windows has taken over the connection MPC-HC uses to tell "
+        "StreamGaffer what is playing (port 13579)."
+    )
+    BE_MESSAGE = (
+        "Windows has taken over the connection MPC-BE uses to tell "
+        "StreamGaffer what is playing (port 13580)."
+    )
+
+    blocked = connection_check(
+        sources=(
+            (
+                "MPC-HC",
+                ConnectionPlayer(problem={"message": HC_MESSAGE}),
+            ),
+            ("MPC-BE", ConnectionPlayer()),
+        )
+    )
+
+    assert blocked["status"] == "action_required"
+    assert blocked["name"] == "Player and phone connections"
+    assert blocked["summary"] == HC_MESSAGE
+    assert "close and reopen that player" in blocked["guidance"]
+
+    print(
+        "✓ A player whose port Windows has reserved gets its own "
+        "plain-English row saying so - Richard's real case 2026-10-03, "
+        "where MPC-HC silently stopped being detected after a reboot"
+    )
+
+    both = connection_check(
+        sources=(
+            (
+                "MPC-HC",
+                ConnectionPlayer(problem={"message": HC_MESSAGE}),
+            ),
+            (
+                "MPC-BE",
+                ConnectionPlayer(problem={"message": BE_MESSAGE}),
+            ),
+        )
+    )
+
+    assert both["summary"] == f"{HC_MESSAGE} {BE_MESSAGE}"
+
+    print("✓ Two blocked players are both named in the one row")
+
+    assert connection_check(
+        sources=(
+            (
+                "MPC-HC",
+                ConnectionPlayer(
+                    installed=False, problem={"message": HC_MESSAGE}
+                ),
+            ),
+        )
+    ) is None
+
+    print(
+        "✓ A player that is not installed is never reported, even if "
+        "Windows has reserved the port it would have used"
+    )
+
+    MOBILE_MESSAGE = (
+        "Windows has taken over the connection the phone apps use to "
+        "reach StreamGaffer securely (port 8766)."
+    )
+
+    phone = connection_check(mobile=MOBILE_MESSAGE)
+
+    assert phone["status"] == "action_required"
+    assert phone["summary"] == MOBILE_MESSAGE
+
+    print(
+        "✓ StreamGaffer's own phone connection being blocked is "
+        "reported the same way"
+    )
+
+    assert connection_check(
+        sources=(("MPC-HC", ConnectionPlayer(explode=True)),)
+    ) is None
+
+    class AddressPlayer:
+        """Kodi/VLC shape: no is_installed(), only whether an
+        address has been saved."""
+
+        def __init__(self, configured, problem):
+            self.configured = configured
+            self.problem = problem
+
+        def is_configured(self):
+            return self.configured
+
+        def port_problem(self):
+            return self.problem
+
+    KODI_MESSAGE = "Windows has taken over the connection Kodi uses."
+
+    kodi_blocked = connection_check(
+        sources=(
+            ("Kodi", AddressPlayer(True, {"message": KODI_MESSAGE})),
+        )
+    )
+
+    assert kodi_blocked["summary"] == KODI_MESSAGE
+    assert connection_check(
+        sources=(
+            ("Kodi", AddressPlayer(False, {"message": KODI_MESSAGE})),
+        )
+    ) is None
+
+    print(
+        "✓ Kodi and VLC are covered too, and only once an address "
+        "for them has actually been saved"
+    )
+
+    print(
+        "✓ A player check that fails outright is skipped, never "
+        "turned into a false alarm"
+    )
 
 finally:
 

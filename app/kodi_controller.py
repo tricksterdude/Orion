@@ -16,6 +16,10 @@ from app.network_address import (
 )
 from app.nuvio_controller import WindowsWindowActivator
 from app.secure_settings import SecureSettingsError, SecureSettingsStore
+from app.windows_port_reservations import (
+    port_reservations as default_port_reservations,
+    reserved_port_problem,
+)
 
 
 class KodiConfigurationError(RuntimeError):
@@ -97,7 +101,14 @@ class KodiController:
         process_launcher=None,
         executable=None,
         window_activator=None,
+        port_reservations=None,
     ):
+
+        self.port_reservations = (
+            port_reservations
+            if port_reservations is not None
+            else default_port_reservations
+        )
 
         self.configuration = (
             configuration or local_configuration
@@ -327,6 +338,23 @@ class KodiController:
     def is_reachable(self, timeout=None):
 
         return self._call("JSONRPC.Ping", timeout=timeout) == "pong"
+
+    def port_problem(self):
+        """None, or why Kodi cannot open its own port on this PC:
+        Windows has reserved it. See reserved_port_problem() in
+        app/windows_port_reservations.py. A Kodi on another device
+        opens its port there and is never checked."""
+
+        return reserved_port_problem(
+            self.port_reservations,
+            self._base_url(),
+            "Kodi",
+            lambda number: (
+                "In Kodi, open Settings > Services > Control and change "
+                f"the web server port to {number}, then change Kodi's "
+                f"address in StreamGaffer's Setup to localhost:{number}."
+            ),
+        )
 
     def cached_is_reachable(self, timeout=None, max_age=None):
         """Same answer as is_reachable(), but from a short-lived shared
