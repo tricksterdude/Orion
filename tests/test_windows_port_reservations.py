@@ -7,6 +7,7 @@ from app.windows_port_reservations import (
     PORT_RESERVED,
     PORT_UNKNOWN,
     WindowsPortReservations,
+    loopback_port,
     parse_excluded_port_ranges,
 )
 
@@ -263,6 +264,27 @@ assert real.probe(held_port) == PORT_FREE
 print(
     "✓ Against the real network stack: a port held open reads as in "
     "use, and as free again once released"
+)
+
+assert loopback_port("http://localhost:8080") == 8080
+assert loopback_port("http://127.0.0.1:8081") == 8081
+assert loopback_port("http://LOCALHOST:8080/") == 8080
+assert loopback_port("http://[::1]:8080") == 8080
+assert loopback_port("http://localhost") == 80
+assert loopback_port("https://localhost") == 443
+
+for elsewhere in (
+    "http://192.168.1.60:8080",
+    "http://htpc.local:8080",
+    "",
+    None,
+    "http://localhost:notaport",
+):
+    assert loopback_port(elsewhere) is None
+
+print(
+    "✓ Only an address on this PC itself yields a port to check - a "
+    "player on another device, or a malformed address, yields none"
 )
 
 print()

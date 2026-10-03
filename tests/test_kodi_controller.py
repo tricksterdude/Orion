@@ -1212,5 +1212,96 @@ print(
     "reported plainly, not raised"
 )
 
+class FakeReservations:
+    """Stands in for Windows' own port reservations, so these tests
+    never depend on what the PC running them happens to have reserved."""
+
+    def __init__(self, reserved=(), free=(24680, 24681)):
+        self.reserved = set(reserved)
+        self.free = list(free)
+        self.checked = []
+
+    def is_reserved(self, port):
+        self.checked.append(port)
+        return port in self.reserved
+
+    def suggest_port(self, avoid=()):
+        taken = {int(port) for port in avoid if port}
+        return next(
+            (port for port in self.free if port not in taken), None
+        )
+
+
+class ExplodingReservations:
+
+    def is_reserved(self, port):
+        raise OSError("netsh is missing")
+
+
+def kodi_with(host, reservations):
+    return KodiController(
+        configuration=FakeConfiguration(host=host),
+        port_reservations=reservations,
+    )
+
+
+assert kodi_with(
+    "localhost:8080", FakeReservations()
+).port_problem() is None
+
+kodi_blocked = kodi_with(
+    "localhost:8080", FakeReservations(reserved={8080})
+).port_problem()
+
+assert kodi_blocked["port"] == 8080
+assert kodi_blocked["suggested_port"] == 24680
+assert "Windows has taken over" in kodi_blocked["message"]
+assert "not a fault in Kodi" in kodi_blocked["message"]
+assert "Settings > Services > Control" in kodi_blocked["message"]
+assert "localhost:24680" in kodi_blocked["message"]
+
+print(
+    "✓ When Windows has reserved Kodi's own port on this PC, "
+    "port_problem() says so in plain words and which number to "
+    "change it to"
+)
+
+for local_form in ("127.0.0.1:8080", "LOCALHOST:8080"):
+    assert kodi_with(
+        local_form, FakeReservations(reserved={8080})
+    ).port_problem() is not None
+
+remote_reservations = FakeReservations(reserved={8080})
+
+assert kodi_with(
+    "192.168.1.60:8080", remote_reservations
+).port_problem() is None
+assert remote_reservations.checked == []
+
+print(
+    "✓ A Kodi on another device is never checked - it opens its "
+    "port there, where this PC's reservations do not apply"
+)
+
+assert kodi_with("", FakeReservations()).port_problem() is None
+
+kodi_none_free = kodi_with(
+    "localhost:8080",
+    FakeReservations(reserved={8080}, free=()),
+).port_problem()
+
+assert kodi_none_free["suggested_port"] is None
+assert "a different number" in kodi_none_free["message"]
+assert "None" not in kodi_none_free["message"]
+
+assert kodi_with(
+    "localhost:8080", ExplodingReservations()
+).port_problem() is None
+
+print(
+    "✓ No address saved, no free number, or the check itself failing "
+    "never produces a broken message or a crash"
+)
+
 print()
 print("✓ Kodi controller test passed")

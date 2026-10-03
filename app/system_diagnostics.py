@@ -14,6 +14,7 @@ from app.audio.spatial_control import SpatialAudioController
 from app.audio.spatial_processors import SpatialAudioProcessors
 from app.audio.windows_output import WindowsAudioOutput
 from app.display.adapter import DisplayAdapter
+from app.emby_controller import EmbyController
 from app.docker_cli import docker_executable
 from app.ffprobe_cli import (
     bundled_ffprobe_missing,
@@ -21,14 +22,18 @@ from app.ffprobe_cli import (
 )
 from app.local_configuration import LocalConfiguration
 from app.mobile_tls import mobile_tls_listener_problem
+from app.jellyfin_controller import JellyfinController
+from app.kodi_controller import KodiController
 from app.mpc_be_controller import MpcBeController
 from app.mpc_hc_controller import MpcHcController
 from app.mpv_controller import MpvController
 from app.output_signal import OutputSignalReadModel
+from app.plex_controller import PlexController
 from app.potplayer_controller import PotPlayerController
 from app.product_identity import user_data_root as resolve_user_data_root
 from app.receivers.manager import ReceiverManager
 from app.stremio_controller import StremioController
+from app.vlc_controller import VlcController
 from app.secure_settings import SecureSettingsStore
 from app.televisions.manager import TelevisionManager
 from config.version import VERSION
@@ -173,6 +178,28 @@ class SystemDiagnostics:
             else (
                 ("MPC-HC", self.mpc_hc),
                 ("MPC-BE", self.mpc_be),
+                (
+                    "Kodi",
+                    KodiController(configuration=self.configuration),
+                ),
+                (
+                    "VLC",
+                    VlcController(configuration=self.configuration),
+                ),
+                (
+                    "Jellyfin",
+                    JellyfinController(
+                        configuration=self.configuration
+                    ),
+                ),
+                (
+                    "Emby",
+                    EmbyController(configuration=self.configuration),
+                ),
+                (
+                    "Plex",
+                    PlexController(configuration=self.configuration),
+                ),
             )
         )
         self.mobile_connection_problem = (
@@ -1351,7 +1378,15 @@ class SystemDiagnostics:
 
         for name, controller in self.player_connection_sources:
             try:
-                if not controller.is_installed():
+                # MPC-HC/MPC-BE say whether they are installed; Kodi
+                # and VLC only matter once an address has been saved.
+                applies = (
+                    controller.is_installed
+                    if hasattr(controller, "is_installed")
+                    else controller.is_configured
+                )
+
+                if not applies():
                     continue
 
                 problem = controller.port_problem()

@@ -4,6 +4,7 @@ import socket
 import subprocess
 import threading
 import time
+from urllib.parse import urlsplit
 
 
 # Found live 2026-10-03 on Richard's own PC: after an overnight shutdown
@@ -28,6 +29,30 @@ _WSAEACCES = 10013
 _WSAEADDRINUSE = 10048
 
 _RANGE_LINE = re.compile(r"^\s*(\d+)\s+(\d+)\s*(\*)?\s*$")
+
+_LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def loopback_port(url):
+    """The port in url when it points at this PC itself
+    (localhost/127.0.0.1/::1), else None. A player on another device
+    opens its port on that device, where this PC's reservations do not
+    apply - so only a loopback address is worth checking."""
+
+    try:
+        parsed = urlsplit(str(url or ""))
+        hostname = (parsed.hostname or "").casefold()
+        port = parsed.port
+    except ValueError:
+        return None
+
+    if hostname not in _LOOPBACK_HOSTS:
+        return None
+
+    if port is None:
+        port = 443 if parsed.scheme == "https" else 80
+
+    return port
 
 
 def parse_excluded_port_ranges(text):
@@ -201,3 +226,38 @@ class WindowsPortReservations:
 
 
 port_reservations = WindowsPortReservations()
+
+
+def reserved_port_problem(reservations, url, name, how):
+    """None, or a dict explaining that Windows has reserved the port
+    `name` listens on at `url` on this PC.
+
+    how(number) returns the sentence telling the user where to change
+    it; number is the suggested free port, or "a different number"
+    when none could be found. Shared by every player/server whose
+    address the user types in (Kodi, VLC, Jellyfin, Emby, Plex)."""
+
+    port = loopback_port(url)
+
+    if port is None:
+        return None
+
+    try:
+        if not reservations.is_reserved(port):
+            return None
+
+        suggested = reservations.suggest_port(avoid=(port,))
+    except Exception:
+        return None
+
+    return {
+        "port": port,
+        "suggested_port": suggested,
+        "message": (
+            f"Windows has taken over the connection {name} uses to "
+            f"talk to StreamGaffer (port {port}), so {name} cannot "
+            "use it. This can happen after a restart, and it is not "
+            f"a fault in {name}. "
+            + how(suggested or "a different number")
+        ),
+    }

@@ -1336,6 +1336,40 @@ try:
         sources=(("MPC-HC", ConnectionPlayer(explode=True)),)
     ) is None
 
+    class AddressPlayer:
+        """Kodi/VLC shape: no is_installed(), only whether an
+        address has been saved."""
+
+        def __init__(self, configured, problem):
+            self.configured = configured
+            self.problem = problem
+
+        def is_configured(self):
+            return self.configured
+
+        def port_problem(self):
+            return self.problem
+
+    KODI_MESSAGE = "Windows has taken over the connection Kodi uses."
+
+    kodi_blocked = connection_check(
+        sources=(
+            ("Kodi", AddressPlayer(True, {"message": KODI_MESSAGE})),
+        )
+    )
+
+    assert kodi_blocked["summary"] == KODI_MESSAGE
+    assert connection_check(
+        sources=(
+            ("Kodi", AddressPlayer(False, {"message": KODI_MESSAGE})),
+        )
+    ) is None
+
+    print(
+        "✓ Kodi and VLC are covered too, and only once an address "
+        "for them has actually been saved"
+    )
+
     print(
         "✓ A player check that fails outright is skipped, never "
         "turned into a false alarm"

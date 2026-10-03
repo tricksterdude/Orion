@@ -10,6 +10,10 @@ from app.network_address import (
     is_local_network_url,
 )
 from app.secure_settings import SecureSettingsError, SecureSettingsStore
+from app.windows_port_reservations import (
+    port_reservations as default_port_reservations,
+    reserved_port_problem,
+)
 
 
 class PlexConfigurationError(RuntimeError):
@@ -34,7 +38,14 @@ class PlexController:
         secure_settings=None,
         session=None,
         hostname=None,
+        port_reservations=None,
     ):
+
+        self.port_reservations = (
+            port_reservations
+            if port_reservations is not None
+            else default_port_reservations
+        )
 
         self.configuration = (
             configuration or local_configuration
@@ -231,6 +242,24 @@ class PlexController:
             return response.json()
         except ValueError:
             return None
+
+    def port_problem(self):
+        """None, or why Plex cannot open its own port on this PC:
+        Windows has reserved it. See reserved_port_problem() in
+        app/windows_port_reservations.py. A Plex on another device
+        opens its port there and is never checked."""
+
+        return reserved_port_problem(
+            self.port_reservations,
+            self._base_url(),
+            "Plex",
+            lambda number: (
+                "Change the port Plex listens on to "
+                f"{number} (in Plex's own network settings, or its "
+                "Docker port mapping if it runs in Docker), then change "
+                "Plex's address in StreamGaffer's Setup to match."
+            ),
+        )
 
     def is_reachable(self):
 
