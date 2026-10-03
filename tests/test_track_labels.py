@@ -1,5 +1,6 @@
 from app.track_labels import (
     clean_audio_labels,
+    clean_subtitle_labels,
     with_clean_audio_labels,
 )
 
@@ -177,13 +178,82 @@ assert result["audio"] == [
     {"index": 1, "label": "Dolby Atmos", "selected": True},
     {"index": 2, "label": "Dolby Digital", "selected": False},
 ]
-assert result["subtitle"] == snapshot["subtitle"]
+assert result["subtitle"] == [
+    {"index": 1, "label": "English - SDH", "selected": True}
+]
 assert original == snapshot
 
 print(
-    "✓ Index and selected come through unchanged, subtitles are left "
-    "alone (their names aren't formats), and the player's own list "
-    "is never modified"
+    "✓ Index and selected come through unchanged, subtitles are "
+    "tidied in the same pass, and the player's own list is never "
+    "modified"
+)
+
+# ---- Subtitle names -----------------------------------------------------
+
+
+def subtitle_labels(*raw):
+    return [
+        track["label"]
+        for track in clean_subtitle_labels(
+            [
+                {"index": position, "label": label}
+                for position, label in enumerate(raw, start=1)
+            ]
+        )
+    ]
+
+
+assert subtitle_labels(
+    "S: English [eng] (subrip) (default)",
+    "French [fre] (hdmv_pgs_subtitle)",
+    "ger - SubRip",
+    "Japanese",
+) == ["English", "French", "German", "Japanese"]
+
+print("✓ A subtitle track reads as just its language")
+
+assert subtitle_labels(
+    "English (SDH) [PGS]",
+    "English [Forced]",
+    "English - Director's Commentary",
+    "English (Hearing Impaired)",
+    "English forced SDH",
+    "English Signs & Songs",
+) == [
+    "English - SDH (PGS)",
+    "English - Forced",
+    "English - Commentary",
+    "English - SDH",
+    "English - Forced - SDH",
+    "English - Signs",
+]
+
+print(
+    "✓ Forced, SDH, commentary and signs tracks say so, since that "
+    "is what you choose between"
+)
+
+assert subtitle_labels(
+    "English (SubRip)", "English (PGS)", "Spanish", "Spanish"
+) == ["English (SRT)", "English (PGS)", "Spanish #3", "Spanish #4"]
+
+print(
+    "✓ Two tracks in the same language are told apart by file type, "
+    "then by position"
+)
+
+assert subtitle_labels("Off", "Track 3", "", "No subtitles") == [
+    "Off", "Track 3", "", "No subtitles",
+]
+assert clean_subtitle_labels(None) is None
+assert clean_subtitle_labels([{"index": 1}, "odd"]) == [
+    {"index": 1}, "odd",
+]
+
+print(
+    "✓ A name with no language in it (Off, Track 3) is left exactly "
+    "as the player gave it"
 )
 
 assert with_clean_audio_labels(None) is None

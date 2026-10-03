@@ -239,6 +239,82 @@ try:
         "installed are protected"
     )
 
+    class AddressPlayer:
+
+        def __init__(self, configured, url):
+            self.configured = configured
+            self.url = url
+
+        def is_configured(self):
+            return self.configured
+
+        def _base_url(self):
+            return self.url
+
+    targets = default_targets(
+        (),
+        (),
+        (
+            ("Kodi", AddressPlayer(True, "http://127.0.0.1:8080")),
+            ("VLC", AddressPlayer(False, "http://localhost:8081")),
+            ("Jellyfin", AddressPlayer(True, "http://192.168.1.20:8096")),
+            ("Emby", AddressPlayer(True, "http://localhost:8097")),
+            ("Plex", Broken()),
+        ),
+    )
+
+    assert targets() == [("Kodi", 8080), ("Emby", 8097)]
+
+    print(
+        "✓ Kodi, VLC, Jellyfin, Emby and Plex are protected too, but "
+        "only when set up and only when they run on this PC"
+    )
+
+    # ---- A player that is open, versus StreamGaffer itself -----------
+
+    reservations = FakeReservations([])
+
+    def grant_only_mpc(ports):
+        reservations.ranges.append((24680, 24680, True))
+        return ELEVATION_DONE
+
+    if pending_path.exists():
+        pending_path.unlink()
+
+    mixed = PortProtection(
+        lambda: [("StreamGaffer", 8765), ("MPC-HC", 24680), ("Kodi", 8080)],
+        reservations=reservations,
+        elevate=grant_only_mpc,
+        pending_path=pending_path,
+        own_names=("StreamGaffer",),
+    )
+    result = mixed.protect()
+
+    assert result["restart"] is True
+    assert "Kodi could not be protected while open. Close it" in (
+        result["message"]
+    )
+    assert "StreamGaffer could not be protected while in use" in (
+        result["message"]
+    )
+    assert mixed.is_pending() is True
+
+    reservations.ranges.append((8765, 8765, True))
+    pending_path.unlink()
+    result = mixed.protect()
+
+    assert result["restart"] is False
+    assert "Close it and press Protect my connections again" in (
+        result["message"]
+    )
+    assert "Restart" not in result["message"]
+    assert mixed.is_pending() is False
+
+    print(
+        "✓ An open player is asked to be closed; only StreamGaffer's "
+        "own connections ask for a restart"
+    )
+
     reservations = WindowsPortReservations(
         run=lambda: "  8765  8765  *\n", clock=lambda: 0.0
     )

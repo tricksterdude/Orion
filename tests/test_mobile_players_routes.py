@@ -895,16 +895,17 @@ try:
             {"index": 1, "label": "Dolby TrueHD"},
             {"index": 2, "label": "Dolby Digital"},
         ],
-        "subtitle": [{"index": 1, "label": "English (SDH)"}],
+        "subtitle": [{"index": 1, "label": "English - SDH"}],
     }
     # The player's own list is never modified, only what's sent out.
     assert mpv.track_list["audio"][0]["label"] == "English TrueHD 7.1"
+    assert mpv.track_list["subtitle"][0]["label"] == "English (SDH)"
 
     print(
         "✓ Listing tracks returns each type's real tracks for a "
         "supported player, with audio names cleaned down to just the "
-        "format (Richard's own ask 2026-10-02) and subtitle names "
-        "left exactly as the player gave them"
+        "format and subtitle names to just the language (Richard's "
+        "own asks 2026-10-02)"
     )
 
     kodi.track_list = None
