@@ -293,13 +293,13 @@ try:
     assert response.status_code == 200
     body = response.get_json()
     assert body["players"] == [
-        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv", "stop_id": "stremio", "stop_kind": "close", "soft_stop_id": "stremio", "close_id": None, "playing": False},
-        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None, "stop_kind": None, "soft_stop_id": None, "close_id": None, "playing": False},
-        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": "mpc-hc", "stop_id": "mpc-hc", "stop_kind": "close", "soft_stop_id": None, "close_id": None, "playing": False},
-        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": "mpc-be", "stop_id": "mpc-be", "stop_kind": "close", "soft_stop_id": None, "close_id": None, "playing": False},
-        {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "stop_kind": "stop", "soft_stop_id": None, "close_id": "jellyfin-media-player", "playing": False},
-        {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": "emby", "stop_id": "emby", "stop_kind": "stop", "soft_stop_id": None, "close_id": "emby-theater", "playing": False},
-        {"id": "kodi", "name": "Kodi", "available": True, "can_open": False, "running": True, "track_switch_id": "kodi", "pause_id": "kodi", "stop_id": "kodi", "stop_kind": "stop", "soft_stop_id": None, "close_id": None, "playing": False},
+        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv", "stop_id": "stremio", "stop_kind": "close", "soft_stop_id": "stremio", "close_id": None, "playing": False, "navigate_id": "pc"},
+        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None, "stop_kind": None, "soft_stop_id": None, "close_id": None, "playing": False, "navigate_id": "pc"},
+        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": "mpc-hc", "stop_id": "mpc-hc", "stop_kind": "close", "soft_stop_id": None, "close_id": None, "playing": False, "navigate_id": "pc"},
+        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": "mpc-be", "stop_id": "mpc-be", "stop_kind": "close", "soft_stop_id": None, "close_id": None, "playing": False, "navigate_id": "pc"},
+        {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "stop_kind": "stop", "soft_stop_id": None, "close_id": "jellyfin-media-player", "playing": False, "navigate_id": "pc"},
+        {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": "emby", "stop_id": "emby", "stop_kind": "stop", "soft_stop_id": None, "close_id": "emby-theater", "playing": False, "navigate_id": "pc"},
+        {"id": "kodi", "name": "Kodi", "available": True, "can_open": False, "running": True, "track_switch_id": "kodi", "pause_id": "kodi", "stop_id": "kodi", "stop_kind": "stop", "soft_stop_id": None, "close_id": None, "playing": False, "navigate_id": "kodi"},
     ]
 
     print(
@@ -637,6 +637,147 @@ try:
     assert mpv.pause_toggles == 0
 
     print("✓ Missing bearer token is refused for pause too")
+
+    # --- D-pad navigation and the pointer ---
+
+    class FakePcInput:
+
+        def __init__(self):
+            self.calls = []
+
+        def navigate(self, direction):
+            self.calls.append(("key", direction))
+            return True
+
+        def move(self, dx, dy):
+            self.calls.append(("move", dx, dy))
+            return isinstance(dx, int) and isinstance(dy, int)
+
+        def click(self, button="left"):
+            self.calls.append(("click", button))
+            return button in ("left", "right")
+
+        def scroll(self, amount):
+            self.calls.append(("scroll", amount))
+            return isinstance(amount, int)
+
+    kodi_navigations = []
+    kodi.navigate = lambda direction: (
+        kodi_navigations.append(direction) or kodi_navigate_ok[0]
+    )
+    kodi_navigate_ok = [True]
+    original_pc_input = routes.pc_input
+    fake_pc_input = FakePcInput()
+    routes.pc_input = fake_pc_input
+
+    try:
+        for path, body in (
+            ("/api/mobile/players/pc/navigate", {"direction": "up"}),
+            ("/api/mobile/pointer", {"action": "click"}),
+        ):
+            assert client.post(path, json=body).status_code == 403
+
+        assert fake_pc_input.calls == []
+
+        print(
+            "✓ Missing bearer token is refused for navigation and the "
+            "pointer too"
+        )
+
+        for direction in ("up", "down", "left", "right", "select", "back"):
+            response = client.post(
+                "/api/mobile/players/pc/navigate",
+                headers=AUTH,
+                json={"direction": direction},
+            )
+            assert response.status_code == 200
+            assert response.get_json() == {"ok": True}
+
+        assert [call[1] for call in fake_pc_input.calls] == [
+            "up", "down", "left", "right", "select", "back",
+        ]
+
+        response = client.post(
+            "/api/mobile/players/kodi/navigate",
+            headers=AUTH,
+            json={"direction": "select"},
+        )
+        assert response.status_code == 200
+        assert kodi_navigations == ["select"]
+        assert len(fake_pc_input.calls) == 6
+
+        print(
+            "✓ The D-pad presses this PC's own keys for every player "
+            "except Kodi, which is driven through its own commands"
+        )
+
+        for body in ({"direction": "home"}, {}, {"direction": 4}):
+            response = client.post(
+                "/api/mobile/players/pc/navigate", headers=AUTH, json=body
+            )
+            assert response.status_code == 400
+            assert "direction must be one of" in (
+                response.get_json()["error"]
+            )
+
+        assert client.post(
+            "/api/mobile/players/plex/navigate",
+            headers=AUTH,
+            json={"direction": "up"},
+        ).status_code == 404
+        assert len(fake_pc_input.calls) == 6
+
+        kodi_navigate_ok[0] = False
+        assert client.post(
+            "/api/mobile/players/kodi/navigate",
+            headers=AUTH,
+            json={"direction": "up"},
+        ).status_code == 409
+
+        print(
+            "✓ An unknown direction or player is refused before any "
+            "key is pressed, and a Kodi that did not answer reports 409"
+        )
+
+        fake_pc_input.calls.clear()
+
+        for body in (
+            {"action": "move", "dx": 12, "dy": -7},
+            {"action": "click"},
+            {"action": "click", "button": "right"},
+            {"action": "scroll", "amount": -2},
+        ):
+            response = client.post(
+                "/api/mobile/pointer", headers=AUTH, json=body
+            )
+            assert response.status_code == 200
+            assert response.get_json() == {"ok": True}
+
+        assert fake_pc_input.calls == [
+            ("move", 12, -7),
+            ("click", "left"),
+            ("click", "right"),
+            ("scroll", -2),
+        ]
+
+        for body in (
+            {"action": "type", "text": "hello"},
+            {},
+            {"action": "move", "dx": "far"},
+            {"action": "click", "button": "middle"},
+            {"action": "scroll"},
+        ):
+            assert client.post(
+                "/api/mobile/pointer", headers=AUTH, json=body
+            ).status_code == 400
+
+        print(
+            "✓ The pointer moves, clicks and scrolls, and refuses "
+            "anything else - there is no way to type text"
+        )
+
+    finally:
+        routes.pc_input = original_pc_input
 
     pause_response = client.post(
         "/api/mobile/players/mpv/pause", headers=AUTH

@@ -102,6 +102,7 @@ from app.playback.analysis_status import (
 )
 from app.player_capabilities import PlayerCapabilityRegistry
 from app.providers.failover import provider_failover_status
+from app.pc_input import KEYS as PC_INPUT_KEYS, pc_input
 from app.plex_controller import PlexController
 from app.port_protection import PortProtection, default_targets
 from app.vlc_controller import VlcController
@@ -4669,6 +4670,10 @@ def _players_catalog_with_track_switch_ids():
         player["close_id"] = (
             player["id"] if player["id"] in _CLOSE_CONTROLLERS else None
         )
+        # Where the phone's D-pad goes - see _NAVIGATE_CONTROLLERS.
+        player["navigate_id"] = _NAVIGATE_PLAYER_ALIASES.get(
+            player["id"], _NAVIGATE_KEYBOARD_ID
+        )
 
     # Richard's own ask 2026-10-01: Play/Pause/Stop in the mobile apps
     # should stay disabled until something is genuinely playing, not
@@ -4931,6 +4936,23 @@ _PAUSE_CONTROLLERS = {
     "emby": lambda: emby_controller,
 }
 
+# The phone's D-pad (up/down/left/right/select/back) for moving
+# around a player's own menus - asked for by the Android session via
+# Richard, 2026-10-03. Kodi has real menu-navigation commands of its
+# own and uses them, which also works for a Kodi on another device.
+# Nothing else does, so every other row gets "pc": the same six keys
+# pressed on this PC's own keyboard, which reach whichever window is
+# in front - what a person at the keyboard would do.
+_NAVIGATE_KEYBOARD_ID = "pc"
+_NAVIGATE_PLAYER_ALIASES = {
+    "kodi": "kodi",
+}
+_NAVIGATE_CONTROLLERS = {
+    "kodi": lambda: kodi_controller,
+    _NAVIGATE_KEYBOARD_ID: lambda: pc_input,
+}
+_NAVIGATE_DIRECTIONS = frozenset(PC_INPUT_KEYS)
+
 # Kodi's own launch fallback for mobile_api_player_launch_route, used
 # only when player_capability_registry.launch() doesn't recognise the
 # id - Kodi was deliberately never registered there (see
@@ -5098,6 +5120,77 @@ def mobile_api_player_pause_route(player_id):
     response.status_code = 200 if ok else 409
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
+
+
+def _mobile_json(payload, status=200):
+
+    response = jsonify(payload)
+    response.status_code = status
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/api/mobile/players/<player_id>/navigate")
+def mobile_api_player_navigate_route(player_id):
+
+    _require_mobile_api_token()
+
+    controller_factory = _NAVIGATE_CONTROLLERS.get(player_id)
+
+    if controller_factory is None:
+        return _mobile_json(
+            {"error": "Navigating this player isn't supported yet."},
+            404,
+        )
+
+    payload = request.get_json(silent=True) or {}
+    direction = payload.get("direction")
+
+    if (
+        not isinstance(direction, str)
+        or direction not in _NAVIGATE_DIRECTIONS
+    ):
+        return _mobile_json(
+            {
+                "error": (
+                    "direction must be one of: "
+                    + ", ".join(sorted(_NAVIGATE_DIRECTIONS))
+                    + "."
+                )
+            },
+            400,
+        )
+
+    ok = bool(controller_factory().navigate(direction))
+
+    return _mobile_json({"ok": ok}, 200 if ok else 409)
+
+
+@home.post("/api/mobile/pointer")
+def mobile_api_pointer_route():
+    # The phone as a touchpad for this PC's screen - see
+    # app/pc_input.py for what it can and deliberately cannot do.
+
+    _require_mobile_api_token()
+
+    payload = request.get_json(silent=True) or {}
+    action = payload.get("action")
+
+    if action == "move":
+        ok = pc_input.move(payload.get("dx"), payload.get("dy"))
+    elif action == "click":
+        ok = pc_input.click(payload.get("button", "left"))
+    elif action == "scroll":
+        ok = pc_input.scroll(payload.get("amount"))
+    else:
+        return _mobile_json(
+            {"error": "action must be one of: click, move, scroll."},
+            400,
+        )
+
+    # A refused move/click/scroll is the request's own fault (a
+    # missing or non-numeric value, an unknown button), not the PC's.
+    return _mobile_json({"ok": bool(ok)}, 200 if ok else 400)
 
 
 @home.post("/api/mobile/players/<player_id>/soft-stop")
