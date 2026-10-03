@@ -321,6 +321,78 @@ try:
 
     print("✓ Pressing Fix runs the repair and shows what happened")
 
+    # ---- Protect my connections --------------------------------------
+
+    assert "protect-connections" not in fix_page
+
+    SNAPSHOT["checks"].append(
+        {
+            "id": "connection_protection",
+            "name": "Connection protection",
+            "status": "warning",
+            "label": "Warning",
+            "summary": "Not yet protected: StreamGaffer.",
+            "guidance": "Press Protect my connections.",
+            "detail": None,
+            "protect": True,
+        }
+    )
+
+    protect_calls = []
+
+    def fake_protect():
+        protect_calls.append(1)
+        return {"ok": True, "message": "Protected now."}
+
+    fake_diagnostics.protect_connections = fake_protect
+
+    protect_page = client.get("/diagnostics").get_data(as_text=True)
+
+    assert 'action="/diagnostics/protect-connections"' in protect_page
+    assert "Protect my connections" in protect_page
+    assert "Do you want to allow" in protect_page
+
+    assert client.post(
+        "/diagnostics/protect-connections", data={"token": "wrong"}
+    ).status_code == 403
+    assert protect_calls == []
+
+    protected = client.post(
+        "/diagnostics/protect-connections",
+        data={"token": routes.service_control_token},
+    )
+
+    assert protected.status_code == 302
+    assert protect_calls == [1]
+    assert "Protected now." in client.get(
+        protected.headers["Location"]
+    ).get_data(as_text=True)
+
+    print(
+        "✓ Protect my connections shows one button, needs the page's "
+        "token, and reports the result"
+    )
+
+    assert 'class="button fix-button restart-button"' not in protect_page
+
+    SNAPSHOT["checks"][-1]["protect"] = False
+    SNAPSHOT["checks"][-1]["restart"] = True
+
+    restart_page = client.get("/diagnostics").get_data(as_text=True)
+
+    assert 'class="button fix-button restart-button"' in restart_page
+    assert 'action="/diagnostics/protect-connections"' not in restart_page
+    assert "This page reloads by itself" in restart_page
+    # Only the refusal is exercised: a real call would restart the app.
+    assert client.post(
+        "/diagnostics/restart", data={"token": "wrong"}
+    ).status_code == 403
+
+    print(
+        "✓ When only a restart is left, the row offers Restart "
+        "StreamGaffer right there instead of the Protect button"
+    )
+
 finally:
 
     routes.system_diagnostics = original_diagnostics

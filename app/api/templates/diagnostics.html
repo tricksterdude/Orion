@@ -506,6 +506,39 @@
                                     {{ check.guidance }}
                                 </p>
                             {% endif %}
+                            {% if check.protect %}
+                                <div class="check-fixes">
+                                    <form
+                                        method="post"
+                                        action="{{ url_for('home.diagnostics_protect_connections_route') }}"
+                                    >
+                                        <input type="hidden" name="token" value="{{ service_control_token }}">
+                                        <button class="button fix-button" type="submit">
+                                            Protect my connections
+                                        </button>
+                                    </form>
+                                </div>
+                                <p class="check-detail">
+                                    Windows will ask "Do you want to allow
+                                    this app to make changes?" once. Choose
+                                    Yes. StreamGaffer only tells Windows to
+                                    leave these connections alone; nothing
+                                    else is changed.
+                                </p>
+                            {% endif %}
+                            {% if check.restart %}
+                                <div class="check-fixes">
+                                    <button class="button fix-button restart-button" type="button">
+                                        Restart StreamGaffer
+                                    </button>
+                                </div>
+                                <p class="check-detail restart-status" role="status" aria-live="polite">
+                                    Windows will ask "Do you want to allow
+                                    this app to make changes?" as
+                                    StreamGaffer starts. Choose Yes. This
+                                    page reloads by itself afterwards.
+                                </p>
+                            {% endif %}
                             {% if check.fixes %}
                                 <div class="check-fixes">
                                     {% for fix in check.fixes %}
@@ -600,6 +633,84 @@
             button.closest('form').addEventListener('submit', () => {
                 button.classList.add('opening');
                 button.textContent = 'Fixing…';
+            });
+        });
+
+        document.querySelectorAll('.restart-button').forEach((button) => {
+            button.addEventListener('click', async () => {
+                const status = button.closest('article')
+                    .querySelector('.restart-status');
+                button.disabled = true;
+                button.classList.add('opening');
+                button.textContent = 'Restarting…';
+
+                try {
+                    const response = await fetch(
+                        "{{ url_for('home.diagnostics_restart_route') }}",
+                        {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type':
+                                    'application/x-www-form-urlencoded',
+                            },
+                            body: new URLSearchParams({
+                                token: {{ service_control_token | tojson }},
+                            }),
+                        }
+                    );
+                    const data = await response.json();
+                    const previousInstance = data.previous_instance;
+                    // Long enough to answer the Windows prompt, which
+                    // holds StreamGaffer's start-up until it is answered.
+                    const deadline = Date.now() + 120000;
+
+                    status.textContent = (
+                        'StreamGaffer is restarting. Choose Yes when '
+                        + 'Windows asks. This page reloads by itself.'
+                    );
+
+                    while (Date.now() < deadline) {
+                        await new Promise((resolve) => {
+                            window.setTimeout(resolve, 500);
+                        });
+
+                        try {
+                            const ready = await fetch(
+                                "{{ url_for('home.runtime_instance_route') }}",
+                                { cache: 'no-store' }
+                            );
+
+                            if (ready.ok) {
+                                const state = await ready.json();
+
+                                if (
+                                    previousInstance
+                                    && state.instance
+                                    && state.instance !== previousInstance
+                                ) {
+                                    window.location.replace(
+                                        "{{ url_for('home.diagnostics_route', refresh=1) }}"
+                                    );
+                                    return;
+                                }
+                            }
+                        } catch (error) {
+                        }
+                    }
+
+                    status.textContent = (
+                        'StreamGaffer has restarted. Open it from the '
+                        + 'tray if this page does not reload.'
+                    );
+                } catch (error) {
+                    status.textContent = (
+                        'Could not reach StreamGaffer to restart it. '
+                        + 'Use the tray icon instead.'
+                    );
+                    button.disabled = false;
+                    button.classList.remove('opening');
+                    button.textContent = 'Restart StreamGaffer';
+                }
             });
         });
 
