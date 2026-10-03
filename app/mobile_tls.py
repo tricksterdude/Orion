@@ -48,6 +48,24 @@ def mobile_tls_listener_active():
     return _tls_listener_active
 
 
+# Why the TLS listener could not start, in plain words, or None. Found
+# 2026-10-03: the listener's own port can be reserved by Windows the
+# same way a player's can (see app/windows_port_reservations.py), and
+# until then that failed without a trace.
+_tls_listener_problem = None
+
+
+def set_mobile_tls_listener_problem(problem):
+
+    global _tls_listener_problem
+    _tls_listener_problem = str(problem) if problem else None
+
+
+def mobile_tls_listener_problem():
+
+    return _tls_listener_problem
+
+
 class MobileTlsCertificate:
 
     # A pairing-only identity, not a publicly trusted one - the mobile

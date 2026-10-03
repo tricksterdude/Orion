@@ -9,6 +9,9 @@ import requests
 
 from app.local_configuration import local_configuration
 from app.nuvio_controller import WindowsWindowActivator
+from app.windows_port_reservations import (
+    port_reservations as default_port_reservations,
+)
 
 
 class MpcHcConfigurationError(RuntimeError):
@@ -82,9 +85,15 @@ class MpcHcController:
         process_launcher=None,
         executable=None,
         window_activator=None,
+        port_reservations=None,
     ):
 
         self.configuration = configuration or local_configuration
+        self.port_reservations = (
+            port_reservations
+            if port_reservations is not None
+            else default_port_reservations
+        )
         self.session = session or requests
         self.environment = (
             dict(environment)
@@ -505,6 +514,10 @@ class MpcHcController:
         except OSError:
             return False
 
+    def is_installed(self):
+
+        return self._installed()
+
     def _activate(self, process_ids=None):
 
         try:
@@ -521,6 +534,57 @@ class MpcHcController:
             )
         except (OSError, RuntimeError, TypeError, ValueError):
             return False
+
+    def port_problem(self):
+        """None, or why MPC-HC cannot open its web-interface port
+        even though it is switched on: Windows has reserved that port
+        for itself. Found live 2026-10-03 - see
+        app/windows_port_reservations.py. Only worth calling once the
+        web interface has already failed to answer."""
+
+        port = self._playback_settings()["port"]
+
+        try:
+            if not self.port_reservations.is_reserved(port):
+                return None
+
+            try:
+                playback = (
+                    self.configuration.read("media").get("playback")
+                    or {}
+                )
+            except Exception:
+                playback = {}
+
+            suggested = self.port_reservations.suggest_port(
+                avoid=(port, playback.get("mpc_be_port"))
+            )
+        except Exception:
+            return None
+
+        change = (
+            f"change \"Listen on port\" to {suggested}, then enter "
+            f"{suggested} for MPC-HC in StreamGaffer's Setup too."
+            if suggested
+            else (
+                "change \"Listen on port\" to a different number, "
+                "then enter the same number for MPC-HC in "
+                "StreamGaffer's Setup."
+            )
+        )
+
+        return {
+            "port": port,
+            "suggested_port": suggested,
+            "message": (
+                "Windows has taken over the connection MPC-HC uses to "
+                "tell StreamGaffer what is playing (port "
+                f"{port}), so MPC-HC cannot use it. This can happen "
+                "after a restart, and it is not a fault in MPC-HC. In "
+                "MPC-HC, open View > Options > Player > Web Interface "
+                f"and {change}"
+            ),
+        }
 
     def status(self):
 
@@ -539,6 +603,21 @@ class MpcHcController:
             }
 
         if installed:
+            problem = self.port_problem()
+
+            if problem is not None:
+                return {
+                    "state": "setup_required",
+                    "ready": False,
+                    "installed": True,
+                    "running": running,
+                    "can_launch": True,
+                    "port_blocked": True,
+                    "port": problem["port"],
+                    "suggested_port": problem["suggested_port"],
+                    "message": problem["message"],
+                }
+
             return {
                 "state": "setup_required",
                 "ready": False,
@@ -618,8 +697,13 @@ class MpcHcController:
                 "MPC-HC was launched."
                 if status["ready"]
                 else (
-                    "MPC-HC was launched. Enable its local web "
-                    "interface before using automatic cinema switching."
+                    f"MPC-HC was launched. {status['message']}"
+                    if status.get("port_blocked")
+                    else (
+                        "MPC-HC was launched. Enable its local web "
+                        "interface before using automatic cinema "
+                        "switching."
+                    )
                 )
             ),
         }

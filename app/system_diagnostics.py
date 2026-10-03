@@ -20,6 +20,7 @@ from app.ffprobe_cli import (
     ffprobe_executable,
 )
 from app.local_configuration import LocalConfiguration
+from app.mobile_tls import mobile_tls_listener_problem
 from app.mpc_be_controller import MpcBeController
 from app.mpc_hc_controller import MpcHcController
 from app.mpv_controller import MpvController
@@ -115,6 +116,8 @@ class SystemDiagnostics:
         mpc_hc_controller=None,
         mpc_be_controller=None,
         potplayer_controller=None,
+        player_connection_sources=None,
+        mobile_connection_problem=None,
         configuration=None,
         project_root=None,
         docker_resolver=None,
@@ -161,6 +164,19 @@ class SystemDiagnostics:
         self.mpc_be = (
             mpc_be_controller
             or MpcBeController(configuration=self.configuration)
+        )
+        # (name, controller) for each player whose own local port
+        # Windows could reserve - see _connection_check().
+        self.player_connection_sources = (
+            tuple(player_connection_sources)
+            if player_connection_sources is not None
+            else (
+                ("MPC-HC", self.mpc_hc),
+                ("MPC-BE", self.mpc_be),
+            )
+        )
+        self.mobile_connection_problem = (
+            mobile_connection_problem or mobile_tls_listener_problem
         )
         self.docker_resolver = (
             docker_resolver or docker_executable
@@ -1325,6 +1341,50 @@ class SystemDiagnostics:
             ),
         )
 
+    def _connection_check(self):
+        """Only present when something is wrong: Windows has reserved
+        a port a player (or StreamGaffer's own phone connection) needs.
+        Found live 2026-10-03 - before this, Richard's MPC-HC simply
+        stopped being detected after a reboot and nothing said why."""
+
+        problems = []
+
+        for name, controller in self.player_connection_sources:
+            try:
+                if not controller.is_installed():
+                    continue
+
+                problem = controller.port_problem()
+            except Exception:
+                continue
+
+            if problem:
+                problems.append(problem["message"])
+
+        try:
+            mobile = self.mobile_connection_problem()
+        except Exception:
+            mobile = None
+
+        if mobile:
+            problems.append(mobile)
+
+        if not problems:
+            return None
+
+        return self._check(
+            "connections",
+            "Player and phone connections",
+            "action_required",
+            " ".join(problems),
+            (
+                "After changing a player's number in both places, "
+                "close and reopen that player, then refresh "
+                "diagnostics. Nothing is wrong with the player or "
+                "with StreamGaffer's own files."
+            ),
+        )
+
     def _service_check(self, services):
 
         if services is None:
@@ -1460,6 +1520,11 @@ class SystemDiagnostics:
                 "potplayer",
                 "PotPlayer monitoring",
                 self._potplayer_check,
+            ),
+            (
+                "connections",
+                "Player and phone connections",
+                self._connection_check,
             ),
             (
                 "services",
