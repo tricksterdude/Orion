@@ -5363,6 +5363,12 @@ def mobile_api_tv_status_route():
         response.headers["Cache-Control"] = "no-store, max-age=0"
         return response
 
+    # The model name each adapter already reads from its own TV (LG,
+    # Samsung, Android TV, Roku, PJLink), so the phone's pairing screen
+    # can say what is paired. Null when the TV doesn't report one -
+    # Android asked for exactly this 2026-10-03 (shared-folder note 074).
+    model = str(observed.get("model") or "").strip() or None
+
     response = jsonify(
         {
             "configured": True,
@@ -5370,6 +5376,7 @@ def mobile_api_tv_status_route():
             "power": _normalise_television_power(
                 observed.get("power")
             ),
+            "model": model,
         }
     )
     response.headers["Cache-Control"] = "no-store, max-age=0"
