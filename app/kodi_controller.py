@@ -430,6 +430,27 @@ class KodiController:
 
         return result is not None
 
+    # Kodi's own menu-navigation methods - it is built to be driven
+    # this way, so unlike the other players nothing has to pretend to
+    # be a keyboard, and it works for a Kodi on another device too.
+    NAVIGATION_METHODS = {
+        "up": "Input.Up",
+        "down": "Input.Down",
+        "left": "Input.Left",
+        "right": "Input.Right",
+        "select": "Input.Select",
+        "back": "Input.Back",
+    }
+
+    def navigate(self, direction):
+
+        method = self.NAVIGATION_METHODS.get(direction)
+
+        if method is None:
+            return False
+
+        return self._call(method) is not None
+
     def set_audio_track(self, index):
 
         playerid = self._video_playerid()

@@ -125,6 +125,7 @@ class SystemDiagnostics:
         player_connection_sources=None,
         player_port_fixes=None,
         port_protection=None,
+        nuvio_controller=None,
         mobile_connection_problem=None,
         configuration=None,
         project_root=None,
@@ -212,6 +213,8 @@ class SystemDiagnostics:
         )
         # None (the default) leaves the protection row out entirely.
         self.port_protection = port_protection
+        # Same for the Nuvio version row - see _nuvio_version_check().
+        self.nuvio_controller = nuvio_controller
         self.mobile_connection_problem = (
             mobile_connection_problem or mobile_tls_listener_problem
         )
@@ -1466,6 +1469,49 @@ class SystemDiagnostics:
 
         return check
 
+    def _nuvio_version_check(self):
+        """Only present when Nuvio has updated past the versions
+        StreamGaffer has been checked against. Playback detection for
+        Nuvio is switched off for an unchecked version (see
+        NuvioController.SUPPORTED_TELEMETRY_VERSIONS), and until this
+        row existed nothing said so: Richard's PC updated to Nuvio
+        0.1.27-alpha on 2026-10-03 and detection silently stopped."""
+
+        if self.nuvio_controller is None:
+            return None
+
+        status = self.nuvio_controller.status()
+
+        if not status.get("installed") or status.get("playback_detection"):
+            return None
+
+        version = status.get("version")
+
+        return self._check(
+            "nuvio_version",
+            "Nuvio version",
+            "warning",
+            (
+                (
+                    f"Nuvio has updated to version {version}, which "
+                    "StreamGaffer has not been checked against yet."
+                    if version
+                    else (
+                        "StreamGaffer could not read which version of "
+                        "Nuvio is installed."
+                    )
+                )
+                + " Until it has, StreamGaffer cannot tell when Nuvio "
+                "is playing, so cinema mode will not start for Nuvio. "
+                "Nuvio itself still works normally."
+            ),
+            (
+                "Update StreamGaffer to the latest version. If you "
+                "already have it, send the safe diagnostic report so "
+                "this Nuvio version can be checked and added."
+            ),
+        )
+
     def _protection_check(self):
         """Whether Windows has been told to leave StreamGaffer's and
         the players' ports alone - see app/port_protection.py. The
@@ -1717,6 +1763,11 @@ class SystemDiagnostics:
                 "connection_protection",
                 "Connection protection",
                 self._protection_check,
+            ),
+            (
+                "nuvio_version",
+                "Nuvio version",
+                self._nuvio_version_check,
             ),
             (
                 "services",

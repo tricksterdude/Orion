@@ -144,6 +144,8 @@ with TemporaryDirectory() as directory:
         "1.1.23",
         "1.1.24",
         "1.1.25",
+        "1.1.26",
+        "1.1.27",
     }.issubset(NuvioController.SUPPORTED_TELEMETRY_VERSIONS)
 
     result = controller.launch()
@@ -202,6 +204,20 @@ with TemporaryDirectory() as directory:
     )
     assert tested_update.status()["version"] == "1.1.25"
     assert tested_update.status()["playback_detection"] is True
+
+    # Nuvio 0.1.27-alpha, the version Richard's PC updated to on
+    # 2026-10-03 - before this it read as untested and detection was
+    # silently off.
+    configuration.write_text(
+        "java-options=-Djpackage.app-version=1.1.27\n",
+        encoding="utf-8",
+    )
+    latest = NuvioController(
+        executable=executable,
+        process_iter=lambda fields: [],
+    )
+    assert latest.status()["version"] == "1.1.27"
+    assert latest.status()["playback_detection"] is True
 
     configuration.write_text(
         "java-options=-Djpackage.app-version=9.9.9\n",
