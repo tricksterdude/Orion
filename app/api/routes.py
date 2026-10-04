@@ -102,7 +102,11 @@ from app.playback.analysis_status import (
 )
 from app.player_capabilities import PlayerCapabilityRegistry
 from app.providers.failover import provider_failover_status
-from app.pc_input import KEYS as PC_INPUT_KEYS, pc_input
+from app.pc_input import (
+    DIRECTIONS as PC_INPUT_DIRECTIONS,
+    pc_input,
+    stremio_navigator,
+)
 from app.plex_controller import PlexController
 from app.port_protection import PortProtection, default_targets
 from app.vlc_controller import VlcController
@@ -4945,14 +4949,20 @@ _PAUSE_CONTROLLERS = {
 # pressed on this PC's own keyboard, which reach whichever window is
 # in front - what a person at the keyboard would do.
 _NAVIGATE_KEYBOARD_ID = "pc"
+#
+# Stremio gets its own id because one of the six means something
+# different there: its "go back a page" key is Backspace, not Escape
+# (see StremioNavigator). Same keyboard, one key swapped.
 _NAVIGATE_PLAYER_ALIASES = {
     "kodi": "kodi",
+    "stremio": "stremio",
 }
 _NAVIGATE_CONTROLLERS = {
     "kodi": lambda: kodi_controller,
+    "stremio": lambda: stremio_navigator,
     _NAVIGATE_KEYBOARD_ID: lambda: pc_input,
 }
-_NAVIGATE_DIRECTIONS = frozenset(PC_INPUT_KEYS)
+_NAVIGATE_DIRECTIONS = PC_INPUT_DIRECTIONS
 
 # Kodi's own launch fallback for mobile_api_player_launch_route, used
 # only when player_capability_registry.launch() doesn't recognise the

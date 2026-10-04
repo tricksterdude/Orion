@@ -2,6 +2,7 @@ import time
 
 from app.api import routes
 from app.api.server import OrionAPIServer
+from app.pc_input import StremioNavigator
 from app.secure_settings import SecureSettingsStore
 
 
@@ -293,7 +294,7 @@ try:
     assert response.status_code == 200
     body = response.get_json()
     assert body["players"] == [
-        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv", "stop_id": "stremio", "stop_kind": "close", "soft_stop_id": "stremio", "close_id": None, "playing": False, "navigate_id": "pc"},
+        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv", "stop_id": "stremio", "stop_kind": "close", "soft_stop_id": "stremio", "close_id": None, "playing": False, "navigate_id": "stremio"},
         {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None, "stop_kind": None, "soft_stop_id": None, "close_id": None, "playing": False, "navigate_id": "pc"},
         {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": "mpc-hc", "stop_id": "mpc-hc", "stop_kind": "close", "soft_stop_id": None, "close_id": None, "playing": False, "navigate_id": "pc"},
         {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": "mpc-be", "stop_id": "mpc-be", "stop_kind": "close", "soft_stop_id": None, "close_id": None, "playing": False, "navigate_id": "pc"},
@@ -649,6 +650,10 @@ try:
             self.calls.append(("key", direction))
             return True
 
+        def press(self, name):
+            self.calls.append(("press", name))
+            return True
+
         def move(self, dx, dy):
             self.calls.append(("move", dx, dy))
             return isinstance(dx, int) and isinstance(dy, int)
@@ -667,10 +672,39 @@ try:
     )
     kodi_navigate_ok = [True]
     original_pc_input = routes.pc_input
+    original_stremio_navigator = routes.stremio_navigator
     fake_pc_input = FakePcInput()
     routes.pc_input = fake_pc_input
+    # Stremio's navigator must press the fake's keys too, never the
+    # real keyboard of whichever PC runs this test.
+    stremio_keys = FakePcInput()
+    routes.stremio_navigator = StremioNavigator(stremio_keys)
 
     try:
+        for direction in ("up", "select", "back"):
+            response = client.post(
+                "/api/mobile/players/stremio/navigate",
+                headers=AUTH,
+                json={"direction": direction},
+            )
+            assert response.status_code == 200
+
+        assert stremio_keys.calls == [
+            ("press", "up"), ("press", "select"), ("press", "backspace"),
+        ]
+        assert client.post(
+            "/api/mobile/players/stremio/navigate",
+            headers=AUTH,
+            json={"direction": "backspace"},
+        ).status_code == 400
+        assert len(stremio_keys.calls) == 3
+
+        print(
+            "✓ Stremio's Back presses Backspace, its own go-back key; "
+            "everything else is the same six keys, and the phone "
+            "still cannot ask for Backspace by name"
+        )
+
         for path, body in (
             ("/api/mobile/players/pc/navigate", {"direction": "up"}),
             ("/api/mobile/pointer", {"action": "click"}),
@@ -778,6 +812,7 @@ try:
 
     finally:
         routes.pc_input = original_pc_input
+        routes.stremio_navigator = original_stremio_navigator
 
     pause_response = client.post(
         "/api/mobile/players/mpv/pause", headers=AUTH

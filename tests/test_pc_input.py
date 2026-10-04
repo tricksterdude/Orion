@@ -3,7 +3,14 @@ sender is a fake - no key is pressed and the real pointer never
 moves."""
 
 from app.kodi_controller import KodiController
-from app.pc_input import KEYS, MAX_MOVE, MAX_SCROLL, PcInput
+from app.pc_input import (
+    DIRECTIONS,
+    KEYS,
+    MAX_MOVE,
+    MAX_SCROLL,
+    PcInput,
+    StremioNavigator,
+)
 
 
 sent = []
@@ -45,6 +52,42 @@ assert pc.navigate("up") is True
 print(
     "✓ Six keys only - the arrows, Enter and Escape - each pressed "
     "and released; nothing else, so no text can ever be typed"
+)
+
+# ---- Stremio's own Back key -----------------------------------------------
+
+assert DIRECTIONS == {"up", "down", "left", "right", "select", "back"}
+
+sent.clear()
+stremio = StremioNavigator(pc)
+
+assert stremio.navigate("back") is True
+# Backspace (0x08), pressed and released - Stremio's go-back key.
+assert sent == [[("key", 0x08, 0), ("key", 0x08, 2)]]
+
+sent.clear()
+
+assert stremio.navigate("select") is True
+assert stremio.navigate("up") is True
+assert sent == [
+    [("key", 0x0D, 0), ("key", 0x0D, 2)],
+    [("key", 0x26, 1), ("key", 0x26, 3)],
+]
+
+sent.clear()
+
+for unknown in ("backspace", "home", "", None, 8, ["back"]):
+    assert stremio.navigate(unknown) is False
+
+# The plain keyboard and the phone's own route never get Backspace.
+assert pc.key("backspace") is False
+assert pc.navigate("backspace") is False
+assert pc.press(["up"]) is False
+assert sent == []
+
+print(
+    "✓ In Stremio, Back presses Backspace (its own go-back key) and "
+    "OK presses Enter; Backspace cannot be asked for by name"
 )
 
 # ---- Pointer ------------------------------------------------------------

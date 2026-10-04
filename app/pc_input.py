@@ -30,6 +30,7 @@ _MOUSEEVENTF_RIGHTUP = 0x0010
 _MOUSEEVENTF_WHEEL = 0x0800
 
 _WHEEL_DELTA = 120
+_MAPVK_VK_TO_VSC = 0
 
 # direction -> (virtual-key code, is an "extended" key). The arrow
 # keys are extended keys; without the flag Windows treats them as the
@@ -42,6 +43,40 @@ KEYS = {
     "select": (0x0D, False),
     "back": (0x1B, False),
 }
+
+# What the phone may ask for. Kept separate from the keys below so
+# adding a key for one player never widens what a phone can send.
+DIRECTIONS = frozenset(KEYS)
+
+# Keys a player-specific navigator may press on the phone's behalf.
+# Not directions: the phone cannot ask for these by name.
+_PLAYER_KEYS = {
+    "backspace": (0x08, False),
+}
+
+
+class StremioNavigator:
+    """The D-pad for Stremio, which is the same six keys with one
+    difference found in Stremio's own shortcut list
+    (src/common/Shortcuts/shortcuts.json in Stremio/stremio-web):
+    Backspace is its "go back a page" key. Escape only leaves its
+    built-in player, so on the page where you pick a stream Escape
+    did not take you back out (Richard, 2026-10-04)."""
+
+    KEY_FOR_DIRECTION = {"back": "backspace"}
+
+    def __init__(self, pc_input):
+
+        self.pc_input = pc_input
+
+    def navigate(self, direction):
+
+        if not isinstance(direction, str) or direction not in DIRECTIONS:
+            return False
+
+        return self.pc_input.press(
+            self.KEY_FOR_DIRECTION.get(direction, direction)
+        )
 
 BUTTONS = {
     "left": (_MOUSEEVENTF_LEFTDOWN, _MOUSEEVENTF_LEFTUP),
@@ -100,8 +135,19 @@ def _send_inputs(events):
 
     for slot, event in zip(inputs, events):
         if event[0] == "key":
+            # The hardware scan code goes with the key, as a real
+            # keyboard sends it. Browser-based apps (Stremio is one)
+            # read which physical key was pressed from it - with a
+            # zero here they see a key press with no key identity.
+            try:
+                scan = user32.MapVirtualKeyW(event[1], _MAPVK_VK_TO_VSC)
+            except (AttributeError, OSError):
+                scan = 0
+
             slot.type = _INPUT_KEYBOARD
-            slot.union.ki = _KeyboardInput(event[1], 0, event[2], 0, None)
+            slot.union.ki = _KeyboardInput(
+                event[1], scan & 0xFFFF, event[2], 0, None
+            )
         else:
             slot.type = _INPUT_MOUSE
             slot.union.mi = _MouseInput(
@@ -148,7 +194,21 @@ class PcInput:
 
     def key(self, direction):
 
-        entry = KEYS.get(direction)
+        if not isinstance(direction, str) or direction not in KEYS:
+            return False
+
+        return self.press(direction)
+
+    def press(self, name):
+        """One of the six direction keys or a player-specific key.
+        For navigators in this module, not for the phone's own
+        requests - those go through key()/navigate()."""
+
+        entry = (
+            (KEYS.get(name) or _PLAYER_KEYS.get(name))
+            if isinstance(name, str)
+            else None
+        )
 
         if entry is None:
             return False
@@ -222,3 +282,4 @@ class PcInput:
 
 
 pc_input = PcInput()
+stremio_navigator = StremioNavigator(pc_input)
