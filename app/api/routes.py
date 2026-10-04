@@ -238,6 +238,7 @@ system_diagnostics = SystemDiagnostics(
     stremio_controller=stremio_controller,
     television_manager=television_manager,
     port_protection=port_protection,
+    nuvio_controller=nuvio_controller,
 )
 setup_profile_manager = SetupProfileManager()
 monitored_service_removal = MonitoredServiceRemoval(
