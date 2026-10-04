@@ -120,6 +120,52 @@ print(
     "one request allows, and refuses anything that is not a number"
 )
 
+# ---- OK follows whatever was used last ------------------------------------
+
+follow = PcInput(send=record)
+enter = [("key", 0x0D, 0), ("key", 0x0D, 2)]
+left_click = [("mouse", 0, 0, 0, 0x0002), ("mouse", 0, 0, 0, 0x0004)]
+sent.clear()
+
+assert follow.key("select") is True
+assert sent == [enter]
+
+sent.clear()
+follow.move(40, 0)
+sent.clear()
+
+assert follow.key("select") is True
+assert follow.key("select") is True
+assert sent == [left_click, left_click]
+
+sent.clear()
+follow.move(0, 0)
+follow.key("back")
+
+assert follow.key("select") is True
+assert sent[-1] == left_click
+
+sent.clear()
+follow.key("down")
+sent.clear()
+
+assert follow.key("select") is True
+assert sent == [enter]
+
+sent.clear()
+follow.move(5, 5)
+sent.clear()
+
+assert StremioNavigator(follow).navigate("select") is True
+assert sent == [left_click]
+
+sent.clear()
+
+print(
+    "✓ OK clicks the tile under the pointer after the touchpad was "
+    "used, and presses Enter on the highlighted one after the arrows"
+)
+
 assert pc.click() is True
 assert pc.click("right") is True
 assert sent == [

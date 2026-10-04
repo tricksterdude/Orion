@@ -44,6 +44,8 @@ KEYS = {
     "back": (0x1B, False),
 }
 
+_ARROWS = frozenset(("up", "down", "left", "right"))
+
 # What the phone may ask for. Kept separate from the keys below so
 # adding a key for one player never widens what a phone can send.
 DIRECTIONS = frozenset(KEYS)
@@ -191,6 +193,13 @@ class PcInput:
     def __init__(self, send=None):
 
         self.send = send or _send_inputs
+        # Whether the pointer or the arrow keys were used last. OK
+        # acts on whatever the person is steering with: the tile under
+        # the pointer after the touchpad, the highlighted one after
+        # the arrows. Richard, 2026-10-04: he moved the pointer onto a
+        # Stremio tile, pressed OK, and nothing happened, because
+        # Enter only acts on the keyboard highlight.
+        self._pointer_last = False
 
     def key(self, direction):
 
@@ -212,6 +221,12 @@ class PcInput:
 
         if entry is None:
             return False
+
+        if name == "select" and self._pointer_last:
+            return self.click("left")
+
+        if name in _ARROWS:
+            self._pointer_last = False
 
         code, extended = entry
         flags = _KEYEVENTF_EXTENDEDKEY if extended else 0
@@ -240,6 +255,8 @@ class PcInput:
 
         if dx == 0 and dy == 0:
             return True
+
+        self._pointer_last = True
 
         return bool(
             self.send([("mouse", dx, dy, 0, _MOUSEEVENTF_MOVE)])
