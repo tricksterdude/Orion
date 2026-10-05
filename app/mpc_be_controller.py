@@ -237,12 +237,12 @@ class MpcBeController:
             and fields.get("state", "").lstrip("-").isdigit()
         )
 
-    def _read_variables(self):
+    def _read_variables(self, timeout=None):
 
         try:
             response = self.session.get(
                 self._url(),
-                timeout=self.REQUEST_TIMEOUT,
+                timeout=timeout or self.REQUEST_TIMEOUT,
             )
         except Exception:
             return None
@@ -599,7 +599,7 @@ class MpcBeController:
 
     def position_milliseconds(self):
 
-        fields = self._read_variables()
+        fields = self._read_variables(timeout=self.NUDGE_REQUEST_TIMEOUT)
 
         if fields is None:
             return None
@@ -626,7 +626,13 @@ class MpcBeController:
         sent.
         """
 
-        before = self.position_milliseconds()
+        # Found live 2026-10-05 (first try): the web interface of a
+        # just-started MPC-BE, straight after the HDMI link comes back,
+        # answers slowly - the usual half-second wait failed every time.
+        # Be patient here (it runs in the background, nothing waits on
+        # it), and judge success by whether the position moved, not by
+        # whether the reply to the jump command arrived in time.
+        before = self._position_with_patience(sleep)
 
         if before is None:
             return {
@@ -634,27 +640,62 @@ class MpcBeController:
                 "message": "MPC-BE's position could not be read.",
             }
 
-        if not self._send_command(self.SEEK_FORWARD_SMALL_COMMAND):
-            return {
-                "ok": False,
-                "message": "MPC-BE did not accept the jump command.",
-            }
+        sent = self._send_command_patiently(self.SEEK_FORWARD_SMALL_COMMAND)
+        after = None
 
-        sleep(0.7)
-        after = self.position_milliseconds()
+        for _attempt in range(5):
+            sleep(0.6)
+            after = self.position_milliseconds()
+
+            if after is not None and after > before:
+                break
 
         if after is None or after <= before:
             return {
                 "ok": False,
                 "message": (
-                    "MPC-BE did not move after the jump command, so "
-                    "nothing further was sent."
+                    "MPC-BE did not move after the jump command "
+                    f"({sent}), so nothing further was sent."
                 ),
             }
 
-        self._send_command(self.SEEK_BACKWARD_SMALL_COMMAND)
+        back = self._send_command_patiently(self.SEEK_BACKWARD_SMALL_COMMAND)
 
-        return {"ok": True, "message": "MPC-BE's audio output was reopened."}
+        return {
+            "ok": True,
+            "message": (
+                "MPC-BE's audio output was reopened "
+                f"(forward: {sent}, back: {back})."
+            ),
+        }
+
+    NUDGE_REQUEST_TIMEOUT = 3.0
+
+    def _position_with_patience(self, sleep):
+
+        for attempt in range(6):
+            position = self.position_milliseconds()
+
+            if position is not None:
+                return position
+
+            sleep(1.0)
+
+        return None
+
+    def _send_command_patiently(self, wm_command):
+        # What came back, for the log: "HTTP 200", "HTTP 404", or the
+        # kind of failure. A timeout does not mean the command was not
+        # carried out.
+        try:
+            response = self.session.get(
+                self._command_url(wm_command),
+                timeout=self.NUDGE_REQUEST_TIMEOUT,
+            )
+        except Exception as error:
+            return type(error).__name__
+
+        return f"HTTP {response.status_code}"
 
     def toggle_pause(self):
 

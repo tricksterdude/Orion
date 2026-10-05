@@ -28,9 +28,10 @@ class MovingSession:
     """A stand-in MPC-BE web interface that moves its position when it is
     sent the jump commands, like the real thing."""
 
-    def __init__(self, responds_to_jump=True):
+    def __init__(self, responds_to_jump=True, reply_times_out=False):
         self.position = 60_000
         self.responds_to_jump = responds_to_jump
+        self.reply_times_out = reply_times_out
         self.commands = []
 
     def get(self, url, timeout=None):
@@ -43,6 +44,9 @@ class MovingSession:
                     self.position += 5_000
                 elif command == 899:
                     self.position -= 5_000
+
+            if self.reply_times_out:
+                raise TimeoutError("slow reply")
 
             return FakeResponse()
 
@@ -67,6 +71,17 @@ assert outcome["ok"] is True
 assert session.commands == [900, 899]
 assert session.position == 60_000
 print("✓ The nudge jumps forward a little and straight back, ending where it began")
+
+# A slow reply (MPC-BE straight after the HDMI link comes back) must not
+# count as failure when the jump really happened - this is what the first
+# live try tripped over.
+session = MovingSession(reply_times_out=True)
+outcome = controller_for(session).restart_audio_output(sleep=lambda s: None)
+assert outcome["ok"] is True, outcome
+assert session.commands == [900, 899]
+assert session.position == 60_000
+assert "TimeoutError" in outcome["message"]
+print("✓ A slow reply to the jump does not count as failure; the position decides")
 
 # If the jump does nothing, the command id is wrong: nothing more is sent.
 session = MovingSession(responds_to_jump=False)
