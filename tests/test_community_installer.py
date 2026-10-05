@@ -279,8 +279,93 @@ assert set(ffprobe_definition["excluded_executables"]) == {"ffmpeg.exe", "ffplay
 for marker in ("Assert-FileMatches", "Get-FileHash", "Definition.bytes", "Definition.sha256", "exact file allowlist", "excluded_executables", "THIRD-PARTY-NOTICES.txt", "FFPROBE-BUNDLE.json"):
     assert marker in fetch_ffprobe
 assert "GNU Lesser General Public License, version 3 or later" in ffprobe_notice
-assert "must accompany a distributed StreamGaffer release" in ffprobe_notice
 assert "third-party-licenses/<name>/LICENSE.txt" in ffprobe_notice
+
+# ---- The notice says exactly what is shipped (legal opinion, 3 Oct 2026,
+# Annex 1): the precise build, a verified licence configuration, a real
+# source location rather than a promise, and a table that matches the build.
+archive = ffprobe_definition["archive"]
+source = ffprobe_definition["source"]
+recipe = ffprobe_definition["build_recipe"]
+
+for fact in (
+    archive["filename"],
+    archive["sha256"],
+    ffprobe_definition["provider"]["release"],
+    source["url"],
+    source["sha256"],
+    source["commit"],
+    recipe["commit"],
+    "FFPROBE-BUNDLE.json",
+):
+    assert fact in ffprobe_notice, fact
+
+# The BtbN revision must be labelled as the build scripts', never passed
+# off as the FFmpeg source revision - the lawyer's own correction.
+recipe_position = ffprobe_notice.index(recipe["commit"])
+assert "BtbN build-scripts revision (not an FFmpeg source revision)" in (
+    ffprobe_notice[max(0, recipe_position - 160) : recipe_position]
+)
+assert (
+    "Built with --enable-version3 and without --enable-gpl or "
+    "--enable-nonfree" in " ".join(ffprobe_notice.split())
+)
+assert "is available at" in ffprobe_notice
+assert "must accompany a distributed StreamGaffer release" not in ffprobe_notice
+assert "fetched verbatim" not in ffprobe_notice
+
+# Every library the build really enables has its licence text in the
+# bundle. Found while applying the opinion: libvmaf was enabled in the
+# build but missing from both the table and the licence folder.
+ENABLED_LIBRARY_FOLDERS = {
+    "iconv": "libiconv", "zlib": "zlib", "libxml2": "libxml2",
+    "libvmaf": "libvmaf", "fontconfig": "fontconfig",
+    "libharfbuzz": "harfbuzz", "libfreetype": "freetype",
+    "libfribidi": "fribidi", "vulkan": "vulkan-headers",
+    "libdav1d": "dav1d", "libvorbis": "libvorbis", "librav1e": "rav1e",
+    "librsvg": "librsvg", "gmp": "gmp", "lzma": "xz",
+    "liblcevc-dec": "lcevc-decoder", "opencl": "opencl-headers",
+    "amf": "amf-headers", "libaom": "libaom", "chromaprint": "chromaprint",
+    "ffnvcodec": "nv-codec-headers", "libgme": "game-music-emu",
+    "libkvazaar": "kvazaar", "libaribb24": "aribb24",
+    "libaribcaption": "aribcaption", "libass": "libass",
+    "libbluray": "libbluray", "libjxl": "libjxl", "libmp3lame": "lame",
+    "libopus": "opus", "libplacebo": "libplacebo", "librist": "librist",
+    "libssh": "libssh", "libtheora": "libtheora", "libvpx": "libvpx",
+    "libwebp": "libwebp", "libzmq": "libzmq", "lv2": "lv2",
+    "libvpl": "onevpl", "openal": "openal-soft", "liboapv": "openapv",
+    "libopencore-amrnb": "opencore-amr", "libopencore-amrwb": "opencore-amr",
+    "libopenh264": "openh264", "libopenjpeg": "openjpeg",
+    "libopenmpt": "libopenmpt", "sdl2": "sdl", "libsnappy": "snappy",
+    "libsoxr": "soxr", "libsrt": "srt", "libsvtav1": "svt-av1",
+    "libtwolame": "twolame", "libuavs3d": "uavs3d", "vaapi": "libva",
+    "libvvenc": "vvenc", "libzimg": "zimg", "libzvbi": "zvbi",
+}
+# Switches that turn on a build mode or a Windows facility, not a library
+# with its own licence text.
+NOT_A_LIBRARY = {"version3", "shared", "pthreads", "cuda-llvm", "schannel"}
+
+enabled = {
+    flag[len("--enable-"):]
+    for flag in configuration.split()
+    if flag.startswith("--enable-")
+}
+unaccounted = enabled - set(ENABLED_LIBRARY_FOLDERS) - NOT_A_LIBRARY
+assert not unaccounted, f"Enabled in the build but not in the notice: {unaccounted}"
+
+for flag in sorted(enabled & set(ENABLED_LIBRARY_FOLDERS)):
+    folder = ENABLED_LIBRARY_FOLDERS[flag]
+    assert (
+        root / "packaging" / "ffprobe" / "third-party-licenses" / folder
+        / "LICENSE.txt"
+    ).is_file(), f"{flag} -> {folder}"
+
+assert "  libvmaf " in ffprobe_notice
+print(
+    "✓ FFprobe notice names the exact build, its verified licence "
+    "configuration and a real source location, and every library the "
+    "build enables has its licence text bundled"
+)
 for marker in ("FfprobeBundleDirectory", "requiredFfprobeFiles", "excluded_executables", "installed_bytes", "artifact_bytes", "ConvertTo-Json -Depth 8"):
     assert marker in wix
 print("✓ WiX build records unsigned status and inspects the MSI payload")

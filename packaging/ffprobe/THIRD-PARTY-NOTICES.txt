@@ -1,30 +1,54 @@
 STREAMGAFFER FFPROBE THIRD-PARTY NOTICE
 
 StreamGaffer ships only ffprobe.exe and its required FFmpeg shared libraries.
-It does not ship ffmpeg.exe or ffplay.exe. The exact binary origin, hashes,
-source archive, build recipe and configure line are recorded in bundle.json.
+It does not ship ffmpeg.exe or ffplay.exe. StreamGaffer runs ffprobe.exe as a
+separate program and reads its output; it does not link to these libraries.
 
 FFmpeg and the bundled libav* / libsw* libraries
-  Version: n9.0.2-20260919
-  Licence: GNU Lesser General Public License, version 3 or later
-  Source: https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz
+  FFmpeg version:       9.0.2 (reported by the binary as n9.0.2-20260919)
+  Licence:              GNU Lesser General Public License, version 3 or later
+  Built by:             BtbN FFmpeg-Builds, release autobuild-2026-09-19-13-11
+  Archive distributed:  ffmpeg-n9.0.2-win64-lgpl-shared-9.0.zip
+  Archive SHA-256:      74e35908a759dbebca48c1f382ea0366f3d9d270e4bf4660503803052896b807
+  FFmpeg source revision (tag n9.0.2):
+                        946fcce07b6dcd0331c8cc609192aeff5e1924f8
+  BtbN build-scripts revision (not an FFmpeg source revision):
+                        3e6685eda92f9288c15ac320139622dcedca09a4
   The complete LGPLv3 text is installed as LICENSE-FFMPEG-LGPLv3.txt.
 
-The BtbN LGPL build enables the following compatible third-party libraries.
-Their exact versions, source locations, checksums, build instructions and any
-patches are fixed by BtbN FFmpeg-Builds commit
-3e6685eda92f9288c15ac320139622dcedca09a4. The corresponding source and build
-material must accompany a distributed StreamGaffer release.
+Built with --enable-version3 and without --enable-gpl or --enable-nonfree,
+and distributed under the GNU Lesser General Public License version 3 or
+later. This was confirmed on the bundled binary with "ffprobe -L" and
+"ffprobe -version".
 
-The full licence text for every library below is installed alongside this
-file, under third-party-licenses/<name>/LICENSE.txt, fetched verbatim from
-each project's own official source (never reconstructed from a generic
-template). <name> is a lowercase, hyphenated version of the library name
-below (for example "AOMedia libaom" -> third-party-licenses/libaom/). Three
-rows in this table cover two separate upstream projects each and have two
-corresponding folders: "Shaderc and SPIR-V tools" -> shaderc/ and
-spirv-tools/; "Vulkan headers and loader" -> vulkan-headers/ and
-vulkan-loader/; "Lilv and LV2 support libraries" -> lilv/ and lv2/.
+The record of this exact build is installed alongside this file as
+FFPROBE-BUNDLE.json. It lists the archive above, the SHA-256 hash of every
+bundled file, the FFmpeg source archive and its hash, the two revisions above
+and the complete configure line.
+
+Corresponding source
+The corresponding source for the FFmpeg binaries, including applicable build
+scripts, patches and source material for enabled libraries, is available at:
+  FFmpeg 9.0.2 source:
+    https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz
+    SHA-256 8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
+  Build scripts, patches and the source locations of every enabled library:
+    https://github.com/BtbN/FFmpeg-Builds/tree/3e6685eda92f9288c15ac320139622dcedca09a4
+The FFmpeg binaries are distributed unmodified, exactly as built by BtbN.
+
+Enabled third-party libraries
+The BtbN LGPL build enables the compatible third-party libraries listed
+below. This list was checked against the configure line recorded in
+FFPROBE-BUNDLE.json.
+
+The licence text for every library below is installed alongside this file,
+under third-party-licenses/<name>/LICENSE.txt. <name> is a lowercase,
+hyphenated version of the library name below (for example "AOMedia libaom"
+-> third-party-licenses/libaom/). Three rows in this table cover two separate
+upstream projects each and have two corresponding folders: "Shaderc and
+SPIR-V tools" -> shaderc/ and spirv-tools/; "Vulkan headers and loader" ->
+vulkan-headers/ and vulkan-loader/; "Lilv and LV2 support libraries" -> lilv/
+and lv2/.
 
   Library / project                 Licence family
   AOMedia libaom                    BSD 2-Clause
@@ -61,13 +85,13 @@ vulkan-loader/; "Lilv and LV2 support libraries" -> lilv/ and lv2/.
   libtheora                         BSD 3-Clause
   libunibreak                       Zlib
   libva                             MIT
+  libvmaf                           BSD 2-Clause plus patent grant
   libvorbis                         BSD 3-Clause
   libvpx                            BSD 3-Clause
   libwebp                           BSD 3-Clause
   libxml2                           MIT
   libzmq                            MPL 2.0
   Lilv and LV2 support libraries    ISC
-  Little CMS                        MIT
   mbed TLS                          Apache 2.0 or GPL 2.0 or later
   nv-codec-headers                  MIT
   oneVPL                            MIT
