@@ -101,6 +101,11 @@ from app.playback.analysis_status import (
     playback_analysis_status,
 )
 from app.player_capabilities import PlayerCapabilityRegistry
+from app.player_detection import (
+    PlayerDetector,
+    PlayerLocationError,
+    apply_to_controllers,
+)
 from app.providers.failover import provider_failover_status
 from app.pc_input import (
     DIRECTIONS as PC_INPUT_DIRECTIONS,
@@ -377,6 +382,138 @@ def _launch_stremio():
     return result
 
 
+player_detector = PlayerDetector()
+
+# Each controller works out where its program is once, when StreamGaffer
+# starts. Detection hands them anything found later (or typed in by hand).
+_DETECTED_PLAYER_CONTROLLERS = {
+    "stremio": stremio_controller,
+    "nuvio": nuvio_controller,
+    "mpc-hc": mpc_hc_controller,
+    "mpc-be": mpc_be_controller,
+    "kodi": kodi_controller,
+    "jellyfin-media-player": jellyfin_media_player,
+    "emby-theater": emby_theater,
+}
+
+# Setup's "playback monitoring" names -> detection ids.
+_PROVIDER_PLAYER_IDS = {
+    "Nuvio": "nuvio",
+    "Kodi": "kodi",
+    "mpv": "mpv",
+    "VLC": "vlc",
+    "MPC-HC": "mpc-hc",
+    "MPC-BE": "mpc-be",
+    "PotPlayer": "potplayer",
+}
+
+# A media server needs no program on this PC; its desktop app is only one
+# way to use it.
+_SERVER_CLIENT_IDS = {
+    "jellyfin": "jellyfin-media-player",
+    "emby": "emby-theater",
+    "plex": "plex",
+}
+
+
+def _detected_players():
+
+    try:
+        rows = player_detector.detect()
+    except Exception:
+        return []
+
+    apply_to_controllers(rows, _DETECTED_PLAYER_CONTROLLERS)
+    return rows
+
+
+def _player_visibility(profile, rows=None):
+    """Which players' settings to show: ones found on this PC, plus any
+    already in use, so nobody loses a setting they rely on."""
+
+    rows = _detected_players() if rows is None else rows
+    show = {row["id"]: bool(row["installed"]) for row in rows}
+    playback = (profile or {}).get("media", {}).get("playback", {})
+
+    in_use = set()
+
+    for provider in (profile or {}).get("providers", []):
+        if provider in _PROVIDER_PLAYER_IDS:
+            in_use.add(_PROVIDER_PLAYER_IDS[provider])
+
+    if playback.get("kodi_host"):
+        in_use.add("kodi")
+
+    if playback.get("vlc_host"):
+        in_use.add("vlc")
+
+    if playback.get("mpv_ipc"):
+        in_use.add("mpv")
+
+    external = str(playback.get("stremio_external_player") or "")
+
+    if external in ("mpc-hc", "mpc-be"):
+        in_use.add(external)
+
+    current = str(playback.get("player") or "").casefold()
+
+    for identifier, name in (
+        ("stremio", "stremio"),
+        ("nuvio", "nuvio desktop"),
+        ("mpc-hc", "mpc-hc"),
+        ("mpc-be", "mpc-be"),
+        ("jellyfin-media-player", "jellyfin media player"),
+        ("emby-theater", "emby theater"),
+    ):
+        if current == name:
+            in_use.add(identifier)
+
+    for identifier in in_use:
+        show[identifier] = True
+
+    servers_in_use = False
+
+    for server, client in _SERVER_CLIENT_IDS.items():
+        shown = bool(playback.get(f"{server}_host")) or (
+            server.title() in (profile or {}).get("providers", [])
+        )
+        shown = shown or show.get(client, False)
+        show[server] = shown
+        servers_in_use = servers_in_use or bool(playback.get(f"{server}_host"))
+
+    show["servers_in_use"] = servers_in_use
+    show["any_server"] = any(show[server] for server in _SERVER_CLIENT_IDS)
+    return show
+
+
+def _player_detection_context(profile=None):
+
+    rows = _detected_players()
+    return {
+        "detected_players": rows,
+        "player_show": _player_visibility(profile, rows),
+        "player_detection_token": settings_management_token,
+    }
+
+
+def _stremio_external_player_choices(profile):
+    """The external players Stremio can hand off to, limited to ones on this
+    PC - plus the saved choice, so a saved setting never silently changes."""
+
+    show = _player_visibility(profile)
+    saved = str(
+        ((profile or {}).get("media", {}).get("playback", {}))
+        .get("stremio_external_player")
+        or ""
+    )
+
+    return tuple(
+        choice
+        for choice in STREMIO_EXTERNAL_PLAYER_CHOICES
+        if show.get(choice) or choice == saved
+    ) or STREMIO_EXTERNAL_PLAYER_CHOICES
+
+
 def _launch_nuvio():
 
     result = nuvio_controller.launch()
@@ -650,6 +787,7 @@ def _first_run_context(profile, profile_error, result=None):
         "settings_management_token": settings_management_token,
         "local_network_address": local_network_address(),
         "result": result,
+        **_player_detection_context(profile),
     }
 
 
@@ -845,6 +983,7 @@ def _dashboard_static_context():
         "mobile_api_status": _mobile_api_status(),
         "local_network_address": local_network_address(),
         "settings_management_token": settings_management_token,
+        **_player_detection_context(),
     }
 
 
@@ -1844,9 +1983,11 @@ def _render_setup_page(
                 shared_elevated_bridge().needs_setup()
             ),
             stremio_external_player_choices=(
-                STREMIO_EXTERNAL_PLAYER_CHOICES
+                _stremio_external_player_choices(profile)
             ),
             result=result,
+            provider_player_ids=_PROVIDER_PLAYER_IDS,
+            **_player_detection_context(profile),
         )
     )
     response.headers["Cache-Control"] = (
@@ -2527,6 +2668,107 @@ def runtime_instance_route():
     )
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
+
+
+def _player_detection_response(extra=None, status=200):
+
+    rows = _detected_players()
+    body = {
+        "players": rows,
+        "installed_count": sum(1 for row in rows if row["installed"]),
+        **(extra or {}),
+    }
+    response = jsonify(body)
+    response.status_code = status
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+def _require_player_detection_token():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
+
+
+@home.post("/players/detect")
+def players_detect_route():
+    # "wider" is the user's explicit go-ahead to look through this PC's
+    # drives (slow), asked for separately from the quick check.
+
+    _require_player_detection_token()
+
+    before = {
+        row["id"] for row in _detected_players() if row["installed"]
+    }
+    searched = request.form.get("wider") == "1"
+    search_found = {}
+
+    if searched:
+        try:
+            search_found = {
+                identifier: str(path)
+                for identifier, path in player_detector.search_drives(
+                    # Only look for what is still missing.
+                    identifiers=[
+                        row["id"]
+                        for row in _detected_players()
+                        if not row["installed"]
+                    ]
+                ).items()
+            }
+        except Exception:
+            search_found = {}
+
+    rows = _detected_players()
+    names = {row["id"]: row["name"] for row in rows}
+    newly_found = [
+        names[row["id"]]
+        for row in rows
+        if row["installed"] and row["id"] not in before
+    ]
+
+    return _player_detection_response(
+        {
+            "searched": searched,
+            "newly_found": newly_found,
+            "search_found": search_found,
+        }
+    )
+
+
+@home.post("/players/location")
+def players_location_route():
+
+    _require_player_detection_token()
+
+    identifier = request.form.get("player", "")
+
+    try:
+        path = player_detector.set_manual_location(
+            identifier,
+            request.form.get("path", ""),
+        )
+    except PlayerLocationError as error:
+        return _player_detection_response(
+            {"ok": False, "message": str(error)},
+            status=400,
+        )
+
+    return _player_detection_response(
+        {"ok": True, "message": f"Found it: {path}"}
+    )
+
+
+@home.post("/players/location/forget")
+def players_location_forget_route():
+
+    _require_player_detection_token()
+
+    player_detector.forget_manual_location(request.form.get("player", ""))
+    return _player_detection_response({"ok": True})
 
 
 @home.post("/setup/restart")

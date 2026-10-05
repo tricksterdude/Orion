@@ -542,13 +542,26 @@
                     <header class="panel-header">
                         <h2>Choose and connect players</h2>
                         <p>
-                            Installed desktop players below were genuinely detected.
-                            Jellyfin, Emby, Plex and Kodi connections are entered manually.
+                            Only players installed on this PC are shown, so there is
+                            nothing here you do not need. Using a media server such
+                            as Jellyfin, Emby or Plex? Add it further down.
                         </p>
                     </header>
                     <div class="panel-body">
+                        <div class="actions">
+                            <button
+                                type="button"
+                                class="button-secondary button"
+                                data-detect-players-open
+                            >Detect players</button>
+                        </div>
+                        <p class="hint">
+                            Not listed? Press Detect players. If a player is installed
+                            somewhere unusual you can give StreamGaffer its folder.
+                        </p>
+                        {% include "_player_detection.html" %}
                         <div class="tile-list">
-                            {% for player in players %}
+                            {% for player in players if player.available or player_show.get(player.id) %}
                                 <label class="tile">
                                     <span class="tile-copy">
                                         <strong>{{ player.name }}</strong>
@@ -572,9 +585,17 @@
                                         {% if player.available %}Found{% else %}Not found{% endif %}
                                     </span>
                                 </label>
+                            {% else %}
+                                <p class="hint">
+                                    No players were found on this PC yet. Install one,
+                                    then press Detect players - or add a media server
+                                    below.
+                                </p>
                             {% endfor %}
                         </div>
 
+                        <details class="server-details" {% if player_show.any_server or player_show.kodi %}open{% endif %}>
+                        <summary>Connect a media server (Jellyfin, Emby, Plex) or Kodi on another device</summary>
                         <label for="jellyfin-host">Jellyfin server address (optional)</label>
                         <input
                             id="jellyfin-host" name="jellyfin_host" type="text"
@@ -653,6 +674,9 @@
                             safely matches this PC's own session. Kodi is a
                             single-player connection protected by its own login.
                         </p>
+                        </details>
+
+                        <div class="player-fields{% if not player_show.mpv %} not-installed{% endif %}">
                         <label for="mpv-ipc">mpv pipe name (optional)</label>
                         <input
                             id="mpv-ipc" name="mpv_ipc" type="text"
@@ -666,6 +690,9 @@
                             in a file named <code>mpv.conf</code>, then quit
                             mpv and open it again.
                         </p>
+                        </div>
+
+                        <div class="player-fields{% if not player_show.vlc %} not-installed{% endif %}">
                         <label for="vlc-host">VLC address (optional)</label>
                         <input
                             id="vlc-host" name="vlc_host" type="text"
@@ -682,6 +709,9 @@
                             "Web"), then save the matching password on the Settings
                             page after finishing setup.
                         </p>
+                        </div>
+
+                        <div class="player-fields{% if not player_show['mpc-hc'] %} not-installed{% endif %}">
                         <label for="mpc-hc-port">MPC-HC web-interface port</label>
                         <input
                             id="mpc-hc-port" name="mpc_hc_port" type="number"
@@ -715,6 +745,9 @@
                                 {% if profile and profile.media.playback.mpc_hc_audio_passthrough %}checked{% endif %}
                             >
                         </label>
+                        </div>
+
+                        <div class="player-fields{% if not player_show['mpc-be'] %} not-installed{% endif %}">
                         <label for="mpc-be-port">MPC-BE web-interface port</label>
                         <input
                             id="mpc-be-port" name="mpc_be_port" type="number"
@@ -762,6 +795,9 @@
                                 {% if profile and profile.media.playback.mpc_be_audio_passthrough %}checked{% endif %}
                             >
                         </label>
+                        </div>
+
+                        <div class="player-fields{% if not player_show.potplayer %} not-installed{% endif %}">
                         <p class="hint">
                             <strong>PotPlayer is experimental and Windows-only.</strong>
                             It supports only the verified 26.08.19 build, one
@@ -794,6 +830,7 @@
                                 {% if profile and profile.media.playback.potplayer_audio_passthrough %}checked{% endif %}
                             >
                         </label>
+                        </div>
 
                         <div class="actions">
                             <button type="button" class="button-secondary button" data-back>Back</button>

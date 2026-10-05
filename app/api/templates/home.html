@@ -138,8 +138,15 @@
         .player-button:hover { background: rgba(56, 207, 255, 0.22); }
         .player-button:disabled { cursor: default; opacity: 0.5; }
 
-        .restart-orion-button {
+        .player-utility-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
             margin-left: auto;
+        }
+
+        .restart-orion-button {
+            margin-left: 0;
             min-height: 38px;
             padding: 8px 16px;
             border: 1px solid var(--border);
@@ -407,18 +414,34 @@
                             Launch {{ player.name }}
                         </button>
                     </form>
+                {% else %}
+                    <span class="hint">
+                        No players found on this PC yet. Press Detect players.
+                    </span>
                 {% endfor %}
 
-                <button
-                    type="button"
-                    id="restart-orion-button-home"
-                    class="restart-orion-button"
-                    title="Restart StreamGaffer without going into Setup"
-                >
-                    Restart StreamGaffer
-                </button>
+                <div class="player-utility-buttons">
+                    <button
+                        type="button"
+                        id="detect-players-button-home"
+                        class="restart-orion-button"
+                        data-detect-players-open
+                        title="Look for media players installed on this PC"
+                    >
+                        Detect players
+                    </button>
+                    <button
+                        type="button"
+                        id="restart-orion-button-home"
+                        class="restart-orion-button"
+                        title="Restart StreamGaffer without going into Setup"
+                    >
+                        Restart StreamGaffer
+                    </button>
+                </div>
             </div>
             <span id="restart-orion-status" class="hint" role="status"></span>
+            {% include "_player_detection.html" %}
 
             {% if update_result %}
                 <div class="notice {% if update_result.status == 'updated' %}state-green{% elif update_result.status == 'current' %}state-amber{% else %}state-red{% endif %}"{% if update_result.player_id %} id="player-launch-notice" data-player-id="{{ update_result.player_id }}"{% endif %}>
