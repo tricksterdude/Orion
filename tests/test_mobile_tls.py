@@ -13,8 +13,10 @@ from app.api import routes
 from app.api.server import OrionAPIServer
 from app.mobile_tls import (
     MobileTlsCertificate,
+    allow_plain_mobile_for_tests,
     mobile_tls_listener_active,
     mobile_tls_listener_problem,
+    plain_mobile_allowed_for_tests,
     set_mobile_tls_listener_active,
     set_mobile_tls_listener_problem,
 )
@@ -310,9 +312,11 @@ print(
     "opens at all - only the existing plain dashboard port does"
 )
 
-# Fail-open: a certificate problem (or the listener simply not having
-# started yet) must never lock mobile access out entirely - the plain
-# port keeps answering until the TLS listener genuinely comes up.
+# Fail closed (2026-10-05). This used to be the opposite: while the
+# encrypted listener had not started, a valid token was still accepted
+# over the plain port, so a certificate or port problem quietly sent the
+# phone's key back to travelling unencrypted. Two independent reviews
+# flagged it and Richard chose to close it.
 fake_store = FakeSecureSettingsStore()
 fake_token = secrets.token_urlsafe(32)
 fake_store.set(SecureSettingsStore.MOBILE_API_TOKEN, fake_token)
@@ -333,41 +337,76 @@ try:
     client = OrionAPIServer().app.test_client()
     auth = {"Authorization": f"Bearer {fake_token}"}
 
-    set_mobile_tls_listener_active(False)
-    response = client.get("/api/mobile/status", headers=auth)
-    assert response.status_code == 200
+    assert plain_mobile_allowed_for_tests() is False
+
+    # Whatever state the encrypted listener is in - not started, failed,
+    # or running - a valid token over a plain connection is refused...
+    for listener_running in (False, True):
+        set_mobile_tls_listener_active(listener_running)
+
+        response = client.get("/api/mobile/status", headers=auth)
+        assert response.status_code == 403, listener_running
+
+        # ...and the same request over a secure connection is accepted.
+        response = client.get(
+            "/api/mobile/status",
+            headers=auth,
+            # The default OrionAPIServer() this client was built from
+            # uses the real MOBILE_TLS_PORT (8766), not the 18766 test
+            # port the live-socket server above used - the Host-header
+            # guard checks against the instance's own real port.
+            base_url="https://127.0.0.1:8766",
+        )
+        assert response.status_code == 200, listener_running
 
     print(
-        "✓ Before the TLS listener has started, a valid token still "
-        "works over the plain port - a certificate problem must not "
-        "take mobile access down entirely"
+        "✓ A valid token is refused over a plain connection whether or "
+        "not the encrypted listener has started, and accepted over a "
+        "secure one - a listener that fails no longer sends the "
+        "phone's key back to travelling unencrypted"
     )
 
-    set_mobile_tls_listener_active(True)
-    response = client.get("/api/mobile/status", headers=auth)
-    assert response.status_code == 403
-
+    # A wrong token is still refused over the secure connection.
     response = client.get(
         "/api/mobile/status",
-        headers=auth,
-        # The default OrionAPIServer() this client was built from uses
-        # the real MOBILE_TLS_PORT (8766), not the 18766 test port the
-        # live-socket server above used - the Host-header guard checks
-        # against the instance's own real port.
+        headers={"Authorization": "Bearer not-the-token"},
         base_url="https://127.0.0.1:8766",
     )
-    assert response.status_code == 200
+    assert response.status_code == 403
+
+    # The opt-in exists only so the other route tests can use Flask's
+    # plain test client. Nothing a request carries can switch it on.
+    for attempt in (
+        {"X-Forwarded-Proto": "https"},
+        {"X-Forwarded-Ssl": "on"},
+        {"Forwarded": "proto=https"},
+    ):
+        response = client.get(
+            "/api/mobile/status", headers={**auth, **attempt}
+        )
+        assert response.status_code == 403, attempt
+
+    assert plain_mobile_allowed_for_tests() is False
+
+    allow_plain_mobile_for_tests()
+    try:
+        assert client.get(
+            "/api/mobile/status", headers=auth
+        ).status_code == 200
+    finally:
+        allow_plain_mobile_for_tests(False)
+
+    assert client.get("/api/mobile/status", headers=auth).status_code == 403
 
     print(
-        "✓ Once the TLS listener is active, the same request is "
-        "refused over a plain connection and accepted over a secure "
-        "one, via Flask's own is_secure - not just the live-socket "
-        "test above"
+        "✓ A request cannot claim to be secure with a header, and the "
+        "tests-only opt-in is off unless a test switches it on"
     )
 finally:
     routes.secure_settings_store = original_secure_store
     routes.setup_profile_manager.snapshot = original_snapshot
     set_mobile_tls_listener_active(False)
+    allow_plain_mobile_for_tests(False)
 
 # ---- The listener's own port being unavailable -----------------------
 # Found 2026-10-03: Windows can reserve a port for itself after a
@@ -456,12 +495,58 @@ try:
 
     assert mobile_tls_listener_active() is False
     assert f"(port {held_port})" in mobile_tls_listener_problem()
+    assert "The phone apps cannot connect until it is free." in (
+        mobile_tls_listener_problem()
+    )
 
     print(
         "✓ When the listener's port cannot be opened it is never "
-        "marked active, so the plain port keeps answering the phones "
-        "(the fail-open case above) and the reason is kept for "
-        "diagnostics"
+        "marked active, and the reason - including that the phone "
+        "apps cannot connect - is kept for diagnostics"
+    )
+
+    # The other way to fail: the certificate itself cannot be prepared.
+    # That used to return without a word, leaving the plain port as the
+    # phone's only way in.
+    import app.api.server as server_module  # noqa: E402
+
+    class BrokenCertificate:
+
+        def __init__(self, secure_settings=None):
+            pass
+
+        def materialize(self):
+            raise OSError("private local failure")
+
+    free_probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    free_probe.bind(("127.0.0.1", 0))
+    free_port = free_probe.getsockname()[1]
+    free_probe.close()
+
+    certificate_server = OrionAPIServer(
+        configuration=FakeConfiguration(
+            mobile_api_enabled=True,
+            network_access_enabled=False,
+        )
+    )
+    certificate_server.MOBILE_TLS_PORT = free_port
+    original_certificate = server_module.MobileTlsCertificate
+    server_module.MobileTlsCertificate = BrokenCertificate
+    set_mobile_tls_listener_problem(None)
+
+    try:
+        certificate_server._start_mobile_tls_listener("127.0.0.1")
+    finally:
+        server_module.MobileTlsCertificate = original_certificate
+
+    assert mobile_tls_listener_active() is False
+    assert "security certificate" in mobile_tls_listener_problem()
+    assert "the phone apps cannot connect" in mobile_tls_listener_problem()
+    assert "private local failure" not in mobile_tls_listener_problem()
+
+    print(
+        "✓ A certificate that cannot be prepared is no longer silent: "
+        "the listener stays off and the reason is kept for diagnostics"
     )
 finally:
     holder.close()

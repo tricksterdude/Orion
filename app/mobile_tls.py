@@ -26,15 +26,33 @@ MOBILE_TLS_PORT = 8766
 
 
 # Whether the TLS listener genuinely finished starting in this process
-# - not just whether settings say it should have. A certificate problem
-# must never take mobile access down entirely (see
-# OrionAPIServer._start_mobile_tls_listener's own fail-open comment),
-# so _require_mobile_api_token() only demands TLS once this is actually
-# true; while it's false, the plain port keeps answering mobile
-# requests exactly as it always has. Module-level rather than threaded
-# through routes.py, the same shape secure_settings_store already uses
-# for shared process state.
+# - not just whether settings say it should have. Kept for status and
+# diagnostics only. It used to decide whether the plain port still
+# accepted the phone ("fail open": a certificate or port problem
+# quietly sent the phone's key back to travelling unencrypted). Two
+# independent reviews on 2026-10-05 (Codex, Cursor) both flagged that,
+# and Richard chose to close it: the mobile API is refused over the
+# plain port whatever state the listener is in - see
+# _require_mobile_api_token() in app/api/routes.py. A listener that
+# cannot start now means the phone apps cannot connect, and
+# Diagnostics says why (mobile_tls_listener_problem below).
 _tls_listener_active = False
+
+# Only automated tests may turn this on. They drive the mobile routes
+# through Flask's test client, which makes plain requests; nothing in
+# the running app ever sets it, and no setting or request can.
+_plain_mobile_allowed_for_tests = False
+
+
+def allow_plain_mobile_for_tests(allowed=True):
+
+    global _plain_mobile_allowed_for_tests
+    _plain_mobile_allowed_for_tests = bool(allowed)
+
+
+def plain_mobile_allowed_for_tests():
+
+    return _plain_mobile_allowed_for_tests
 
 
 def set_mobile_tls_listener_active(active):

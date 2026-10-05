@@ -5,6 +5,12 @@ from app.televisions.base import (
     TelevisionConfigurationError,
     TelevisionPairingError,
 )
+from app.mobile_tls import allow_plain_mobile_for_tests
+
+# The running app only answers the mobile API over its encrypted port.
+# This test drives those routes through Flask's plain test client, so
+# it uses the tests-only opt-in (see app/mobile_tls.py).
+allow_plain_mobile_for_tests()
 
 
 print("=" * 60)

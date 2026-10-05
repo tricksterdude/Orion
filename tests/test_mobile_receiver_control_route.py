@@ -3,6 +3,12 @@ from app.api.server import OrionAPIServer
 from app.receivers.base import ReceiverControlError, ReceiverUnavailableError
 from app.receivers.models import ReceiverCapabilities, ReceiverStatus
 from app.secure_settings import SecureSettingsStore
+from app.mobile_tls import allow_plain_mobile_for_tests
+
+# The running app only answers the mobile API over its encrypted port.
+# This test drives those routes through Flask's plain test client, so
+# it uses the tests-only opt-in (see app/mobile_tls.py).
+allow_plain_mobile_for_tests()
 
 
 print("=" * 60)

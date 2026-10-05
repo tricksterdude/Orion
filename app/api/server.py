@@ -198,14 +198,22 @@ class OrionAPIServer:
         # listener thread then died on its own while this method
         # still marked it active - so the plain port refused the
         # phones and the encrypted one did not exist. Checked first
-        # now, so a blocked port fails open like a certificate problem
-        # does, and diagnostics can say why.
+        # now, so diagnostics can say why.
+        #
+        # Since 2026-10-05 a listener that cannot start no longer
+        # falls back to the plain port (see app/mobile_tls.py): the
+        # phone apps cannot connect until it is fixed, and each way
+        # of failing leaves a plain sentence saying so.
         problem = self._port_problem(
             bind_host,
             self.MOBILE_TLS_PORT,
             "the connection the phone apps use to reach StreamGaffer "
             "securely",
         )
+
+        if problem:
+            problem += " The phone apps cannot connect until it is free."
+
         set_mobile_tls_listener_problem(problem)
 
         if problem:
@@ -219,9 +227,16 @@ class OrionAPIServer:
             cert_path, key_path = certificate.materialize()
         except Exception:
             # A certificate problem must never take the whole app down
-            # - the plain-HTTP mobile API keeps working either way,
-            # same fail-open-to-the-existing-behaviour principle as
-            # _bind_host() failing closed to localhost-only above.
+            # - the dashboard and playback carry on - but the phone
+            # apps are not let in unencrypted instead.
+            problem = (
+                "StreamGaffer could not prepare the security "
+                "certificate the phone apps use to connect securely, "
+                "so the phone apps cannot connect. Restarting "
+                "StreamGaffer usually fixes it."
+            )
+            set_mobile_tls_listener_problem(problem)
+            print(f"! {problem}")
             return
 
         thread = threading.Thread(
@@ -237,9 +252,7 @@ class OrionAPIServer:
             daemon=True,
         )
         thread.start()
-        # Certificate and key resolved and the listener thread is up -
-        # from here on, _require_mobile_api_token() stops accepting the
-        # plain port for mobile requests.
+        # Certificate and key resolved and the listener thread is up.
         set_mobile_tls_listener_active(True)
 
     @staticmethod
