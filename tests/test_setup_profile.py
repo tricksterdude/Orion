@@ -60,6 +60,7 @@ PROFILE = {
             "restore_desktop_after_playback": True,
             "network_access_enabled": False,
             "mobile_api_enabled": False,
+            "mobile_remote_control_enabled": False,
             "nuvio_audio_keepalive_enabled": False,
             "state_healing_enabled": True,
             "jellyfin_host": "",
@@ -862,6 +863,52 @@ with TemporaryDirectory() as directory:
     print(
         "✓ The mobile app API is off by default, needs an explicit "
         "boolean opt-in, and requires network access to already be on"
+    )
+
+    # ---- The phone's remote control has its own switch ----------------
+
+    def remote_control(profile):
+        return manager.validate(profile)["media"]["playback"][
+            "mobile_remote_control_enabled"
+        ]
+
+    # A profile saved before the switch existed has no value for it.
+    before_switch = json.loads(json.dumps(enabled_mobile_api))
+    before_switch["media"]["playback"].pop("mobile_remote_control_enabled")
+
+    assert remote_control(before_switch) is False
+    assert remote_control(enabled_mobile_api) is False
+
+    remote_on = json.loads(json.dumps(enabled_mobile_api))
+    remote_on["media"]["playback"]["mobile_remote_control_enabled"] = True
+
+    assert remote_control(remote_on) is True
+
+    # On while the mobile app itself is off is harmless, not an error:
+    # the routes are already closed by the mobile app's own switch.
+    remote_without_app = json.loads(json.dumps(PROFILE))
+    remote_without_app["media"]["playback"][
+        "mobile_remote_control_enabled"
+    ] = True
+
+    assert remote_control(remote_without_app) is True
+
+    invalid_remote = json.loads(json.dumps(PROFILE))
+    invalid_remote["media"]["playback"][
+        "mobile_remote_control_enabled"
+    ] = "yes"
+
+    try:
+        manager.validate(invalid_remote)
+    except SetupProfileError as error:
+        assert "invalid switches" in str(error)
+    else:
+        raise AssertionError("A non-boolean switch must be refused")
+
+    print(
+        "✓ Letting the phone control the PC's screen is its own "
+        "switch, off unless turned on - including for every profile "
+        "saved before the switch existed"
     )
 
     invalid_coordination = json.loads(json.dumps(PROFILE))

@@ -739,6 +739,24 @@
                             over your home network. Generate or view the
                             app's connection token from Operations.
                         </p>
+
+                        <label class="choice">
+                            <input
+                                type="checkbox"
+                                name="mobile_remote_control_enabled"
+                                {% if profile.media.playback.mobile_remote_control_enabled %}checked{% endif %}
+                            >
+                            Allow full control from the mobile app
+                        </label>
+                        <p class="hint field-full">
+                            Off by default. With this off the phone
+                            has the basic controls: status, pause,
+                            stop and exit. Turn it on to add the arrow
+                            pad and touchpad, which move around menus
+                            and move and click the mouse on this PC.
+                            It cannot type text. Takes effect straight
+                            away, no restart needed.
+                        </p>
                     </div>
                 </details>
 
