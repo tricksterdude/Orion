@@ -862,7 +862,10 @@ try:
                 assert response.get_json()["code"] == (
                     "remote_control_disabled"
                 )
-                assert "Setup" in response.get_json()["error"]
+                assert response.get_json()["error"] == (
+                    "Basic controls only. Full control can be turned "
+                    "on in StreamGaffer's Setup on your PC."
+                )
 
             assert fake_pc_input.calls == []
             assert stremio_keys.calls == []

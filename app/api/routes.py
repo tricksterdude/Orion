@@ -5181,9 +5181,8 @@ def _mobile_remote_control_refusal():
             "ok": False,
             "code": "remote_control_disabled",
             "error": (
-                "Controlling this PC's screen from the phone is "
-                "turned off. Turn on \"Let the mobile app control "
-                "this PC's screen\" in StreamGaffer's Setup on the PC."
+                "Basic controls only. Full control can be turned on "
+                "in StreamGaffer's Setup on your PC."
             ),
         },
         403,

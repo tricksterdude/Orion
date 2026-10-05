@@ -518,7 +518,8 @@ try:
     assert 'name="mobile_api_enabled"' in page
     assert "Allow a StreamGaffer mobile app to connect" in page
     assert 'name="mobile_remote_control_enabled"' in page
-    assert "Let the mobile app control this PC" in page
+    assert "Allow full control from the mobile app" in page
+    assert "basic controls: status, pause" in " ".join(page.split())
     assert "cannot type text" in " ".join(page.split())
     detected_address = routes.local_network_address()
     if detected_address:
