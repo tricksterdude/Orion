@@ -113,7 +113,7 @@ from app.vlc_controller import VlcController
 from app.mobile_tls import (
     MOBILE_TLS_PORT,
     MobileTlsCertificate,
-    mobile_tls_listener_active,
+    plain_mobile_allowed_for_tests,
 )
 from app.recovery_status import display_recovery_status
 from app.receivers.base import (
@@ -4187,15 +4187,16 @@ def _require_mobile_api_token():
     if not enabled or not stored_token:
         abort(403)
 
-    # Once the TLS listener has genuinely started, the plain port no
-    # longer accepts mobile requests - the bearer token must not be
-    # usable in the clear just because a client (an old app build, a
-    # manually-typed address, anyone on the LAN with the token) chose
-    # not to use the encrypted door. While the listener hasn't started
-    # (certificate problem, or still starting up), this stays silent so
-    # mobile access keeps working rather than breaking outright - the
-    # same fail-open principle _start_mobile_tls_listener itself uses.
-    if mobile_tls_listener_active() and not request.is_secure:
+    # The mobile API is only ever answered over the encrypted port. The
+    # bearer token must not be usable in the clear just because a
+    # client (an old app build, a manually-typed address, anyone on the
+    # LAN with the token) chose the plain door - and, since 2026-10-05,
+    # not because the encrypted listener failed to start either. That
+    # used to fail open so the phone kept working; it now fails closed,
+    # and Diagnostics says why the phone cannot connect. See
+    # app/mobile_tls.py for the one exception, which only automated
+    # tests can switch on.
+    if not request.is_secure and not plain_mobile_allowed_for_tests():
         abort(403)
 
     authorization = request.headers.get("Authorization", "")

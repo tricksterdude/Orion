@@ -24,9 +24,11 @@ mobile bearer-token check, and the LAN-lockdown `before_request` hooks
 behave identically on either port. The TLS listener only starts when the
 mobile API is actually switched on (`mobile_api_enabled` and
 `network_access_enabled` both true) - the same opt-in the plain mobile
-routes already require. Any certificate problem during startup fails
-closed: the mobile API keeps working over the plain port, it never takes
-the app down.
+routes already require. A certificate or port problem during startup
+never takes the app down - the dashboard and playback carry on - but
+since 5 October 2026 it no longer lets the phone in over the plain port
+either (see Issue 4 below): the phone apps cannot connect until the
+encrypted listener can start, and Diagnostics says why.
 
 ## Certificate generation and storage
 
@@ -160,6 +162,38 @@ plain one directly, and trusts the certificate it finds on that first
 manual connection (the same trust-on-first-use idea QR pairing already
 uses, just without a pre-known fingerprint to check against on that one
 first handshake).
+
+## Issue 4 - a listener that failed to start sent the phone back to plain HTTP
+
+The "while the flag is still false the plain port keeps answering" rule in
+Issue 3 was a deliberate fail-open, so a certificate or port problem did
+not lock the phone out. Two independent reviews on 5 October 2026 (Codex
+and Cursor) both flagged the cost: whenever the encrypted listener could
+not start, the phone's bearer token travelled the LAN in the clear, and
+that token now also unlocks the D-pad and pointer when full control is on.
+The Android app went along with it, falling back to the plain address when
+the secure port was unreachable. The iOS app never did.
+
+Richard chose to close it. `_require_mobile_api_token()` now refuses any
+mobile request that is not `request.is_secure`, whatever state the listener
+is in. `mobile_tls_listener_active()` is kept for status only.
+
+- A listener that cannot start (port taken or reserved, or the certificate
+  cannot be prepared - which used to fail without a word) records a plain
+  sentence through `set_mobile_tls_listener_problem()`, and Diagnostics'
+  "Player and phone connections" row shows it.
+- "Protect my connections" already guards port 8766 against the most
+  likely cause, Windows reserving it.
+- The route tests drive the mobile API through Flask's plain test client,
+  so `app/mobile_tls.py` has a tests-only opt-in,
+  `allow_plain_mobile_for_tests()`. Nothing in the running app calls it,
+  and no setting or request header can switch it on
+  (`tests/test_mobile_tls.py` checks both).
+- `/pair` (the 5-minute TV pairing page), Setup and the dashboard are not
+  part of the mobile API and are unaffected.
+
+Android needs the matching change: no fallback to the plain address, and a
+pairing code without `tls_port` / `tls_fingerprint` refused.
 
 **Status as of 1 October 2026: built on all three sides, none merged yet.**
 Orion PR `#245` (this fix, open). Android PR `#18` on
