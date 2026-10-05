@@ -1,6 +1,7 @@
 import html
 import os
 import re
+import time
 
 import psutil
 import requests
@@ -48,6 +49,14 @@ class MpcBeController:
     # was wrong despite looking plausible; treat this the same way until
     # Richard confirms it against a real running MPC-BE.
     PLAY_PAUSE_TOGGLE_COMMAND = 889
+
+    # "Jump" commands, ID_PLAY_SEEKBACKWARDSMALL / ID_PLAY_SEEKFORWARDSMALL
+    # in MPC-BE's resource.h (read from source on 2026-10-05; not yet
+    # confirmed against a running MPC-BE, which is why
+    # restart_audio_output() checks that the position actually moved before
+    # it trusts them).
+    SEEK_BACKWARD_SMALL_COMMAND = 899
+    SEEK_FORWARD_SMALL_COMMAND = 900
 
     # Deliberately no stop/close-via-wm_command constant here, same
     # reasoning as MpcHcController: MPC-HC's ID_PLAY_STOP was confirmed
@@ -228,12 +237,12 @@ class MpcBeController:
             and fields.get("state", "").lstrip("-").isdigit()
         )
 
-    def _read_variables(self):
+    def _read_variables(self, timeout=None):
 
         try:
             response = self.session.get(
                 self._url(),
-                timeout=self.REQUEST_TIMEOUT,
+                timeout=timeout or self.REQUEST_TIMEOUT,
             )
         except Exception:
             return None
@@ -587,6 +596,106 @@ class MpcBeController:
             pass
 
         return identifiers
+
+    def position_milliseconds(self):
+
+        fields = self._read_variables(timeout=self.NUDGE_REQUEST_TIMEOUT)
+
+        if fields is None:
+            return None
+
+        try:
+            return int(fields.get("position", ""))
+        except (TypeError, ValueError):
+            return None
+
+    def restart_audio_output(self, sleep=time.sleep):
+        """Wakes MPC-BE's audio back up after the HDMI link has dropped.
+
+        Found live 2026-10-05: when StreamGaffer switches the screen's
+        refresh rate just as a film starts, the HDMI link re-syncs, the
+        raw-audio output (passthrough) goes silent and stays silent.
+        Pausing does not bring it back; a brief tap of fast-forward, or
+        switching track, does - both make MPC-BE reopen its audio output.
+        So jump forward a little and straight back.
+
+        Works through the web interface, so it needs no slave session
+        and works when Stremio started MPC-BE. The position is read
+        before and after the forward jump: if it did not move, the
+        command id is not doing what is expected and nothing more is
+        sent.
+        """
+
+        # Found live 2026-10-05 (first try): the web interface of a
+        # just-started MPC-BE, straight after the HDMI link comes back,
+        # answers slowly - the usual half-second wait failed every time.
+        # Be patient here (it runs in the background, nothing waits on
+        # it), and judge success by whether the position moved, not by
+        # whether the reply to the jump command arrived in time.
+        before = self._position_with_patience(sleep)
+
+        if before is None:
+            return {
+                "ok": False,
+                "message": "MPC-BE's position could not be read.",
+            }
+
+        sent = self._send_command_patiently(self.SEEK_FORWARD_SMALL_COMMAND)
+        after = None
+
+        for _attempt in range(5):
+            sleep(0.6)
+            after = self.position_milliseconds()
+
+            if after is not None and after > before:
+                break
+
+        if after is None or after <= before:
+            return {
+                "ok": False,
+                "message": (
+                    "MPC-BE did not move after the jump command "
+                    f"({sent}), so nothing further was sent."
+                ),
+            }
+
+        back = self._send_command_patiently(self.SEEK_BACKWARD_SMALL_COMMAND)
+
+        return {
+            "ok": True,
+            "message": (
+                "MPC-BE's audio output was reopened "
+                f"(forward: {sent}, back: {back})."
+            ),
+        }
+
+    NUDGE_REQUEST_TIMEOUT = 3.0
+
+    def _position_with_patience(self, sleep):
+
+        for attempt in range(6):
+            position = self.position_milliseconds()
+
+            if position is not None:
+                return position
+
+            sleep(1.0)
+
+        return None
+
+    def _send_command_patiently(self, wm_command):
+        # What came back, for the log: "HTTP 200", "HTTP 404", or the
+        # kind of failure. A timeout does not mean the command was not
+        # carried out.
+        try:
+            response = self.session.get(
+                self._command_url(wm_command),
+                timeout=self.NUDGE_REQUEST_TIMEOUT,
+            )
+        except Exception as error:
+            return type(error).__name__
+
+        return f"HTTP {response.status_code}"
 
     def toggle_pause(self):
 
