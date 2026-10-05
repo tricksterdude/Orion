@@ -59,7 +59,7 @@ result = subprocess.run(
 )
 status = json.loads(result.stdout)
 assert status["action"] == "check"
-assert status["orion_version"] == "0.6.2"
+assert status["orion_version"] == "0.7.0"
 assert status["windows"] is True
 assert status["source_ready"] is True
 assert Path(status["project_root"]).resolve() == root.resolve()

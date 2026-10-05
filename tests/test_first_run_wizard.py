@@ -475,6 +475,21 @@ try:
     assert "Go to Dashboard" in confirmation
     print("✓ A full submission saves the merged profile and shows live results")
 
+    # Network access and the phone's encrypted port are only read at
+    # start-up, so turning them on here has to offer the restart.
+    assert "Restart needed for your phone" in confirmation
+    assert 'id="restart-button"' in confirmation
+    assert "/setup/restart" in confirmation
+    print("✓ Turning on the phone app offers a restart straight away")
+
+    # The folders the helper tools go in are explained before any mention
+    # of the Dolby and DTS apps, so nobody reads "install Dolby" first.
+    assert page.index("Extract each one into its own folder") < page.index(
+        "Dolby Access"
+    )
+    assert page.index("Check again") < page.index("Dolby Access")
+    print("✓ The folder instructions come before the Dolby and DTS apps")
+
     fake_profile_manager._completed = False
     routes.television_manager = FakeTelevisionManager(outcome="failure")
     routes.receiver_manager = FakeReceiverManager(outcome="failed")
@@ -493,6 +508,9 @@ try:
     assert "The television did not respond." in failing_page
     assert "Could not reach the receiver." in failing_page
     print("✓ TV pairing and receiver connection failures are shown, not hidden")
+
+    assert "Restart needed for your phone" not in failing_page
+    print("✓ No restart is offered when the phone app was not turned on")
 
     fake_profile_manager._completed = False
     routes.television_manager = FakeTelevisionManager(requires_code=True)

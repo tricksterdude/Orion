@@ -1520,11 +1520,26 @@ def first_run_finish_route():
     current["media"]["audio"]["spatial_control"] = (
         request.form.get("spatial_control", "guided")
     )
+    was_network = bool(
+        current["media"]["playback"].get("network_access_enabled", False)
+    )
+    was_mobile = bool(
+        current["media"]["playback"].get("mobile_api_enabled", False)
+    )
     current["media"]["playback"]["network_access_enabled"] = (
         request.form.get("network_access_enabled") == "on"
     )
     current["media"]["playback"]["mobile_api_enabled"] = (
         request.form.get("mobile_api_enabled") == "on"
+    )
+    # Both are read once, when StreamGaffer starts: network access decides
+    # which addresses the dashboard listens on, and the phone's encrypted
+    # port only starts when both are on. So turning either on in the wizard
+    # means nothing reaches the phone until StreamGaffer restarts.
+    now_network = current["media"]["playback"]["network_access_enabled"]
+    now_mobile = current["media"]["playback"]["mobile_api_enabled"]
+    restart_needed = now_network and (
+        not was_network or (now_mobile and not was_mobile)
     )
 
     try:
@@ -1627,6 +1642,7 @@ def first_run_finish_route():
             result={
                 "television": television_result,
                 "receiver": receiver_result,
+                "restart_needed": restart_needed,
             },
         ),
     )

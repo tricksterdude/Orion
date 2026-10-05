@@ -487,6 +487,24 @@
                                 <span class="chip chip-neutral">Skipped</span>
                             </div>
                         {% endif %}
+
+                        {% if result.restart_needed %}
+                            <div class="result-item">
+                                <div>
+                                    <strong>Restart needed for your phone</strong>
+                                    <span id="restart-status">
+                                        StreamGaffer only starts listening for
+                                        your phone when it starts up, so it
+                                        needs one restart before the app can
+                                        connect. Windows may ask you to
+                                        confirm - choose Yes.
+                                    </span>
+                                </div>
+                                <button type="button" class="button" id="restart-button">
+                                    Restart now
+                                </button>
+                            </div>
+                        {% endif %}
                     </div>
 
                     <div class="actions">
@@ -1024,16 +1042,6 @@
                                 <a href="https://www.nirsoft.net/utils/sound_volume_command_line.html" target="_blank" rel="noopener">SoundVolumeCommandLine</a>
                             </p>
                             <p class="hint">
-                                To actually hear Dolby Atmos or DTS:X, Windows also needs the
-                                matching app installed - both free, from the Microsoft Store:
-                            </p>
-                            <p class="hint">
-                                <a href="https://apps.microsoft.com/detail/9n0866fs04w8" target="_blank" rel="noopener">Dolby Access</a>
-                            </p>
-                            <p class="hint">
-                                <a href="https://apps.microsoft.com/detail/9pj0nkl8mcsj" target="_blank" rel="noopener">DTS Sound Unbound</a>
-                            </p>
-                            <p class="hint">
                                 Extract each one into its own folder:
                             </p>
                             <p class="hint">
@@ -1064,6 +1072,17 @@
                             for each film - as a message on the homepage and, with the
                             tray icon running, a Windows notification. You switch it
                             yourself in Windows Sound settings.
+                        </p>
+
+                        <p class="hint">
+                            To actually hear Dolby Atmos or DTS:X, Windows also needs the
+                            matching app installed - both free, from the Microsoft Store:
+                        </p>
+                        <p class="hint">
+                            <a href="https://apps.microsoft.com/detail/9n0866fs04w8" target="_blank" rel="noopener">Dolby Access</a>
+                        </p>
+                        <p class="hint">
+                            <a href="https://apps.microsoft.com/detail/9pj0nkl8mcsj" target="_blank" rel="noopener">DTS Sound Unbound</a>
                         </p>
 
                         <p class="hint" id="spatial-tools-required-warning" hidden>
@@ -1112,9 +1131,10 @@
                             You don't need to go looking for the connection code
                             afterwards - the next time you open the dashboard,
                             StreamGaffer shows it there automatically and walks you
-                            through scanning it. If you just switched on Network
-                            access above for the first time, restart StreamGaffer
-                            first so your phone can actually reach it.
+                            through scanning it. Switching either of these on needs
+                            StreamGaffer to restart once before your phone can reach
+                            it - when you finish setup, a Restart now button will
+                            be waiting.
                         </p>
                         <div class="actions">
                             <button type="button" class="button-secondary button" data-back>Back</button>
@@ -1135,9 +1155,93 @@
         {% endif %}
     </main>
 
+    {% if result and result.restart_needed %}
+        <script>
+            (function () {
+                const button = document.getElementById("restart-button");
+                const status = document.getElementById("restart-status");
+
+                if (!button) return;
+
+                button.addEventListener("click", async () => {
+                    button.disabled = true;
+                    button.textContent = "Restarting...";
+
+                    try {
+                        const response = await fetch(
+                            "{{ url_for('home.setup_restart_route') }}",
+                            {
+                                method: "POST",
+                                headers: {
+                                    "Content-Type":
+                                        "application/x-www-form-urlencoded",
+                                },
+                                body: new URLSearchParams({
+                                    token: {{ settings_management_token | tojson }},
+                                }),
+                            }
+                        );
+                        const data = await response.json();
+                        const previousInstance = data.previous_instance;
+                        // Long enough to answer a Windows prompt, which
+                        // holds StreamGaffer's start-up until it is answered.
+                        const deadline = Date.now() + 120000;
+
+                        status.textContent = (
+                            "StreamGaffer is restarting. Choose Yes if "
+                            + "Windows asks. This page moves on by itself."
+                        );
+
+                        while (Date.now() < deadline) {
+                            await new Promise((resolve) => {
+                                window.setTimeout(resolve, 500);
+                            });
+
+                            try {
+                                const ready = await fetch(
+                                    "{{ url_for('home.runtime_instance_route') }}",
+                                    { cache: "no-store" }
+                                );
+
+                                if (ready.ok) {
+                                    const state = await ready.json();
+
+                                    if (
+                                        previousInstance
+                                        && state.instance
+                                        && state.instance !== previousInstance
+                                    ) {
+                                        window.location.replace(
+                                            "{{ url_for('home.home_route') }}"
+                                        );
+                                        return;
+                                    }
+                                }
+                            } catch (error) {
+                                // Still starting up.
+                            }
+                        }
+
+                        status.textContent = (
+                            "StreamGaffer has restarted. Open the dashboard "
+                            + "to carry on."
+                        );
+                    } catch (error) {
+                        status.textContent = (
+                            "Could not restart StreamGaffer from here. "
+                            + "Use its tray icon instead."
+                        );
+                        button.disabled = false;
+                        button.textContent = "Restart now";
+                    }
+                });
+            })();
+        </script>
+    {% endif %}
+
     {% if not result %}
         <script>
-            const steps = Array.from(document.querySelectorAll("[data-step]"));
+            const steps =Array.from(document.querySelectorAll("[data-step]"));
             const dots = Array.from(document.querySelectorAll("[data-dot]"));
             let current = parseInt(document.body.dataset.initialStep, 10) || 1;
 

@@ -64,6 +64,8 @@ assert "--mingw64" not in nuitka
 assert "--file-reference-choice=runtime" in nuitka
 assert "--include-package=app" in nuitka
 assert "--include-data-dir=app/api/templates=app/api/templates" in nuitka
+assert "--include-data-dir=app/api/static=app/api/static" in nuitka
+assert "Assert-DataFoldersShipped -DistDirectory $backgroundDist" in nuitka
 assert "Initialize-MsvcEnvironment" in nuitka
 assert "vcvars64.bat" in nuitka
 assert "Remove-FirstPartyPythonSource" in nuitka

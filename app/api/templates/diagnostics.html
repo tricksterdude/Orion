@@ -629,7 +629,10 @@
             });
         }
 
-        document.querySelectorAll('.fix-button').forEach((button) => {
+        // Only the buttons that sit inside a form: the Restart button is
+        // a plain button, and a null here used to stop the whole script
+        // before the Restart handler below was attached.
+        document.querySelectorAll('form .fix-button').forEach((button) => {
             button.closest('form').addEventListener('submit', () => {
                 button.classList.add('opening');
                 button.textContent = 'Fixing…';
