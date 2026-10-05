@@ -38,7 +38,7 @@ class OrionRuntime:
 
     # How long to let the HDMI link settle after a refresh-rate switch
     # before nudging MPC-BE's audio (see _nudge_mpc_be_audio).
-    AUDIO_NUDGE_SETTLE_SECONDS = 4.0
+    AUDIO_NUDGE_SETTLE_SECONDS = 2.5
 
     def __init__(self, stop_requested=None):
 
