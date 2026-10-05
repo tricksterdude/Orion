@@ -518,6 +518,60 @@ try:
     assert "Restart needed for your phone" not in failing_page
     print("✓ No restart is offered when the phone app was not turned on")
 
+    # Finishing the wizard leaves StreamGaffer watching the players this PC
+    # has, and Stremio pointed at an external player that is installed.
+    def found(*identifiers):
+        return [
+            {"id": identifier, "name": identifier, "installed": True,
+             "path": "x", "source": "default", "kind": "player",
+             "problem": None}
+            for identifier in identifiers
+        ]
+
+    routes._detected_players = lambda: found("stremio", "nuvio", "mpc-be", "vlc")
+    fake_profile_manager._completed = False
+    fake_profile_manager._profile["providers"] = []
+    for field in ("jellyfin_host", "emby_host", "plex_host", "kodi_host",
+                  "vlc_host", "mpv_ipc"):
+        fake_profile_manager._profile["media"]["playback"][field] = ""
+    fake_profile_manager._profile["media"]["playback"][
+        "stremio_external_player"
+    ] = "mpv"
+
+    defaults_submission = client.post(
+        "/first-run/finish",
+        data={"token": routes.settings_management_token},
+    )
+    assert defaults_submission.status_code == 200
+    saved = fake_profile_manager.saved[-1]
+    # Nuvio and MPC-BE need nothing more than being installed. VLC needs an
+    # address and none was typed, so it is not ticked.
+    assert saved["providers"] == ["Nuvio", "MPC-BE"], saved["providers"]
+    assert saved["media"]["playback"]["stremio_external_player"] == "mpc-be"
+    print("✓ Finishing the wizard ticks the installed players for monitoring "
+          "and points Stremio at an installed external player")
+
+    fake_profile_manager._completed = False
+    routes._detected_players = lambda: found("stremio", "mpv", "mpc-hc")
+    fake_profile_manager._profile["media"]["playback"][
+        "stremio_external_player"
+    ] = "mpc-hc"
+    keep = client.post(
+        "/first-run/finish",
+        data={
+            "token": routes.settings_management_token,
+            "vlc_host": "192.168.1.70:8080",
+        },
+    )
+    assert keep.status_code == 200
+    saved = fake_profile_manager.saved[-1]
+    # A saved choice that is installed is kept; mpv has no pipe name typed.
+    assert saved["media"]["playback"]["stremio_external_player"] == "mpc-hc"
+    assert "MPC-HC" in saved["providers"] and "mpv" not in saved["providers"]
+    print("✓ A saved external player that is installed is left alone")
+
+    routes._detected_players = lambda: []
+
     fake_profile_manager._completed = False
     routes.television_manager = FakeTelevisionManager(requires_code=True)
     routes.receiver_manager = FakeReceiverManager()

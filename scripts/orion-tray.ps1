@@ -378,7 +378,10 @@ function Update-OrionPlayerMenu {
         $players = @($catalog.players)
     }
 
-    if ($players.Count -eq 0) {
+    # Only when StreamGaffer itself could not be reached. An empty list from
+    # a running StreamGaffer means no player is installed, and then there is
+    # nothing to launch.
+    if ($null -eq $catalog) {
         $players = @(
             @{ id = "stremio"; name = "Stremio"; can_open = $false },
             @{ id = "nuvio"; name = "Nuvio"; can_open = $false }

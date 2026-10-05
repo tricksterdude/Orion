@@ -1636,8 +1636,7 @@
                             <div class="choice-list">
                                 {% for provider in supported_providers %}
                                     {# Players that are not on this PC stay out of sight (but keep their tick). #}
-                                    {% set provider_player = provider_player_ids.get(provider) %}
-                                    <label class="choice{% if provider_player and not player_show[provider_player] %} not-installed{% endif %}">
+                                    <label class="choice{% if not provider_visible[provider] %} not-installed{% endif %}">
                                         <input
                                             type="checkbox"
                                             name="providers"
@@ -1740,12 +1739,13 @@
                                 the same player above and save.
                             </p>
                         </div>
-                        <details class="advanced server-details" {% if player_show.any_server or player_show.kodi %}open{% endif %}>
+                        <details class="advanced server-details" {% if player_show.servers_open %}open{% endif %}>
                         <summary>
                             <span class="toggle-arrow" data-toggle-arrow aria-hidden="true"></span>
                             Media servers (Jellyfin, Emby, Plex) and Kodi on another device
                         </summary>
-                        <div class="player-card">
+                        {% include "_server_chooser.html" %}
+                        <div class="player-card server-card{% if not player_show.jellyfin %} not-installed{% endif %}" data-server-card="jellyfin">
                         <details>
                             <summary>
                                 <span
@@ -1839,7 +1839,7 @@
                             </button>
                         {% endif %}
                         </div>
-                        <div class="player-card">
+                        <div class="player-card server-card{% if not player_show.emby %} not-installed{% endif %}" data-server-card="emby">
                         <details>
                             <summary>
                                 <span
@@ -1937,7 +1937,7 @@
                             </button>
                         {% endif %}
                         </div>
-                        <div class="player-card">
+                        <div class="player-card server-card{% if not player_show.plex %} not-installed{% endif %}" data-server-card="plex">
                         <details>
                             <summary>
                                 <span
@@ -2005,7 +2005,7 @@
                             </button>
                         {% endif %}
                         </div>
-                        <div class="player-card">
+                        <div class="player-card server-card{% if not player_show.kodi_card %} not-installed{% endif %}" data-server-card="kodi">
                         <details>
                             <summary>
                                 <span
@@ -2523,7 +2523,7 @@
                                 name="preferred_provider"
                             >
                                 <option value="">Choose a connection</option>
-                                {% for provider in supported_providers %}
+                                {% for provider in supported_providers if provider_visible[provider] or provider_failover.preferred == provider %}
                                     <option
                                         value="{{ provider }}"
                                         {% if provider_failover.preferred == provider %}selected{% endif %}
@@ -2540,7 +2540,7 @@
                                 name="backup_provider"
                             >
                                 <option value="">Choose a connection</option>
-                                {% for provider in supported_providers %}
+                                {% for provider in supported_providers if provider_visible[provider] or provider_failover.backup == provider %}
                                     <option
                                         value="{{ provider }}"
                                         {% if provider_failover.backup == provider %}selected{% endif %}

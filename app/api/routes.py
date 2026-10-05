@@ -471,29 +471,122 @@ def _player_visibility(profile, rows=None):
     for identifier in in_use:
         show[identifier] = True
 
+    # A server's own settings show only when an address is saved for it or
+    # its desktop app is on this PC. Ticking it under Playback monitoring
+    # does not count: the monitoring list can hold defaults the person never
+    # chose, and it was making the whole section start open on a fresh
+    # install (test PC, 5 October 2026).
+    installed = {row["id"]: bool(row["installed"]) for row in rows}
     servers_in_use = False
 
     for server, client in _SERVER_CLIENT_IDS.items():
-        shown = bool(playback.get(f"{server}_host")) or (
-            server.title() in (profile or {}).get("providers", [])
-        )
-        shown = shown or show.get(client, False)
-        show[server] = shown
-        servers_in_use = servers_in_use or bool(playback.get(f"{server}_host"))
+        host_saved = bool(playback.get(f"{server}_host"))
+        show[server] = host_saved or installed.get(client, False)
+        servers_in_use = servers_in_use or host_saved
 
+    kodi_card = bool(playback.get("kodi_host")) or installed.get("kodi", False)
+    show["kodi_card"] = kodi_card
     show["servers_in_use"] = servers_in_use
     show["any_server"] = any(show[server] for server in _SERVER_CLIENT_IDS)
+    # The media-server section starts open only when there is something in it.
+    show["servers_open"] = show["any_server"] or kodi_card
     return show
+
+
+def _provider_visibility(show, providers):
+    """Which entries of the playback-monitoring list to show: services
+    always, players and servers only when they are here or already chosen."""
+
+    visible = {}
+
+    for provider in SetupProfileManager.SUPPORTED_PROVIDERS:
+        if provider in _PROVIDER_PLAYER_IDS:
+            visible[provider] = bool(show.get(_PROVIDER_PLAYER_IDS[provider]))
+        elif provider.casefold() in _SERVER_CLIENT_IDS:
+            visible[provider] = bool(show.get(provider.casefold()))
+        else:
+            visible[provider] = True
+
+        # Something already ticked is never hidden from the person.
+        if provider in (providers or []):
+            visible[provider] = True
+
+    return visible
 
 
 def _player_detection_context(profile=None):
 
     rows = _detected_players()
+    show = _player_visibility(profile, rows)
     return {
         "detected_players": rows,
-        "player_show": _player_visibility(profile, rows),
+        "player_show": show,
+        "provider_visible": _provider_visibility(
+            show, (profile or {}).get("providers", [])
+        ),
         "player_detection_token": settings_management_token,
     }
+
+
+def _apply_installed_player_defaults(profile):
+    """Finishing the wizard should leave StreamGaffer actually watching the
+    players this PC has. Found on the test PC (5 October 2026): Stremio's
+    external player was MPC-BE, but MPC-BE was not ticked under Playback
+    monitoring, so nothing was detected and nothing told the person why.
+
+    - Players that need nothing more than being installed are ticked for
+      monitoring (kept alongside anything already ticked).
+    - Players that need an address are ticked only when one was typed in.
+    - Stremio's external player is moved to one that is installed, if the
+      saved one is not.
+    """
+
+    rows = _detected_players()
+    installed = {row["id"] for row in rows if row["installed"]}
+    playback = profile["media"]["playback"]
+    providers = list(profile.get("providers", []))
+
+    def tick(name):
+        if name not in providers:
+            providers.append(name)
+
+    for provider, identifier in _PROVIDER_PLAYER_IDS.items():
+        if identifier not in installed:
+            continue
+
+        needs_address = {
+            "kodi": playback.get("kodi_host"),
+            "vlc": playback.get("vlc_host"),
+            "mpv": playback.get("mpv_ipc"),
+        }
+
+        if identifier in needs_address and not needs_address[identifier]:
+            continue
+
+        tick(provider)
+
+    for server in _SERVER_CLIENT_IDS:
+        if playback.get(f"{server}_host"):
+            tick(server.title())
+
+    profile["providers"] = [
+        name
+        for name in SetupProfileManager.SUPPORTED_PROVIDERS
+        if name in providers
+    ]
+
+    if "stremio" in installed:
+        choices = [
+            choice
+            for choice in STREMIO_EXTERNAL_PLAYER_CHOICES
+            if choice in installed
+        ]
+        saved = str(playback.get("stremio_external_player") or "")
+
+        if choices and saved not in choices:
+            playback["stremio_external_player"] = choices[0]
+
+    return profile
 
 
 def _stremio_external_player_choices(profile):
@@ -1681,6 +1774,8 @@ def first_run_finish_route():
         not was_network or (now_mobile and not was_mobile)
     )
 
+    _apply_installed_player_defaults(current)
+
     try:
         setup_profile_manager.save(current, mark_complete=True)
         service_status.reload()
@@ -1986,7 +2081,6 @@ def _render_setup_page(
                 _stremio_external_player_choices(profile)
             ),
             result=result,
-            provider_player_ids=_PROVIDER_PLAYER_IDS,
             **_player_detection_context(profile),
         )
     )
@@ -4306,9 +4400,14 @@ def tray_players_route():
     response = jsonify(
         {
             "token": service_control_token,
-            "players": (
-                player_capability_registry.public_catalog()
-            ),
+            # Only players that are installed on this PC. A player that
+            # is not here has no business in the tray menu, even greyed
+            # out (Richard, 5 October 2026).
+            "players": [
+                player
+                for player in player_capability_registry.public_catalog()
+                if player.get("available")
+            ],
         }
     )
     response.headers["Cache-Control"] = "no-store, max-age=0"

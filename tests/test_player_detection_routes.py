@@ -137,9 +137,42 @@ with tempfile.TemporaryDirectory() as raw:
         assert show["vlc"]  # chosen for monitoring, so never hidden
         assert show["mpc-be"]  # the saved player
         assert not show["mpv"] and not show["kodi"]
-        assert show["jellyfin"] and show["plex"] and not show["emby"]
+        # A server shows because an address is saved for it, not because it
+        # happens to be ticked under Playback monitoring.
+        assert show["plex"] and not show["jellyfin"] and not show["emby"]
         assert show["any_server"] and show["servers_in_use"]
+        assert show["servers_open"]
         print("✓ Players already in use stay visible even if not found")
+
+        # A fresh profile with nothing saved: the media-server section stays
+        # closed, even with every connection ticked under monitoring.
+        everything_ticked = routes._player_visibility(
+            {
+                "providers": [
+                    "AIOStreams", "Jellyfin", "Emby", "Plex", "Kodi", "VLC",
+                ],
+                "media": {"playback": {"player": "Stremio"}},
+            }
+        )
+        assert not everything_ticked["servers_open"]
+        assert not everything_ticked["any_server"]
+        assert not everything_ticked["kodi_card"]
+        print("✓ The media-server section stays closed until a server is "
+              "actually set up")
+
+        # The monitoring list and the preferred/backup menus only offer
+        # players and servers that are here or already ticked.
+        visible = routes._provider_visibility(
+            routes._player_visibility(
+                {"providers": [], "media": {"playback": {"player": "Stremio"}}}
+            ),
+            ["Kodi"],
+        )
+        assert visible["AIOStreams"] and visible["UsenetStreamer"]
+        assert visible["MPC-HC"] and visible["PotPlayer"]  # found here
+        assert visible["Kodi"]  # already ticked
+        assert not visible["VLC"] and not visible["Jellyfin"]
+        print("✓ Connection menus offer only what is here or already chosen")
 
         quiet = routes._player_visibility(
             {"providers": [], "media": {"playback": {"player": "Stremio"}}}
@@ -153,6 +186,30 @@ with tempfile.TemporaryDirectory() as raw:
         assert choices == ("mpc-hc", "mpc-be")
         print("✓ Stremio's external-player menu lists only players that are "
               "here, plus the saved choice")
+        # The tray menu lists only players that are installed - none greyed
+        # out for players that are not here.
+        class FakeRegistry:
+            def public_catalog(self):
+                return [
+                    {"id": "stremio", "name": "Stremio", "available": True,
+                     "can_open": True, "running": False},
+                    {"id": "mpc-be", "name": "MPC-BE", "available": False,
+                     "can_open": False, "running": False},
+                    {"id": "emby-theater", "name": "Emby Theater",
+                     "available": False, "can_open": False,
+                     "running": False},
+                ]
+
+        original_registry = routes.player_capability_registry
+        routes.player_capability_registry = FakeRegistry()
+
+        try:
+            tray = client.get("/tray/players").get_json()
+        finally:
+            routes.player_capability_registry = original_registry
+
+        assert [player["id"] for player in tray["players"]] == ["stremio"]
+        print("✓ The tray menu lists only players that are installed")
     finally:
         routes.player_detector = original_detector
         routes._DETECTED_PLAYER_CONTROLLERS.clear()
