@@ -1635,7 +1635,9 @@
                             </summary>
                             <div class="choice-list">
                                 {% for provider in supported_providers %}
-                                    <label class="choice">
+                                    {# Players that are not on this PC stay out of sight (but keep their tick). #}
+                                    {% set provider_player = provider_player_ids.get(provider) %}
+                                    <label class="choice{% if provider_player and not player_show[provider_player] %} not-installed{% endif %}">
                                         <input
                                             type="checkbox"
                                             name="providers"
@@ -1666,6 +1668,23 @@
                                 ></span>
                                 Player connection settings
                             </summary>
+                        <div class="field-full">
+                            <button
+                                type="button"
+                                class="secondary"
+                                data-detect-players-open
+                            >
+                                Detect players
+                            </button>
+                            <p class="hint">
+                                Only players found on this PC are listed
+                                below. If one is missing, press Detect
+                                players - and if it is installed somewhere
+                                unusual, you can give StreamGaffer its
+                                folder.
+                            </p>
+                            {% include "_player_detection.html" %}
+                        </div>
                         <div class="field-full">
                             <label for="stremio-external-player">
                                 Stremio's external player
@@ -1721,6 +1740,11 @@
                                 the same player above and save.
                             </p>
                         </div>
+                        <details class="advanced server-details" {% if player_show.any_server or player_show.kodi %}open{% endif %}>
+                        <summary>
+                            <span class="toggle-arrow" data-toggle-arrow aria-hidden="true"></span>
+                            Media servers (Jellyfin, Emby, Plex) and Kodi on another device
+                        </summary>
                         <div class="player-card">
                         <details>
                             <summary>
@@ -2057,7 +2081,8 @@
                             </button>
                         {% endif %}
                         </div>
-                        <div class="player-card">
+                        </details>
+                        <div class="player-card{% if not player_show['mpv'] %} not-installed{% endif %}">
                         <details>
                             <summary>
                                 <span
@@ -2147,7 +2172,7 @@
                         </div>
                         </details>
                         </div>
-                        <div class="player-card">
+                        <div class="player-card{% if not player_show['vlc'] %} not-installed{% endif %}">
                         <details>
                             <summary>
                                 <span
@@ -2217,7 +2242,7 @@
                             </button>
                         {% endif %}
                         </div>
-                        <div class="player-card">
+                        <div class="player-card{% if not player_show['mpc-hc'] %} not-installed{% endif %}">
                         <details>
                             <summary>
                                 <span
@@ -2299,7 +2324,7 @@
                         </div>
                         </details>
                         </div>
-                        <div class="player-card">
+                        <div class="player-card{% if not player_show['mpc-be'] %} not-installed{% endif %}">
                         <details>
                             <summary>
                                 <span
@@ -2397,7 +2422,7 @@
                         </div>
                         </details>
                         </div>
-                        <div class="player-card">
+                        <div class="player-card{% if not player_show['potplayer'] %} not-installed{% endif %}">
                         <details>
                             <summary>
                                 <span

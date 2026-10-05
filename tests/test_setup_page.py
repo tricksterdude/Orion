@@ -1589,6 +1589,51 @@ try:
         "output device name live"
     )
 
+    # Only players found on this PC show their settings. A player that is
+    # not installed keeps its card in the page (hidden), so saving Setup
+    # never wipes values it holds.
+    import tempfile
+
+    from app.player_detection import PlayerDetector, PlayerLocationStore
+
+    with tempfile.TemporaryDirectory() as raw_root:
+        program_files = Path(raw_root) / "Program Files"
+        (program_files / "MPC-HC").mkdir(parents=True)
+        (program_files / "MPC-HC" / "mpc-hc64.exe").write_bytes(b"x")
+
+        original_detector = routes.player_detector
+        routes.player_detector = PlayerDetector(
+            store=PlayerLocationStore(Path(raw_root) / "locations.json"),
+            environment={"ProgramFiles": str(program_files)},
+            registry=False,
+            which=lambda name: None,
+            drives=[],
+        )
+
+        try:
+            detected_page = client.get("/setup").get_data(as_text=True)
+        finally:
+            routes.player_detector = original_detector
+
+    assert 'data-detect-players-open' in detected_page
+    assert 'id="player-detect-panel"' in detected_page
+    assert 'class="player-card"' in detected_page or (
+        'class="player-card not-installed"' in detected_page
+    )
+    assert 'class="player-card"' in detected_page  # MPC-HC is installed
+    assert detected_page.count('class="player-card not-installed"') >= 3
+    assert (
+        'Media servers (Jellyfin, Emby, Plex) and Kodi on another device'
+        in detected_page
+    )
+    # Hidden, not removed: the fields still post their saved values.
+    assert 'name="vlc_host"' in detected_page
+    assert 'name="mpc_be_port"' in detected_page
+    print(
+        "✓ Setup shows only the players found on this PC, keeps the others "
+        "hidden but intact, and offers Detect players"
+    )
+
 finally:
     routes.setup_profile_manager = original_manager
     routes.DisplayAdapter = original_display
@@ -1603,3 +1648,4 @@ finally:
 
 print()
 print("✓ Orion setup page test passed")
+

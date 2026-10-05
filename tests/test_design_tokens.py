@@ -9,7 +9,13 @@ print("=" * 60)
 print()
 
 TEMPLATES_DIR = Path("app/api/templates")
-TEMPLATE_FILES = sorted(TEMPLATES_DIR.glob("*.html"))
+# A file starting with "_" is a fragment included inside a page (it has no
+# <head> of its own), not a page.
+TEMPLATE_FILES = sorted(
+    path
+    for path in TEMPLATES_DIR.glob("*.html")
+    if not path.name.startswith("_")
+)
 
 LINK_TAG = "href=\"{{ url_for('static', filename='css/design-tokens.css') }}\""
 

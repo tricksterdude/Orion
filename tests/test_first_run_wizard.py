@@ -237,9 +237,14 @@ originals = {
     "display_registry": routes.display_registry,
     "television_manager": routes.television_manager,
     "receiver_manager": routes.receiver_manager,
+    "_detected_players": routes._detected_players,
 }
 
 try:
+    # What is installed must not depend on the PC running the test: say
+    # nothing is found on disk, so only the fake registry's own players
+    # (Stremio and MPC-HC available, Nuvio not) decide what is offered.
+    routes._detected_players = lambda: []
     fake_profile_manager = FakeSetupProfileManager()
     routes.setup_profile_manager = fake_profile_manager
     routes.player_capability_registry = FakePlayerCapabilityRegistry()
@@ -269,7 +274,8 @@ try:
     assert 'data-step="4"' in page
     assert 'data-step="5"' in page
     assert 'value="Stremio"' in page
-    assert 'value="Nuvio Desktop"' in page
+    # Nuvio is not installed (fake registry), so it is not offered at all.
+    assert 'value="Nuvio Desktop"' not in page
     assert 'value="MPC-HC"' in page
     assert 'name="mpc_hc_port"' in page
     assert "restrict it to localhost" in page
@@ -621,6 +627,7 @@ finally:
     routes.display_registry = originals["display_registry"]
     routes.television_manager = originals["television_manager"]
     routes.receiver_manager = originals["receiver_manager"]
+    routes._detected_players = originals["_detected_players"]
 
 print()
 print("✓ First-run wizard test passed")
