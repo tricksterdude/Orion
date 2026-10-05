@@ -14,7 +14,9 @@ from app.api.server import OrionAPIServer
 from app.mobile_tls import (
     MobileTlsCertificate,
     mobile_tls_listener_active,
+    mobile_tls_listener_problem,
     set_mobile_tls_listener_active,
+    set_mobile_tls_listener_problem,
 )
 from app.secure_settings import SecureSettingsError, SecureSettingsStore
 
@@ -366,6 +368,105 @@ finally:
     routes.secure_settings_store = original_secure_store
     routes.setup_profile_manager.snapshot = original_snapshot
     set_mobile_tls_listener_active(False)
+
+# ---- The listener's own port being unavailable -----------------------
+# Found 2026-10-03: Windows can reserve a port for itself after a
+# reboot. The listener thread used to die quietly while the listener
+# was still marked active, which locked the phones out of BOTH doors.
+
+from app.windows_port_reservations import (  # noqa: E402
+    PORT_DENIED,
+    PORT_FREE,
+    PORT_IN_USE,
+    PORT_RESERVED,
+    PORT_UNKNOWN,
+)
+
+
+class FixedReservations:
+
+    def __init__(self, state):
+        self.state = state
+        self.probed = []
+
+    def probe(self, port, host="127.0.0.1"):
+        self.probed.append((port, host))
+
+        if isinstance(self.state, Exception):
+            raise self.state
+
+        return self.state
+
+
+def port_problem(state):
+    return OrionAPIServer._port_problem(
+        "0.0.0.0",
+        8766,
+        "the phone connection",
+        reservations=FixedReservations(state),
+    )
+
+
+assert port_problem(PORT_FREE) is None
+assert port_problem(PORT_UNKNOWN) is None
+assert port_problem(OSError("probe failed")) is None
+
+reserved_text = port_problem(PORT_RESERVED)
+
+assert reserved_text.startswith(
+    "Windows has taken over the phone connection (port 8766)."
+)
+assert "Restarting Windows usually frees it" in reserved_text
+
+for busy in (PORT_DENIED, PORT_IN_USE):
+    assert port_problem(busy).startswith(
+        "Another program is using the phone connection (port 8766)."
+    )
+
+checked = FixedReservations(PORT_FREE)
+OrionAPIServer._port_problem(
+    "0.0.0.0", 8766, "the phone connection", reservations=checked
+)
+assert checked.probed == [(8766, "0.0.0.0")]
+
+print(
+    "✓ A port StreamGaffer cannot open is explained in one plain "
+    "sentence - reserved by Windows, or held by another program - "
+    "and a free one (or a check that fails) reports nothing"
+)
+
+holder = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+holder.bind(("127.0.0.1", 0))
+holder.listen(1)
+held_port = holder.getsockname()[1]
+
+try:
+    blocked_server = OrionAPIServer(
+        configuration=FakeConfiguration(
+            mobile_api_enabled=True,
+            network_access_enabled=False,
+        )
+    )
+    blocked_server.MOBILE_TLS_PORT = held_port
+
+    set_mobile_tls_listener_active(False)
+    set_mobile_tls_listener_problem(None)
+
+    blocked_server._start_mobile_tls_listener("127.0.0.1")
+
+    assert mobile_tls_listener_active() is False
+    assert f"(port {held_port})" in mobile_tls_listener_problem()
+
+    print(
+        "✓ When the listener's port cannot be opened it is never "
+        "marked active, so the plain port keeps answering the phones "
+        "(the fail-open case above) and the reason is kept for "
+        "diagnostics"
+    )
+finally:
+    holder.close()
+    set_mobile_tls_listener_active(False)
+    set_mobile_tls_listener_problem(None)
 
 print()
 print("✓ Mobile TLS listener test passed")

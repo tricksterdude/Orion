@@ -106,7 +106,36 @@ class StremioController:
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             return False
 
-    def _mpv_provider_configured(self):
+    # Maps Setup's "Stremio's external player" choice onto the
+    # matching entry in the separate playback-provider checklist
+    # (app/managers/provider_manager.py's PROVIDERS keys) and the
+    # controller to check reachability on - found live 2026-10-02:
+    # status()/launch() and the dashboard diagnostic report both used
+    # to hardcode mpv here regardless of this setting, so configuring
+    # MPC-BE (or MPC-HC) as Stremio's external player still produced a
+    # false "mpv isn't running" action-required warning forever, since
+    # nothing ever checked MPC-BE's own reachability.
+    _EXTERNAL_PLAYER_PROVIDER_NAMES = {
+        "mpv": "mpv",
+        "mpc-hc": "MPC-HC",
+        "mpc-be": "MPC-BE",
+    }
+
+    def _external_player_controller(self):
+
+        return {
+            "mpv": self.mpv,
+            "mpc-hc": self.mpc_hc,
+            "mpc-be": self.mpc_be,
+        }.get(self._configured_external_player())
+
+    def _external_player_display_name(self):
+
+        return self._EXTERNAL_PLAYER_PROVIDER_NAMES.get(
+            self._configured_external_player(), "its external player"
+        )
+
+    def _external_player_provider_configured(self):
 
         try:
             providers = self.configuration.read(
@@ -115,15 +144,24 @@ class StremioController:
         except Exception:
             return False
 
-        return "mpv" in providers
+        provider_name = self._EXTERNAL_PLAYER_PROVIDER_NAMES.get(
+            self._configured_external_player(), "mpv"
+        )
 
-    def _mpv_detection_ready(self):
+        return provider_name in providers
 
-        if not self._mpv_provider_configured():
+    def _external_player_detection_ready(self):
+
+        if not self._external_player_provider_configured():
+            return False
+
+        controller = self._external_player_controller()
+
+        if controller is None:
             return False
 
         try:
-            return bool(self.mpv.is_reachable())
+            return bool(controller.is_reachable())
         except Exception:
             return False
 
@@ -262,7 +300,7 @@ class StremioController:
 
         if self.is_running():
 
-            if self._mpv_detection_ready():
+            if self._external_player_detection_ready():
 
                 return {
                     "state": "ready",
@@ -270,21 +308,25 @@ class StremioController:
                     "can_launch": False,
                     "message": (
                         "Stremio is running, and StreamGaffer is "
-                        "detecting its playback through mpv."
+                        "detecting its playback through "
+                        f"{self._external_player_display_name()}."
                     ),
                 }
 
-            if self._mpv_provider_configured():
+            if self._external_player_provider_configured():
+
+                player_name = self._external_player_display_name()
 
                 return {
                     "state": "restart_required",
                     "ready": False,
                     "can_launch": False,
                     "message": (
-                        "Stremio is running, but mpv isn't currently "
-                        "running, so StreamGaffer can't detect its "
-                        "playback right now. Start or resume playback "
-                        "in Stremio to restore detection."
+                        f"Stremio is running, but {player_name} isn't "
+                        "currently running, so StreamGaffer can't "
+                        "detect its playback right now. Start or "
+                        "resume playback in Stremio to restore "
+                        "detection."
                     ),
                 }
 
@@ -295,9 +337,11 @@ class StremioController:
                 "message": (
                     "Stremio is running, but StreamGaffer can't "
                     "currently detect its playback. In Stremio's "
-                    "settings, turn on External Player, set mpv as "
+                    "settings, turn on External Player, set "
+                    f"{self._external_player_display_name()} as "
                     "your Windows default for .m3u files, and enable "
-                    "mpv in Setup's player connections."
+                    f"{self._external_player_display_name()} in "
+                    "Setup's player connections."
                 ),
             }
 
@@ -326,9 +370,12 @@ class StremioController:
             "ready": False,
             "can_launch": True,
             "message": (
-                "Launch Stremio. StreamGaffer will detect its "
-                "playback through mpv."
-                if self._mpv_provider_configured()
+                (
+                    "Launch Stremio. StreamGaffer will detect its "
+                    "playback through "
+                    f"{self._external_player_display_name()}."
+                )
+                if self._external_player_provider_configured()
                 else (
                     "Launch Stremio. Automatic playback detection "
                     "isn't currently available for this version of "
@@ -445,7 +492,8 @@ class StremioController:
         )
         self._start_audio_keepalive(process)
 
-        mpv_configured = self._mpv_provider_configured()
+        player_configured = self._external_player_provider_configured()
+        player_name = self._external_player_display_name()
 
         return {
             "ok": True,
@@ -453,14 +501,14 @@ class StremioController:
             "message": (
                 (
                     "Stremio launched in the foreground. StreamGaffer "
-                    "will detect its playback through mpv."
+                    f"will detect its playback through {player_name}."
                     if foregrounded
                     else (
                         "Stremio launched. StreamGaffer will detect "
-                        "its playback through mpv."
+                        f"its playback through {player_name}."
                     )
                 )
-                if mpv_configured
+                if player_configured
                 else (
                     "Stremio launched in the foreground. Automatic "
                     "playback detection isn't currently available for "

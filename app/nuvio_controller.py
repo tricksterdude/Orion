@@ -463,6 +463,13 @@ class NuvioController:
         "1.1.24",
         "1.1.25",
         "1.1.26",
+        # 0.1.27-alpha (2026-10-03). Checked against Nuvio's own
+        # source before adding: the four console lines
+        # NuvioPlaybackTelemetry reads (StreamsRepo "Found N addons
+        # for stream", NativePlayerControls "attach requested",
+        # "updateControls" and "pre-navigation dispose") are all
+        # still there and none of them changed from 0.1.26-alpha.
+        "1.1.27",
     }
     VERSION_PATTERN = re.compile(
         r"-Djpackage\.app-version=([^\r\n]+)"

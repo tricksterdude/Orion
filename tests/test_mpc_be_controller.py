@@ -126,6 +126,17 @@ print(
     "(variables.html itself reports none)"
 )
 
+assert MpcBeController.REQUEST_TIMEOUT == 0.5
+assert session.calls[0]["timeout"] == 0.5
+
+print(
+    "✓ REQUEST_TIMEOUT is short (0.5s, same as MPC-HC's), not the "
+    "old 3.0s - MPC-BE's web interface is always 127.0.0.1, no "
+    "user-configured host to tolerate extra latency for, and the old "
+    "3.0s was found live 2026-10-02 to be paid in full on every "
+    "single /api/mobile/players poll whenever MPC-BE wasn't running"
+)
+
 
 class FakeSlaveSession:
 
@@ -677,6 +688,91 @@ assert "could not close" in failed_close["message"]
 
 print(
     "✓ A failed MPC-BE close is reported plainly, not a false success"
+)
+
+class FakeReservations:
+    """Stands in for Windows' own port reservations, so these tests
+    never depend on what the PC running them happens to have reserved."""
+
+    def __init__(self, reserved=(), free=(24680, 24681, 24682)):
+        self.reserved = set(reserved)
+        self.free = list(free)
+        self.suggest_calls = []
+
+    def is_reserved(self, port):
+        return port in self.reserved
+
+    def suggest_port(self, avoid=()):
+        self.suggest_calls.append(tuple(avoid))
+        taken = {int(port) for port in avoid if port}
+        return next(
+            (port for port in self.free if port not in taken), None
+        )
+
+
+def be_controller_with(reservations, port=13580, hc_port=13579):
+    configuration = FakeConfiguration(port=port)
+    configuration.playback["mpc_hc_port"] = hc_port
+
+    return MpcBeController(
+        configuration=configuration,
+        session=FakeSession(error=OSError("not listening")),
+        port_reservations=reservations,
+    )
+
+
+assert be_controller_with(FakeReservations()).port_problem() is None
+
+be_problem = be_controller_with(
+    FakeReservations(reserved={13580})
+).port_problem()
+
+assert be_problem["port"] == 13580
+assert "Windows has taken over" in be_problem["message"]
+assert "not a fault in MPC-BE" in be_problem["message"]
+assert "View > Options > Webinterface" in be_problem["message"]
+
+print(
+    "✓ When Windows has reserved MPC-BE's port, port_problem() says "
+    "so in plain words, with MPC-BE's own menu path"
+)
+
+assert be_problem["suggested_port"] == 24681
+assert 'change "Listen on Port" to 24681' in be_problem["message"]
+
+print(
+    "✓ MPC-BE is offered the SECOND free number, leaving the first "
+    "for MPC-HC - found 2026-10-03 on Richard's PC, where both were "
+    "blocked at once and both were first told to use 24680"
+)
+
+assert be_controller_with(
+    FakeReservations(reserved={13580}), hc_port=24681
+).port_problem()["suggested_port"] == 24682
+
+print(
+    "✓ The suggestion also skips whatever MPC-HC is already set to"
+)
+
+be_none_free = be_controller_with(
+    FakeReservations(reserved={13580}, free=())
+).port_problem()
+
+assert be_none_free["suggested_port"] is None
+assert "None" not in be_none_free["message"]
+
+
+class ExplodingReservations:
+
+    def is_reserved(self, port):
+        raise OSError("netsh is missing")
+
+
+assert be_controller_with(ExplodingReservations()).port_problem() is None
+
+print(
+    "✓ No free number, or the check itself failing, never produces "
+    "a broken message or a crash"
 )
 
 print()

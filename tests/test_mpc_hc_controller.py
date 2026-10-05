@@ -620,5 +620,168 @@ with TemporaryDirectory() as directory:
     finally:
         mpc_hc_controller_module.time.monotonic = original_monotonic
 
+class FakeReservations:
+    """Stands in for Windows' own port reservations, so these tests
+    never depend on what the PC running them happens to have reserved."""
+
+    def __init__(self, reserved=(), free=(24680, 24681, 24682)):
+        self.reserved = set(reserved)
+        self.free = list(free)
+        self.suggest_calls = []
+
+    def is_reserved(self, port):
+        return port in self.reserved
+
+    def suggest_port(self, avoid=()):
+        self.suggest_calls.append(tuple(avoid))
+        taken = {int(port) for port in avoid if port}
+        return next(
+            (port for port in self.free if port not in taken), None
+        )
+
+
+with TemporaryDirectory() as directory:
+    executable = Path(directory) / "mpc-hc64.exe"
+    executable.write_bytes(b"test")
+
+    def controller_with(reservations, port=13579, be_port=13580):
+        configuration = FakeConfiguration(port=port)
+        configuration.playback["mpc_be_port"] = be_port
+
+        return MpcHcController(
+            configuration=configuration,
+            session=FakeSession(error=OSError("not listening")),
+            process_iter=lambda _fields: [],
+            executable=executable,
+            port_reservations=reservations,
+        )
+
+    fine = controller_with(FakeReservations())
+
+    assert fine.port_problem() is None
+    assert fine.is_installed() is True
+
+    fine_status = fine.status()
+
+    assert fine_status["state"] == "setup_required"
+    assert "port_blocked" not in fine_status
+    assert "localhost" in fine_status["message"]
+
+    print(
+        "✓ With its port free, an unreachable MPC-HC still gets the "
+        "ordinary 'enable the web interface' help"
+    )
+
+    blocked_reservations = FakeReservations(reserved={13579})
+    blocked = controller_with(blocked_reservations)
+    problem = blocked.port_problem()
+
+    assert problem["port"] == 13579
+    assert problem["suggested_port"] == 24680
+    assert "Windows has taken over" in problem["message"]
+    assert "not a fault in MPC-HC" in problem["message"]
+    assert 'change "Listen on port" to 24680' in problem["message"]
+    assert "enter 24680 for MPC-HC" in problem["message"]
+
+    blocked_status = blocked.status()
+
+    assert blocked_status["state"] == "setup_required"
+    assert blocked_status["port_blocked"] is True
+    assert blocked_status["port"] == 13579
+    assert blocked_status["suggested_port"] == 24680
+    assert blocked_status["message"] == problem["message"]
+    assert blocked_status["can_launch"] is True
+    assert "enable the web interface" not in blocked_status["message"]
+
+    print(
+        "✓ When Windows has reserved MPC-HC's port, the help says "
+        "exactly that and which number to change it to - not 'enable "
+        "the web interface', which was already on (Richard's real "
+        "case, 2026-10-03)"
+    )
+
+    class LaunchedProcess:
+        pid = 4343
+
+        def poll(self):
+            return None
+
+    blocked_launcher = controller_with(
+        FakeReservations(reserved={13579})
+    )
+    blocked_launcher.process_launcher = (
+        lambda command, **options: LaunchedProcess()
+    )
+    blocked_launcher.window_activator = FakeActivator()
+    launched_blocked = blocked_launcher.launch()
+
+    assert launched_blocked["ok"] is True
+    assert launched_blocked["message"].startswith(
+        "MPC-HC was launched. Windows has taken over"
+    )
+    assert "Enable its local web" not in launched_blocked["message"]
+
+    print(
+        "✓ Launching MPC-HC while its port is blocked gives the same "
+        "plain explanation, not the misleading 'enable its web "
+        "interface'"
+    )
+
+    avoiding = controller_with(
+        FakeReservations(reserved={13579}), be_port=24680
+    )
+
+    assert avoiding.port_problem()["suggested_port"] == 24681
+
+    print(
+        "✓ The suggested number is never the one MPC-BE is already "
+        "set to use"
+    )
+
+    nothing_free = controller_with(
+        FakeReservations(reserved={13579}, free=())
+    )
+    no_suggestion = nothing_free.port_problem()
+
+    assert no_suggestion["suggested_port"] is None
+    assert "a different number" in no_suggestion["message"]
+    assert "None" not in no_suggestion["message"]
+
+    print(
+        "✓ With no free number to suggest, the help still makes "
+        "sense rather than printing 'None'"
+    )
+
+    class ExplodingReservations:
+
+        def is_reserved(self, port):
+            raise OSError("netsh is missing")
+
+    broken = controller_with(ExplodingReservations())
+
+    assert broken.port_problem() is None
+    assert "localhost" in broken.status()["message"]
+
+    print(
+        "✓ If the reservation check itself fails, status falls back "
+        "to the ordinary help - never a crash"
+    )
+
+    not_installed = MpcHcController(
+        configuration=FakeConfiguration(port=13579),
+        session=FakeSession(error=OSError("not listening")),
+        process_iter=lambda _fields: [],
+        executable=Path(directory) / "missing.exe",
+        port_reservations=FakeReservations(reserved={13579}),
+    )
+
+    assert not_installed.is_installed() is False
+    assert not_installed.status()["state"] == "unavailable"
+
+    print(
+        "✓ A PC without MPC-HC is still simply 'not found', whatever "
+        "Windows has reserved"
+    )
+
 print()
 print("✓ MPC-HC controller test passed")

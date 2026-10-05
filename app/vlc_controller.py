@@ -10,6 +10,10 @@ from app.network_address import (
     is_local_network_url,
 )
 from app.secure_settings import SecureSettingsError, SecureSettingsStore
+from app.windows_port_reservations import (
+    port_reservations as default_port_reservations,
+    reserved_port_problem,
+)
 
 
 class VlcConfigurationError(RuntimeError):
@@ -29,7 +33,14 @@ class VlcController:
         configuration=None,
         secure_settings=None,
         session=None,
+        port_reservations=None,
     ):
+
+        self.port_reservations = (
+            port_reservations
+            if port_reservations is not None
+            else default_port_reservations
+        )
 
         self.configuration = (
             configuration or local_configuration
@@ -167,6 +178,24 @@ class VlcController:
             return response.json()
         except ValueError:
             return None
+
+    def port_problem(self):
+        """None, or why VLC cannot open its own port on this PC:
+        Windows has reserved it. See reserved_port_problem() in
+        app/windows_port_reservations.py. A VLC on another device
+        opens its port there and is never checked."""
+
+        return reserved_port_problem(
+            self.port_reservations,
+            self._base_url(),
+            "VLC",
+            lambda number: (
+                "In VLC's advanced preferences, search for \"HTTP server "
+                f"port\" and change it to {number}, restart VLC, then "
+                "change VLC's address in StreamGaffer's Setup to "
+                f"127.0.0.1:{number}."
+            ),
+        )
 
     def is_reachable(self):
 

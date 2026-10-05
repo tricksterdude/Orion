@@ -7,6 +7,7 @@ from app.api.host_guard import host_header_allowed
 from app.api.routes import (
     history,
     home,
+    port_protection,
     secure_settings_store,
 )
 from app.local_configuration import local_configuration
@@ -14,6 +15,13 @@ from app.mobile_tls import (
     MOBILE_TLS_PORT,
     MobileTlsCertificate,
     set_mobile_tls_listener_active,
+    set_mobile_tls_listener_problem,
+)
+from app.windows_port_reservations import (
+    PORT_DENIED,
+    PORT_IN_USE,
+    PORT_RESERVED,
+    port_reservations,
 )
 
 # Some Windows/Python installs have no ".woff2" entry in their mimetypes
@@ -185,6 +193,25 @@ class OrionAPIServer:
 
     def _start_mobile_tls_listener(self, bind_host):
 
+        # Found 2026-10-03: Windows can reserve this port for itself
+        # after a reboot (see app/windows_port_reservations.py). The
+        # listener thread then died on its own while this method
+        # still marked it active - so the plain port refused the
+        # phones and the encrypted one did not exist. Checked first
+        # now, so a blocked port fails open like a certificate problem
+        # does, and diagnostics can say why.
+        problem = self._port_problem(
+            bind_host,
+            self.MOBILE_TLS_PORT,
+            "the connection the phone apps use to reach StreamGaffer "
+            "securely",
+        )
+        set_mobile_tls_listener_problem(problem)
+
+        if problem:
+            print(f"! {problem}")
+            return
+
         try:
             certificate = MobileTlsCertificate(
                 secure_settings=secure_settings_store
@@ -215,6 +242,34 @@ class OrionAPIServer:
         # plain port for mobile requests.
         set_mobile_tls_listener_active(True)
 
+    @staticmethod
+    def _port_problem(bind_host, port, purpose, reservations=None):
+        """None when the port can be opened, otherwise one plain
+        sentence saying why it cannot."""
+
+        reservations = reservations or port_reservations
+
+        try:
+            state = reservations.probe(port, host=bind_host)
+        except Exception:
+            return None
+
+        if state == PORT_RESERVED:
+            return (
+                f"Windows has taken over {purpose} (port {port}). "
+                "This can happen after a restart. Restarting Windows "
+                "usually frees it."
+            )
+
+        if state in (PORT_DENIED, PORT_IN_USE):
+            return (
+                f"Another program is using {purpose} (port {port}). "
+                "Close that program or restart Windows, then start "
+                "StreamGaffer again."
+            )
+
+        return None
+
     def start(self):
 
         bind_host = self._bind_host()
@@ -222,8 +277,25 @@ class OrionAPIServer:
             bind_host == self.ALL_INTERFACES
         )
 
+        # Only does anything when the Protect button left work behind
+        # (see app/port_protection.py) - has to happen here, before
+        # StreamGaffer's own ports are opened below.
+        try:
+            port_protection.finish_pending()
+        except Exception:
+            pass
+
         if self._mobile_api_enabled():
             self._start_mobile_tls_listener(bind_host)
+
+        # Said in plain words in the log before Flask's own traceback,
+        # since with this port gone there is no dashboard to say it on.
+        problem = self._port_problem(
+            bind_host, self.PORT, "StreamGaffer's own dashboard"
+        )
+
+        if problem:
+            print(f"! {problem}")
 
         self.app.run(
             host=bind_host,

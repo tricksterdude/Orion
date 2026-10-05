@@ -1,9 +1,13 @@
 import socket
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from app.kodi_controller import (
     KodiConfigurationError,
     KodiController,
+    _reset_reachability_cache,
 )
 from app.secure_settings import SecureSettingsStore
 
@@ -92,6 +96,17 @@ class FakeSecureSettings:
     def get(self, name):
 
         return self.password if name == self.KODI_PASSWORD else None
+
+
+class FakeActivator:
+
+    def __init__(self, foreground_result=True):
+        self.calls = []
+        self.foreground_result = foreground_result
+
+    def activate(self, **options):
+        self.calls.append(options)
+        return self.foreground_result
 
 
 class FakeResponse:
@@ -290,6 +305,205 @@ print(
     "Kodi's own webserver has no authentication unless one is set"
 )
 
+assert no_auth_session.calls[0]["timeout"] == (
+    KodiController.REQUEST_TIMEOUT
+)
+
+print(
+    "✓ is_reachable() uses the controller's own full REQUEST_TIMEOUT "
+    "(3s) by default - the generous timeout real user-triggered "
+    "actions like Setup's test-connection button need"
+)
+
+short_timeout_session = FakeSession(
+    response=FakeResponse(200, rpc_result("pong"))
+)
+short_timeout_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=short_timeout_session,
+)
+
+assert short_timeout_controller.is_reachable(timeout=0.5) is True
+assert short_timeout_session.calls[0]["timeout"] == 0.5
+
+print(
+    "✓ is_reachable() accepts its own short timeout override - found "
+    "live 2026-10-02 that the mobile catalog's hot-path reachability "
+    "check needs a much shorter one than real commands do, the same "
+    "way MPC-HC's own status() already does, otherwise a slow/"
+    "unreachable Kodi stalls every single /api/mobile/players poll"
+)
+
+_reset_reachability_cache()
+
+counting_session = FakeSession(
+    response=FakeResponse(200, rpc_result("pong"))
+)
+cache_controller_a = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.71:8080"),
+    session=counting_session,
+)
+cache_controller_b = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.71:8080"),
+    session=counting_session,
+)
+
+assert cache_controller_a.cached_is_reachable(timeout=0.5) is True
+assert cache_controller_a.cached_is_reachable(timeout=0.5) is True
+assert cache_controller_b.cached_is_reachable(timeout=0.5) is True
+assert len(counting_session.calls) == 1
+
+print(
+    "✓ cached_is_reachable() only does one real probe for repeated "
+    "calls within the cache window - found live 2026-10-02 that even "
+    "with every individual probe correctly bounded to 0.5s, a burst "
+    "of 20-30+ concurrent /api/mobile/players requests each doing "
+    "their own probe piled up enough real blocking I/O to push some "
+    "of them past the mobile app's 10s client timeout"
+)
+
+assert len(counting_session.calls) == 1, (
+    "a second KodiController built for the same host must share the "
+    "cache, not keep its own - the mobile API's own module-level "
+    "singleton and ProviderManager's separately-constructed instance "
+    "are genuinely different objects, same reason Jellyfin's own "
+    "pending-selection store had to move to module-level state"
+)
+
+_reset_reachability_cache()
+
+fresh_probe_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.71:8080"),
+    session=counting_session,
+)
+
+assert fresh_probe_controller.cached_is_reachable(timeout=0.5) is True
+assert len(counting_session.calls) == 2
+
+print(
+    "✓ _reset_reachability_cache() genuinely clears the shared cache, "
+    "the next call pays for a real probe again"
+)
+
+different_host_session = FakeSession(
+    response=FakeResponse(200, rpc_result("pong"))
+)
+different_host_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.72:8080"),
+    session=different_host_session,
+)
+
+assert (
+    different_host_controller.cached_is_reachable(timeout=0.5) is True
+)
+assert len(different_host_session.calls) == 1
+assert len(counting_session.calls) == 2
+
+print(
+    "✓ The cache is keyed on the configured host, so a different "
+    "Kodi connection never serves another one's cached result"
+)
+
+expiring_session = FakeSession(
+    response=FakeResponse(200, rpc_result("pong"))
+)
+expiring_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.73:8080"),
+    session=expiring_session,
+)
+
+assert (
+    expiring_controller.cached_is_reachable(timeout=0.5, max_age=0.0)
+    is True
+)
+assert (
+    expiring_controller.cached_is_reachable(timeout=0.5, max_age=0.0)
+    is True
+)
+assert len(expiring_session.calls) == 2
+
+print(
+    "✓ A max_age of 0 (or once real time has actually passed beyond "
+    "it) means every call pays for a fresh probe again, confirming "
+    "the cache genuinely expires rather than sticking forever"
+)
+
+_reset_reachability_cache()
+
+localhost_url_session = FakeSession(
+    response=FakeResponse(200, rpc_result("pong"))
+)
+localhost_url_controller = KodiController(
+    configuration=FakeConfiguration(host="localhost:8080"),
+    session=localhost_url_session,
+)
+localhost_url_controller.is_reachable()
+
+assert localhost_url_session.calls[0]["url"] == (
+    "http://127.0.0.1:8080/jsonrpc"
+)
+
+upper_localhost_session = FakeSession(
+    response=FakeResponse(200, rpc_result("pong"))
+)
+upper_localhost_controller = KodiController(
+    configuration=FakeConfiguration(host="LOCALHOST:8080"),
+    session=upper_localhost_session,
+)
+upper_localhost_controller.is_reachable()
+
+assert upper_localhost_session.calls[0]["url"] == (
+    "http://127.0.0.1:8080/jsonrpc"
+)
+
+no_port_session = FakeSession(
+    response=FakeResponse(200, rpc_result("pong"))
+)
+no_port_controller = KodiController(
+    configuration=FakeConfiguration(host="localhost"),
+    session=no_port_session,
+)
+no_port_controller.is_reachable()
+
+assert no_port_session.calls[0]["url"] == "http://127.0.0.1/jsonrpc"
+
+lan_url_session = FakeSession(
+    response=FakeResponse(200, rpc_result("pong"))
+)
+lan_url_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.55:8080"),
+    session=lan_url_session,
+)
+lan_url_controller.is_reachable()
+
+assert lan_url_session.calls[0]["url"] == (
+    "http://192.168.1.55:8080/jsonrpc"
+)
+
+print(
+    "✓ A configured 'localhost' host (any case, with or without a "
+    "port) connects to the literal 127.0.0.1 instead - found live "
+    "2026-10-02, timed directly against Richard's own real "
+    "'localhost:8080': Windows resolves 'localhost' to BOTH ::1 and "
+    "127.0.0.1, and urllib3 retries each with its own full connect "
+    "timeout, doubling every attempt (~1.0s instead of ~0.5s). A LAN "
+    "address is left exactly as configured, since it's already a "
+    "literal IP with nothing to resolve"
+)
+
+assert KodiController.validate_host("localhost:8080") == (
+    "localhost:8080"
+)
+
+print(
+    "✓ The saved/displayed host string in Setup is untouched by this "
+    "- only the URL actually used to connect is rewritten, so "
+    "Richard's own saved 'localhost:8080' still reads back exactly "
+    "as he typed it"
+)
+
+_reset_reachability_cache()
+
 auth_session = FakeSession(
     response=FakeResponse(200, rpc_result("pong"))
 )
@@ -372,7 +586,9 @@ class SequencedSession:
 
     def post(self, url, json=None, auth=None, timeout=None):
 
-        self.calls.append({"url": url, "json": json})
+        self.calls.append(
+            {"url": url, "json": json, "timeout": timeout}
+        )
 
         return self.responses[
             min(len(self.calls) - 1, len(self.responses) - 1)
@@ -452,6 +668,39 @@ assert video_session.calls[4]["json"]["params"] == {
 print(
     "✓ A genuine video player's item, stream properties and live "
     "audio/display ownership are returned together"
+)
+
+no_player_timeout_session = SequencedSession(
+    [FakeResponse(200, rpc_result([]))]
+)
+KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=no_player_timeout_session,
+).now_playing(timeout=0.5)
+
+assert no_player_timeout_session.calls[0]["timeout"] == 0.5
+
+default_timeout_session = SequencedSession(
+    [FakeResponse(200, rpc_result([]))]
+)
+KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=default_timeout_session,
+).now_playing()
+
+assert default_timeout_session.calls[0]["timeout"] == (
+    KodiController.REQUEST_TIMEOUT
+)
+
+print(
+    "✓ now_playing() accepts an optional short timeout override - "
+    "found live 2026-10-02 (same issue as Jellyfin/Emby/MPC-BE) that "
+    "the mobile catalog's own 'is anything playing' check paid "
+    "Kodi's full REQUEST_TIMEOUT on every single poll whenever it "
+    "was unreachable, one of several contributors to an ~8s Quick "
+    "Launch load. With no override, _call() falls back to the full, "
+    "more tolerant REQUEST_TIMEOUT real callers like toggle_pause() "
+    "still get"
 )
 
 unknown_ownership_session = SequencedSession(
@@ -701,6 +950,357 @@ assert no_player_tracks_controller.tracks() is None
 
 print(
     "✓ tracks() with no active video player is None, not a crash"
+)
+
+close_session = SequencedSession(
+    [
+        FakeResponse(
+            200,
+            rpc_result([{"playerid": 1, "type": "video"}]),
+        ),
+        FakeResponse(200, rpc_result("OK")),
+    ]
+)
+close_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=close_session,
+)
+close_result = close_controller.close()
+
+assert close_result == {"ok": True, "message": "Kodi was stopped."}
+assert close_session.calls[1]["json"]["method"] == "Player.Stop"
+assert close_session.calls[1]["json"]["params"] == {"playerid": 1}
+
+print(
+    "✓ close() finds the active video player then sends Kodi's own "
+    "real Player.Stop - a soft stop, Kodi itself stays open, same as "
+    "Jellyfin/Emby's close()"
+)
+
+no_player_close_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=not_playing_session,
+)
+no_player_close_result = no_player_close_controller.close()
+
+assert no_player_close_result == {
+    "ok": False,
+    "message": "Kodi is not playing anything right now.",
+}
+
+print(
+    "✓ close() with no active video player is refused plainly, not a "
+    "crash"
+)
+
+failed_close_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=SequencedSession(
+        [
+            FakeResponse(
+                200,
+                rpc_result([{"playerid": 1, "type": "video"}]),
+            ),
+            FakeResponse(200, payload={"jsonrpc": "2.0", "id": 1}),
+        ]
+    ),
+)
+failed_close_result = failed_close_controller.close()
+
+assert failed_close_result == {
+    "ok": False,
+    "message": "StreamGaffer could not stop Kodi.",
+}
+
+print(
+    "✓ close() reports failure plainly when Kodi's own response has "
+    "no result"
+)
+
+# ---- Local launch (Richard's own ask 2026-10-02, once he confirmed --
+# ---- his real Kodi runs on this same PC) -----------------------------
+
+with TemporaryDirectory() as directory:
+    root = Path(directory)
+    kodi_exe = root / "Kodi" / "kodi.exe"
+    kodi_exe.parent.mkdir()
+    kodi_exe.write_bytes(b"test")
+
+    found = KodiController.installed_path(
+        environment={"ProgramFiles": str(root)}
+    )
+    assert found == kodi_exe
+
+    not_found = KodiController.installed_path(
+        environment={"PATH": "C:\\Windows"}
+    )
+    assert not_found == Path()
+
+print(
+    "✓ installed_path() finds Kodi at its own real default install "
+    "location (confirmed live 2026-10-02 against Richard's actual "
+    "C:\\Program Files\\Kodi\\kodi.exe, and against Kodi's own "
+    "official install docs) and returns an empty path when it isn't "
+    "there"
+)
+
+loopback_controller = KodiController(
+    configuration=FakeConfiguration(host="localhost:8080"),
+)
+lan_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+)
+unconfigured_controller = KodiController(
+    configuration=FakeConfiguration(host=""),
+)
+
+assert loopback_controller.host_is_loopback() is True
+assert lan_controller.host_is_loopback() is False
+assert unconfigured_controller.host_is_loopback() is False
+
+print(
+    "✓ host_is_loopback() is only true for localhost/127.0.0.1/::1 - "
+    "a LAN address is deliberately NOT treated as loopback, since "
+    "launching has to be certain it would start the same Kodi the "
+    "configured host actually controls, not some unrelated local "
+    "install that happens to share the PC"
+)
+
+with TemporaryDirectory() as directory:
+    executable = Path(directory) / "kodi.exe"
+    executable.write_bytes(b"test")
+
+    not_loopback_launch = KodiController(
+        configuration=FakeConfiguration(host="192.168.1.60:8080"),
+        session=FakeSession(error=OSError("offline")),
+        process_iter=lambda _fields: [],
+        executable=executable,
+    ).launch()
+
+    assert not_loopback_launch == {
+        "ok": False,
+        "message": (
+            "Kodi's configured address isn't this PC, so "
+            "StreamGaffer can't launch it remotely."
+        ),
+    }
+
+print(
+    "✓ launch() refuses outright when the configured host isn't this "
+    "PC, before touching the filesystem or spawning anything"
+)
+
+already_reachable_activator = FakeActivator()
+already_reachable_launch = KodiController(
+    configuration=FakeConfiguration(host="localhost:8080"),
+    session=FakeSession(response=FakeResponse(200, rpc_result("pong"))),
+    process_iter=lambda _fields: [],
+    window_activator=already_reachable_activator,
+).launch()
+
+assert already_reachable_launch == {
+    "ok": True,
+    "foregrounded": True,
+    "message": "Kodi was brought to the foreground.",
+}
+assert len(already_reachable_activator.calls) == 1
+
+print(
+    "✓ launch() brings an already-reachable Kodi to the foreground "
+    "instead of starting a second instance"
+)
+
+running_not_reachable_activator = FakeActivator()
+running_process = SimpleNamespace(
+    info={"name": "kodi.exe", "pid": 777}
+)
+running_not_reachable_launch = KodiController(
+    configuration=FakeConfiguration(host="localhost:8080"),
+    session=FakeSession(error=OSError("not listening")),
+    process_iter=lambda _fields: [running_process],
+    window_activator=running_not_reachable_activator,
+).launch()
+
+assert running_not_reachable_launch["ok"] is True
+assert (
+    running_not_reachable_launch["message"]
+    == "Kodi was brought to the foreground."
+)
+
+print(
+    "✓ launch() also activates a Kodi that's running but not yet "
+    "reachable (its own web interface not enabled/wrong port) rather "
+    "than trying to start a second instance"
+)
+
+not_installed_launch = KodiController(
+    configuration=FakeConfiguration(host="localhost:8080"),
+    session=FakeSession(error=OSError("not listening")),
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+).launch()
+
+assert not_installed_launch == {
+    "ok": False,
+    "message": "StreamGaffer could not find Kodi.",
+}
+
+print(
+    "✓ launch() is refused plainly when no local Kodi install was "
+    "found, not a crash"
+)
+
+with TemporaryDirectory() as directory:
+    executable = Path(directory) / "kodi.exe"
+    executable.write_bytes(b"test")
+    launches = []
+
+    def launch_process(command, **options):
+        launches.append((command, options))
+
+        class FakeProcess:
+            pid = 4242
+
+            def poll(self):
+                return None
+
+        return FakeProcess()
+
+    launch_activator = FakeActivator()
+    launched = KodiController(
+        configuration=FakeConfiguration(host="localhost:8080"),
+        session=FakeSession(error=OSError("not listening")),
+        process_iter=lambda _fields: [],
+        process_launcher=launch_process,
+        executable=executable,
+        window_activator=launch_activator,
+    ).launch()
+
+    assert launched["ok"] is True
+    assert launched["message"] == "Kodi was launched."
+    assert launches[0][0] == [str(executable)]
+
+print(
+    "✓ launch() starts kodi.exe plainly, with no forced fullscreen "
+    "flag the way MPC-HC's own launch does - Kodi's own windowing is "
+    "controlled by its own persistent setting, not a per-launch "
+    "command-line choice"
+)
+
+with TemporaryDirectory() as directory:
+    executable = Path(directory) / "kodi.exe"
+    executable.write_bytes(b"test")
+
+    def failing_launch(command, **options):
+        raise OSError("blocked")
+
+    failed_launch = KodiController(
+        configuration=FakeConfiguration(host="localhost:8080"),
+        session=FakeSession(error=OSError("not listening")),
+        process_iter=lambda _fields: [],
+        process_launcher=failing_launch,
+        executable=executable,
+    ).launch()
+
+assert failed_launch == {
+    "ok": False,
+    "message": "StreamGaffer could not launch Kodi.",
+}
+
+print(
+    "✓ A launch failure (e.g. blocked by security software) is "
+    "reported plainly, not raised"
+)
+
+class FakeReservations:
+    """Stands in for Windows' own port reservations, so these tests
+    never depend on what the PC running them happens to have reserved."""
+
+    def __init__(self, reserved=(), free=(24680, 24681)):
+        self.reserved = set(reserved)
+        self.free = list(free)
+        self.checked = []
+
+    def is_reserved(self, port):
+        self.checked.append(port)
+        return port in self.reserved
+
+    def suggest_port(self, avoid=()):
+        taken = {int(port) for port in avoid if port}
+        return next(
+            (port for port in self.free if port not in taken), None
+        )
+
+
+class ExplodingReservations:
+
+    def is_reserved(self, port):
+        raise OSError("netsh is missing")
+
+
+def kodi_with(host, reservations):
+    return KodiController(
+        configuration=FakeConfiguration(host=host),
+        port_reservations=reservations,
+    )
+
+
+assert kodi_with(
+    "localhost:8080", FakeReservations()
+).port_problem() is None
+
+kodi_blocked = kodi_with(
+    "localhost:8080", FakeReservations(reserved={8080})
+).port_problem()
+
+assert kodi_blocked["port"] == 8080
+assert kodi_blocked["suggested_port"] == 24680
+assert "Windows has taken over" in kodi_blocked["message"]
+assert "not a fault in Kodi" in kodi_blocked["message"]
+assert "Settings > Services > Control" in kodi_blocked["message"]
+assert "localhost:24680" in kodi_blocked["message"]
+
+print(
+    "✓ When Windows has reserved Kodi's own port on this PC, "
+    "port_problem() says so in plain words and which number to "
+    "change it to"
+)
+
+for local_form in ("127.0.0.1:8080", "LOCALHOST:8080"):
+    assert kodi_with(
+        local_form, FakeReservations(reserved={8080})
+    ).port_problem() is not None
+
+remote_reservations = FakeReservations(reserved={8080})
+
+assert kodi_with(
+    "192.168.1.60:8080", remote_reservations
+).port_problem() is None
+assert remote_reservations.checked == []
+
+print(
+    "✓ A Kodi on another device is never checked - it opens its "
+    "port there, where this PC's reservations do not apply"
+)
+
+assert kodi_with("", FakeReservations()).port_problem() is None
+
+kodi_none_free = kodi_with(
+    "localhost:8080",
+    FakeReservations(reserved={8080}, free=()),
+).port_problem()
+
+assert kodi_none_free["suggested_port"] is None
+assert "a different number" in kodi_none_free["message"]
+assert "None" not in kodi_none_free["message"]
+
+assert kodi_with(
+    "localhost:8080", ExplodingReservations()
+).port_problem() is None
+
+print(
+    "✓ No address saved, no free number, or the check itself failing "
+    "never produces a broken message or a crash"
 )
 
 print()

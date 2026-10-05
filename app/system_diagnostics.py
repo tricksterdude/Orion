@@ -14,18 +14,27 @@ from app.audio.spatial_control import SpatialAudioController
 from app.audio.spatial_processors import SpatialAudioProcessors
 from app.audio.windows_output import WindowsAudioOutput
 from app.display.adapter import DisplayAdapter
+from app.emby_controller import EmbyController
 from app.docker_cli import docker_executable
 from app.ffprobe_cli import (
     bundled_ffprobe_missing,
     ffprobe_executable,
 )
 from app.local_configuration import LocalConfiguration
+from app.mobile_tls import mobile_tls_listener_problem
+from app.jellyfin_controller import JellyfinController
+from app.kodi_controller import KodiController
+from app.mpc_be_controller import MpcBeController
+from app.mpc_hc_controller import MpcHcController
 from app.mpv_controller import MpvController
 from app.output_signal import OutputSignalReadModel
+from app.player_port_fix import default_player_port_fixes
+from app.plex_controller import PlexController
 from app.potplayer_controller import PotPlayerController
 from app.product_identity import user_data_root as resolve_user_data_root
 from app.receivers.manager import ReceiverManager
 from app.stremio_controller import StremioController
+from app.vlc_controller import VlcController
 from app.secure_settings import SecureSettingsStore
 from app.televisions.manager import TelevisionManager
 from config.version import VERSION
@@ -110,7 +119,14 @@ class SystemDiagnostics:
         service_status=None,
         stremio_controller=None,
         mpv_controller=None,
+        mpc_hc_controller=None,
+        mpc_be_controller=None,
         potplayer_controller=None,
+        player_connection_sources=None,
+        player_port_fixes=None,
+        port_protection=None,
+        nuvio_controller=None,
+        mobile_connection_problem=None,
         configuration=None,
         project_root=None,
         docker_resolver=None,
@@ -149,6 +165,58 @@ class SystemDiagnostics:
         self.mpv = (
             mpv_controller
             or MpvController(configuration=self.configuration)
+        )
+        self.mpc_hc = (
+            mpc_hc_controller
+            or MpcHcController(configuration=self.configuration)
+        )
+        self.mpc_be = (
+            mpc_be_controller
+            or MpcBeController(configuration=self.configuration)
+        )
+        # (name, controller) for each player whose own local port
+        # Windows could reserve - see _connection_check().
+        self.player_connection_sources = (
+            tuple(player_connection_sources)
+            if player_connection_sources is not None
+            else (
+                ("MPC-HC", self.mpc_hc),
+                ("MPC-BE", self.mpc_be),
+                (
+                    "Kodi",
+                    KodiController(configuration=self.configuration),
+                ),
+                (
+                    "VLC",
+                    VlcController(configuration=self.configuration),
+                ),
+                (
+                    "Jellyfin",
+                    JellyfinController(
+                        configuration=self.configuration
+                    ),
+                ),
+                (
+                    "Emby",
+                    EmbyController(configuration=self.configuration),
+                ),
+                (
+                    "Plex",
+                    PlexController(configuration=self.configuration),
+                ),
+            )
+        )
+        self.player_port_fixes = (
+            tuple(player_port_fixes)
+            if player_port_fixes is not None
+            else default_player_port_fixes(self.mpc_hc, self.mpc_be)
+        )
+        # None (the default) leaves the protection row out entirely.
+        self.port_protection = port_protection
+        # Same for the Nuvio version row - see _nuvio_version_check().
+        self.nuvio_controller = nuvio_controller
+        self.mobile_connection_problem = (
+            mobile_connection_problem or mobile_tls_listener_problem
         )
         self.docker_resolver = (
             docker_resolver or docker_executable
@@ -1161,30 +1229,51 @@ class SystemDiagnostics:
                 "No action is required.",
             )
 
-        if self._stremio_mpv_detection_ready():
+        # Self-contained rather than reaching into StremioController's
+        # own internals - deliberately not just status.get("ready")
+        # alone above, since status() can report "restart_required"
+        # distinctly from "no detection at all" and this check tells
+        # the two apart with its own summary/guidance wording. Found
+        # live 2026-10-02: this used to hardcode mpv directly, so
+        # configuring MPC-HC/MPC-BE as Stremio's external player in
+        # Setup still produced a false "mpv isn't running"
+        # action-required warning here forever, even when the
+        # configured player was genuinely running and reachable.
+        player_name = self._stremio_external_player_name()
+        controller = self._stremio_external_player_controller()
 
-            return self._check(
-                "stremio",
-                "AIOStreams detection",
-                "healthy",
-                (
-                    "Stremio is open, and StreamGaffer is detecting its "
-                    "playback through mpv."
-                ),
-                "No action is required.",
-            )
+        if self._stremio_external_player_configured():
 
-        if self._stremio_mpv_provider_configured():
+            try:
+                reachable = bool(
+                    controller is not None and controller.is_reachable()
+                )
+            except Exception:
+                reachable = False
+
+            if reachable:
+
+                return self._check(
+                    "stremio",
+                    "AIOStreams detection",
+                    "healthy",
+                    (
+                        "Stremio is open, and StreamGaffer is detecting "
+                        f"its playback through {player_name}."
+                    ),
+                    "No action is required.",
+                )
 
             return self._check(
                 "stremio",
                 "AIOStreams detection",
                 "action_required",
-                "Stremio is open, but mpv isn't currently running.",
+                f"Stremio is open, but {player_name} isn't currently running.",
                 (
-                    "StreamGaffer detects Stremio's playback through mpv, "
-                    "but mpv isn't running right now. Start or resume "
-                    "playback in Stremio to restore detection."
+                    "StreamGaffer detects Stremio's playback through "
+                    f"{player_name}, but {player_name} isn't running "
+                    "right now. Start or resume playback in Stremio to "
+                    "restore detection."
                 ),
             )
 
@@ -1201,7 +1290,48 @@ class SystemDiagnostics:
             ),
         )
 
-    def _stremio_mpv_provider_configured(self):
+    # Maps Setup's "Stremio's external player" choice onto the matching
+    # entry in the separate playback-provider checklist (app/managers/
+    # provider_manager.py's PROVIDERS keys) and the controller to check
+    # reachability on - same mapping StremioController itself uses, kept
+    # as its own small copy here rather than reaching into that class's
+    # private internals, since self.stremio can be a test double that
+    # only implements status()/is_running().
+    _STREMIO_EXTERNAL_PLAYER_PROVIDER_NAMES = {
+        "mpv": "mpv",
+        "mpc-hc": "MPC-HC",
+        "mpc-be": "MPC-BE",
+    }
+
+    def _stremio_configured_external_player(self):
+
+        try:
+            playback = (
+                self.configuration.read("media").get("playback") or {}
+            )
+            configured = str(
+                playback.get("stremio_external_player") or ""
+            ).strip()
+        except Exception:
+            configured = ""
+
+        return configured or "mpv"
+
+    def _stremio_external_player_name(self):
+
+        return self._STREMIO_EXTERNAL_PLAYER_PROVIDER_NAMES.get(
+            self._stremio_configured_external_player(), "mpv"
+        )
+
+    def _stremio_external_player_controller(self):
+
+        return {
+            "mpv": self.mpv,
+            "mpc-hc": self.mpc_hc,
+            "mpc-be": self.mpc_be,
+        }.get(self._stremio_configured_external_player())
+
+    def _stremio_external_player_configured(self):
 
         try:
             providers = self.configuration.read("providers").get(
@@ -1210,17 +1340,7 @@ class SystemDiagnostics:
         except Exception:
             return False
 
-        return "mpv" in providers
-
-    def _stremio_mpv_detection_ready(self):
-
-        if not self._stremio_mpv_provider_configured():
-            return False
-
-        try:
-            return self.mpv.is_reachable()
-        except Exception:
-            return False
+        return self._stremio_external_player_name() in providers
 
     def _potplayer_check(self):
 
@@ -1260,6 +1380,243 @@ class SystemDiagnostics:
                 "instance in this Windows session, then refresh diagnostics."
             ),
         )
+
+    def _connection_check(self):
+        """Only present when something is wrong: Windows has reserved
+        a port a player (or StreamGaffer's own phone connection) needs.
+        Found live 2026-10-03 - before this, Richard's MPC-HC simply
+        stopped being detected after a reboot and nothing said why."""
+
+        problems = []
+
+        for name, controller in self.player_connection_sources:
+            try:
+                # MPC-HC/MPC-BE say whether they are installed; Kodi
+                # and VLC only matter once an address has been saved.
+                applies = (
+                    controller.is_installed
+                    if hasattr(controller, "is_installed")
+                    else controller.is_configured
+                )
+
+                if not applies():
+                    continue
+
+                problem = controller.port_problem()
+            except Exception:
+                continue
+
+            if problem:
+                problems.append(problem["message"])
+
+        try:
+            mobile = self.mobile_connection_problem()
+        except Exception:
+            mobile = None
+
+        if mobile:
+            problems.append(mobile)
+
+        # Players StreamGaffer can repair itself - see
+        # app/player_port_fix.py. Each becomes one button on the row.
+        fixes = []
+
+        for fix in self.player_port_fixes:
+            try:
+                if not fix.controller.is_installed():
+                    continue
+
+                plan = fix.plan()
+            except Exception:
+                continue
+
+            if not plan:
+                continue
+
+            # A reserved port was already described by the loop above.
+            if plan["kind"] != "reserved":
+                problems.append(plan["message"])
+
+            if plan["can_fix"]:
+                fixes.append(
+                    {"player_id": fix.player_id, "name": fix.name}
+                )
+
+        if not problems:
+            return None
+
+        check = self._check(
+            "connections",
+            "Player and phone connections",
+            "action_required",
+            " ".join(problems),
+            (
+                (
+                    "Press the Fix button and StreamGaffer will sort "
+                    "it out for you. Nothing is wrong with the "
+                    "player or with StreamGaffer's own files."
+                )
+                if fixes
+                else (
+                    "After changing a player's number in both "
+                    "places, close and reopen that player, then "
+                    "refresh diagnostics. Nothing is wrong with the "
+                    "player or with StreamGaffer's own files."
+                )
+            ),
+        )
+        check["fixes"] = fixes
+
+        return check
+
+    def _nuvio_version_check(self):
+        """Only present when Nuvio has updated past the versions
+        StreamGaffer has been checked against. Playback detection for
+        Nuvio is switched off for an unchecked version (see
+        NuvioController.SUPPORTED_TELEMETRY_VERSIONS), and until this
+        row existed nothing said so: Richard's PC updated to Nuvio
+        0.1.27-alpha on 2026-10-03 and detection silently stopped."""
+
+        if self.nuvio_controller is None:
+            return None
+
+        status = self.nuvio_controller.status()
+
+        if not status.get("installed") or status.get("playback_detection"):
+            return None
+
+        version = status.get("version")
+
+        return self._check(
+            "nuvio_version",
+            "Nuvio version",
+            "warning",
+            (
+                (
+                    f"Nuvio has updated to version {version}, which "
+                    "StreamGaffer has not been checked against yet."
+                    if version
+                    else (
+                        "StreamGaffer could not read which version of "
+                        "Nuvio is installed."
+                    )
+                )
+                + " Until it has, StreamGaffer cannot tell when Nuvio "
+                "is playing, so cinema mode will not start for Nuvio. "
+                "Nuvio itself still works normally."
+            ),
+            (
+                "Update StreamGaffer to the latest version. If you "
+                "already have it, send the safe diagnostic report so "
+                "this Nuvio version can be checked and added."
+            ),
+        )
+
+    def _protection_check(self):
+        """Whether Windows has been told to leave StreamGaffer's and
+        the players' ports alone - see app/port_protection.py. The
+        prevention for what _connection_check() reports after the
+        fact."""
+
+        if self.port_protection is None:
+            return None
+
+        status = self.port_protection.status()
+        unprotected = status["unprotected"]
+
+        if not unprotected:
+            if not status["protected"]:
+                return None
+
+            return self._check(
+                "connection_protection",
+                "Connection protection",
+                "healthy",
+                (
+                    "Windows has been told to leave the connections "
+                    "StreamGaffer and your players use alone."
+                ),
+                "No action is required.",
+            )
+
+        names = [entry["name"] for entry in unprotected]
+        listed = (
+            names[0]
+            if len(names) == 1
+            else ", ".join(names[:-1]) + " and " + names[-1]
+        )
+        at_risk = status["at_risk"]
+
+        check = self._check(
+            "connection_protection",
+            "Connection protection",
+            "warning" if at_risk else "healthy",
+            (
+                (
+                    "This PC runs software (such as Docker or WSL) "
+                    "that lets Windows take over connections other "
+                    "programs use, usually after a restart. "
+                    if at_risk
+                    else "Optional. "
+                )
+                + f"Not yet protected: {listed}."
+                + (
+                    " Protection will finish the next time "
+                    "StreamGaffer starts."
+                    if status["pending"]
+                    else ""
+                )
+            ),
+            (
+                (
+                    "Press Restart StreamGaffer. Windows will ask "
+                    "for permission once more as it starts."
+                )
+                if status["pending"]
+                else (
+                    "Press Protect my connections. Windows will ask "
+                    "for permission once."
+                )
+            ),
+        )
+        # Half done: only a restart is left, so that is the button.
+        check["protect"] = not status["pending"]
+        check["restart"] = bool(status["pending"])
+
+        return check
+
+    def protect_connections(self):
+
+        if self.port_protection is None:
+            return {
+                "ok": False,
+                "message": "Connection protection is not available.",
+            }
+
+        result = self.port_protection.protect()
+
+        with self._cache_lock:
+            self._cache = None
+
+        return result
+
+    def fix_player_connection(self, player_id):
+        """Runs the one-click repair for one player and forgets the
+        cached snapshot, so the page that follows shows the result."""
+
+        for fix in self.player_port_fixes:
+            if fix.player_id == player_id:
+                result = fix.fix()
+
+                with self._cache_lock:
+                    self._cache = None
+
+                return result
+
+        return {
+            "ok": False,
+            "message": "StreamGaffer cannot fix that player itself.",
+        }
 
     def _service_check(self, services):
 
@@ -1396,6 +1753,21 @@ class SystemDiagnostics:
                 "potplayer",
                 "PotPlayer monitoring",
                 self._potplayer_check,
+            ),
+            (
+                "connections",
+                "Player and phone connections",
+                self._connection_check,
+            ),
+            (
+                "connection_protection",
+                "Connection protection",
+                self._protection_check,
+            ),
+            (
+                "nuvio_version",
+                "Nuvio version",
+                self._nuvio_version_check,
             ),
             (
                 "services",

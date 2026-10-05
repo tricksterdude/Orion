@@ -12,6 +12,10 @@ from app.network_address import (
 )
 from app.media_server_identity import identify_media_server
 from app.secure_settings import SecureSettingsError, SecureSettingsStore
+from app.windows_port_reservations import (
+    port_reservations as default_port_reservations,
+    reserved_port_problem,
+)
 
 
 class EmbyConfigurationError(RuntimeError):
@@ -36,7 +40,14 @@ class EmbyController:
         secure_settings=None,
         session=None,
         hostname=None,
+        port_reservations=None,
     ):
+
+        self.port_reservations = (
+            port_reservations
+            if port_reservations is not None
+            else default_port_reservations
+        )
 
         self.configuration = (
             configuration or local_configuration
@@ -246,7 +257,7 @@ class EmbyController:
         # Emby Server 4.10), so no prefix is added.
         return {"X-Emby-Token": self._api_key()}
 
-    def _get(self, path):
+    def _get(self, path, timeout=None):
 
         base_url = self._base_url()
 
@@ -260,7 +271,11 @@ class EmbyController:
             response = self.session.get(
                 f"{base_url}{path}",
                 headers=self._headers(),
-                timeout=self.REQUEST_TIMEOUT,
+                timeout=(
+                    timeout
+                    if timeout is not None
+                    else self.REQUEST_TIMEOUT
+                ),
             )
         except Exception:
             return None
@@ -280,6 +295,24 @@ class EmbyController:
         return identify_media_server(
             self._base_url(),
             session=self.session,
+        )
+
+    def port_problem(self):
+        """None, or why Emby cannot open its own port on this PC:
+        Windows has reserved it. See reserved_port_problem() in
+        app/windows_port_reservations.py. An Emby on another device
+        opens its port there and is never checked."""
+
+        return reserved_port_problem(
+            self.port_reservations,
+            self._base_url(),
+            "Emby",
+            lambda number: (
+                "Change the port Emby listens on to "
+                f"{number} (in Emby's own network settings, or its "
+                "Docker port mapping if it runs in Docker), then change "
+                "Emby's address in StreamGaffer's Setup to match."
+            ),
         )
 
     def is_reachable(self):
@@ -319,9 +352,9 @@ class EmbyController:
 
         return response.status_code in (200, 204)
 
-    def _local_session(self):
+    def _local_session(self, timeout=None):
 
-        sessions = self._get("/Sessions")
+        sessions = self._get("/Sessions", timeout=timeout)
 
         if not isinstance(sessions, list):
             return None
@@ -336,9 +369,9 @@ class EmbyController:
 
         return None
 
-    def now_playing(self):
+    def now_playing(self, timeout=None):
 
-        return self._local_session()
+        return self._local_session(timeout=timeout)
 
     def tracks(self):
 

@@ -120,10 +120,15 @@ class FakeMpcBe:
     # Same {"ok", "message"} shape as FakeMpcHc above - matches the
     # real MpcBeController.close()'s own shape.
 
-    def __init__(self, close_ok=False):
+    def __init__(self, close_ok=False, reachable=False):
 
         self.close_ok = close_ok
         self.close_calls = 0
+        self.reachable = reachable
+
+    def is_reachable(self):
+
+        return self.reachable
 
     def close(self):
 
@@ -295,6 +300,72 @@ with TemporaryDirectory() as temporary_directory:
     print(
         "✓ Stremio running with mpv detection configured and "
         "reachable is reported healthy, not a warning"
+    )
+
+    # Found live 2026-10-02: status()/launch() and the diagnostic
+    # report both used to hardcode mpv here regardless of Setup's
+    # "Stremio's external player" choice - configuring MPC-BE still
+    # produced a false "mpv isn't running" warning forever, since
+    # nothing ever checked MPC-BE's own reachability. These two tests
+    # mirror the mpv ones directly above, but with MPC-BE configured.
+    mpc_be_stopped_controller = StremioController(
+        probe=FakeProbe(),
+        process_iter=(
+            lambda attributes: [running_process]
+        ),
+        process_launcher=launch,
+        executable=executable,
+        window_activator=activator,
+        audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(
+            providers=["MPC-BE"],
+            stremio_external_player="mpc-be",
+        ),
+        mpc_be_controller=FakeMpcBe(reachable=False),
+    )
+
+    mpc_be_stopped_status = mpc_be_stopped_controller.status()
+
+    assert mpc_be_stopped_status["state"] == "restart_required"
+    assert mpc_be_stopped_status["ready"] is False
+    assert (
+        "MPC-BE isn't currently running"
+        in mpc_be_stopped_status["message"]
+    )
+    assert "mpv" not in mpc_be_stopped_status["message"]
+
+    print(
+        "✓ Configuring MPC-BE as Stremio's external player checks "
+        "MPC-BE's own reachability, with MPC-BE named in the "
+        "message - not a stale mpv-specific warning"
+    )
+
+    mpc_be_running_controller = StremioController(
+        probe=FakeProbe(),
+        process_iter=(
+            lambda attributes: [running_process]
+        ),
+        process_launcher=launch,
+        executable=executable,
+        window_activator=activator,
+        audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(
+            providers=["MPC-BE"],
+            stremio_external_player="mpc-be",
+        ),
+        mpc_be_controller=FakeMpcBe(reachable=True),
+    )
+
+    mpc_be_running_status = mpc_be_running_controller.status()
+
+    assert mpc_be_running_status["state"] == "ready"
+    assert mpc_be_running_status["ready"] is True
+    assert "MPC-BE" in mpc_be_running_status["message"]
+    assert "mpv" not in mpc_be_running_status["message"]
+
+    print(
+        "✓ Stremio running with MPC-BE configured and reachable is "
+        "reported healthy, naming MPC-BE, not mpv"
     )
 
     ready_controller = StremioController(

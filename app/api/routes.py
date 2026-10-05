@@ -6,6 +6,7 @@ import re
 import secrets
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
 import qrcode
@@ -72,7 +73,10 @@ from app.lifecycle import (
 )
 from app.media_server_identity import saved_address_notes
 from app.media_manager import MediaManager
-from app.media.title import friendly_media_title
+from app.media.title import (
+    friendly_media_title,
+    title_or_cleaned_filename,
+)
 from app.mpc_hc_controller import MpcHcController
 from app.mpc_be_controller import MpcBeController
 from app.desktop_client_launcher import (
@@ -98,6 +102,14 @@ from app.playback.analysis_status import (
 )
 from app.player_capabilities import PlayerCapabilityRegistry
 from app.providers.failover import provider_failover_status
+from app.pc_input import (
+    DIRECTIONS as PC_INPUT_DIRECTIONS,
+    pc_input,
+    stremio_navigator,
+)
+from app.plex_controller import PlexController
+from app.port_protection import PortProtection, default_targets
+from app.vlc_controller import VlcController
 from app.mobile_tls import (
     MOBILE_TLS_PORT,
     MobileTlsCertificate,
@@ -134,6 +146,7 @@ from app.televisions.base import (
 from app.televisions.lg_webos import LGWebOSTelevision
 from app.televisions.manager import TelevisionManager
 from app.televisions.samsung_tizen import SamsungTizenTelevision
+from app.track_labels import with_clean_audio_labels
 
 
 RESTART_STOP_DELAY_SECONDS = 0.4
@@ -201,10 +214,35 @@ aiostreams_template_updates = (
 secure_settings_store = SecureSettingsStore()
 television_manager = TelevisionManager()
 receiver_manager = ReceiverManager()
+# 8765 is OrionAPIServer.PORT (app/api/server.py imports this module,
+# so the number cannot be imported from there).
+port_protection = PortProtection(
+    default_targets(
+        (
+            ("StreamGaffer", 8765),
+            ("the phone apps' connection", MOBILE_TLS_PORT),
+        ),
+        (
+            ("MPC-HC", mpc_hc_controller),
+            ("MPC-BE", mpc_be_controller),
+        ),
+        # Only counted when the saved address is this PC itself.
+        (
+            ("Kodi", kodi_controller),
+            ("VLC", VlcController()),
+            ("Jellyfin", jellyfin_controller),
+            ("Emby", emby_controller),
+            ("Plex", PlexController()),
+        ),
+    ),
+    own_names=("StreamGaffer", "the phone apps' connection"),
+)
 system_diagnostics = SystemDiagnostics(
     service_status=service_status,
     stremio_controller=stremio_controller,
     television_manager=television_manager,
+    port_protection=port_protection,
+    nuvio_controller=nuvio_controller,
 )
 setup_profile_manager = SetupProfileManager()
 monitored_service_removal = MonitoredServiceRemoval(
@@ -3050,6 +3088,8 @@ def diagnostics_route():
         ),
     )
 
+    fix_status = request.args.get("fix_status")
+
     return render_template(
         "diagnostics.html",
         diagnostics=snapshot,
@@ -3057,6 +3097,99 @@ def diagnostics_route():
         safe_report=system_diagnostics.report(
             snapshot
         ),
+        service_control_token=service_control_token,
+        fix_result=(
+            {
+                "ok": fix_status == "fixed",
+                "message": request.args.get("fix_message", ""),
+            }
+            if fix_status in ("fixed", "failed")
+            else None
+        ),
+    )
+
+
+@home.post("/diagnostics/protect-connections")
+def diagnostics_protect_connections_route():
+
+    submitted_token = request.form.get(
+        "token",
+        "",
+    )
+
+    if not hmac.compare_digest(
+        submitted_token,
+        service_control_token,
+    ):
+        abort(403)
+
+    result = system_diagnostics.protect_connections()
+
+    return redirect(
+        url_for(
+            "home.diagnostics_route",
+            fix_status=(
+                "fixed"
+                if result["ok"]
+                else "failed"
+            ),
+            fix_message=result["message"],
+        )
+    )
+
+
+@home.post("/diagnostics/restart")
+def diagnostics_restart_route():
+
+    # Same mechanism as Setup's own restart (/setup/restart), offered
+    # here so finishing connection protection never means leaving the
+    # page to find the tray icon.
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        service_control_token,
+    ):
+        abort(403)
+
+    keep_window_through_restart()
+    spawn_restart_helper()
+    schedule_runtime_stop()
+
+    return jsonify(
+        {
+            "status": "restarting",
+            "previous_instance": runtime_instance_id,
+        }
+    )
+
+
+@home.post("/diagnostics/fix-player-connection")
+def diagnostics_fix_player_connection_route():
+
+    submitted_token = request.form.get(
+        "token",
+        "",
+    )
+
+    if not hmac.compare_digest(
+        submitted_token,
+        service_control_token,
+    ):
+        abort(403)
+
+    result = system_diagnostics.fix_player_connection(
+        request.form.get("player_id", "")
+    )
+
+    return redirect(
+        url_for(
+            "home.diagnostics_route",
+            fix_status=(
+                "fixed"
+                if result["ok"]
+                else "failed"
+            ),
+            fix_message=result["message"],
+        )
     )
 
 
@@ -4226,15 +4359,18 @@ def _mobile_history_entry(session):
     # watch history actually wants.
     playback = session.get("playback") or {}
 
-    title = playback.get("title")
-    filename = playback.get("filename")
-
     # Some providers fall back to the raw filename as the title when
     # they have no proper media title of their own - same cleanup as
-    # the "now playing" status, applied per history entry, since the
-    # saved record itself was never cleaned up at write time.
-    if title and filename and title == filename:
-        title = friendly_media_title(filename) or title
+    # the "now playing" status (and the same helper), applied per
+    # history entry, since the saved record itself was never cleaned
+    # up at write time. Found live 2026-10-02: this used to check only
+    # for an exact match, so every MPC-HC/MPC-BE entry (bare file name
+    # as the title, full path as the filename) still showed raw in the
+    # iPhone's recently-watched list.
+    title = title_or_cleaned_filename(
+        playback.get("title"),
+        playback.get("filename"),
+    )
 
     # Only Atmos/DTS:X tracks are "immersive" - a plain track (Dolby
     # Digital, DTS-HD Master Audio, TrueHD, ...) is real audio
@@ -4355,6 +4491,20 @@ def mobile_api_history_clear_route():
     return response
 
 
+# Only these three controllers' now_playing() has a real, meaningful
+# timeout to override here - mpv is a local named pipe (no network
+# timeout at all), and MPC-HC/MPC-BE's own web interfaces are always
+# loopback and already use a short, fixed REQUEST_TIMEOUT by default
+# (0.5s - MPC-BE's old 3.0s was found live 2026-10-02 to be one of
+# several contributors to an ~8s Quick Launch load, fixed at the
+# source in MpcBeController itself rather than here). Kodi/Jellyfin/
+# Emby can each have a genuinely slow/unreachable user-configured
+# host, so their own now_playing() needs the same short override the
+# catalog's other hot-path checks already use.
+_PLAYING_CHECK_TIMEOUT_IDS = {"kodi", "jellyfin", "emby"}
+_PLAYING_CHECK_TIMEOUT_SECONDS = 0.5
+
+
 def _player_has_active_session(track_switch_id):
     # Backs the catalog's "playing" field - whether this player has
     # something genuinely loaded and playing right now, not just
@@ -4373,9 +4523,83 @@ def _player_has_active_session(track_switch_id):
         return False
 
     try:
-        return controller_factory().now_playing() is not None
+        controller = controller_factory()
+
+        if track_switch_id in _PLAYING_CHECK_TIMEOUT_IDS:
+            return (
+                controller.now_playing(
+                    timeout=_PLAYING_CHECK_TIMEOUT_SECONDS
+                )
+                is not None
+            )
+
+        return controller.now_playing() is not None
     except Exception:
         return False
+
+
+def _kodi_catalog_row():
+
+    # Kodi is a hybrid, not a plain locally-launchable app the way
+    # MPC-HC/Stremio are - StreamGaffer only ever controls it over its
+    # own JSON-RPC API (a saved host/IP), and can only START it when
+    # that host happens to be this same PC (see
+    # KodiController.can_launch_locally()). That mismatch is why it
+    # was never a fit for player_capability_registry (the "one local
+    # exe, launch it or don't" system behind home.html's own
+    # Launch-a-player row) - same reason VLC/PotPlayer/mpv have no
+    # homepage launch card either. Built as its own catalog row here
+    # instead, purely for the mobile apps' player list - Richard asked
+    # directly 2026-10-02 ("do we have a button for kodi in the app?")
+    # and the honest answer was no, because Kodi was never a row in
+    # this catalog at all, even though _TRACK_SWITCH_CONTROLLERS/
+    # _PAUSE_CONTROLLERS/_STOP_CONTROLLERS already had real "kodi"
+    # entries waiting to be reached. No row is returned until Kodi is
+    # actually configured, matching how a mobile client would have
+    # nothing useful to show for it before then.
+    if not kodi_controller.is_configured():
+        return None
+
+    # A short timeout AND a short cache, not a live probe on every
+    # single poll - found live 2026-10-02 in two stages. First: the
+    # mobile apps poll /api/mobile/players every few seconds, and a
+    # slow/unreachable Kodi was adding KodiController's own full 3s
+    # REQUEST_TIMEOUT (meant for user-triggered actions like Setup's
+    # test-connection button) to every single poll, eventually
+    # tripping Android's own 10s client timeout. Fixed by passing a
+    # short 0.5s timeout instead, matching MPC-HC's own status(). But
+    # confirmed still live against Richard's real setup afterwards:
+    # even with every individual probe correctly bounded at ~0.5s
+    # (timed directly against his actual configured, genuinely-
+    # unreachable host), the mobile app fires bursts of 20-30+
+    # concurrent /api/mobile/players requests at once - each one
+    # independently re-probing Kodi piles up real aggregate blocking
+    # I/O under that burst, pushing some of those concurrent requests
+    # past the client's 10s timeout even though no single probe ever
+    # ran long. cached_is_reachable() collapses a whole burst down to
+    # roughly one real probe per 2-second window - see its own
+    # docstring and _reachability_cache's comment. can_launch_locally()
+    # below only does fast, local filesystem/process checks - no
+    # network call, so it needs no caching of its own.
+    reachable = kodi_controller.cached_is_reachable(timeout=0.5)
+
+    return {
+        "id": "kodi",
+        "name": "Kodi",
+        "available": True,
+        # True only while Kodi genuinely needs launching (not already
+        # reachable) AND StreamGaffer could plausibly be the one to do
+        # it (configured host is this PC, and a local Kodi install was
+        # found or is already running) - iOS caught live 2026-10-02
+        # (046) that this used to just mean "reachable", which told
+        # clients a launch tap was always safe when it could only
+        # fail. Real local launch added the same day, Richard's own
+        # ask, once he confirmed his Kodi runs on this same PC.
+        "can_open": (
+            not reachable and kodi_controller.can_launch_locally()
+        ),
+        "running": reachable,
+    }
 
 
 def _players_catalog_with_track_switch_ids():
@@ -4383,6 +4607,11 @@ def _players_catalog_with_track_switch_ids():
     # Shared by the mobile route and the desktop remote-control page -
     # same underlying catalog call, different access gate.
     catalog = player_capability_registry.public_catalog()
+
+    kodi_row = _kodi_catalog_row()
+
+    if kodi_row is not None:
+        catalog.append(kodi_row)
 
     for player in catalog:
         if player["id"] == "stremio":
@@ -4446,17 +4675,37 @@ def _players_catalog_with_track_switch_ids():
         player["close_id"] = (
             player["id"] if player["id"] in _CLOSE_CONTROLLERS else None
         )
-        # Richard's own ask 2026-10-01: Play/Pause/Stop in the mobile
-        # apps should stay disabled until something is genuinely
-        # playing, not just whenever the app itself is open - "running"
-        # above only means MPC-HC/mpv/etc. is reachable, which is true
-        # the moment it launches, well before (or after) anything is
-        # actually loaded. This calls the same controller
-        # track_switch_id already resolved to and asks it directly,
-        # rather than guessing from "running" alone.
-        player["playing"] = _player_has_active_session(
-            player["track_switch_id"]
+        # Where the phone's D-pad goes - see _NAVIGATE_CONTROLLERS.
+        player["navigate_id"] = _NAVIGATE_PLAYER_ALIASES.get(
+            player["id"], _NAVIGATE_KEYBOARD_ID
         )
+
+    # Richard's own ask 2026-10-01: Play/Pause/Stop in the mobile apps
+    # should stay disabled until something is genuinely playing, not
+    # just whenever the app itself is open - "running" above only
+    # means MPC-HC/mpv/etc. is reachable, which is true the moment it
+    # launches, well before (or after) anything is actually loaded.
+    # This calls the same controller track_switch_id already resolved
+    # to and asks it directly, rather than guessing from "running"
+    # alone.
+    #
+    # Done for every row at once, not one after another - found live
+    # 2026-10-02 that even with each individual check's own timeout
+    # already bounded (see KodiController.now_playing()'s own
+    # docstring and the matching fix for Jellyfin/Emby/MPC-BE), doing
+    # them serially still added up to several real seconds of Quick
+    # Launch load time whenever several players were simultaneously
+    # unreachable - the normal case when only one or two are actually
+    # in use.
+    if catalog:
+        with ThreadPoolExecutor(max_workers=len(catalog)) as executor:
+            playing_results = executor.map(
+                _player_has_active_session,
+                [player["track_switch_id"] for player in catalog],
+            )
+
+        for player, playing in zip(catalog, playing_results):
+            player["playing"] = playing
 
     return catalog
 
@@ -4481,12 +4730,23 @@ def mobile_api_player_launch_route(player_id):
     try:
         result = player_capability_registry.launch(player_id)
     except KeyError:
-        response = jsonify(
-            {"error": "That player is not available to launch."}
-        )
-        response.status_code = 404
-        response.headers["Cache-Control"] = "no-store, max-age=0"
-        return response
+        # Kodi isn't registered in player_capability_registry at all
+        # (see _kodi_catalog_row()'s own comment for why) - this is
+        # its own, separate fallback rather than a real registry
+        # entry, so launching it still goes through
+        # KodiController.launch() directly, with its own
+        # can_launch_locally() safety check already baked in.
+        controller_factory = _LAUNCH_CONTROLLERS.get(player_id)
+
+        if controller_factory is None:
+            response = jsonify(
+                {"error": "That player is not available to launch."}
+            )
+            response.status_code = 404
+            response.headers["Cache-Control"] = "no-store, max-age=0"
+            return response
+
+        result = controller_factory().launch()
 
     response = jsonify(result)
     response.status_code = 200 if result.get("ok") else 409
@@ -4520,9 +4780,14 @@ def mobile_api_player_stop_route(player_id):
     # (Emby's own track-switch shape was found live to need a different
     # command family than its docs describe, despite looking identical
     # to Jellyfin's on paper - see EmbyController._send_track_command).
-    # Nuvio has its own separate, still-untested resume behavior and
-    # stays refused with a clear error rather than silently doing
-    # nothing, so this
+    # Kodi: close() sends Kodi's own documented Player.Stop ("Stops
+    # playback") - confirmed 2026-10-02 against Kodi's official
+    # JSON-RPC API v13 docs, the one player controller here with a
+    # genuinely official, stable remote-control API rather than a
+    # reverse-engineered one. Not yet live-confirmed against a real
+    # Kodi session. Nuvio has its own separate, still-untested resume
+    # behavior and stays refused with a clear error rather than
+    # silently doing nothing, so this
     # boundary can't be bypassed by a client that forgets to check.
     # (Allow-list itself now lives in _STOP_CONTROLLERS, shared with
     # the catalog's stop_id field.)
@@ -4676,6 +4941,41 @@ _PAUSE_CONTROLLERS = {
     "emby": lambda: emby_controller,
 }
 
+# The phone's D-pad (up/down/left/right/select/back) for moving
+# around a player's own menus - asked for by the Android session via
+# Richard, 2026-10-03. Kodi has real menu-navigation commands of its
+# own and uses them, which also works for a Kodi on another device.
+# Nothing else does, so every other row gets "pc": the same six keys
+# pressed on this PC's own keyboard, which reach whichever window is
+# in front - what a person at the keyboard would do.
+_NAVIGATE_KEYBOARD_ID = "pc"
+#
+# Stremio gets its own id because one of the six means something
+# different there: its "go back a page" key is Backspace, not Escape
+# (see StremioNavigator). Same keyboard, one key swapped.
+_NAVIGATE_PLAYER_ALIASES = {
+    "kodi": "kodi",
+    "stremio": "stremio",
+}
+_NAVIGATE_CONTROLLERS = {
+    "kodi": lambda: kodi_controller,
+    "stremio": lambda: stremio_navigator,
+    _NAVIGATE_KEYBOARD_ID: lambda: pc_input,
+}
+_NAVIGATE_DIRECTIONS = PC_INPUT_DIRECTIONS
+
+# Kodi's own launch fallback for mobile_api_player_launch_route, used
+# only when player_capability_registry.launch() doesn't recognise the
+# id - Kodi was deliberately never registered there (see
+# _kodi_catalog_row()'s own comment), so this is its own small
+# allow-list rather than a real registry entry. KodiController.launch()
+# already refuses on its own (via can_launch_locally()) when the
+# configured host isn't this PC, so nothing further needs checking
+# here before dispatching.
+_LAUNCH_CONTROLLERS = {
+    "kodi": lambda: kodi_controller,
+}
+
 # Same allow-list principle as track switching and pause above, now
 # backing both the stop route's dispatch and the catalog's stop_id
 # field - see the stop route's own comment for why each of these is
@@ -4687,6 +4987,7 @@ _STOP_CONTROLLERS = {
     "stremio": lambda: stremio_controller,
     "mpc-hc": lambda: mpc_hc_controller,
     "mpc-be": lambda: mpc_be_controller,
+    "kodi": lambda: kodi_controller,
     "jellyfin": lambda: jellyfin_controller,
     "emby": lambda: emby_controller,
 }
@@ -4703,6 +5004,7 @@ _STOP_KINDS = {
     "stremio": "close",
     "mpc-hc": "close",
     "mpc-be": "close",
+    "kodi": "stop",
     "jellyfin": "stop",
     "emby": "stop",
 }
@@ -4831,6 +5133,77 @@ def mobile_api_player_pause_route(player_id):
     return response
 
 
+def _mobile_json(payload, status=200):
+
+    response = jsonify(payload)
+    response.status_code = status
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/api/mobile/players/<player_id>/navigate")
+def mobile_api_player_navigate_route(player_id):
+
+    _require_mobile_api_token()
+
+    controller_factory = _NAVIGATE_CONTROLLERS.get(player_id)
+
+    if controller_factory is None:
+        return _mobile_json(
+            {"error": "Navigating this player isn't supported yet."},
+            404,
+        )
+
+    payload = request.get_json(silent=True) or {}
+    direction = payload.get("direction")
+
+    if (
+        not isinstance(direction, str)
+        or direction not in _NAVIGATE_DIRECTIONS
+    ):
+        return _mobile_json(
+            {
+                "error": (
+                    "direction must be one of: "
+                    + ", ".join(sorted(_NAVIGATE_DIRECTIONS))
+                    + "."
+                )
+            },
+            400,
+        )
+
+    ok = bool(controller_factory().navigate(direction))
+
+    return _mobile_json({"ok": ok}, 200 if ok else 409)
+
+
+@home.post("/api/mobile/pointer")
+def mobile_api_pointer_route():
+    # The phone as a touchpad for this PC's screen - see
+    # app/pc_input.py for what it can and deliberately cannot do.
+
+    _require_mobile_api_token()
+
+    payload = request.get_json(silent=True) or {}
+    action = payload.get("action")
+
+    if action == "move":
+        ok = pc_input.move(payload.get("dx"), payload.get("dy"))
+    elif action == "click":
+        ok = pc_input.click(payload.get("button", "left"))
+    elif action == "scroll":
+        ok = pc_input.scroll(payload.get("amount"))
+    else:
+        return _mobile_json(
+            {"error": "action must be one of: click, move, scroll."},
+            400,
+        )
+
+    # A refused move/click/scroll is the request's own fault (a
+    # missing or non-numeric value, an unknown button), not the PC's.
+    return _mobile_json({"ok": bool(ok)}, 200 if ok else 400)
+
+
 @home.post("/api/mobile/players/<player_id>/soft-stop")
 def mobile_api_player_soft_stop_route(player_id):
     # Ends the current title without closing Stremio itself - see
@@ -4914,7 +5287,7 @@ def _player_tracks_payload(player_id):
             "error": "No active session was found for this player."
         }
 
-    return 200, tracks
+    return 200, with_clean_audio_labels(tracks)
 
 
 @home.get("/api/mobile/players/<player_id>/tracks")
@@ -5216,6 +5589,12 @@ def mobile_api_tv_status_route():
         response.headers["Cache-Control"] = "no-store, max-age=0"
         return response
 
+    # The model name each adapter already reads from its own TV (LG,
+    # Samsung, Android TV, Roku, PJLink), so the phone's pairing screen
+    # can say what is paired. Null when the TV doesn't report one -
+    # Android asked for exactly this 2026-10-03 (shared-folder note 074).
+    model = str(observed.get("model") or "").strip() or None
+
     response = jsonify(
         {
             "configured": True,
@@ -5223,6 +5602,7 @@ def mobile_api_tv_status_route():
             "power": _normalise_television_power(
                 observed.get("power")
             ),
+            "model": model,
         }
     )
     response.headers["Cache-Control"] = "no-store, max-age=0"

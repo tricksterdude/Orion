@@ -77,16 +77,29 @@ class FakeMpv:
 
 class FakeConfiguration:
 
-    def __init__(self, providers=None):
+    def __init__(self, providers=None, stremio_external_player=None):
 
         self.providers = list(providers or [])
+        self.stremio_external_player = stremio_external_player
 
     def read(self, kind):
 
-        assert kind == "providers"
-        return {
-            "providers": list(self.providers),
-        }
+        if kind == "providers":
+            return {
+                "providers": list(self.providers),
+            }
+
+        if kind == "media":
+            playback = {}
+
+            if self.stremio_external_player is not None:
+                playback["stremio_external_player"] = (
+                    self.stremio_external_player
+                )
+
+            return {"playback": playback}
+
+        raise AssertionError(f"Unexpected configuration kind: {kind!r}")
 
 
 class FakeDisplay:
@@ -331,6 +344,7 @@ def build_diagnostics(
     processes=None,
     stremio=None,
     mpv=None,
+    mpc_be=None,
     potplayer=None,
     configuration=None,
     audio_output=None,
@@ -339,10 +353,22 @@ def build_diagnostics(
     spatial_audio_controller=None,
     clock=None,
     ffprobe_bundle_missing=None,
+    player_connection_sources=(),
+    player_port_fixes=(),
+    mobile_connection_problem=None,
 ):
 
+    # player_connection_sources defaults to none at all, never the
+    # real MPC-HC/MPC-BE on whichever PC runs this test - found
+    # 2026-10-03 when Richard's own PC really did have MPC-HC's port
+    # reserved by Windows and every "healthy" assertion here failed.
     return SystemDiagnostics(
         project_root=root,
+        player_connection_sources=player_connection_sources,
+        player_port_fixes=player_port_fixes,
+        mobile_connection_problem=(
+            mobile_connection_problem or (lambda: None)
+        ),
         docker_resolver=lambda: "docker.exe",
         ffprobe_resolver=lambda: "ffprobe.exe",
         ffprobe_bundle_missing=(
@@ -384,6 +410,9 @@ def build_diagnostics(
         ),
         mpv_controller=(
             mpv or FakeMpv()
+        ),
+        mpc_be_controller=(
+            mpc_be or FakeMpv()
         ),
         potplayer_controller=(
             potplayer or FakePotPlayer(ready=False)
@@ -932,6 +961,79 @@ try:
         "reported as needing action"
     )
 
+    # Found live 2026-10-02: this check used to hardcode mpv directly,
+    # so configuring MPC-BE as Stremio's external player in Setup
+    # still produced a false "mpv isn't running" action-required
+    # warning here forever, even when MPC-BE was genuinely running and
+    # reachable. These two tests mirror the mpv ones directly above,
+    # but with MPC-BE configured.
+    stremio_mpc_be_configured_but_stopped = build_diagnostics(
+        root,
+        stremio=FakeStremio(
+            running=True,
+            ready=False,
+        ),
+        mpc_be=FakeMpv(reachable=False),
+        configuration=FakeConfiguration(
+            providers=["MPC-BE"],
+            stremio_external_player="mpc-be",
+        ),
+    )
+
+    stremio_mpc_be_stopped_snapshot = (
+        stremio_mpc_be_configured_but_stopped.run(services=services)
+    )
+
+    stremio_mpc_be_stopped_check = next(
+        check
+        for check in stremio_mpc_be_stopped_snapshot["checks"]
+        if check["id"] == "stremio"
+    )
+
+    assert stremio_mpc_be_stopped_check["status"] == "action_required"
+    assert "MPC-BE isn't currently running" in (
+        stremio_mpc_be_stopped_check["summary"]
+    )
+    assert "mpv" not in stremio_mpc_be_stopped_check["summary"]
+
+    print(
+        "✓ Configuring MPC-BE as Stremio's external player checks "
+        "MPC-BE's own reachability, with MPC-BE named in the "
+        "message - not a stale mpv-specific warning"
+    )
+
+    stremio_via_mpc_be = build_diagnostics(
+        root,
+        stremio=FakeStremio(
+            running=True,
+            ready=False,
+        ),
+        mpc_be=FakeMpv(reachable=True),
+        configuration=FakeConfiguration(
+            providers=["MPC-BE"],
+            stremio_external_player="mpc-be",
+        ),
+    )
+
+    stremio_via_mpc_be_snapshot = stremio_via_mpc_be.run(
+        services=services
+    )
+
+    stremio_via_mpc_be_check = next(
+        check
+        for check in stremio_via_mpc_be_snapshot["checks"]
+        if check["id"] == "stremio"
+    )
+
+    assert stremio_via_mpc_be_check["status"] == "healthy"
+    assert "MPC-BE" in stremio_via_mpc_be_check["summary"]
+    assert "mpv" not in stremio_via_mpc_be_check["summary"]
+
+    print(
+        "✓ Stremio open with MPC-BE detecting its playback is "
+        "reported healthy, naming MPC-BE, not mpv"
+    )
+
     disabled_potplayer = FakePotPlayer(ready=True)
     disabled_potplayer_snapshot = build_diagnostics(
         root,
@@ -1107,6 +1209,411 @@ try:
 
     print("✓ Safe report redacts secrets, URLs and account paths")
     print("✓ Safe report redacts bare IP addresses and hostname:port pairs")
+
+    # ---- Windows reserving a player's (or StreamGaffer's) port --------
+
+    class ConnectionPlayer:
+
+        def __init__(self, installed=True, problem=None, explode=False):
+            self.installed = installed
+            self.problem = problem
+            self.explode = explode
+
+        def is_installed(self):
+            if self.explode:
+                raise RuntimeError("private local failure")
+            return self.installed
+
+        def port_problem(self):
+            return self.problem
+
+    def connection_check(sources=(), mobile=None, fixes=()):
+        snapshot = build_diagnostics(
+            root,
+            player_connection_sources=sources,
+            player_port_fixes=fixes,
+            mobile_connection_problem=(lambda: mobile),
+        ).run(services=services, force=True)
+
+        return next(
+            (
+                check
+                for check in snapshot["checks"]
+                if check["id"] == "connections"
+            ),
+            None,
+        )
+
+    assert connection_check() is None
+    assert connection_check(
+        sources=(
+            ("MPC-HC", ConnectionPlayer()),
+            ("MPC-BE", ConnectionPlayer()),
+        )
+    ) is None
+
+    print(
+        "✓ With every connection working there is no connections row "
+        "at all - nothing for a user to read or worry about"
+    )
+
+    HC_MESSAGE = (
+        "Windows has taken over the connection MPC-HC uses to tell "
+        "StreamGaffer what is playing (port 13579)."
+    )
+    BE_MESSAGE = (
+        "Windows has taken over the connection MPC-BE uses to tell "
+        "StreamGaffer what is playing (port 13580)."
+    )
+
+    blocked = connection_check(
+        sources=(
+            (
+                "MPC-HC",
+                ConnectionPlayer(problem={"message": HC_MESSAGE}),
+            ),
+            ("MPC-BE", ConnectionPlayer()),
+        )
+    )
+
+    assert blocked["status"] == "action_required"
+    assert blocked["name"] == "Player and phone connections"
+    assert blocked["summary"] == HC_MESSAGE
+    assert "close and reopen that player" in blocked["guidance"]
+
+    print(
+        "✓ A player whose port Windows has reserved gets its own "
+        "plain-English row saying so - Richard's real case 2026-10-03, "
+        "where MPC-HC silently stopped being detected after a reboot"
+    )
+
+    both = connection_check(
+        sources=(
+            (
+                "MPC-HC",
+                ConnectionPlayer(problem={"message": HC_MESSAGE}),
+            ),
+            (
+                "MPC-BE",
+                ConnectionPlayer(problem={"message": BE_MESSAGE}),
+            ),
+        )
+    )
+
+    assert both["summary"] == f"{HC_MESSAGE} {BE_MESSAGE}"
+
+    print("✓ Two blocked players are both named in the one row")
+
+    assert connection_check(
+        sources=(
+            (
+                "MPC-HC",
+                ConnectionPlayer(
+                    installed=False, problem={"message": HC_MESSAGE}
+                ),
+            ),
+        )
+    ) is None
+
+    print(
+        "✓ A player that is not installed is never reported, even if "
+        "Windows has reserved the port it would have used"
+    )
+
+    MOBILE_MESSAGE = (
+        "Windows has taken over the connection the phone apps use to "
+        "reach StreamGaffer securely (port 8766)."
+    )
+
+    phone = connection_check(mobile=MOBILE_MESSAGE)
+
+    assert phone["status"] == "action_required"
+    assert phone["summary"] == MOBILE_MESSAGE
+
+    print(
+        "✓ StreamGaffer's own phone connection being blocked is "
+        "reported the same way"
+    )
+
+    assert connection_check(
+        sources=(("MPC-HC", ConnectionPlayer(explode=True)),)
+    ) is None
+
+    class AddressPlayer:
+        """Kodi/VLC shape: no is_installed(), only whether an
+        address has been saved."""
+
+        def __init__(self, configured, problem):
+            self.configured = configured
+            self.problem = problem
+
+        def is_configured(self):
+            return self.configured
+
+        def port_problem(self):
+            return self.problem
+
+    KODI_MESSAGE = "Windows has taken over the connection Kodi uses."
+
+    kodi_blocked = connection_check(
+        sources=(
+            ("Kodi", AddressPlayer(True, {"message": KODI_MESSAGE})),
+        )
+    )
+
+    assert kodi_blocked["summary"] == KODI_MESSAGE
+    assert connection_check(
+        sources=(
+            ("Kodi", AddressPlayer(False, {"message": KODI_MESSAGE})),
+        )
+    ) is None
+
+    print(
+        "✓ Kodi and VLC are covered too, and only once an address "
+        "for them has actually been saved"
+    )
+
+    print(
+        "✓ A player check that fails outright is skipped, never "
+        "turned into a false alarm"
+    )
+
+    # ---- One-click fix buttons on the connections row ----------------
+
+    class FakeFix:
+
+        def __init__(self, plan, installed=True):
+            self.player_id = "mpc-hc"
+            self.name = "MPC-HC"
+            self.controller = ConnectionPlayer(installed=installed)
+            self._plan = plan
+            self.fixed = 0
+
+        def plan(self):
+            return self._plan
+
+        def fix(self):
+            self.fixed += 1
+            return {"ok": True, "message": "Fixed."}
+
+    reserved_fix = FakeFix(
+        {"kind": "reserved", "can_fix": True, "message": HC_MESSAGE}
+    )
+    fixable = connection_check(
+        sources=(
+            (
+                "MPC-HC",
+                ConnectionPlayer(problem={"message": HC_MESSAGE}),
+            ),
+        ),
+        fixes=(reserved_fix,),
+    )
+
+    assert fixable["summary"] == HC_MESSAGE
+    assert fixable["fixes"] == [
+        {"player_id": "mpc-hc", "name": "MPC-HC"}
+    ]
+    assert "Press the Fix button" in fixable["guidance"]
+    assert blocked["fixes"] == []
+
+    print(
+        "✓ A blocked player StreamGaffer can repair gets a Fix button "
+        "and is not described twice"
+    )
+
+    MISMATCH = "MPC-HC and StreamGaffer are set to different numbers."
+    mismatch = connection_check(
+        fixes=(
+            FakeFix(
+                {"kind": "mismatch", "can_fix": True, "message": MISMATCH}
+            ),
+        )
+    )
+
+    assert mismatch["summary"] == MISMATCH
+    assert len(mismatch["fixes"]) == 1
+
+    print(
+        "✓ A player set to a different number from StreamGaffer is "
+        "reported and fixable - what Richard's PC was really left in"
+    )
+
+    unfixable = connection_check(
+        fixes=(
+            FakeFix(
+                {"kind": "mismatch", "can_fix": False, "message": MISMATCH}
+            ),
+        )
+    )
+
+    assert unfixable["fixes"] == []
+    assert "close and reopen that player" in unfixable["guidance"]
+    assert connection_check(fixes=(FakeFix(None),)) is None
+    assert connection_check(
+        fixes=(
+            FakeFix(
+                {"kind": "mismatch", "can_fix": True, "message": MISMATCH},
+                installed=False,
+            ),
+        )
+    ) is None
+
+    print(
+        "✓ No button when StreamGaffer cannot do it itself, and no "
+        "row for a healthy or missing player"
+    )
+
+    runner = build_diagnostics(root, player_port_fixes=(reserved_fix,))
+    runner.run(services=services, force=True)
+
+    assert runner.cached_snapshot() is not None
+    assert runner.fix_player_connection("mpc-hc")["ok"] is True
+    assert reserved_fix.fixed == 1
+    assert runner.cached_snapshot() is None
+    assert runner.fix_player_connection("vlc")["ok"] is False
+    assert reserved_fix.fixed == 1
+
+    print(
+        "✓ Pressing Fix runs that player's repair and throws away the "
+        "old results; an unknown player is refused"
+    )
+
+    # ---- Connection protection row -----------------------------------
+
+    class FakeProtection:
+
+        def __init__(self, unprotected=(), protected=(), at_risk=False,
+                     pending=False):
+            self._status = {
+                "unprotected": [{"name": n} for n in unprotected],
+                "protected": [{"name": n} for n in protected],
+                "at_risk": at_risk,
+                "pending": pending,
+            }
+            self.protect_calls = 0
+
+        def status(self):
+            return self._status
+
+        def protect(self):
+            self.protect_calls += 1
+            return {"ok": True, "message": "Protected."}
+
+    def protection_check(protection):
+        diagnostics = SystemDiagnostics.__new__(SystemDiagnostics)
+        diagnostics.port_protection = protection
+
+        return diagnostics._protection_check()
+
+    assert protection_check(None) is None
+    assert protection_check(FakeProtection()) is None
+    assert not any(
+        check["id"] == "connection_protection"
+        for check in build_diagnostics(root).run(
+            services=services, force=True
+        )["checks"]
+    )
+
+    done = protection_check(FakeProtection(protected=("StreamGaffer",)))
+
+    assert done["status"] == "healthy"
+    assert "protect" not in done
+
+    optional = protection_check(
+        FakeProtection(unprotected=("StreamGaffer", "MPC-HC"))
+    )
+
+    assert optional["status"] == "healthy"
+    assert optional["protect"] is True
+    assert optional["summary"] == (
+        "Optional. Not yet protected: StreamGaffer and MPC-HC."
+    )
+
+    exposed = protection_check(
+        FakeProtection(
+            unprotected=("StreamGaffer",), at_risk=True, pending=True
+        )
+    )
+
+    assert exposed["status"] == "warning"
+    assert "Docker or WSL" in exposed["summary"]
+    assert "next time StreamGaffer starts" in exposed["summary"]
+    assert exposed["restart"] is True
+    assert exposed["protect"] is False
+    assert "Press Restart StreamGaffer" in exposed["guidance"]
+    assert optional["restart"] is False
+
+    print(
+        "✓ Protection is a warning only on a PC where Windows really "
+        "takes connections, optional elsewhere, and absent in tests"
+    )
+
+    protector = build_diagnostics(root)
+    protector.port_protection = FakeProtection(unprotected=("MPC-HC",))
+    protector.run(services=services, force=True)
+
+    assert protector.protect_connections()["ok"] is True
+    assert protector.port_protection.protect_calls == 1
+    assert protector.cached_snapshot() is None
+
+    protector.port_protection = None
+
+    assert protector.protect_connections()["ok"] is False
+
+    print("✓ Pressing Protect runs it and throws away the old results")
+
+    # ---- Nuvio updated past the checked versions ---------------------
+
+    class FakeNuvio:
+
+        def __init__(self, installed=True, detection=True, version="1.1.27"):
+            self._status = {
+                "installed": installed,
+                "playback_detection": detection,
+                "version": version,
+            }
+
+        def status(self):
+            return self._status
+
+    def nuvio_check(controller):
+        diagnostics = SystemDiagnostics.__new__(SystemDiagnostics)
+        diagnostics.nuvio_controller = controller
+
+        return diagnostics._nuvio_version_check()
+
+    assert nuvio_check(None) is None
+    assert nuvio_check(FakeNuvio()) is None
+    assert nuvio_check(FakeNuvio(installed=False, detection=False)) is None
+    assert not any(
+        check["id"] == "nuvio_version"
+        for check in build_diagnostics(root).run(
+            services=services, force=True
+        )["checks"]
+    )
+
+    unchecked = nuvio_check(FakeNuvio(detection=False, version="1.1.28"))
+
+    assert unchecked["status"] == "warning"
+    assert "version 1.1.28" in unchecked["summary"]
+    assert "cannot tell when Nuvio is playing" in unchecked["summary"]
+    assert "Nuvio itself still works normally" in unchecked["summary"]
+    assert "Update StreamGaffer" in unchecked["guidance"]
+
+    unreadable = nuvio_check(FakeNuvio(detection=False, version=None))
+
+    assert unreadable["status"] == "warning"
+    assert "could not read which version" in unreadable["summary"]
+
+    # The safe report must still say which version, or it is no use
+    # for getting that version checked.
+    assert "1.1.28" in SystemDiagnostics._redact(unchecked["summary"])
+
+    print(
+        "✓ A Nuvio newer than the checked versions gets a plain "
+        "warning instead of detection silently stopping - what "
+        "happened on Richard's PC on 2026-10-03"
+    )
 
 finally:
 

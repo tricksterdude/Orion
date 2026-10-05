@@ -1,5 +1,8 @@
+import time
+
 from app.api import routes
 from app.api.server import OrionAPIServer
+from app.pc_input import StremioNavigator
 from app.secure_settings import SecureSettingsStore
 
 
@@ -100,6 +103,11 @@ class TrackPlayer:
         close_ok=True,
         pause_ok=True,
         now_playing_result=None,
+        configured=True,
+        reachable=True,
+        can_launch=False,
+        launch_ok=True,
+        playing_delay=0,
     ):
         self.name = name
         self.audio_ok = audio_ok
@@ -112,6 +120,43 @@ class TrackPlayer:
         self.pause_ok = pause_ok
         self.pause_toggles = 0
         self.now_playing_result = now_playing_result
+        self.now_playing_timeouts = []
+        # Only set by the dedicated concurrency test below - lets a
+        # single fake simulate a slow now_playing() without adding a
+        # real delay to every other test in this file.
+        self.playing_delay = playing_delay
+        # Only the Kodi catalog row reads these - Kodi has no
+        # installed-app detection of its own, just a saved host/IP, so
+        # its catalog row is built from is_configured()/is_reachable()
+        # rather than player_capability_registry's usual status().
+        self.configured = configured
+        self.reachable = reachable
+        self.can_launch = can_launch
+        self.launch_ok = launch_ok
+        self.launches = 0
+
+    def is_configured(self):
+        return self.configured
+
+    def is_reachable(self, timeout=None):
+        return self.reachable
+
+    def cached_is_reachable(self, timeout=None, max_age=None):
+        return self.reachable
+
+    def can_launch_locally(self):
+        return self.can_launch
+
+    def launch(self):
+        self.launches += 1
+        return {
+            "ok": self.launch_ok,
+            "message": (
+                "Kodi was launched."
+                if self.launch_ok
+                else "StreamGaffer could not launch Kodi."
+            ),
+        }
 
     def set_audio_track(self, index):
         self.audio_calls.append(index)
@@ -124,7 +169,10 @@ class TrackPlayer:
     def tracks(self):
         return self.track_list
 
-    def now_playing(self):
+    def now_playing(self, timeout=None):
+        self.now_playing_timeouts.append(timeout)
+        if self.playing_delay:
+            time.sleep(self.playing_delay)
         return self.now_playing_result
 
     def close(self):
@@ -246,17 +294,65 @@ try:
     assert response.status_code == 200
     body = response.get_json()
     assert body["players"] == [
-        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv", "stop_id": "stremio", "stop_kind": "close", "soft_stop_id": "stremio", "close_id": None, "playing": False},
-        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None, "stop_kind": None, "soft_stop_id": None, "close_id": None, "playing": False},
-        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": "mpc-hc", "stop_id": "mpc-hc", "stop_kind": "close", "soft_stop_id": None, "close_id": None, "playing": False},
-        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": "mpc-be", "stop_id": "mpc-be", "stop_kind": "close", "soft_stop_id": None, "close_id": None, "playing": False},
-        {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "stop_kind": "stop", "soft_stop_id": None, "close_id": "jellyfin-media-player", "playing": False},
-        {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": "emby", "stop_id": "emby", "stop_kind": "stop", "soft_stop_id": None, "close_id": "emby-theater", "playing": False},
+        {"id": "stremio", "name": "Stremio", "available": True, "can_open": True, "running": False, "track_switch_id": "mpv", "pause_id": "mpv", "stop_id": "stremio", "stop_kind": "close", "soft_stop_id": "stremio", "close_id": None, "playing": False, "navigate_id": "stremio"},
+        {"id": "nuvio", "name": "Nuvio", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None, "stop_kind": None, "soft_stop_id": None, "close_id": None, "playing": False, "navigate_id": "pc"},
+        {"id": "mpc-hc", "name": "MPC-HC", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-hc", "pause_id": "mpc-hc", "stop_id": "mpc-hc", "stop_kind": "close", "soft_stop_id": None, "close_id": None, "playing": False, "navigate_id": "pc"},
+        {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": "mpc-be", "stop_id": "mpc-be", "stop_kind": "close", "soft_stop_id": None, "close_id": None, "playing": False, "navigate_id": "pc"},
+        {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "stop_kind": "stop", "soft_stop_id": None, "close_id": "jellyfin-media-player", "playing": False, "navigate_id": "pc"},
+        {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": "emby", "stop_id": "emby", "stop_kind": "stop", "soft_stop_id": None, "close_id": "emby-theater", "playing": False, "navigate_id": "pc"},
+        {"id": "kodi", "name": "Kodi", "available": True, "can_open": False, "running": True, "track_switch_id": "kodi", "pause_id": "kodi", "stop_id": "kodi", "stop_kind": "stop", "soft_stop_id": None, "close_id": None, "playing": False, "navigate_id": "kodi"},
     ]
 
     print(
         "✓ The catalog reports the same available/can_open flags the "
         "PC homepage already uses"
+    )
+
+    assert 0.5 in jellyfin.now_playing_timeouts
+    assert 0.5 in emby.now_playing_timeouts
+    assert 0.5 in kodi.now_playing_timeouts
+    assert None in mpv.now_playing_timeouts
+
+    print(
+        "✓ The catalog's own 'playing' check passes a short timeout "
+        "override for Kodi/Jellyfin/Emby's own now_playing() - found "
+        "live 2026-10-02 that an unreachable one of these paid its "
+        "full, multi-second REQUEST_TIMEOUT on every single poll, "
+        "one of several contributors to an ~8s Quick Launch load. "
+        "mpv has no such override (a local named pipe, not a network "
+        "call with a configurable timeout to begin with)"
+    )
+
+    PLAYING_CHECK_DELAY = 0.2
+
+    for player in (mpv, kodi, jellyfin, emby):
+        player.playing_delay = PLAYING_CHECK_DELAY
+
+    playing_check_start = time.monotonic()
+    client.get("/api/mobile/players", headers=AUTH)
+    playing_check_elapsed = time.monotonic() - playing_check_start
+
+    for player in (mpv, kodi, jellyfin, emby):
+        player.playing_delay = 0
+
+    assert playing_check_elapsed < 4 * PLAYING_CHECK_DELAY
+
+    print(
+        "✓ The catalog's own 'playing' check runs for every row at "
+        f"once, not one after another - 4 players each taking "
+        f"{PLAYING_CHECK_DELAY}s finished in "
+        f"{playing_check_elapsed:.3f}s, not {4 * PLAYING_CHECK_DELAY}s+"
+        " - found live 2026-10-02 that doing these one after another "
+        "was a real, meaningful contributor to the mobile apps' Quick "
+        "Launch menu taking several seconds to load, even after each "
+        "individual check's own timeout was already bounded"
+    )
+
+    print(
+        "✓ Kodi gets its own catalog row too, built from "
+        "is_configured()/is_reachable() rather than the launchable-app "
+        "registry every other row comes from - Richard's own ask "
+        "2026-10-02 after finding Kodi had no button in either app"
     )
     print(
         "✓ stop_kind tells clients what stop_id actually does - "
@@ -469,6 +565,30 @@ try:
         "still reports 409 cleanly rather than a false-positive 200"
     )
 
+    kodi_stop = client.post(
+        "/api/mobile/players/kodi/stop", headers=AUTH
+    )
+
+    assert kodi_stop.status_code == 200
+    assert kodi_stop.get_json()["message"] == "Kodi was stopped."
+    assert kodi.closes == 1
+
+    kodi.close_ok = False
+
+    kodi_stop_failed = client.post(
+        "/api/mobile/players/kodi/stop", headers=AUTH
+    )
+
+    assert kodi_stop_failed.status_code == 409
+    assert kodi_stop_failed.get_json()["ok"] is False
+    assert kodi.closes == 2
+
+    print(
+        "✓ Kodi is also on the stop allow-list - its own native "
+        "Player.Stop command, not a hard kill, same shape as Jellyfin "
+        "and Emby"
+    )
+
     # --- Track switching ---
 
     no_token_track = client.post("/api/mobile/players/mpv/audio-track")
@@ -518,6 +638,181 @@ try:
     assert mpv.pause_toggles == 0
 
     print("✓ Missing bearer token is refused for pause too")
+
+    # --- D-pad navigation and the pointer ---
+
+    class FakePcInput:
+
+        def __init__(self):
+            self.calls = []
+
+        def navigate(self, direction):
+            self.calls.append(("key", direction))
+            return True
+
+        def press(self, name):
+            self.calls.append(("press", name))
+            return True
+
+        def move(self, dx, dy):
+            self.calls.append(("move", dx, dy))
+            return isinstance(dx, int) and isinstance(dy, int)
+
+        def click(self, button="left"):
+            self.calls.append(("click", button))
+            return button in ("left", "right")
+
+        def scroll(self, amount):
+            self.calls.append(("scroll", amount))
+            return isinstance(amount, int)
+
+    kodi_navigations = []
+    kodi.navigate = lambda direction: (
+        kodi_navigations.append(direction) or kodi_navigate_ok[0]
+    )
+    kodi_navigate_ok = [True]
+    original_pc_input = routes.pc_input
+    original_stremio_navigator = routes.stremio_navigator
+    fake_pc_input = FakePcInput()
+    routes.pc_input = fake_pc_input
+    # Stremio's navigator must press the fake's keys too, never the
+    # real keyboard of whichever PC runs this test.
+    stremio_keys = FakePcInput()
+    routes.stremio_navigator = StremioNavigator(stremio_keys)
+
+    try:
+        for direction in ("up", "select", "back"):
+            response = client.post(
+                "/api/mobile/players/stremio/navigate",
+                headers=AUTH,
+                json={"direction": direction},
+            )
+            assert response.status_code == 200
+
+        assert stremio_keys.calls == [
+            ("press", "up"), ("press", "select"), ("press", "backspace"),
+        ]
+        assert client.post(
+            "/api/mobile/players/stremio/navigate",
+            headers=AUTH,
+            json={"direction": "backspace"},
+        ).status_code == 400
+        assert len(stremio_keys.calls) == 3
+
+        print(
+            "✓ Stremio's Back presses Backspace, its own go-back key; "
+            "everything else is the same six keys, and the phone "
+            "still cannot ask for Backspace by name"
+        )
+
+        for path, body in (
+            ("/api/mobile/players/pc/navigate", {"direction": "up"}),
+            ("/api/mobile/pointer", {"action": "click"}),
+        ):
+            assert client.post(path, json=body).status_code == 403
+
+        assert fake_pc_input.calls == []
+
+        print(
+            "✓ Missing bearer token is refused for navigation and the "
+            "pointer too"
+        )
+
+        for direction in ("up", "down", "left", "right", "select", "back"):
+            response = client.post(
+                "/api/mobile/players/pc/navigate",
+                headers=AUTH,
+                json={"direction": direction},
+            )
+            assert response.status_code == 200
+            assert response.get_json() == {"ok": True}
+
+        assert [call[1] for call in fake_pc_input.calls] == [
+            "up", "down", "left", "right", "select", "back",
+        ]
+
+        response = client.post(
+            "/api/mobile/players/kodi/navigate",
+            headers=AUTH,
+            json={"direction": "select"},
+        )
+        assert response.status_code == 200
+        assert kodi_navigations == ["select"]
+        assert len(fake_pc_input.calls) == 6
+
+        print(
+            "✓ The D-pad presses this PC's own keys for every player "
+            "except Kodi, which is driven through its own commands"
+        )
+
+        for body in ({"direction": "home"}, {}, {"direction": 4}):
+            response = client.post(
+                "/api/mobile/players/pc/navigate", headers=AUTH, json=body
+            )
+            assert response.status_code == 400
+            assert "direction must be one of" in (
+                response.get_json()["error"]
+            )
+
+        assert client.post(
+            "/api/mobile/players/plex/navigate",
+            headers=AUTH,
+            json={"direction": "up"},
+        ).status_code == 404
+        assert len(fake_pc_input.calls) == 6
+
+        kodi_navigate_ok[0] = False
+        assert client.post(
+            "/api/mobile/players/kodi/navigate",
+            headers=AUTH,
+            json={"direction": "up"},
+        ).status_code == 409
+
+        print(
+            "✓ An unknown direction or player is refused before any "
+            "key is pressed, and a Kodi that did not answer reports 409"
+        )
+
+        fake_pc_input.calls.clear()
+
+        for body in (
+            {"action": "move", "dx": 12, "dy": -7},
+            {"action": "click"},
+            {"action": "click", "button": "right"},
+            {"action": "scroll", "amount": -2},
+        ):
+            response = client.post(
+                "/api/mobile/pointer", headers=AUTH, json=body
+            )
+            assert response.status_code == 200
+            assert response.get_json() == {"ok": True}
+
+        assert fake_pc_input.calls == [
+            ("move", 12, -7),
+            ("click", "left"),
+            ("click", "right"),
+            ("scroll", -2),
+        ]
+
+        for body in (
+            {"action": "type", "text": "hello"},
+            {},
+            {"action": "move", "dx": "far"},
+            {"action": "click", "button": "middle"},
+            {"action": "scroll"},
+        ):
+            assert client.post(
+                "/api/mobile/pointer", headers=AUTH, json=body
+            ).status_code == 400
+
+        print(
+            "✓ The pointer moves, clicks and scrolls, and refuses "
+            "anything else - there is no way to type text"
+        )
+
+    finally:
+        routes.pc_input = original_pc_input
+        routes.stremio_navigator = original_stremio_navigator
 
     pause_response = client.post(
         "/api/mobile/players/mpv/pause", headers=AUTH
@@ -771,11 +1066,22 @@ try:
     )
 
     assert response.status_code == 200
-    assert response.get_json() == mpv.track_list
+    assert response.get_json() == {
+        "audio": [
+            {"index": 1, "label": "Dolby TrueHD"},
+            {"index": 2, "label": "Dolby Digital"},
+        ],
+        "subtitle": [{"index": 1, "label": "English - SDH"}],
+    }
+    # The player's own list is never modified, only what's sent out.
+    assert mpv.track_list["audio"][0]["label"] == "English TrueHD 7.1"
+    assert mpv.track_list["subtitle"][0]["label"] == "English (SDH)"
 
     print(
-        "✓ Listing tracks returns each type's real labelled tracks for "
-        "a supported player"
+        "✓ Listing tracks returns each type's real tracks for a "
+        "supported player, with audio names cleaned down to just the "
+        "format and subtitle names to just the language (Richard's "
+        "own asks 2026-10-02)"
     )
 
     kodi.track_list = None
@@ -875,6 +1181,114 @@ try:
         )
     finally:
         routes.local_configuration = original_local_configuration
+
+    # --- Kodi's own catalog row ---
+
+    kodi.configured = False
+
+    response = client.get("/api/mobile/players", headers=AUTH)
+    ids = [player["id"] for player in response.get_json()["players"]]
+
+    assert "kodi" not in ids
+
+    print(
+        "✓ Kodi has no catalog row at all until a host is actually "
+        "configured - nothing useful to show a mobile client before "
+        "then"
+    )
+
+    kodi.configured = True
+    kodi.reachable = False
+
+    response = client.get("/api/mobile/players", headers=AUTH)
+    kodi_entry = next(
+        player
+        for player in response.get_json()["players"]
+        if player["id"] == "kodi"
+    )
+
+    assert kodi_entry["available"] is True
+    assert kodi_entry["running"] is False
+    assert kodi_entry["can_open"] is False
+
+    print(
+        "✓ A configured but unreachable, not-locally-launchable Kodi "
+        "still gets a row - 'available' only means configured, "
+        "'running' reflects whether it's actually reachable right now"
+    )
+
+    kodi.can_launch = True
+
+    response = client.get("/api/mobile/players", headers=AUTH)
+    kodi_entry = next(
+        player
+        for player in response.get_json()["players"]
+        if player["id"] == "kodi"
+    )
+
+    assert kodi_entry["running"] is False
+    assert kodi_entry["can_open"] is True
+
+    print(
+        "✓ can_open turns true once Kodi genuinely needs launching AND "
+        "StreamGaffer could plausibly do it (configured host is this "
+        "PC, a local install exists) - Richard's own ask 2026-10-02, "
+        "once he confirmed his real Kodi runs on the same PC"
+    )
+
+    kodi.reachable = True
+
+    response = client.get("/api/mobile/players", headers=AUTH)
+    kodi_entry = next(
+        player
+        for player in response.get_json()["players"]
+        if player["id"] == "kodi"
+    )
+
+    assert kodi_entry["running"] is True
+    assert kodi_entry["can_open"] is False
+
+    print(
+        "✓ can_open goes back to false once Kodi is actually reachable "
+        "- even though local launch is possible, there's nothing left "
+        "to launch (found live 2026-10-02, iOS message 046: a "
+        "reachable-but-can_open-true row told clients a launch tap "
+        "was safe when it wasn't - this is the fix for that, now that "
+        "can_open has a real meaning rather than always being false)"
+    )
+
+    kodi.can_launch = False
+
+    no_token_kodi_launch = client.post(
+        "/api/mobile/players/kodi/launch"
+    )
+    assert no_token_kodi_launch.status_code == 403
+    assert kodi.launches == 0
+
+    kodi_launch = client.post(
+        "/api/mobile/players/kodi/launch", headers=AUTH
+    )
+
+    assert kodi_launch.status_code == 200
+    assert kodi_launch.get_json()["message"] == "Kodi was launched."
+    assert kodi.launches == 1
+
+    kodi.launch_ok = False
+
+    kodi_launch_failed = client.post(
+        "/api/mobile/players/kodi/launch", headers=AUTH
+    )
+
+    assert kodi_launch_failed.status_code == 409
+    assert kodi_launch_failed.get_json()["ok"] is False
+    assert kodi.launches == 2
+
+    print(
+        "✓ Kodi's own launch route works through the same generic "
+        "/api/mobile/players/<id>/launch endpoint every other "
+        "launchable player uses, via its own small fallback since "
+        "Kodi isn't registered in player_capability_registry"
+    )
 
 finally:
 
