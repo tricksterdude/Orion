@@ -875,9 +875,8 @@
                             <form
                                 method="post"
                                 action="{{ url_for('home.aiostreams_template_update_route') }}"
-                                target="_blank"
                                 {% if template_status.requires_browser_unlock %}
-                                    onsubmit="return confirm('AIOStreams 2.33 needs one safe browser unlock. On Confirm Import, choose OK (not Use This Template Now), then load your configuration. Continue?');"
+                                    onsubmit="return confirm('AIOStreams needs one safe browser unlock. On Confirm Import, choose OK (not Use This Template Now), then load your configuration. Continue?');"
                                 {% else %}
                                     onsubmit="return confirm('Open the Tamtaro update wizard? Review the new choices before saving.');"
                                 {% endif %}
@@ -934,8 +933,8 @@
 
                     <p class="template-link-note">
                         {% if template_status.requires_browser_unlock %}
-                            AIOStreams 2.33 cannot accept a secure browser
-                            sign-in from StreamGaffer. Choose <strong>OK</strong> on
+                            AIOStreams cannot accept a secure browser
+                            sign-in from StreamGaffer for this link. Choose <strong>OK</strong> on
                             Confirm Import (not “Use This Template Now”), then
                             unlock your configuration once. AIOStreams will
                             present the update with your existing services and

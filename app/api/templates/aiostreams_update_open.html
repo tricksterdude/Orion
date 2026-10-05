@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Opening the AIOStreams update</title>
+
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/design-tokens.css') }}"
+    >
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            min-height: 100vh;
+            margin: 0;
+            display: grid;
+            place-items: center;
+            padding: 24px;
+            background: var(--background);
+            color: var(--text);
+            font-family: Inter, "Segoe UI", Arial, sans-serif;
+        }
+
+        main {
+            width: min(620px, 100%);
+            padding: 36px 34px;
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            background: rgba(13, 23, 40, 0.94);
+        }
+
+        h1 {
+            margin: 0 0 14px;
+            font-size: 30px;
+            letter-spacing: -0.02em;
+        }
+
+        p {
+            margin: 0 0 22px;
+            color: var(--muted);
+            font-size: 17px;
+            line-height: 1.55;
+        }
+
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .button {
+            display: inline-flex;
+            align-items: center;
+            padding: 12px 18px;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            background: rgba(19, 32, 57, 0.9);
+            color: var(--cyan);
+            font-size: 15px;
+            font-weight: 800;
+            text-decoration: none;
+        }
+
+        .button.primary { border-color: var(--cyan); }
+
+        .button:focus-visible {
+            outline: 3px solid var(--cyan);
+            outline-offset: 4px;
+        }
+    </style>
+</head>
+
+<body>
+    <main>
+        <h1>Opening AIOStreams in your browser</h1>
+        <p>
+            {% if requires_browser_unlock %}
+                On Confirm Import choose <strong>OK</strong> (not
+                &ldquo;Use This Template Now&rdquo;), then unlock your
+                configuration once. Your existing services and saved
+                choices will be preselected.
+            {% else %}
+                Review the template's new options there, then save to
+                apply it.
+            {% endif %}
+            If nothing opened, use the button below.
+        </p>
+        <div class="actions">
+            <a
+                class="button primary"
+                id="open-update"
+                href="{{ target }}"
+                target="_blank"
+                rel="noopener"
+            >
+                Open the update
+            </a>
+            <a class="button" href="{{ back_url }}">
+                Back to AIOStreams in StreamGaffer
+            </a>
+        </div>
+    </main>
+
+    <script>
+        // StreamGaffer's own window hands a new-window link to the
+        // default browser as a plain address, which is what makes this
+        // work there. A normal browser may block the automatic
+        // attempt; the button above is the same link.
+        try {
+            window.open({{ target | tojson }}, "_blank", "noopener");
+        } catch (error) {
+        }
+    </script>
+</body>
+</html>
