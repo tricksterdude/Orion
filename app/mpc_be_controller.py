@@ -1,6 +1,7 @@
 import html
 import os
 import re
+import time
 
 import psutil
 import requests
@@ -48,6 +49,14 @@ class MpcBeController:
     # was wrong despite looking plausible; treat this the same way until
     # Richard confirms it against a real running MPC-BE.
     PLAY_PAUSE_TOGGLE_COMMAND = 889
+
+    # "Jump" commands, ID_PLAY_SEEKBACKWARDSMALL / ID_PLAY_SEEKFORWARDSMALL
+    # in MPC-BE's resource.h (read from source on 2026-10-05; not yet
+    # confirmed against a running MPC-BE, which is why
+    # restart_audio_output() checks that the position actually moved before
+    # it trusts them).
+    SEEK_BACKWARD_SMALL_COMMAND = 899
+    SEEK_FORWARD_SMALL_COMMAND = 900
 
     # Deliberately no stop/close-via-wm_command constant here, same
     # reasoning as MpcHcController: MPC-HC's ID_PLAY_STOP was confirmed
@@ -587,6 +596,65 @@ class MpcBeController:
             pass
 
         return identifiers
+
+    def position_milliseconds(self):
+
+        fields = self._read_variables()
+
+        if fields is None:
+            return None
+
+        try:
+            return int(fields.get("position", ""))
+        except (TypeError, ValueError):
+            return None
+
+    def restart_audio_output(self, sleep=time.sleep):
+        """Wakes MPC-BE's audio back up after the HDMI link has dropped.
+
+        Found live 2026-10-05: when StreamGaffer switches the screen's
+        refresh rate just as a film starts, the HDMI link re-syncs, the
+        raw-audio output (passthrough) goes silent and stays silent.
+        Pausing does not bring it back; a brief tap of fast-forward, or
+        switching track, does - both make MPC-BE reopen its audio output.
+        So jump forward a little and straight back.
+
+        Works through the web interface, so it needs no slave session
+        and works when Stremio started MPC-BE. The position is read
+        before and after the forward jump: if it did not move, the
+        command id is not doing what is expected and nothing more is
+        sent.
+        """
+
+        before = self.position_milliseconds()
+
+        if before is None:
+            return {
+                "ok": False,
+                "message": "MPC-BE's position could not be read.",
+            }
+
+        if not self._send_command(self.SEEK_FORWARD_SMALL_COMMAND):
+            return {
+                "ok": False,
+                "message": "MPC-BE did not accept the jump command.",
+            }
+
+        sleep(0.7)
+        after = self.position_milliseconds()
+
+        if after is None or after <= before:
+            return {
+                "ok": False,
+                "message": (
+                    "MPC-BE did not move after the jump command, so "
+                    "nothing further was sent."
+                ),
+            }
+
+        self._send_command(self.SEEK_BACKWARD_SMALL_COMMAND)
+
+        return {"ok": True, "message": "MPC-BE's audio output was reopened."}
 
     def toggle_pause(self):
 

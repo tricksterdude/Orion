@@ -2,7 +2,11 @@ import time
 from queue import Empty, Queue
 from threading import Event, Thread
 
-from app.api.routes import secure_settings_store, service_status
+from app.api.routes import (
+    mpc_be_controller,
+    secure_settings_store,
+    service_status,
+)
 from app.api.server import OrionAPIServer
 from app.audio.guidance_status import audio_guidance_status
 from app.audio.nuvio_keepalive import AudioKeepalive
@@ -32,8 +36,13 @@ class OrionRuntime:
 
     PLAYBACK_REQUEST_MAX_AGE = 60
 
+    # How long to let the HDMI link settle after a refresh-rate switch
+    # before nudging MPC-BE's audio (see _nudge_mpc_be_audio).
+    AUDIO_NUDGE_SETTLE_SECONDS = 4.0
+
     def __init__(self, stop_requested=None):
 
+        self.mpc_be_controller = mpc_be_controller
         self.detector = PlaybackDetector()
         self.media_manager = MediaManager()
 
@@ -848,6 +857,7 @@ class OrionRuntime:
             )
 
             self._start_nuvio_keepalive(request)
+            self._nudge_mpc_be_audio(request, cinema_result)
 
         elif retained_status == "failed":
 
@@ -1167,6 +1177,7 @@ class OrionRuntime:
         )
 
         self._start_nuvio_keepalive(request)
+        self._nudge_mpc_be_audio(request, result)
 
         self.history.attach_metadata(
             request,
@@ -1181,6 +1192,41 @@ class OrionRuntime:
         print()
 
         return result["switched"]
+
+    def _nudge_mpc_be_audio(self, request, result):
+        # Found live 2026-10-05: with MPC-BE bitstreaming, the refresh-rate
+        # switch at the start of a film drops the HDMI link and MPC-BE's
+        # audio never comes back (heard briefly, then silence) until
+        # something makes it reopen its output - a tap of fast-forward or
+        # a track change. Nothing to do when the screen did not change
+        # mode, so this only runs after a real switch.
+        if str(getattr(request, "source", "") or "") != "MPC-BE":
+            return False
+
+        if not result.get("switched") or (
+            result.get("current") == result.get("target")
+        ):
+            return False
+
+        controller = getattr(self, "mpc_be_controller", None)
+        restart = getattr(controller, "restart_audio_output", None)
+
+        if not callable(restart):
+            return False
+
+        def nudge():
+            time.sleep(self.AUDIO_NUDGE_SETTLE_SECONDS)
+
+            try:
+                outcome = restart()
+            except Exception as error:
+                outcome = {"ok": False, "message": str(error)}
+
+            mark = "✓" if outcome.get("ok") else "✗"
+            print(f"{mark} MPC-BE audio nudge: {outcome.get('message')}")
+
+        Thread(target=nudge, daemon=True).start()
+        return True
 
     def _attach_audio_control(self, result):
 
@@ -1303,6 +1349,7 @@ class OrionRuntime:
             cinema_result = self.engine.begin_cinema(
                 request.fps
             )
+            self._nudge_mpc_be_audio(request, cinema_result)
 
             current = cinema_result.get("current")
             target = cinema_result.get("target")
