@@ -2196,6 +2196,12 @@ def setup_save_route():
                         )
                         == "on"
                     ),
+                    "mobile_remote_control_enabled": (
+                        request.form.get(
+                            "mobile_remote_control_enabled"
+                        )
+                        == "on"
+                    ),
                     "nuvio_audio_keepalive_enabled": (
                         request.form.get(
                             "nuvio_audio_keepalive_enabled"
@@ -4715,8 +4721,23 @@ def mobile_api_players_route():
 
     _require_mobile_api_token()
 
+    remote_control = _mobile_remote_control_enabled()
+    players = _players_catalog_with_track_switch_ids()
+
+    if not remote_control:
+        # With Setup's remote-control switch off there is nowhere for
+        # a D-pad press to go, so every row says so the same way it
+        # always has for "not supported": a null navigate_id.
+        for player in players:
+            player["navigate_id"] = None
+
     response = jsonify(
-        {"players": _players_catalog_with_track_switch_ids()}
+        {
+            "players": players,
+            # Also covers the touchpad (/api/mobile/pointer), which
+            # has no per-player id to null out.
+            "remote_control_enabled": remote_control,
+        }
     )
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
@@ -5141,10 +5162,41 @@ def _mobile_json(payload, status=200):
     return response
 
 
+def _mobile_remote_control_enabled():
+    # Setup's own switch for the D-pad and touchpad, separate from
+    # (and on top of) allowing the mobile app at all - see
+    # setup_profile.py. Anything unreadable counts as off.
+
+    try:
+        playback = setup_profile_manager.snapshot()["media"]["playback"]
+        return playback.get("mobile_remote_control_enabled") is True
+    except Exception:
+        return False
+
+
+def _mobile_remote_control_refusal():
+
+    return _mobile_json(
+        {
+            "ok": False,
+            "code": "remote_control_disabled",
+            "error": (
+                "Controlling this PC's screen from the phone is "
+                "turned off. Turn on \"Let the mobile app control "
+                "this PC's screen\" in StreamGaffer's Setup on the PC."
+            ),
+        },
+        403,
+    )
+
+
 @home.post("/api/mobile/players/<player_id>/navigate")
 def mobile_api_player_navigate_route(player_id):
 
     _require_mobile_api_token()
+
+    if not _mobile_remote_control_enabled():
+        return _mobile_remote_control_refusal()
 
     controller_factory = _NAVIGATE_CONTROLLERS.get(player_id)
 
@@ -5183,6 +5235,9 @@ def mobile_api_pointer_route():
     # app/pc_input.py for what it can and deliberately cannot do.
 
     _require_mobile_api_token()
+
+    if not _mobile_remote_control_enabled():
+        return _mobile_remote_control_refusal()
 
     payload = request.get_json(silent=True) or {}
     action = payload.get("action")

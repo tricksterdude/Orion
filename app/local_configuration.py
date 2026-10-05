@@ -61,6 +61,7 @@ class LocalConfiguration:
                     "player": "Stremio",
                     "network_access_enabled": False,
                     "mobile_api_enabled": False,
+                    "mobile_remote_control_enabled": False,
                     "restore_desktop_after_playback": True,
                     "nuvio_audio_keepalive_enabled": False,
                     "state_healing_enabled": False,

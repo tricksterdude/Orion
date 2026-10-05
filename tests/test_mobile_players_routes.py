@@ -211,13 +211,18 @@ class FakeSecureSettingsStore:
             self.connected = True
 
 
-def profile_with(mobile_api_enabled=True, network_access_enabled=True):
+def profile_with(
+    mobile_api_enabled=True,
+    network_access_enabled=True,
+    remote_control=True,
+):
     return {
         "media": {
             "playback": {
                 "player": "Stremio",
                 "network_access_enabled": network_access_enabled,
                 "mobile_api_enabled": mobile_api_enabled,
+                "mobile_remote_control_enabled": remote_control,
             }
         }
     }
@@ -808,6 +813,68 @@ try:
         print(
             "✓ The pointer moves, clicks and scrolls, and refuses "
             "anything else - there is no way to type text"
+        )
+
+        # --- Setup's remote-control switch, off ---
+
+        assert client.get(
+            "/api/mobile/players", headers=AUTH
+        ).get_json()["remote_control_enabled"] is True
+
+        for snapshot in (
+            lambda: profile_with(remote_control=False),
+            # A profile saved before the switch existed has no value
+            # for it at all - that must read as off, not on.
+            lambda: {
+                "media": {
+                    "playback": {
+                        "network_access_enabled": True,
+                        "mobile_api_enabled": True,
+                    }
+                }
+            },
+        ):
+            routes.setup_profile_manager.snapshot = snapshot
+            fake_pc_input.calls.clear()
+            stremio_keys.calls.clear()
+            kodi_navigations.clear()
+
+            off = client.get("/api/mobile/players", headers=AUTH).get_json()
+
+            assert off["remote_control_enabled"] is False
+            assert off["players"]
+            assert all(
+                player["navigate_id"] is None for player in off["players"]
+            )
+            # Nothing else about the rows changes.
+            assert any(player["pause_id"] for player in off["players"])
+
+            for path, body in (
+                ("/api/mobile/players/pc/navigate", {"direction": "up"}),
+                ("/api/mobile/players/stremio/navigate", {"direction": "back"}),
+                ("/api/mobile/players/kodi/navigate", {"direction": "select"}),
+                ("/api/mobile/pointer", {"action": "click"}),
+                ("/api/mobile/pointer", {"action": "move", "dx": 5, "dy": 5}),
+            ):
+                response = client.post(path, headers=AUTH, json=body)
+
+                assert response.status_code == 403
+                assert response.get_json()["code"] == (
+                    "remote_control_disabled"
+                )
+                assert "Setup" in response.get_json()["error"]
+
+            assert fake_pc_input.calls == []
+            assert stremio_keys.calls == []
+            assert kodi_navigations == []
+
+        routes.setup_profile_manager.snapshot = lambda: profile_with()
+
+        print(
+            "✓ With Setup's remote-control switch off (or never set), "
+            "no key is pressed and the pointer does not move; the "
+            "phone is told why, and the rows' other controls are "
+            "untouched"
         )
 
     finally:

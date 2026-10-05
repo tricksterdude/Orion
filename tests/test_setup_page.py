@@ -517,6 +517,9 @@ try:
     assert "only turn this on for a network you trust" in page
     assert 'name="mobile_api_enabled"' in page
     assert "Allow a StreamGaffer mobile app to connect" in page
+    assert 'name="mobile_remote_control_enabled"' in page
+    assert "Let the mobile app control this PC" in page
+    assert "cannot type text" in " ".join(page.split())
     detected_address = routes.local_network_address()
     if detected_address:
         assert (
@@ -605,6 +608,7 @@ try:
         "restore_desktop": "on",
         "network_access_enabled": "on",
         "mobile_api_enabled": "on",
+        "mobile_remote_control_enabled": "on",
         "nuvio_audio_keepalive_enabled": "on",
         "episode_stop_grace_seconds": "45",
         "movie_stop_grace_seconds": "7",
@@ -755,6 +759,9 @@ try:
     ] is True
     assert manager.saved["media"]["playback"][
         "mobile_api_enabled"
+    ] is True
+    assert manager.saved["media"]["playback"][
+        "mobile_remote_control_enabled"
     ] is True
 
     print("✓ Setup changes require a token and preserve services")

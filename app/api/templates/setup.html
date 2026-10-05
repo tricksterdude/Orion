@@ -739,6 +739,25 @@
                             over your home network. Generate or view the
                             app's connection token from Operations.
                         </p>
+
+                        <label class="choice">
+                            <input
+                                type="checkbox"
+                                name="mobile_remote_control_enabled"
+                                {% if profile.media.playback.mobile_remote_control_enabled %}checked{% endif %}
+                            >
+                            Let the mobile app control this PC's screen
+                        </label>
+                        <p class="hint field-full">
+                            Off by default. Turn this on to use the
+                            phone as a remote: its arrow pad and
+                            touchpad can then move around menus, and
+                            move and click the mouse, on this PC. It
+                            cannot type text. Leave it off if you only
+                            want the phone to show status and pause or
+                            stop playback. Takes effect straight away,
+                            no restart needed.
+                        </p>
                     </div>
                 </details>
 
