@@ -354,6 +354,16 @@ class SetupProfileManager:
             "mobile_api_enabled",
             False,
         )
+        # Whether a paired phone may also press keys and move the
+        # mouse on this PC (the D-pad and touchpad). Its own switch,
+        # off unless turned on: pairing a phone to read status and
+        # pause a film is not the same as letting it click around
+        # the PC. Simply off, never an error, when the mobile app
+        # itself is off.
+        mobile_remote_control_enabled = playback.get(
+            "mobile_remote_control_enabled",
+            False,
+        )
         if not all(
             isinstance(value, bool)
             for value in (
@@ -362,6 +372,7 @@ class SetupProfileManager:
                 nuvio_audio_keepalive,
                 network_access_enabled,
                 mobile_api_enabled,
+                mobile_remote_control_enabled,
             )
         ):
             raise SetupProfileError(
@@ -842,6 +853,9 @@ class SetupProfileManager:
                 "state_healing_enabled": state_healing,
                 "network_access_enabled": network_access_enabled,
                 "mobile_api_enabled": mobile_api_enabled,
+                "mobile_remote_control_enabled": (
+                    mobile_remote_control_enabled
+                ),
                 **grace_settings,
                 "jellyfin_host": jellyfin_host,
                 "jellyfin_device_name": jellyfin_device_name,
