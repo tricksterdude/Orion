@@ -3787,7 +3787,27 @@ def aiostreams_template_update_route():
             )
         )
 
-    response = redirect(launch["target"])
+    # A page that opens AIOStreams in a new window, not a redirect and
+    # not a form posted to a new window. Found live 2026-10-05: inside
+    # StreamGaffer's own window a new-window form post is handed to
+    # the default browser as a plain address, which arrived here as a
+    # GET and showed "Method Not Allowed". A new-window *link* is
+    # handed over correctly.
+    response = make_response(
+        render_template(
+            "aiostreams_update_open.html",
+            target=launch["target"],
+            requires_browser_unlock=(
+                launch["auth_mode"] != "session"
+            ),
+            back_url=url_for(
+                "home.service_view_route",
+                service_slug="aiostreams",
+                template_refresh="1",
+            ),
+        )
+    )
+    response.headers["Cache-Control"] = "no-store"
 
     if launch["auth_mode"] != "session":
         return response

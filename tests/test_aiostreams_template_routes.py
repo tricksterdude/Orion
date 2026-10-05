@@ -73,7 +73,7 @@ class TestTemplateUpdates:
             "requires_browser_unlock": self.legacy,
             "message": (
                 "Tamtaro 3.2.2 is available. "
-                "AIOStreams 2.33 needs one browser unlock before applying it."
+                "AIOStreams needs one browser unlock before applying it."
                 if self.legacy
                 else "Tamtaro 3.2.2 is available."
             ),
@@ -162,7 +162,16 @@ try:
     update_form_region = page[
         max(0, update_form_start - 200) : update_form_start + 200
     ]
-    assert 'target="_blank"' in update_form_region
+    # The form itself must NOT post into a new window: inside
+    # StreamGaffer's own window that is handed to the default browser
+    # as a plain address, which arrived as a GET and showed "Method
+    # Not Allowed" (Richard, 2026-10-05). The page it returns opens
+    # AIOStreams with a new-window link instead - see below.
+    assert 'target="_blank"' not in update_form_region
+    assert "2.33" not in page
+
+    stray_get = client.get("/services/aiostreams/template/update")
+    assert stray_get.status_code == 405
 
     forbidden = client.post(
         "/services/aiostreams/template/update"
@@ -194,10 +203,23 @@ try:
         },
     )
 
-    assert update_response.status_code == 302
-    assert update_response.headers[
-        "Location"
-    ].startswith("http://localhost:3500/")
+    update_page = update_response.get_data(as_text=True)
+    target = (
+        "http://localhost:3500/stremio/configure"
+        "?templateId=tamtaro.complete"
+    )
+
+    assert update_response.status_code == 200
+    assert update_response.headers["Cache-Control"] == "no-store"
+    assert "Opening AIOStreams in your browser" in update_page
+    # A real link the user can press, opened in a new window...
+    assert f'href="{target}"' in update_page
+    assert 'target="_blank"' in update_page
+    # ...and the same address tried automatically.
+    assert f'window.open("{target}"' in update_page
+    assert 'href="/services/aiostreams?template_refresh=1"' in update_page
+    assert "secret-session-token" not in update_page
+    assert "Review the template" in update_page
     assert templates.launches == [
         ("http://localhost:3500", "localhost")
     ]
@@ -228,10 +250,13 @@ try:
         },
     )
 
-    assert legacy_response.status_code == 302
+    assert legacy_response.status_code == 200
     assert not legacy_response.headers.getlist(
         "Set-Cookie"
     )
+    legacy_open = legacy_response.get_data(as_text=True)
+    assert "Use This Template Now" in legacy_open
+    assert "unlock your" in " ".join(legacy_open.split())
 
     legacy_page = client.get(
         "/services/aiostreams"

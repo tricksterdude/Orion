@@ -359,5 +359,114 @@ except TemplateUpdateError:
     pass
 
 print("✓ Remote targets and invalid UUIDs rejected")
+
+# ---- "Update available" is double-checked before it is repeated ---------
+#
+# Richard, 2026-10-05: he applied Tamtaro 3.2.9 inside AIOStreams itself
+# and StreamGaffer went on announcing 3.2.9 as available, because the
+# installed version was only ever re-read on "Check again".
+
+with TemporaryDirectory() as temporary:
+
+    installed = {"version": "3.1.3", "fail": False}
+    now = [1000]
+    recheck_log = []
+
+    class ChangingSession(TestSession):
+
+        def get(self, url, **kwargs):
+
+            if url.endswith("/api/v1/user"):
+                self.requests_log.append(("GET", url, kwargs))
+
+                if installed["fail"]:
+                    raise requests.ConnectionError("AIOStreams is down")
+
+                return TestResponse(
+                    payload={
+                        "data": {
+                            "userData": {
+                                "appliedTemplates": [
+                                    {
+                                        "id": "tamtaro.complete",
+                                        "version": installed["version"],
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    url=url,
+                )
+
+            return super().get(url, **kwargs)
+
+    rechecking = AIOStreamsTemplateUpdates(
+        state_path=f"{temporary}/template-session.json",
+        protector=TestProtector(),
+        session_factory=lambda: ChangingSession(recheck_log),
+        clock=lambda: now[0],
+    )
+    rechecking.link("http://localhost:3500", UUID, PASSWORD)
+
+    def user_reads():
+        return sum(
+            1 for entry in recheck_log
+            if entry[0] == "GET" and entry[1].endswith("/api/v1/user")
+        )
+
+    reads_after_link = user_reads()
+    first = rechecking.status("http://localhost:3500")
+
+    assert first["update_available"] is True
+    assert first["installed_version"] == "3.1.3"
+    # Behind, so AIOStreams was asked once to be sure.
+    assert user_reads() == reads_after_link + 1
+
+    # The user applies the update in AIOStreams itself.
+    installed["version"] = "3.2.2"
+
+    # Asked again within the minute: not re-read, AIOStreams is not
+    # hammered by the dashboard's own polling.
+    assert rechecking.status("http://localhost:3500")[
+        "update_available"
+    ] is True
+    assert user_reads() == reads_after_link + 1
+
+    now[0] += rechecking.INSTALLED_RECHECK_SECONDS + 1
+    caught_up = rechecking.status("http://localhost:3500")
+
+    assert caught_up["update_available"] is False
+    assert caught_up["installed_version"] == "3.2.2"
+    assert caught_up["state"] == "current"
+    assert user_reads() == reads_after_link + 2
+
+    # Up to date: nothing more to double-check, however long passes.
+    now[0] += 10 * rechecking.INSTALLED_RECHECK_SECONDS
+    assert rechecking.status("http://localhost:3500")["state"] == "current"
+    assert user_reads() == reads_after_link + 2
+
+    print(
+        "✓ An update applied inside AIOStreams itself stops being "
+        "announced without pressing Check again, and AIOStreams is "
+        "asked at most once a minute"
+    )
+
+    # A newer template appears while AIOStreams happens to be down:
+    # the quiet double-check fails, and the link is NOT turned into
+    # "link it again".
+    installed["fail"] = True
+    rechecking._remote_cache["version"] = "3.3.0"
+    now[0] += rechecking.INSTALLED_RECHECK_SECONDS + 1
+    offline = rechecking.status("http://localhost:3500")
+
+    assert offline["state"] == "available"
+    assert offline["linked"] is True
+    assert offline["installed_version"] == "3.2.2"
+
+    print(
+        "✓ If AIOStreams cannot be reached for the double-check, the "
+        "link is kept and the last known version is used"
+    )
+
 print()
 print("✓ AIOStreams template update test passed")

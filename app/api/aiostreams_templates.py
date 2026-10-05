@@ -57,6 +57,9 @@ class AIOStreamsTemplateUpdates:
     )
     MAX_TEMPLATE_BYTES = 1024 * 1024
     CACHE_SECONDS = 60 * 60
+    # How often "an update is available" is double-checked against
+    # AIOStreams itself before being repeated - see status().
+    INSTALLED_RECHECK_SECONDS = 60
     UUID_PATTERN = re.compile(
         r"^[0-9a-f]{8}-[0-9a-f]{4}-"
         r"[0-9a-f]{4}-[0-9a-f]{4}-"
@@ -92,6 +95,34 @@ class AIOStreamsTemplateUpdates:
         self.clock = clock or time.time
         self._remote_cache = None
         self._remote_cache_time = 0
+        self._installed_rechecked_at = None
+
+    def _looks_behind(self, installed, latest):
+
+        try:
+            return self._version_tuple(latest) > self._version_tuple(
+                installed
+            )
+        except TemplateUpdateError:
+            return False
+
+    def _recheck_due(self):
+        """Whether the remembered installed version may be asked for
+        again. At most once per INSTALLED_RECHECK_SECONDS, so the
+        dashboard's own polling cannot hammer AIOStreams."""
+
+        now = self.clock()
+
+        if (
+            self._installed_rechecked_at is not None
+            and now - self._installed_rechecked_at
+            < self.INSTALLED_RECHECK_SECONDS
+        ):
+            return False
+
+        self._installed_rechecked_at = now
+
+        return True
 
     @staticmethod
     def _local_base_url(value):
@@ -750,6 +781,30 @@ class AIOStreamsTemplateUpdates:
                     base_url,
                     state,
                 )
+            elif (
+                result["latest_version"] is not None
+                and self._looks_behind(
+                    state["applied_version"],
+                    result["latest_version"],
+                )
+                and self._recheck_due()
+            ):
+                # The installed version is only what was remembered
+                # from the last look. Before telling the user (again)
+                # that an update is available, ask AIOStreams what is
+                # really installed now. Found live 2026-10-05: Richard
+                # applied Tamtaro 3.2.9 in AIOStreams itself and
+                # StreamGaffer kept announcing 3.2.9 as available,
+                # because nothing re-read it until "Check again".
+                try:
+                    state = self._refresh_linked_config(
+                        base_url,
+                        state,
+                    )
+                except TemplateUpdateError:
+                    # A quiet double-check must never turn a working
+                    # link into "link it again" - keep what is known.
+                    pass
         except TemplateUpdateError as error:
             result["state"] = "relink"
             result["message"] = str(error)
@@ -796,8 +851,8 @@ class AIOStreamsTemplateUpdates:
 
             if result["requires_browser_unlock"]:
                 result["message"] += (
-                    " AIOStreams 2.33 needs one browser unlock "
-                    "before applying it."
+                    " AIOStreams needs one browser unlock before "
+                    "applying it."
                 )
         else:
             result["message"] = (
