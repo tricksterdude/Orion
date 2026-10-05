@@ -527,15 +527,6 @@ class StremioController:
 
         process_ids = self._running_process_ids()
 
-        stremio_closed = (
-            sum(
-                1
-                for process_id in process_ids
-                if self.process_terminator(process_id)
-            )
-            > 0
-        )
-
         # Whichever external player Stremio is actually configured for,
         # not hardcoded to mpv - none of mpv/MPC-HC/MPC-BE are child
         # processes of stremio-shell-ng, so none of them die with it on
@@ -546,6 +537,18 @@ class StremioController:
         # 2026-10-01 while extending MPC-BE support.
         configured = self._configured_external_player()
 
+        # Closed BEFORE Stremio is terminated below - found 2026-10-01
+        # while investigating Richard's live report that resuming a
+        # title works if he stops playback and leaves Stremio running,
+        # but not if he fully closes Stremio afterwards. This used to
+        # terminate Stremio first, which meant Stremio's own process
+        # was already gone by the time the external player's window
+        # closed, leaving nothing running that could notice the player
+        # exit and persist "Continue Watching" progress for it.
+        # Unconfirmed as the real root cause - see
+        # docs/stremio-resume-investigation-2026-10-01.md - but closing
+        # the player first is strictly more correct regardless, since
+        # the old order could never give Stremio that chance at all.
         if configured == "mpc-hc":
             player_label = "MPC-HC"
             player_closed = self.mpc_hc.close().get("ok", False)
@@ -555,6 +558,15 @@ class StremioController:
         else:
             player_label = "mpv"
             player_closed = self.mpv.close()
+
+        stremio_closed = (
+            sum(
+                1
+                for process_id in process_ids
+                if self.process_terminator(process_id)
+            )
+            > 0
+        )
 
         if not stremio_closed and not player_closed:
             return {

@@ -586,6 +586,51 @@ with TemporaryDirectory() as temporary_directory:
         "playing"
     )
 
+    ordering_events = []
+
+    class OrderTrackingMpcHc:
+
+        def close(self):
+
+            ordering_events.append("player")
+            return {"ok": True, "message": "MPC-HC was closed."}
+
+    def ordering_terminator(process_id):
+
+        ordering_events.append("stremio")
+        return True
+
+    ordering_controller = StremioController(
+        probe=FakeProbe(),
+        process_iter=lambda attributes: [running_process],
+        process_launcher=launch,
+        executable=executable,
+        window_activator=activator,
+        audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(
+            stremio_external_player="mpc-hc"
+        ),
+        mpv_controller=FakeMpv(close_ok=True),
+        mpc_hc_controller=OrderTrackingMpcHc(),
+        process_terminator=ordering_terminator,
+    )
+
+    ordering_result = ordering_controller.close()
+
+    assert ordering_result["ok"] is True
+    assert ordering_events == ["player", "stremio"]
+
+    print(
+        "✓ Closing Stremio fully closes the external player BEFORE "
+        "terminating Stremio's own process, not after - found 2026-10-01 "
+        "while investigating a live report that resuming a title breaks "
+        "specifically when using Close Stremio but not when stopping "
+        "playback and leaving Stremio open: the old order killed "
+        "Stremio first, leaving nothing running to notice the external "
+        "player's exit and persist its resume progress "
+        "(see docs/stremio-resume-investigation-2026-10-01.md)"
+    )
+
     # --- stop_playback(): end the title, not Stremio itself ---
     # Richard's refined design (2026-10-01): this closes the external
     # player's own window entirely (mpv's "quit", MPC-HC's process
