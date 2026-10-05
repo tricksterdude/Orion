@@ -233,6 +233,27 @@ function Remove-FirstPartyPythonSource {
     }
 }
 
+function Assert-DataFoldersShipped {
+    param([string]$DistDirectory)
+
+    # The 5 October trial installer shipped without app/api/static, so every
+    # page lost its stylesheet and fonts. Fail the build if any file from
+    # these folders is missing from the compiled output.
+    foreach ($relative in @("app\api\templates", "app\api\static", "assets")) {
+        $sourceRoot = [System.IO.Path]::GetFullPath(
+            (Join-Path $script:ProjectRoot $relative))
+
+        foreach ($file in Get-ChildItem -LiteralPath $sourceRoot -Recurse -File) {
+            $inner = $file.FullName.Substring($sourceRoot.Length).TrimStart("\", "/")
+            $shipped = Join-Path (Join-Path $DistDirectory $relative) $inner
+
+            if (-not (Test-Path -LiteralPath $shipped -PathType Leaf)) {
+                throw "The compiled output is missing $relative\$inner"
+            }
+        }
+    }
+}
+
 $script:AppIcon = "--windows-icon-from-ico=assets/orion.ico"
 # The background runtime, window shell and tray icon are all launched
 # without a console attached (matching how pythonw.exe / a hidden
@@ -254,6 +275,7 @@ Invoke-NuitkaStandaloneCompile -EntryPoint "background.py" -ExtraArguments @(
     "--include-package=app",
     "--include-package=config",
     "--include-data-dir=app/api/templates=app/api/templates",
+    "--include-data-dir=app/api/static=app/api/static",
     "--include-data-dir=assets=assets",
     $script:NoConsole,
     $script:AppIcon
@@ -261,6 +283,7 @@ Invoke-NuitkaStandaloneCompile -EntryPoint "background.py" -ExtraArguments @(
 
 $backgroundDist = Join-Path $script:OutputRoot "background.dist"
 Copy-RuntimeDataFiles -DistDirectory $backgroundDist
+Assert-DataFoldersShipped -DistDirectory $backgroundDist
 Add-ThirdPartyLicenseMaterial -DistDirectory $backgroundDist
 Remove-FirstPartyPythonSource -DistDirectory $backgroundDist
 

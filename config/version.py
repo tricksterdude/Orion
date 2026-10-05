@@ -1,7 +1,7 @@
 APP_NAME = "StreamGaffer"
 APP_DESCRIPTION = "Home Server Operations Centre"
 
-VERSION = "0.6.2"
+VERSION = "0.7.0"
 
 AUTHOR = "Richard Nelson"
 
