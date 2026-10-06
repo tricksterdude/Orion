@@ -116,8 +116,10 @@ MPC_BE = PlayerGuide(
             "If Stremio should open its films in MPC-BE",
             "Set Stremio's external player to MPC-BE, press \"Choose "
             "Stremio's player in Windows\", then choose More apps, Look for "
-            "another app on this PC, and browse to mpc-be64.exe. Tick "
-            "\"Always use this app\".",
+            "another app on this PC, and browse to mpc-be64.exe. Choose "
+            "Always if Windows offers it. If it offers only Just once, "
+            "choose that: the check at the end of this page shows whether "
+            "it took.",
         ),
     ),
     good_to_know=(
@@ -214,8 +216,10 @@ MPC_HC = PlayerGuide(
             "If Stremio should open its films in MPC-HC",
             "Set Stremio's external player to MPC-HC, press \"Choose "
             "Stremio's player in Windows\", then choose More apps, Look for "
-            "another app on this PC, and browse to mpc-hc64.exe. Tick "
-            "\"Always use this app\".",
+            "another app on this PC, and browse to mpc-hc64.exe. Choose "
+            "Always if Windows offers it. If it offers only Just once, "
+            "choose that: the check at the end of this page shows whether "
+            "it took.",
         ),
     ),
     good_to_know=(

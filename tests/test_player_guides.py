@@ -59,7 +59,7 @@ class Controller:
 
 def rows(*installed):
     return [
-        {"id": name, "name": name, "installed": True, "path": f"C:\\{name}.exe",
+        {"id": name, "name": name, "installed": True, "path": "C:\\" + {"mpc-hc": "mpc-hc64", "mpc-be": "mpc-be64"}.get(name, name) + ".exe",
          "source": "default", "kind": "player", "problem": None}
         for name in installed
     ]
@@ -76,9 +76,55 @@ profile = {
 
 # Everything right.
 good = run_checks("mpc-hc", rows("mpc-hc"), profile,
-                  Controller(running=True, reachable=True), "2.8.2")
+                  Controller(running=True, reachable=True), "2.8.2",
+                  association="Applications\\mpc-hc64.exe")
 assert all(check["state"] in {"ok"} for check in good), good
 print("✓ A correctly set up, running player passes every check")
+
+# What Windows opens .m3u files with decides whether Stremio's hand-off
+# works, and the Windows 11 dialog sometimes offers only "Just once".
+def handoff(association):
+    result = run_checks("mpc-hc", rows("mpc-hc"), profile,
+                        Controller(running=True, reachable=True), "2.8.2",
+                        association=association)
+    return [c for c in result if c["label"] == "Stremio hands its films to it"][0]
+
+assert handoff("Applications\\mpc-hc64.exe")["state"] == "ok"
+assert handoff(None)["state"] == "info"
+wrong = handoff("Applications\\vlc.exe")
+assert wrong["state"] == "todo"
+assert "Applications\\vlc.exe" in wrong["detail"] and "mpc-hc64.exe" in wrong["detail"]
+assert "Just once" in wrong["detail"]
+print("? The Stremio hand-off check reads what Windows really opens .m3u "
+      "files with")
+
+# Reading that from the registry.
+class FakeRegistry:
+    HKEY_CURRENT_USER = "HKCU"
+
+    def __init__(self, value=None):
+        self.value = value
+
+    def OpenKey(self, hive, key):
+        if self.value is None:
+            raise OSError("no key")
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def QueryValueEx(self, key, name):
+        assert name == "ProgId"
+        return self.value, 1
+
+from app.windows_file_associations import m3u_default_application
+assert m3u_default_application(FakeRegistry("Applications\\mpc-hc64.exe")) == "Applications\\mpc-hc64.exe"
+assert m3u_default_application(FakeRegistry(None)) is None
+assert m3u_default_application(FakeRegistry("  ")) is None
+print("? The .m3u choice is read from the registry, and a missing one is None")
 
 # Not installed.
 missing = run_checks("mpc-hc", [], profile, Controller(), "2.8.2")

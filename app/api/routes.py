@@ -101,6 +101,7 @@ from app.playback.analysis_status import (
     playback_analysis_status,
 )
 from app.player_capabilities import PlayerCapabilityRegistry
+from app.windows_file_associations import m3u_default_application
 from app.player_guide_checks import run_checks as run_player_guide_checks
 from app.player_guides import GUIDES as PLAYER_GUIDES, guide_for
 from app.player_detection import (
@@ -495,7 +496,7 @@ def _player_visibility(profile, rows=None):
     return show
 
 
-def _provider_visibility(show, providers):
+def _provider_visibility(show, providers, services=()):
     """Which entries of the playback-monitoring list to show: services
     always, players and servers only when they are here or already chosen."""
 
@@ -507,7 +508,12 @@ def _provider_visibility(show, providers):
         elif provider.casefold() in _SERVER_CLIENT_IDS:
             visible[provider] = bool(show.get(provider.casefold()))
         else:
-            visible[provider] = True
+            # A service such as AIOStreams or UsenetStreamer shows only when
+            # one is set up (or it is already ticked): UsenetStreamer was
+            # offered on a PC that has never had it (test PC, 6 October).
+            visible[provider] = provider.casefold() in {
+                str(name).casefold() for name in services
+            }
 
         # Something already ticked is never hidden from the person.
         if provider in (providers or []):
@@ -524,7 +530,13 @@ def _player_detection_context(profile=None):
         "detected_players": rows,
         "player_show": show,
         "provider_visible": _provider_visibility(
-            show, (profile or {}).get("providers", [])
+            show,
+            (profile or {}).get("providers", []),
+            [
+                service.get("name", "")
+                for service in (profile or {}).get("services", [])
+                if isinstance(service, dict)
+            ],
         ),
         "player_detection_token": settings_management_token,
         "guided_players": _guided_player_links(rows),
@@ -2950,6 +2962,7 @@ def player_guide_route(player_id):
         profile,
         _guide_controller(guide.identifier),
         minimum_version=guide.minimum_version,
+        association=m3u_default_application(),
     )
     response = make_response(
         render_template(
