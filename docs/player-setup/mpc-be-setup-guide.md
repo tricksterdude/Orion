@@ -72,7 +72,7 @@ Under Playback monitoring, tick **MPC-BE**. Press **Save changes**.
 
 1. In Setup, under Player connection settings, set **Stremio's external player** to **MPC-BE**.
 2. Press **Choose Stremio's player in Windows**. Windows opens an "Open with" window for a `.m3u` file.
-3. Choose **More apps**, then **Look for another app on this PC**, and browse to MPC-BE (`mpc-be64.exe`). Tick **Always use this app**.
+3. Choose **More apps**, then **Look for another app on this PC**, and browse to MPC-BE (`mpc-be64.exe`). Choose **Always** if Windows offers it. Some Windows 11 versions offer only **Just once**: choose that, and the check at the end of the guide in StreamGaffer shows whether the choice took.
 
 MPC-BE rarely shows in Windows' own list, so the browse step is normal.
 
