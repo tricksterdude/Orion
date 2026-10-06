@@ -278,6 +278,12 @@ try:
     assert 'value="Nuvio Desktop"' not in page
     assert 'value="MPC-HC"' in page
     assert 'name="mpc_hc_port"' in page
+    # A fresh install is offered ports Windows is unlikely to reserve, and
+    # example addresses are plainly labelled as examples.
+    assert 'value="24680"' in page and 'value="24685"' in page
+    assert 'value="13579"' not in page
+    assert 'placeholder="e.g. 192.168.1.50:8096"' in page
+    assert 'placeholder="192.168.1.50:8096"' not in page
     assert "restrict it to localhost" in page
     assert 'name="mpc_hc_display_refresh_managed"' in page
     assert 'name="mpc_hc_audio_passthrough"' in page
@@ -659,6 +665,15 @@ try:
     completed_page = client.get("/first-run").get_data(as_text=True)
     assert spatial_option(completed_page, "guided") is True
     assert spatial_option(completed_page, "automatic") is False
+
+    # A profile that was already completed keeps its saved ports, even the
+    # old 13579; only a fresh one is offered the safer numbers.
+    assert 'id="mpc-hc-port" name="mpc_hc_port" type="number"\n' in (
+        completed_page.replace("\r\n", "\n")
+    )
+    assert 'value="13579"' in completed_page
+    assert 'value="24680"' not in completed_page
+    print("✓ A completed profile keeps its saved MPC ports")
 
     print(
         "✓ Re-opening an already-completed profile respects its saved "

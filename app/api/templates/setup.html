@@ -1764,7 +1764,7 @@
                                 id="jellyfin-host"
                                 name="jellyfin_host"
                                 type="text"
-                                placeholder="192.168.1.50:8096"
+                                placeholder="e.g. 192.168.1.50:8096"
                                 value="{{ profile.media.playback.jellyfin_host }}"
                             >
                             <p class="hint">
@@ -1868,7 +1868,7 @@
                                 id="emby-host"
                                 name="emby_host"
                                 type="text"
-                                placeholder="192.168.1.50:8096"
+                                placeholder="e.g. 192.168.1.50:8096"
                                 value="{{ profile.media.playback.emby_host }}"
                             >
                             <p class="hint">
@@ -1956,7 +1956,7 @@
                                 id="plex-host"
                                 name="plex_host"
                                 type="text"
-                                placeholder="192.168.1.50:32400"
+                                placeholder="e.g. 192.168.1.50:32400"
                                 value="{{ profile.media.playback.plex_host }}"
                             >
                             <p class="hint">
@@ -2024,7 +2024,7 @@
                                 id="kodi-host"
                                 name="kodi_host"
                                 type="text"
-                                placeholder="192.168.1.60:8080"
+                                placeholder="e.g. 192.168.1.60:8080"
                                 value="{{ profile.media.playback.kodi_host }}"
                             >
                             <p class="hint">
@@ -2099,7 +2099,7 @@
                                 id="mpv-ipc"
                                 name="mpv_ipc"
                                 type="text"
-                                placeholder="\\.\pipe\mpv"
+                                placeholder="e.g. \\.\pipe\mpv"
                                 value="{{ profile.media.playback.mpv_ipc }}"
                             >
                             <p class="hint">
@@ -2191,7 +2191,7 @@
                                 id="vlc-host"
                                 name="vlc_host"
                                 type="text"
-                                placeholder="192.168.1.70:8080"
+                                placeholder="e.g. 192.168.1.70:8080"
                                 value="{{ profile.media.playback.vlc_host }}"
                             >
                             <p class="hint">
@@ -2270,7 +2270,8 @@
                                 Needed only if MPC-HC is selected above.
                                 In MPC-HC, open Options &rarr; Player &rarr;
                                 Web Interface, turn on its web interface,
-                                keep the same port (normally 13579), and turn
+                                type the same port number there (for example
+                                24680 - Windows can reserve the usual 13579), and turn
                                 on the option that restricts it to localhost.
                             </p>
                             <p class="hint">
@@ -2353,7 +2354,8 @@
                                 Needed only if MPC-BE is selected above.
                                 In MPC-BE, open View &rarr; Options &rarr;
                                 Webinterface, turn on "Listen on Port", keep
-                                the same port (normally 13579), and use a
+                                the same port number (for example 24685 - Windows
+                                can reserve the usual 13579), and use a
                                 different port than MPC-HC if both run on
                                 this PC.
                             </p>
