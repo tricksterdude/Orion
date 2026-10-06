@@ -23,9 +23,11 @@ class SonyReceiver(ReceiverAdapter):
     # deliberately NOT Sony's premium "ES" AVR line, which has no
     # comparable public protocol - building that would mean guessing at
     # command bytes, so it was left out entirely rather than attempted.
-    # Verified against rytilahti/python-songpal, the library behind
-    # Home Assistant's own Songpal integration - this adapter
-    # reimplements the protocol directly rather than depending on that
+    # Written for StreamGaffer. rytilahti/python-songpal (GPL-3.0), the
+    # library behind Home Assistant's own Songpal integration, was
+    # consulted for protocol facts only: the /sony/<service> address,
+    # method names, field names and values. Sony also publishes these
+    # message formats itself. This adapter does not depend on that
     # library, matching how every other receiver adapter in this
     # project is self-contained.
 

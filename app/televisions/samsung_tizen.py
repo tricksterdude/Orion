@@ -23,9 +23,10 @@ from app.secure_settings import SecureSettingsStore
 
 class SamsungTizenTelevision(TelevisionAdapter):
     """Samsung Tizen TV (2018+ models, token-auth) - read-only model
-    monitoring only. Built from the real, open-source samsung-tv-ws-api
-    project and Home Assistant's own samsungtv integration, not assumed,
-    and confirmed live against a real Samsung QE43QN70HAUXXU.
+    monitoring only. Written for StreamGaffer and confirmed live against a
+    real Samsung QE43QN70HAUXXU. The open-source samsung-tv-ws-api project
+    (LGPL-3.0) and Home Assistant's samsungtv integration (Apache-2.0) were
+    consulted for protocol facts only: addresses, ports and message names.
 
     Two real protocol differences from LG that shaped this adapter:
 
