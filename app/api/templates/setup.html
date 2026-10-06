@@ -1706,18 +1706,16 @@
                                 {% endfor %}
                             </select>
                             <p class="hint">
-                                Not an mpv-specific setting - this is
-                                whichever player Stremio hands a video off
-                                to, which Windows decides (its own default
-                                app for <code>.m3u</code> playlist files),
-                                not a setting inside Stremio itself.
-                                StreamGaffer cannot read that from Windows
-                                directly, so it has to be told here to
-                                know which player to actually control for
-                                Stremio's pause, stop and track switching -
-                                whichever one is selected below still
-                                needs its own card configured too (its
-                                pipe name, port, etc).
+                                Stremio can hand a video to an external player. Choose
+                                that player here. Windows decides which
+                                player really opens it (its default app
+                                for <code>.m3u</code> playlist files), and
+                                StreamGaffer cannot read that from
+                                Windows, so it has to be told here to know
+                                which player to control for Stremio's
+                                pause, stop and track switching. The
+                                player chosen here also needs its own
+                                card set up below.
                             </p>
                             <button
                                 class="secondary"
@@ -1739,349 +1737,6 @@
                                 the same player above and save.
                             </p>
                         </div>
-                        <details class="advanced server-details" {% if player_show.servers_open %}open{% endif %}>
-                        <summary>
-                            <span class="toggle-arrow" data-toggle-arrow aria-hidden="true"></span>
-                            Media servers (Jellyfin, Emby, Plex) and Kodi on another device
-                        </summary>
-                        {% include "_server_chooser.html" %}
-                        <div class="player-card server-card{% if not player_show.jellyfin %} not-installed{% endif %}" data-server-card="jellyfin">
-                        <details>
-                            <summary>
-                                <span
-                                    class="toggle-arrow"
-                                    data-toggle-arrow
-                                    aria-hidden="true"
-                                ></span>
-                                Jellyfin
-                            </summary>
-                        <div class="player-card-body">
-                        <div class="field-full">
-                            <label for="jellyfin-host">
-                                Jellyfin server address
-                            </label>
-                            <input
-                                id="jellyfin-host"
-                                name="jellyfin_host"
-                                type="text"
-                                placeholder="e.g. 192.168.1.50:8096"
-                                value="{{ profile.media.playback.jellyfin_host }}"
-                            >
-                            <p class="hint">
-                                Needed only if Jellyfin is selected above.
-                                Must be on your local network. Add the API
-                                key on the Settings page.
-                            </p>
-                            <p
-                                class="hint address-note"
-                                id="jellyfin-address-note"
-                                role="alert"
-                                hidden
-                            ></p>
-                        </div>
-                        <div class="field-full">
-                            <label for="jellyfin-device-name">
-                                Jellyfin device name (optional)
-                            </label>
-                            <input
-                                id="jellyfin-device-name"
-                                name="jellyfin_device_name"
-                                type="text"
-                                placeholder="e.g. Chrome"
-                                value="{{ profile.media.playback.jellyfin_device_name }}"
-                            >
-                            <p class="hint">
-                                Jellyfin is a shared server - other people's
-                                phones or tablets can be playing something
-                                through it at the same time. StreamGaffer always
-                                recognises this PC's own Jellyfin app safely
-                                on its own.
-                            </p>
-                            <p class="hint">
-                                Only fill this in if you also
-                                want to trigger cinema switching by playing
-                                through a browser on this same PC - type the
-                                exact device name Jellyfin's dashboard shows
-                                for that browser (e.g. "Chrome"). Leave blank
-                                otherwise; a phone or tablet elsewhere in the
-                                house is never picked up by mistake.
-                            </p>
-                        </div>
-                        <div class="field-full">
-                            <label class="choice">
-                                <input
-                                    type="checkbox"
-                                    name="jellyfin_audio_passthrough"
-                                    {% if profile.media.playback.jellyfin_audio_passthrough %}checked{% endif %}
-                                >
-                                Jellyfin sends compressed audio directly to the receiver
-                            </label>
-                            <p class="hint">
-                                Turn this on only when your Jellyfin client
-                                (e.g. Jellyfin Media Player) is actually
-                                configured for HDMI passthrough or
-                                bitstreaming. StreamGaffer then leaves the
-                                Windows spatial-audio setting alone. Leave
-                                this off - the default - unless you have
-                                checked; StreamGaffer cannot read this
-                                setting from Jellyfin itself.
-                            </p>
-                        </div>
-                        </div>
-                        </details>
-                        {% if playback_connections.jellyfin.configured %}
-                            <button
-                                class="remove player-card-delete"
-                                type="submit"
-                                form="forget-connection-jellyfin"
-                            >
-                                Delete
-                            </button>
-                        {% endif %}
-                        </div>
-                        <div class="player-card server-card{% if not player_show.emby %} not-installed{% endif %}" data-server-card="emby">
-                        <details>
-                            <summary>
-                                <span
-                                    class="toggle-arrow"
-                                    data-toggle-arrow
-                                    aria-hidden="true"
-                                ></span>
-                                Emby
-                            </summary>
-                        <div class="player-card-body">
-                        <div class="field-full">
-                            <label for="emby-display-control">Who switches refresh rate for the Emby desktop app?</label>
-                            <select id="emby-display-control" name="emby_display_control">
-                                <option value="streamgaffer" {% if profile.media.playback.emby_display_control|default('streamgaffer') == 'streamgaffer' %}selected{% endif %}>StreamGaffer (default)</option>
-                                <option value="emby" {% if profile.media.playback.emby_display_control|default('streamgaffer') == 'emby' %}selected{% endif %}>Emby</option>
-                            </select>
-                            <p class="hint">In the Emby desktop app, open Settings → Display Control for the screen you use. If StreamGaffer is selected here, turn Emby's automatic refresh switching off. If Emby is selected here, turn it on.</p>
-                            <p class="hint">Automatic HDR is a separate Emby setting; this choice does not control HDR.</p>
-                            <p class="hint">The published Emby server session API does not expose these per-screen app settings; leaving both refresh switches on can cause competing changes, and leaving both off means no refresh switch.</p>
-                        </div>
-                        <div class="field-full">
-                            <label for="emby-host">
-                                Emby server address
-                            </label>
-                            <input
-                                id="emby-host"
-                                name="emby_host"
-                                type="text"
-                                placeholder="e.g. 192.168.1.50:8096"
-                                value="{{ profile.media.playback.emby_host }}"
-                            >
-                            <p class="hint">
-                                Needed only if Emby is selected above.
-                                Must be on your local network. Add the API
-                                key on the Settings page.
-                            </p>
-                            <p class="hint">
-                                Emby and Jellyfin both use port 8096 unless
-                                you change one. If both run on this PC, give
-                                Emby its own port (for example 8097) and use
-                                that here - otherwise "localhost" can reach
-                                the other one.
-                            </p>
-                            <p class="hint">
-                                StreamGaffer tells you below if the address
-                                is answered by Jellyfin.
-                            </p>
-                            <p
-                                class="hint address-note"
-                                id="emby-address-note"
-                                role="alert"
-                                hidden
-                            ></p>
-                        </div>
-                        <div class="field-full">
-                            <label for="emby-device-name">
-                                Emby device name (optional)
-                            </label>
-                            <input
-                                id="emby-device-name"
-                                name="emby_device_name"
-                                type="text"
-                                placeholder="e.g. Chrome"
-                                value="{{ profile.media.playback.emby_device_name }}"
-                            >
-                            <p class="hint">
-                                Emby is a shared server - other people's
-                                phones or tablets can be playing something
-                                through it at the same time. StreamGaffer
-                                recognises Emby's own app on this PC by the
-                                PC's name.
-                            </p>
-                            <p class="hint">
-                                Only fill this in if you also
-                                want to trigger cinema switching by playing
-                                through a browser on this PC, or if Emby
-                                itself runs in Docker on this PC (a player
-                                here then reaches Emby through Docker and
-                                does not look local) - type the exact device
-                                name Emby's dashboard shows for it (e.g.
-                                "Chrome"). Leave blank otherwise; a phone or
-                                tablet elsewhere in the house is never
-                                picked up by mistake.
-                            </p>
-                        </div>
-                        </div>
-                        </details>
-                        {% if playback_connections.emby.configured %}
-                            <button
-                                class="remove player-card-delete"
-                                type="submit"
-                                form="forget-connection-emby"
-                            >
-                                Delete
-                            </button>
-                        {% endif %}
-                        </div>
-                        <div class="player-card server-card{% if not player_show.plex %} not-installed{% endif %}" data-server-card="plex">
-                        <details>
-                            <summary>
-                                <span
-                                    class="toggle-arrow"
-                                    data-toggle-arrow
-                                    aria-hidden="true"
-                                ></span>
-                                Plex
-                            </summary>
-                        <div class="player-card-body">
-                        <div class="field-full">
-                            <label for="plex-host">
-                                Plex server address
-                            </label>
-                            <input
-                                id="plex-host"
-                                name="plex_host"
-                                type="text"
-                                placeholder="e.g. 192.168.1.50:32400"
-                                value="{{ profile.media.playback.plex_host }}"
-                            >
-                            <p class="hint">
-                                Needed only if Plex is selected above.
-                                Must be on your local network. Add the
-                                authentication token on the Settings page.
-                            </p>
-                        </div>
-                        <div class="field-full">
-                            <label for="plex-device-name">
-                                Plex device name (optional)
-                            </label>
-                            <input
-                                id="plex-device-name"
-                                name="plex_device_name"
-                                type="text"
-                                placeholder="e.g. Chrome"
-                                value="{{ profile.media.playback.plex_device_name }}"
-                            >
-                            <p class="hint">
-                                Plex is a shared server - other people's
-                                phones or tablets can be playing something
-                                through it at the same time. StreamGaffer always
-                                recognises this PC's own Plex app safely on
-                                its own.
-                            </p>
-                            <p class="hint">
-                                Only fill this in if you also want
-                                to trigger cinema switching by playing
-                                through a browser on this same PC - type the
-                                exact device name Plex's dashboard shows for
-                                that browser (e.g. "Chrome"). Leave blank
-                                otherwise; a phone or tablet elsewhere in the
-                                house is never picked up by mistake.
-                            </p>
-                        </div>
-                        </div>
-                        </details>
-                        {% if playback_connections.plex.configured %}
-                            <button
-                                class="remove player-card-delete"
-                                type="submit"
-                                form="forget-connection-plex"
-                            >
-                                Delete
-                            </button>
-                        {% endif %}
-                        </div>
-                        <div class="player-card server-card{% if not player_show.kodi_card %} not-installed{% endif %}" data-server-card="kodi">
-                        <details>
-                            <summary>
-                                <span
-                                    class="toggle-arrow"
-                                    data-toggle-arrow
-                                    aria-hidden="true"
-                                ></span>
-                                Kodi
-                            </summary>
-                        <div class="player-card-body">
-                        <div class="field-full">
-                            <label for="kodi-host">
-                                Kodi address
-                            </label>
-                            <input
-                                id="kodi-host"
-                                name="kodi_host"
-                                type="text"
-                                placeholder="e.g. 192.168.1.60:8080"
-                                value="{{ profile.media.playback.kodi_host }}"
-                            >
-                            <p class="hint">
-                                Needed only if Kodi is selected above.
-                                Must be on your local network and have
-                                "Allow remote control via HTTP" turned
-                                on in Kodi's own Settings &rarr;
-                                Services &rarr; Control.
-                            </p>
-                            <p class="hint">
-                                Leave Kodi's Player &rarr; Videos &rarr;
-                                "Adjust display refresh rate" off and StreamGaffer switches
-                                the refresh rate for you automatically. If
-                                you turn it on, Kodi does the switching and
-                                StreamGaffer steps aside, so the two never
-                                compete.
-                            </p>
-                        </div>
-                        <div class="field-full">
-                            <label for="kodi-username">
-                                Kodi username (optional)
-                            </label>
-                            <input
-                                id="kodi-username"
-                                name="kodi_username"
-                                type="text"
-                                placeholder="kodi"
-                                value="{{ profile.media.playback.kodi_username }}"
-                            >
-                            <p class="hint">
-                                If Kodi's "Require authentication" option
-                                is on, both a username and a non-blank
-                                password are required. Enter the matching
-                                username here and save the password on the
-                                Settings page. Leave both blank only when
-                                "Require authentication" is off.
-                            </p>
-                            <p class="hint">
-                                Unlike Jellyfin, Emby and Plex, Kodi is a
-                                single-user local player, not a shared server
-                                - there is no other device's session to
-                                accidentally pick up.
-                            </p>
-                        </div>
-                        </div>
-                        </details>
-                        {% if playback_connections.kodi.configured %}
-                            <button
-                                class="remove player-card-delete"
-                                type="submit"
-                                form="forget-connection-kodi"
-                            >
-                                Delete
-                            </button>
-                        {% endif %}
-                        </div>
-                        </details>
                         <div class="player-card{% if not player_show['mpv'] %} not-installed{% endif %}">
                         <details>
                             <summary>
@@ -2492,6 +2147,349 @@
                         </div>
                         </details>
                         </div>
+                        <details class="advanced server-details" {% if player_show.servers_open %}open{% endif %}>
+                        <summary>
+                            <span class="toggle-arrow" data-toggle-arrow aria-hidden="true"></span>
+                            Media servers (Jellyfin, Emby, Plex) and Kodi on another device
+                        </summary>
+                        {% include "_server_chooser.html" %}
+                        <div class="player-card server-card{% if not player_show.jellyfin %} not-installed{% endif %}" data-server-card="jellyfin">
+                        <details>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                Jellyfin
+                            </summary>
+                        <div class="player-card-body">
+                        <div class="field-full">
+                            <label for="jellyfin-host">
+                                Jellyfin server address
+                            </label>
+                            <input
+                                id="jellyfin-host"
+                                name="jellyfin_host"
+                                type="text"
+                                placeholder="e.g. 192.168.1.50:8096"
+                                value="{{ profile.media.playback.jellyfin_host }}"
+                            >
+                            <p class="hint">
+                                Needed only if Jellyfin is selected above.
+                                Must be on your local network. Add the API
+                                key on the Settings page.
+                            </p>
+                            <p
+                                class="hint address-note"
+                                id="jellyfin-address-note"
+                                role="alert"
+                                hidden
+                            ></p>
+                        </div>
+                        <div class="field-full">
+                            <label for="jellyfin-device-name">
+                                Jellyfin device name (optional)
+                            </label>
+                            <input
+                                id="jellyfin-device-name"
+                                name="jellyfin_device_name"
+                                type="text"
+                                placeholder="e.g. Chrome"
+                                value="{{ profile.media.playback.jellyfin_device_name }}"
+                            >
+                            <p class="hint">
+                                Jellyfin is a shared server - other people's
+                                phones or tablets can be playing something
+                                through it at the same time. StreamGaffer always
+                                recognises this PC's own Jellyfin app safely
+                                on its own.
+                            </p>
+                            <p class="hint">
+                                Only fill this in if you also
+                                want to trigger cinema switching by playing
+                                through a browser on this same PC - type the
+                                exact device name Jellyfin's dashboard shows
+                                for that browser (e.g. "Chrome"). Leave blank
+                                otherwise; a phone or tablet elsewhere in the
+                                house is never picked up by mistake.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="jellyfin_audio_passthrough"
+                                    {% if profile.media.playback.jellyfin_audio_passthrough %}checked{% endif %}
+                                >
+                                Jellyfin sends compressed audio directly to the receiver
+                            </label>
+                            <p class="hint">
+                                Turn this on only when your Jellyfin client
+                                (e.g. Jellyfin Media Player) is actually
+                                configured for HDMI passthrough or
+                                bitstreaming. StreamGaffer then leaves the
+                                Windows spatial-audio setting alone. Leave
+                                this off - the default - unless you have
+                                checked; StreamGaffer cannot read this
+                                setting from Jellyfin itself.
+                            </p>
+                        </div>
+                        </div>
+                        </details>
+                        {% if playback_connections.jellyfin.configured %}
+                            <button
+                                class="remove player-card-delete"
+                                type="submit"
+                                form="forget-connection-jellyfin"
+                            >
+                                Delete
+                            </button>
+                        {% endif %}
+                        </div>
+                        <div class="player-card server-card{% if not player_show.emby %} not-installed{% endif %}" data-server-card="emby">
+                        <details>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                Emby
+                            </summary>
+                        <div class="player-card-body">
+                        <div class="field-full">
+                            <label for="emby-display-control">Who switches refresh rate for the Emby desktop app?</label>
+                            <select id="emby-display-control" name="emby_display_control">
+                                <option value="streamgaffer" {% if profile.media.playback.emby_display_control|default('streamgaffer') == 'streamgaffer' %}selected{% endif %}>StreamGaffer (default)</option>
+                                <option value="emby" {% if profile.media.playback.emby_display_control|default('streamgaffer') == 'emby' %}selected{% endif %}>Emby</option>
+                            </select>
+                            <p class="hint">In the Emby desktop app, open Settings → Display Control for the screen you use. If StreamGaffer is selected here, turn Emby's automatic refresh switching off. If Emby is selected here, turn it on.</p>
+                            <p class="hint">Automatic HDR is a separate Emby setting; this choice does not control HDR.</p>
+                            <p class="hint">The published Emby server session API does not expose these per-screen app settings; leaving both refresh switches on can cause competing changes, and leaving both off means no refresh switch.</p>
+                        </div>
+                        <div class="field-full">
+                            <label for="emby-host">
+                                Emby server address
+                            </label>
+                            <input
+                                id="emby-host"
+                                name="emby_host"
+                                type="text"
+                                placeholder="e.g. 192.168.1.50:8096"
+                                value="{{ profile.media.playback.emby_host }}"
+                            >
+                            <p class="hint">
+                                Needed only if Emby is selected above.
+                                Must be on your local network. Add the API
+                                key on the Settings page.
+                            </p>
+                            <p class="hint">
+                                Emby and Jellyfin both use port 8096 unless
+                                you change one. If both run on this PC, give
+                                Emby its own port (for example 8097) and use
+                                that here - otherwise "localhost" can reach
+                                the other one.
+                            </p>
+                            <p class="hint">
+                                StreamGaffer tells you below if the address
+                                is answered by Jellyfin.
+                            </p>
+                            <p
+                                class="hint address-note"
+                                id="emby-address-note"
+                                role="alert"
+                                hidden
+                            ></p>
+                        </div>
+                        <div class="field-full">
+                            <label for="emby-device-name">
+                                Emby device name (optional)
+                            </label>
+                            <input
+                                id="emby-device-name"
+                                name="emby_device_name"
+                                type="text"
+                                placeholder="e.g. Chrome"
+                                value="{{ profile.media.playback.emby_device_name }}"
+                            >
+                            <p class="hint">
+                                Emby is a shared server - other people's
+                                phones or tablets can be playing something
+                                through it at the same time. StreamGaffer
+                                recognises Emby's own app on this PC by the
+                                PC's name.
+                            </p>
+                            <p class="hint">
+                                Only fill this in if you also
+                                want to trigger cinema switching by playing
+                                through a browser on this PC, or if Emby
+                                itself runs in Docker on this PC (a player
+                                here then reaches Emby through Docker and
+                                does not look local) - type the exact device
+                                name Emby's dashboard shows for it (e.g.
+                                "Chrome"). Leave blank otherwise; a phone or
+                                tablet elsewhere in the house is never
+                                picked up by mistake.
+                            </p>
+                        </div>
+                        </div>
+                        </details>
+                        {% if playback_connections.emby.configured %}
+                            <button
+                                class="remove player-card-delete"
+                                type="submit"
+                                form="forget-connection-emby"
+                            >
+                                Delete
+                            </button>
+                        {% endif %}
+                        </div>
+                        <div class="player-card server-card{% if not player_show.plex %} not-installed{% endif %}" data-server-card="plex">
+                        <details>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                Plex
+                            </summary>
+                        <div class="player-card-body">
+                        <div class="field-full">
+                            <label for="plex-host">
+                                Plex server address
+                            </label>
+                            <input
+                                id="plex-host"
+                                name="plex_host"
+                                type="text"
+                                placeholder="e.g. 192.168.1.50:32400"
+                                value="{{ profile.media.playback.plex_host }}"
+                            >
+                            <p class="hint">
+                                Needed only if Plex is selected above.
+                                Must be on your local network. Add the
+                                authentication token on the Settings page.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label for="plex-device-name">
+                                Plex device name (optional)
+                            </label>
+                            <input
+                                id="plex-device-name"
+                                name="plex_device_name"
+                                type="text"
+                                placeholder="e.g. Chrome"
+                                value="{{ profile.media.playback.plex_device_name }}"
+                            >
+                            <p class="hint">
+                                Plex is a shared server - other people's
+                                phones or tablets can be playing something
+                                through it at the same time. StreamGaffer always
+                                recognises this PC's own Plex app safely on
+                                its own.
+                            </p>
+                            <p class="hint">
+                                Only fill this in if you also want
+                                to trigger cinema switching by playing
+                                through a browser on this same PC - type the
+                                exact device name Plex's dashboard shows for
+                                that browser (e.g. "Chrome"). Leave blank
+                                otherwise; a phone or tablet elsewhere in the
+                                house is never picked up by mistake.
+                            </p>
+                        </div>
+                        </div>
+                        </details>
+                        {% if playback_connections.plex.configured %}
+                            <button
+                                class="remove player-card-delete"
+                                type="submit"
+                                form="forget-connection-plex"
+                            >
+                                Delete
+                            </button>
+                        {% endif %}
+                        </div>
+                        <div class="player-card server-card{% if not player_show.kodi_card %} not-installed{% endif %}" data-server-card="kodi">
+                        <details>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                Kodi
+                            </summary>
+                        <div class="player-card-body">
+                        <div class="field-full">
+                            <label for="kodi-host">
+                                Kodi address
+                            </label>
+                            <input
+                                id="kodi-host"
+                                name="kodi_host"
+                                type="text"
+                                placeholder="e.g. 192.168.1.60:8080"
+                                value="{{ profile.media.playback.kodi_host }}"
+                            >
+                            <p class="hint">
+                                Needed only if Kodi is selected above.
+                                Must be on your local network and have
+                                "Allow remote control via HTTP" turned
+                                on in Kodi's own Settings &rarr;
+                                Services &rarr; Control.
+                            </p>
+                            <p class="hint">
+                                Leave Kodi's Player &rarr; Videos &rarr;
+                                "Adjust display refresh rate" off and StreamGaffer switches
+                                the refresh rate for you automatically. If
+                                you turn it on, Kodi does the switching and
+                                StreamGaffer steps aside, so the two never
+                                compete.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label for="kodi-username">
+                                Kodi username (optional)
+                            </label>
+                            <input
+                                id="kodi-username"
+                                name="kodi_username"
+                                type="text"
+                                placeholder="kodi"
+                                value="{{ profile.media.playback.kodi_username }}"
+                            >
+                            <p class="hint">
+                                If Kodi's "Require authentication" option
+                                is on, both a username and a non-blank
+                                password are required. Enter the matching
+                                username here and save the password on the
+                                Settings page. Leave both blank only when
+                                "Require authentication" is off.
+                            </p>
+                            <p class="hint">
+                                Unlike Jellyfin, Emby and Plex, Kodi is a
+                                single-user local player, not a shared server
+                                - there is no other device's session to
+                                accidentally pick up.
+                            </p>
+                        </div>
+                        </div>
+                        </details>
+                        {% if playback_connections.kodi.configured %}
+                            <button
+                                class="remove player-card-delete"
+                                type="submit"
+                                form="forget-connection-kodi"
+                            >
+                                Delete
+                            </button>
+                        {% endif %}
+                        </div>
+                        </details>
                         <div class="field-full">
                             <label class="choice">
                                 <input

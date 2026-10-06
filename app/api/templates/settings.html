@@ -15,6 +15,7 @@
     >
 
     <style>
+        .not-installed { display: none !important; }
         /* Colour tokens now live in the shared
            static/css/design-tokens.css, linked in <head> above. */
 
@@ -451,7 +452,15 @@
             </div>
         </details>
 
-        <details class="panel">
+        {% if settings_hidden_count %}
+        <p class="hint settings-hidden-note">
+            Using Jellyfin, Emby, Plex, Kodi or VLC? Add it in
+            <a href="{{ url_for('home.setup_route') }}">Setup</a>, under Player
+            connection settings, and its key box appears here.
+        </p>
+        {% endif %}
+
+        <details class="panel{% if not settings_show['jellyfin'] %} not-installed{% endif %}" data-settings-panel="jellyfin">
             <summary class="panel-header">
                 <div>
                     <h2>
@@ -596,7 +605,7 @@
             </div>
         </details>
 
-        <details class="panel">
+        <details class="panel{% if not settings_show['emby'] %} not-installed{% endif %}" data-settings-panel="emby">
             <summary class="panel-header">
                 <div>
                     <h2>
@@ -741,7 +750,7 @@
             </div>
         </details>
 
-        <details class="panel">
+        <details class="panel{% if not settings_show['plex'] %} not-installed{% endif %}" data-settings-panel="plex">
             <summary class="panel-header">
                 <div>
                     <h2>
@@ -886,7 +895,7 @@
             </div>
         </details>
 
-        <details class="panel">
+        <details class="panel{% if not settings_show['kodi'] %} not-installed{% endif %}" data-settings-panel="kodi">
             <summary class="panel-header">
                 <div>
                     <h2>
@@ -1026,7 +1035,7 @@
             </div>
         </details>
 
-        <details class="panel">
+        <details class="panel{% if not settings_show['vlc'] %} not-installed{% endif %}" data-settings-panel="vlc">
             <summary class="panel-header">
                 <div>
                     <h2>

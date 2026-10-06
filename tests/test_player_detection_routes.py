@@ -188,6 +188,54 @@ with tempfile.TemporaryDirectory() as raw:
         assert choices == ("mpc-hc", "mpc-be")
         print("✓ Stremio's external-player menu lists only players that are "
               "here, plus the saved choice")
+        # Settings holds a box for each server's and player's key. Only the
+        # ones that are here, set up, or already hold a key are shown.
+        def status(configured):
+            return {"configured": configured, "available": True, "message": None}
+
+        saved = {
+            name: getattr(routes, name)
+            for name in (
+                "_jellyfin_setting_status", "_emby_setting_status",
+                "_plex_setting_status", "_kodi_setting_status",
+                "_vlc_setting_status",
+            )
+        }
+        routes._jellyfin_setting_status = lambda: status(False)
+        routes._emby_setting_status = lambda: status(False)
+        routes._plex_setting_status = lambda: status(True)  # a key is saved
+        routes._kodi_setting_status = lambda: status(False)
+        routes._vlc_setting_status = lambda: status(False)
+
+        original_snapshot = routes.setup_profile_manager.snapshot
+        routes.setup_profile_manager.snapshot = lambda: {
+            "version": 1,
+            "providers": [],
+            "services": [],
+            "media": {"playback": {"player": "Stremio"}},
+        }
+
+        try:
+            settings_page = client.get("/settings").get_data(as_text=True)
+        finally:
+            routes.setup_profile_manager.snapshot = original_snapshot
+            for name, value in saved.items():
+                setattr(routes, name, value)
+
+        def panel(key):
+            marker = f'data-settings-panel="{key}"'
+            start = settings_page.rfind("<details", 0, settings_page.index(marker))
+            return settings_page[start:settings_page.index(">", start)]
+
+        assert "not-installed" in panel("jellyfin")
+        assert "not-installed" in panel("emby")
+        assert "not-installed" in panel("kodi")
+        assert "not-installed" in panel("vlc")
+        assert "not-installed" not in panel("plex")  # its key is saved
+        assert "Using Jellyfin, Emby, Plex, Kodi or VLC?" in settings_page
+        print("? Settings shows a key box only for what is here, set up, or "
+              "already holding a key, and says where to add the rest")
+
         # The tray menu lists only players that are installed - none greyed
         # out for players that are not here.
         class FakeRegistry:
