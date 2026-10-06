@@ -17,8 +17,13 @@ class PlayerCapability:
 
 class PlayerCapabilityRegistry:
 
-    def __init__(self, players):
+    def __init__(self, players, refresh=None):
 
+        # Called before every snapshot, so a player installed, removed or
+        # moved while StreamGaffer is running is noticed straight away
+        # instead of at the next restart (test PC, 6 October 2026: MPC-HC
+        # reinstalled as 2.8.1 still read "not available").
+        self._refresh = refresh
         self._players = tuple(players)
         identifiers = [player.identifier for player in self._players]
 
@@ -35,6 +40,7 @@ class PlayerCapabilityRegistry:
         jellyfin_media_player=None,
         emby_theater=None,
         launchers=None,
+        refresh=None,
     ):
 
         def status_for(controller, name):
@@ -175,7 +181,7 @@ class PlayerCapabilityRegistry:
                 )
             )
 
-        return cls(players)
+        return cls(players, refresh=refresh)
 
     @staticmethod
     def _normalise(player, status):
@@ -240,6 +246,12 @@ class PlayerCapabilityRegistry:
         # seconds to load even after each individual check's own
         # timeout was already bounded - same fix shape as
         # service_status.py's own get_all() already uses.
+        if self._refresh is not None:
+            try:
+                self._refresh()
+            except Exception:
+                pass
+
         if not self._players:
             return []
 

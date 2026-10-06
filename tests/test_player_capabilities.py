@@ -157,6 +157,39 @@ print("✓ Homepage and tray receive privacy-safe player capabilities")
 # key directly instead of the already-computed running value above, so a
 # running player with no "running" key reported can_open=False even though
 # running=True, hiding its launch button entirely on the mobile app.
+# The registry looks again at what is installed before every snapshot, so a
+# player installed while StreamGaffer runs is noticed at once. A failing
+# refresh must never break the snapshot.
+refreshes = []
+
+
+def refresh_hook():
+    refreshes.append(1)
+
+
+refreshing = PlayerCapabilityRegistry.for_controllers(
+    stremio=Player({"state": "stopped", "installed": True}, "ok"),
+    nuvio=Player({"state": "stopped", "installed": True}, "ok"),
+    refresh=refresh_hook,
+)
+refreshing.snapshot()
+refreshing.public_catalog()
+assert len(refreshes) == 2
+
+
+def broken_refresh():
+    raise RuntimeError("detection failed")
+
+
+survives = PlayerCapabilityRegistry.for_controllers(
+    stremio=Player({"state": "stopped", "installed": True}, "ok"),
+    nuvio=Player({"state": "stopped", "installed": True}, "ok"),
+    refresh=broken_refresh,
+)
+assert len(survives.snapshot()) == 2
+print("? The player list looks at what is installed before every snapshot, "
+      "and a failing look never breaks it")
+
 restart_required_running = Player(
     {
         "state": "restart_required",

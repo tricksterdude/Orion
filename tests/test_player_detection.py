@@ -265,6 +265,31 @@ with tempfile.TemporaryDirectory() as raw:
     print("? Reading a program's version never raises, and reports nothing "
           "when there is none")
 
+    # Detection results are reused for a few seconds (the dashboard asks
+    # often), but never past a typed folder, a search, or a fresh request.
+    ticks = [0.0]
+    cached = PlayerDetector(
+        store=PlayerLocationStore(store_path),
+        environment=environment,
+        registry=FakeRegistry({}),
+        which=lambda name: None,
+        drives=[],
+        cache_seconds=4,
+        clock=lambda: ticks[0],
+    )
+    assert not {r["id"]: r for r in cached.detect()}["nuvio"]["installed"]
+    make_file(program_files / "Nuvio" / "Nuvio.exe")
+    assert not {r["id"]: r for r in cached.detect()}["nuvio"]["installed"]
+    ticks[0] = 5.0  # past the cache
+    assert {r["id"]: r for r in cached.detect()}["nuvio"]["installed"]
+    (program_files / "Nuvio" / "Nuvio.exe").unlink()
+    assert {r["id"]: r for r in cached.detect()}["nuvio"]["installed"]
+    assert not {r["id"]: r for r in cached.detect(fresh=True)}["nuvio"]["installed"]
+    make_file(program_files / "Nuvio" / "Nuvio.exe")
+    assert {r["id"]: r for r in cached.detect(fresh=True)}["nuvio"]["installed"]
+    print("? Detection answers are reused briefly, and a fresh request or a "
+          "change of folders always looks again")
+
     # Handing locations to the controllers.
     class Controller:
         executable = Path()
