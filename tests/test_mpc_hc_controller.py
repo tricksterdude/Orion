@@ -214,6 +214,99 @@ with TemporaryDirectory() as directory:
 
 print("✓ An installed player with its web interface off gets safe setup help")
 
+
+class UrlSession:
+    """Answers each page differently, like a real MPC-HC."""
+
+    def __init__(self, pages):
+        self.pages = pages
+        self.calls = []
+
+    def get(self, url, timeout=None, headers=None):
+        self.calls.append(url)
+        page = url.rsplit("/", 1)[1]
+        response = self.pages.get(page)
+
+        if response is None:
+            return FakeResponse(status_code=404, payload=ValueError("no"))
+
+        return response
+
+
+class HtmlResponse(FakeResponse):
+    def __init__(self, text):
+        super().__init__(200, ValueError("not json"))
+        self.text = text
+
+
+running_hc = SimpleNamespace(info={"name": "mpc-hc64.exe", "pid": 9})
+OLD_STATUS = dict(PLAYING, version="2.8.1.0")
+
+# MPC-HC 2.8.1 running with the web interface on: found live on the test PC.
+# Its status page is too old to read, and the message now says so instead of
+# the old "isn't running".
+for label, pages in (
+    ("an older status page", {"status.json": FakeResponse(payload=OLD_STATUS)}),
+    (
+        "only the older variables page",
+        {
+            "variables.html": HtmlResponse(
+                '<html><p id="version">2.8.1.0</p><p id="state">2</p></html>'
+            )
+        },
+    ),
+):
+    outdated = MpcHcController(
+        configuration=FakeConfiguration(),
+        session=UrlSession(pages),
+        process_iter=lambda _fields: [running_hc],
+        executable=Path("missing.exe"),
+    )
+    assert outdated.is_reachable() is False
+    assert outdated.outdated_version() == "2.8.1.0", label
+    status = outdated.status()
+    assert status["state"] == "update_required", label
+    assert status["running"] is True and status["can_launch"] is True
+    assert "2.8.1.0" in status["message"] and "2.8.2" in status["message"]
+    assert status["outdated_version"] == "2.8.1.0"
+
+print(
+    "✓ A running MPC-HC older than 2.8.2 is reported as too old, with the "
+    "version and what to do, not as 'not running'"
+)
+
+current = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=UrlSession({"status.json": FakeResponse(payload=PLAYING)}),
+    process_iter=lambda _fields: [running_hc],
+    executable=Path("missing.exe"),
+)
+assert current.status()["state"] == "ready"
+assert current.outdated_version() is None
+
+closed_web = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=FakeSession(error=OSError("not listening")),
+    process_iter=lambda _fields: [running_hc],
+    executable=Path("missing.exe"),
+)
+assert closed_web.outdated_version() is None
+assert closed_web.status()["state"] == "setup_required"
+
+not_running = MpcHcController(
+    configuration=FakeConfiguration(),
+    session=UrlSession({"status.json": FakeResponse(payload=OLD_STATUS)}),
+    process_iter=lambda _fields: [],
+    executable=Path("missing.exe"),
+)
+# Not running: no probing for a version, and nothing is claimed about it.
+assert not_running.status()["state"] != "update_required"
+
+print(
+    "✓ A current MPC-HC, one with its web interface off, and one that is "
+    "not running are all unaffected"
+)
+
 with TemporaryDirectory() as directory:
     executable = Path(directory) / "mpc-hc64.exe"
     executable.write_bytes(b"test")

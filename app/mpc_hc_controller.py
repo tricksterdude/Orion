@@ -448,6 +448,73 @@ class MpcHcController:
 
         return self._read_status() is not None
 
+    VARIABLES_VERSION_PATTERN = re.compile(
+        r'<p id="version">([^<]*)</p>', re.IGNORECASE
+    )
+
+    def _variables_url(self):
+
+        return self._url().rsplit("/", 1)[0] + "/variables.html"
+
+    def outdated_version(self):
+        """The MPC-HC version text when its web interface answers but is
+        older than the oldest version StreamGaffer can read, else None.
+
+        Found on the test PC (5 October 2026): MPC-HC 2.8.1 with every
+        setting correct was silently ignored, and StreamGaffer said "MPC-HC
+        isn't running" while it was playing. Both known pages are tried,
+        because an older MPC-HC may only have the older one. Only called
+        after the normal status read has already failed.
+        """
+
+        for url in (self._url(), self._variables_url()):
+            try:
+                response = self.session.get(
+                    url,
+                    timeout=max(self.REQUEST_TIMEOUT, 1.0),
+                    headers={"Accept": "application/json"},
+                )
+            except Exception:
+                continue
+
+            if getattr(response, "status_code", None) != 200:
+                continue
+
+            version = ""
+
+            try:
+                document = response.json()
+                if isinstance(document, dict):
+                    version = str(document.get("version") or "")
+            except (TypeError, ValueError, AttributeError):
+                found = self.VARIABLES_VERSION_PATTERN.search(
+                    str(getattr(response, "text", "") or "")
+                )
+                version = found.group(1).strip() if found else ""
+
+            match = self.VERSION_PATTERN.match(version.strip())
+
+            if not match:
+                continue
+
+            number = tuple(int(part) for part in match.groups())
+
+            if number < self.MINIMUM_JSON_VERSION:
+                return version.strip()
+
+        return None
+
+    @classmethod
+    def outdated_message(cls, version):
+
+        minimum = ".".join(str(part) for part in cls.MINIMUM_JSON_VERSION)
+
+        return (
+            f"MPC-HC {version} is running, but StreamGaffer needs MPC-HC "
+            f"{minimum} or newer to see what it is playing. Update MPC-HC "
+            "(it is free), then try again."
+        )
+
     @staticmethod
     def _selected_audio(document):
 
@@ -653,6 +720,20 @@ class MpcHcController:
                 "can_launch": installed,
                 "message": "MPC-HC's local playback status is ready.",
             }
+
+        if running:
+            outdated = self.outdated_version()
+
+            if outdated is not None:
+                return {
+                    "state": "update_required",
+                    "ready": False,
+                    "installed": True,
+                    "running": True,
+                    "can_launch": True,
+                    "outdated_version": outdated,
+                    "message": self.outdated_message(outdated),
+                }
 
         if installed:
             problem = self.port_problem()
