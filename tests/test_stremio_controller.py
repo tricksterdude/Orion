@@ -308,6 +308,48 @@ with TemporaryDirectory() as temporary_directory:
     # produced a false "mpv isn't running" warning forever, since
     # nothing ever checked MPC-BE's own reachability. These two tests
     # mirror the mpv ones directly above, but with MPC-BE configured.
+    # An MPC-HC that is running but too old to read (test PC, 5 October
+    # 2026) is named as such, instead of the misleading "isn't currently
+    # running".
+    class OldMpcHc:
+
+        def is_reachable(self):
+            return False
+
+        def outdated_version(self):
+            return "2.8.1.0"
+
+        outdated_message = staticmethod(
+            lambda version: f"MPC-HC {version} is too old."
+        )
+
+    outdated_hc_controller = StremioController(
+        probe=FakeProbe(),
+        process_iter=(
+            lambda attributes: [running_process]
+        ),
+        process_launcher=launch,
+        executable=executable,
+        window_activator=activator,
+        audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(
+            providers=["MPC-HC"],
+            stremio_external_player="mpc-hc",
+        ),
+        mpc_hc_controller=OldMpcHc(),
+    )
+
+    outdated_hc_status = outdated_hc_controller.status()
+
+    assert outdated_hc_status["state"] == "restart_required"
+    assert outdated_hc_status["message"] == "MPC-HC 2.8.1.0 is too old."
+    assert "isn't currently running" not in outdated_hc_status["message"]
+
+    print(
+        "✓ Stremio's status says an MPC-HC that is too old is too old, "
+        "not that it isn't running"
+    )
+
     mpc_be_stopped_controller = StremioController(
         probe=FakeProbe(),
         process_iter=(

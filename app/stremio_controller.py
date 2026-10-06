@@ -316,6 +316,25 @@ class StremioController:
             if self._external_player_provider_configured():
 
                 player_name = self._external_player_display_name()
+                controller = self._external_player_controller()
+                outdated = getattr(controller, "outdated_version", None)
+
+                try:
+                    outdated_version = (
+                        outdated() if callable(outdated) else None
+                    )
+                except Exception:
+                    outdated_version = None
+
+                if outdated_version:
+                    return {
+                        "state": "restart_required",
+                        "ready": False,
+                        "can_launch": False,
+                        "message": controller.outdated_message(
+                            outdated_version
+                        ),
+                    }
 
                 return {
                     "state": "restart_required",
