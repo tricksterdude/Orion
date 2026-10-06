@@ -293,6 +293,36 @@ closed_web = MpcHcController(
 assert closed_web.outdated_version() is None
 assert closed_web.status()["state"] == "setup_required"
 
+# MPC-HC installed but closed: the program file's own version is enough to say
+# it is too old, instead of a misleading "enable the web interface" (test PC,
+# 6 October 2026).
+with TemporaryDirectory() as directory:
+    closed_exe = Path(directory) / "mpc-hc64.exe"
+    closed_exe.write_bytes(b"test")
+
+    for version, expected in (("2.8.1.0", "update_required"),
+                              ("2.8.2.0", "setup_required"),
+                              (None, "setup_required")):
+        closed = MpcHcController(
+            configuration=FakeConfiguration(),
+            session=FakeSession(error=OSError("not listening")),
+            process_iter=lambda _fields: [],
+            executable=closed_exe,
+            version_reader=lambda _path, version=version: version,
+        )
+        status = closed.status()
+        assert status["state"] == expected, (version, status)
+
+        if expected == "update_required":
+            assert status["running"] is False and status["installed"] is True
+            assert "2.8.1.0 is installed" in status["message"]
+            assert "2.8.2" in status["message"]
+
+print(
+    "? A closed MPC-HC that is too old says so from its own file; a current "
+    "or unreadable one gets the ordinary setup help"
+)
+
 not_running = MpcHcController(
     configuration=FakeConfiguration(),
     session=UrlSession({"status.json": FakeResponse(payload=OLD_STATUS)}),

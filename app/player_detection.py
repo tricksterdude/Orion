@@ -16,12 +16,14 @@ the user types is searched for those names; it is never taken as "run this".
 
 import json
 import os
+import re
 import shutil
 import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.file_version import read_file_version
 from app.product_identity import user_data_root
 
 try:  # Windows only; the tests pass their own stand-in.
@@ -54,6 +56,9 @@ class PlayerDefinition:
     # app of a media server (Jellyfin, Emby, Plex), which can also be used
     # from a browser or another device, so it never has to be installed here.
     kind: str = "player"
+    # (major, minor, patch). An older install is found but flagged: it is
+    # present, yet StreamGaffer cannot work with it.
+    minimum_version: tuple | None = None
 
 
 _PROGRAM_FILES = ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432")
@@ -90,6 +95,8 @@ PLAYERS = (
         _under_program_files("MPC-HC")
         + _under_program_files("K-Lite Codec Pack", "MPC-HC64"),
         ("MPC-HC", "Media Player Classic - Home Cinema"),
+        "player",
+        (2, 8, 2),
     ),
     PlayerDefinition(
         "mpc-be",
@@ -353,6 +360,7 @@ class PlayerDetector:
         which=None,
         drives=None,
         clock=None,
+        version_reader=None,
     ):
 
         self.store = store or PlayerLocationStore()
@@ -369,6 +377,7 @@ class PlayerDetector:
         self._which = which or shutil.which
         self._drives = drives
         self._clock = clock or time.monotonic
+        self._version_reader = version_reader or read_file_version
 
     # -- the usual places -------------------------------------------------
 
@@ -536,6 +545,33 @@ class PlayerDetector:
 
         return None, None, problem
 
+    def _version_status(self, definition, path):
+        """(version text, problem text) for a player that has a minimum
+        version; (None, None) for the rest."""
+
+        if definition.minimum_version is None or path is None:
+            return None, None
+
+        version = self._version_reader(path)
+        match = re.match(r"^(\d+)\.(\d+)\.(\d+)", version or "")
+
+        if not match:
+            return version, None
+
+        number = tuple(int(part) for part in match.groups())
+
+        if number >= definition.minimum_version:
+            return version, None
+
+        minimum = ".".join(str(part) for part in definition.minimum_version)
+
+        return version, (
+            f"{definition.name} {version} is installed, but StreamGaffer "
+            f"needs {definition.name} {minimum} or newer. Install "
+            f"{definition.name} {minimum} or newer (it is free), then press "
+            "Detect players again."
+        )
+
     def detect(self):
         """One row per known player; nothing here is slow or needs
         permission."""
@@ -546,6 +582,7 @@ class PlayerDetector:
 
         for definition in PLAYERS:
             path, source, problem = self._locate(definition, manual, found)
+            version, too_old = self._version_status(definition, path)
             rows.append(
                 {
                     "id": definition.identifier,
@@ -554,7 +591,9 @@ class PlayerDetector:
                     "installed": path is not None,
                     "path": str(path) if path else None,
                     "source": source,
-                    "problem": problem,
+                    "problem": too_old or problem,
+                    "version": version,
+                    "outdated": too_old is not None,
                 }
             )
 

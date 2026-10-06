@@ -223,6 +223,48 @@ with tempfile.TemporaryDirectory() as raw:
     assert limited.search_drives() == {}
     print("✓ The wider search gives up after its time limit")
 
+    # A player with a minimum version is found but flagged when it is older
+    # (test PC, 6 October 2026: MPC-HC 2.8.1 with StreamGaffer needing 2.8.2).
+    versions = {"mpc-hc64.exe": "2.8.1.0"}
+
+    def reader(path):
+        return versions.get(Path(path).name)
+
+    old = PlayerDetector(
+        store=PlayerLocationStore(store_path),
+        environment=environment,
+        registry=FakeRegistry({}),
+        which=lambda name: None,
+        drives=[],
+        version_reader=reader,
+    )
+    row = {r["id"]: r for r in old.detect()}["mpc-hc"]
+    assert row["installed"] is True and row["outdated"] is True
+    assert row["version"] == "2.8.1.0"
+    assert "2.8.1.0 is installed" in row["problem"]
+    assert "2.8.2" in row["problem"] and "Detect players" in row["problem"]
+
+    versions["mpc-hc64.exe"] = "2.8.2.0"
+    row = {r["id"]: r for r in old.detect()}["mpc-hc"]
+    assert row["outdated"] is False and row["problem"] is None
+
+    versions.clear()  # unreadable: nothing is claimed
+    row = {r["id"]: r for r in old.detect()}["mpc-hc"]
+    assert row["outdated"] is False and row["version"] is None
+    # Players without a minimum are never flagged.
+    assert not {r["id"]: r for r in old.detect()}["stremio"]["outdated"]
+    print("? A player older than StreamGaffer can use is found and flagged "
+          "with its version and what to do")
+
+    from app.file_version import read_file_version
+    assert read_file_version(Path(raw) / "missing.exe") is None
+    assert read_file_version(str(Path(__file__))) is None  # no version resource
+    import sys
+    reading = read_file_version(sys.executable)
+    assert reading is None or reading.count(".") == 3
+    print("? Reading a program's version never raises, and reports nothing "
+          "when there is none")
+
     # Handing locations to the controllers.
     class Controller:
         executable = Path()

@@ -1092,6 +1092,11 @@ def _dashboard_static_context():
         "local_network_address": local_network_address(),
         "settings_management_token": settings_management_token,
         "new_player_notices": _new_player_notices(),
+        "outdated_players": [
+            {"id": row["id"], "name": row["name"], "problem": row["problem"]}
+            for row in _detected_players()
+            if row.get("outdated")
+        ],
         **_player_detection_context(),
     }
 
@@ -2964,10 +2969,17 @@ def player_guide_route(player_id):
         minimum_version=guide.minimum_version,
         association=m3u_default_application(),
     )
+    guide_row = next(
+        (row for row in _detected_players() if row["id"] == guide.identifier),
+        {},
+    )
     response = make_response(
         render_template(
             "player_guide.html",
             guide=guide,
+            version_problem=(
+                guide_row.get("problem") if guide_row.get("outdated") else None
+            ),
             checks=checks,
             ticked_now=request.args.get("ticked") == "1",
             settings_management_token=settings_management_token,
