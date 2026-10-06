@@ -1,5 +1,6 @@
 import mimetypes
 import threading
+import time
 
 from flask import Flask, Response, request
 
@@ -211,6 +212,8 @@ class OrionAPIServer:
             "securely",
         )
 
+        retryable = bool(problem) and "Another program is using" in problem
+
         if problem:
             problem += " The phone apps cannot connect until it is free."
 
@@ -218,7 +221,62 @@ class OrionAPIServer:
 
         if problem:
             print(f"! {problem}")
+
+            if retryable and self.TLS_RETRY_SECONDS > 0:
+                self._retry_mobile_tls_listener(bind_host)
+
             return
+
+        self._launch_mobile_tls_listener(bind_host)
+
+    # After an in-app restart the old StreamGaffer can still be letting go of
+    # the phone port for a moment when the new one starts. Giving up for good
+    # on the first look left the phone timing out until the next restart
+    # (test PC, 6 October 2026). A port held by another program is looked at
+    # again for a while; one Windows has reserved is not.
+    TLS_RETRY_SECONDS = 60
+    TLS_RETRY_INTERVAL_SECONDS = 2
+
+    def _retry_mobile_tls_listener(self, bind_host):
+
+        def retry():
+            deadline = time.monotonic() + self.TLS_RETRY_SECONDS
+
+            while time.monotonic() < deadline:
+                time.sleep(self.TLS_RETRY_INTERVAL_SECONDS)
+
+                problem = self._port_problem(
+                    bind_host,
+                    self.MOBILE_TLS_PORT,
+                    "the connection the phone apps use to reach "
+                    "StreamGaffer securely",
+                )
+
+                if problem and "Another program is using" not in problem:
+                    # Something else is wrong now (reserved by Windows):
+                    # say so, and stop trying.
+                    set_mobile_tls_listener_problem(
+                        problem + " The phone apps cannot connect until "
+                        "it is free."
+                    )
+                    return
+
+                if not problem:
+                    set_mobile_tls_listener_problem(None)
+
+                    if self._launch_mobile_tls_listener(bind_host):
+                        print(
+                            "The phone connection is now available "
+                            f"(port {self.MOBILE_TLS_PORT})."
+                        )
+
+                    return
+
+        threading.Thread(
+            target=retry, name="orion-mobile-tls-retry", daemon=True
+        ).start()
+
+    def _launch_mobile_tls_listener(self, bind_host):
 
         try:
             certificate = MobileTlsCertificate(
@@ -237,7 +295,7 @@ class OrionAPIServer:
             )
             set_mobile_tls_listener_problem(problem)
             print(f"! {problem}")
-            return
+            return False
 
         thread = threading.Thread(
             target=lambda: self.app.run(
@@ -254,6 +312,7 @@ class OrionAPIServer:
         thread.start()
         # Certificate and key resolved and the listener thread is up.
         set_mobile_tls_listener_active(True)
+        return True
 
     @staticmethod
     def _port_problem(bind_host, port, purpose, reservations=None):

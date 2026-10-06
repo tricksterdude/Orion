@@ -487,6 +487,7 @@ try:
         )
     )
     blocked_server.MOBILE_TLS_PORT = held_port
+    blocked_server.TLS_RETRY_SECONDS = 0  # this check is about the first look
 
     set_mobile_tls_listener_active(False)
     set_mobile_tls_listener_problem(None)
@@ -504,6 +505,71 @@ try:
         "marked active, and the reason - including that the phone "
         "apps cannot connect - is kept for diagnostics"
     )
+
+    # Found on the test PC (6 October 2026): after an in-app restart the old
+    # StreamGaffer can still be letting go of the phone port when the new one
+    # starts. A port held by another program is looked at again, so the phone
+    # is let in once it frees; a port Windows has reserved is not retried.
+    import time as time_module  # noqa: E402
+
+    class Scripted(OrionAPIServer):
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.probes = []
+            self.launched = []
+            self.outcomes = []
+
+        def _port_problem(self, bind_host, port, purpose, reservations=None):
+            self.probes.append(port)
+            return self.outcomes.pop(0) if self.outcomes else None
+
+        def _launch_mobile_tls_listener(self, bind_host):
+            self.launched.append(bind_host)
+            return True
+
+    busy = "Another program is using the phone connection (port 8766)."
+    retrying = Scripted(
+        configuration=FakeConfiguration(
+            mobile_api_enabled=True, network_access_enabled=False
+        )
+    )
+    retrying.TLS_RETRY_SECONDS = 5
+    retrying.TLS_RETRY_INTERVAL_SECONDS = 0.01
+    retrying.outcomes = [busy, busy, busy, None]
+    set_mobile_tls_listener_problem(None)
+    retrying._start_mobile_tls_listener("0.0.0.0")
+    assert "cannot connect until it is free" in mobile_tls_listener_problem()
+
+    for _ in range(300):
+        if retrying.launched:
+            break
+        time_module.sleep(0.01)
+
+    assert retrying.launched == ["0.0.0.0"], retrying.launched
+    assert mobile_tls_listener_problem() is None
+    assert len(retrying.probes) == 4
+    print(
+        "? A phone port held for a moment is tried again, and the phones "
+        "are let in as soon as it frees"
+    )
+
+    reserved = Scripted(
+        configuration=FakeConfiguration(
+            mobile_api_enabled=True, network_access_enabled=False
+        )
+    )
+    reserved.TLS_RETRY_SECONDS = 5
+    reserved.TLS_RETRY_INTERVAL_SECONDS = 0.01
+    reserved.outcomes = [
+        "Windows has taken over the phone connection (port 8766)."
+    ]
+    set_mobile_tls_listener_problem(None)
+    reserved._start_mobile_tls_listener("0.0.0.0")
+    time_module.sleep(0.2)
+    assert reserved.launched == [] and len(reserved.probes) == 1
+    assert "Windows has taken over" in mobile_tls_listener_problem()
+    print("? A port Windows has reserved is not retried")
 
     # The other way to fail: the certificate itself cannot be prepared.
     # That used to return without a word, leaving the plain port as the
