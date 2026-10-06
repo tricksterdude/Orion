@@ -27,9 +27,9 @@ definition = json.loads(definition_path.read_text(encoding="utf-8"))
 assert definition["schema"] == 2
 assert definition["distribution"] == "internal-only"
 assert definition["architecture"] == "x64"
-assert definition["product_code"] == (
-    "c802d884-3e29-4f5f-951f-5c5603f6644e"
-)
+# The MSI product code is no longer pinned here: it is derived from the
+# version at build time (see tests/test_msi_product_code.py).
+assert "product_code" not in definition
 assert definition["python"] == {
     "version": "3.12.10",
     "url": (
