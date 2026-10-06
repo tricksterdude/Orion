@@ -470,7 +470,9 @@ try:
     assert 'name="mpc_be_display_refresh_managed"' in page
     assert "MPC-BE or madVR changes" in page
     assert 'name="mpc_be_audio_passthrough"' in page
-    assert "worse than VLC" in page
+    # The old wall of text about MPC-BE's web interface is now one short note.
+    assert "cannot list its audio tracks" in page
+    assert "variables.html" not in page
     assert "PotPlayer — local getter-only Windows messages" in page
     assert "PotPlayer (Windows only, experimental)" in page
     assert 'name="potplayer_display_refresh_managed"' in page
