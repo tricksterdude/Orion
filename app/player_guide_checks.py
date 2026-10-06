@@ -67,14 +67,19 @@ def run_checks(
     if minimum_version:
         outdated = _safe(getattr(controller, "outdated_version", lambda: None))
 
-        if outdated:
+        if row.get("outdated") and row.get("problem"):
+            checks.append(
+                _check("The version is new enough", "todo", row["problem"])
+            )
+        elif outdated:
             checks.append(
                 _check(
                     "The version is new enough",
                     "todo",
-                    f"{name} {outdated} is running, but StreamGaffer needs "
-                    f"{name} {minimum_version} or newer. Update {name} (it "
-                    "is free), then check again.",
+                    f"{name} {outdated} is installed, but StreamGaffer "
+                    f"needs {name} {minimum_version} or newer. Install "
+                    f"{name} {minimum_version} or newer (it is free), then "
+                    "check again.",
                 )
             )
         elif reachable:

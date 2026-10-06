@@ -443,6 +443,16 @@
             <span id="restart-orion-status" class="hint" role="status"></span>
             {% include "_player_detection.html" %}
 
+            {% for old in outdated_players %}
+                <div class="notice state-red" role="alert" data-outdated-player="{{ old.id }}">
+                    <div class="notice-copy">
+                        <strong>{{ old.name }} needs updating.</strong>
+                        {{ old.problem }}
+                    </div>
+                    <a href="{{ url_for('home.player_guide_route', player_id=old.id) }}" target="_blank" rel="noopener">See the setup guide</a>
+                </div>
+            {% endfor %}
+
             {% for found in new_player_notices %}
                 <div class="notice state-green new-player-notice" role="status" data-new-player="{{ found.id }}">
                     <div class="notice-copy">

@@ -7,6 +7,7 @@ from pathlib import Path
 import psutil
 import requests
 
+from app.file_version import read_file_version
 from app.local_configuration import local_configuration
 from app.nuvio_controller import WindowsWindowActivator
 from app.windows_port_reservations import (
@@ -86,8 +87,10 @@ class MpcHcController:
         executable=None,
         window_activator=None,
         port_reservations=None,
+        version_reader=None,
     ):
 
+        self.version_reader = version_reader or read_file_version
         self.configuration = configuration or local_configuration
         self.port_reservations = (
             port_reservations
@@ -404,7 +407,24 @@ class MpcHcController:
 
         return self._url().rsplit("/", 1)[0] + "/variables.html"
 
-    def outdated_version(self):
+    def installed_version(self):
+        """The version of the MPC-HC program file, read from the file."""
+
+        try:
+            stamp = (str(self.executable), self.executable.stat().st_mtime_ns)
+        except OSError:
+            return None
+
+        cached = getattr(self, "_version_cache", None)
+
+        if cached and cached[0] == stamp:
+            return cached[1]
+
+        version = self.version_reader(self.executable)
+        self._version_cache = (stamp, version)
+        return version
+
+    def outdated_version(self, probe_web=True):
         """The MPC-HC version text when its web interface answers but is
         older than the oldest version StreamGaffer can read, else None.
 
@@ -415,7 +435,7 @@ class MpcHcController:
         after the normal status read has already failed.
         """
 
-        for url in (self._url(), self._variables_url()):
+        for url in ((self._url(), self._variables_url()) if probe_web else ()):
             try:
                 response = self.session.get(
                     url,
@@ -450,6 +470,17 @@ class MpcHcController:
             if number < self.MINIMUM_JSON_VERSION:
                 return version.strip()
 
+        # The program file itself says its version even when MPC-HC is not
+        # open, which is when most people first install it.
+        installed = self.installed_version()
+        match = self.VERSION_PATTERN.match(installed or "")
+
+        if match:
+            number = tuple(int(part) for part in match.groups())
+
+            if number < self.MINIMUM_JSON_VERSION:
+                return installed
+
         return None
 
     @classmethod
@@ -458,9 +489,9 @@ class MpcHcController:
         minimum = ".".join(str(part) for part in cls.MINIMUM_JSON_VERSION)
 
         return (
-            f"MPC-HC {version} is running, but StreamGaffer needs MPC-HC "
-            f"{minimum} or newer to see what it is playing. Update MPC-HC "
-            "(it is free), then try again."
+            f"MPC-HC {version} is installed, but StreamGaffer needs MPC-HC "
+            f"{minimum} or newer to see what it is playing. Install MPC-HC "
+            f"{minimum} or newer (it is free), then try again."
         )
 
     @staticmethod
@@ -669,15 +700,19 @@ class MpcHcController:
                 "message": "MPC-HC's local playback status is ready.",
             }
 
-        if running:
-            outdated = self.outdated_version()
+        if running or installed:
+            outdated = (
+                self.outdated_version()
+                if running
+                else self.outdated_version(probe_web=False)
+            )
 
             if outdated is not None:
                 return {
                     "state": "update_required",
                     "ready": False,
                     "installed": True,
-                    "running": True,
+                    "running": running,
                     "can_launch": True,
                     "outdated_version": outdated,
                     "message": self.outdated_message(outdated),

@@ -140,6 +140,17 @@ detail = {c["label"]: c["detail"] for c in old}["The version is new enough"]
 assert "2.8.1.0" in detail and "2.8.2" in detail
 print("✓ An older MPC-HC is named as the problem, with both versions")
 
+# Installed but closed, and too old: the detection row already says so.
+too_old_rows = rows("mpc-hc")
+too_old_rows[0].update(
+    outdated=True, version="2.8.1.0",
+    problem="MPC-HC 2.8.1.0 is installed, but StreamGaffer needs MPC-HC 2.8.2 or newer.",
+)
+shut = run_checks("mpc-hc", too_old_rows, profile, Controller(), "2.8.2")
+assert states(shut)["The version is new enough"] == "todo"
+assert "2.8.1.0 is installed" in {c["label"]: c["detail"] for c in shut}["The version is new enough"]
+print("? A closed, too-old MPC-HC fails the version check with its version")
+
 # Running but silent on the saved port.
 silent = run_checks("mpc-hc", rows("mpc-hc"), profile,
                     Controller(running=True, reachable=False), "2.8.2")
@@ -272,6 +283,27 @@ with tempfile.TemporaryDirectory() as raw:
         assert "MPC-BE was found on this PC." in home
         assert "Set up MPC-BE" in home and "Not now" in home
         print("✓ The dashboard shows the notice with the setup link")
+
+        # A too-old MPC-HC: the dashboard and the guide say so in red, with
+        # the installed version, even though MPC-HC is closed.
+        (program_files / "MPC-HC").mkdir(parents=True)
+        (program_files / "MPC-HC" / "mpc-hc64.exe").write_bytes(b"x")
+        routes.player_detector = PlayerDetector(
+            store=store,
+            environment={"ProgramFiles": str(program_files)},
+            registry=False, which=lambda name: None, drives=[],
+            version_reader=lambda path: (
+                "2.8.1.0" if "mpc-hc" in str(path).lower() else None
+            ),
+        )
+        home = client.get("/").get_data(as_text=True)
+        assert "MPC-HC needs updating." in home
+        assert "MPC-HC 2.8.1.0 is installed, but StreamGaffer needs" in home
+        guide_page = client.get("/players/mpc-hc/guide").get_data(as_text=True)
+        assert "Wrong version." in guide_page
+        assert "2.8.1.0 is installed" in guide_page
+        print("✓ A too-old MPC-HC is called out in red on the dashboard and "
+              "at the top of its guide")
     finally:
         for name, value in original.items():
             setattr(routes, name, value)

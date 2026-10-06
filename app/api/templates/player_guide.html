@@ -42,11 +42,17 @@
     <header class="panel">
         <h1>Set up {{ guide.name }}</h1>
         <p>{{ guide.intro }}</p>
-        {% if guide.minimum_version %}
+        {% if version_problem %}
+            <p class="notice" style="border-color:var(--red)">
+                <strong style="color:var(--red)">Wrong version.</strong>
+                {{ version_problem }}
+            </p>
+        {% elif guide.minimum_version %}
             <p class="notice">
                 {{ guide.name }} {{ guide.minimum_version }} or newer is
-                needed. An older one is ignored even when every setting is
-                right.
+                needed. Check which version you have first (step 1): an
+                older one is ignored even when every setting is right, and
+                you would need to install the newer one.
             </p>
         {% endif %}
     </header>
