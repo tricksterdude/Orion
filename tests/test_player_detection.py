@@ -236,5 +236,15 @@ with tempfile.TemporaryDirectory() as raw:
     assert controllers["vlc"].executable == Path()
     print("✓ Found locations are handed to the player controllers")
 
+# The Detect panel folds players that are not found into one list, so a PC
+# with one player does not show ten "Not found" rows (Richard, 6 October).
+panel_source = (
+    Path(__file__).resolve().parents[1]
+    / "app" / "api" / "templates" / "_player_detection.html"
+).read_text(encoding="utf-8")
+assert "Not found on this PC (" in panel_source
+assert "(player.installed ? list : missingList).append(row)" in panel_source
+print("✓ The Detect panel folds not-found players into one list")
+
 print()
 print("✓ Player detection test passed")

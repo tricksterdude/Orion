@@ -57,6 +57,8 @@
     }
     .player-detect button:hover { border-color: rgba(255, 255, 255, 0.35); }
     .player-detect button:disabled { cursor: default; opacity: 0.5; }
+    .player-detect-missing-group summary { cursor: pointer; font-weight: 700; padding: 6px 2px; }
+    .player-detect-missing-group .player-detect-list { margin-top: 8px; }
     .player-detect-error { color: var(--red, #ff7085); font-size: 13px; }
     .player-detect-actions { display: flex; flex-wrap: wrap; gap: 10px; }
     .player-detect-consent {
@@ -114,6 +116,7 @@
         const consent = document.getElementById("player-detect-consent");
         const widerButton = document.getElementById("player-detect-wider");
         let changed = false;
+        let missingOpen = false;
 
         function post(url, fields) {
             const body = new URLSearchParams({
@@ -153,11 +156,16 @@
                 (note ? note + " " : "")
                 + installed.length + " found on this PC."
                 + (missing.length
-                    ? " Not found players are listed below - if one is "
-                      + "installed somewhere unusual, type its folder."
+                    ? " " + missing.length + " not found - if one is "
+                      + "installed somewhere unusual, open the list below "
+                      + "and type its folder."
                     : "")
             );
             list.replaceChildren();
+
+            // Not-found players are the usual answer for most players, so
+            // they sit in one folded list instead of a row each.
+            const missingList = element("ul", "player-detect-list");
 
             players.forEach((player) => {
                 const row = element("li", "player-detect-row");
@@ -263,8 +271,26 @@
                     }
                 }
 
-                list.append(row);
+                (player.installed ? list : missingList).append(row);
             });
+
+            if (missing.length) {
+                const group = element("li", "player-detect-missing-group");
+                const folded = document.createElement("details");
+                const summary = element(
+                    "summary", "",
+                    "Not found on this PC (" + missing.length + ")"
+                );
+
+                // Stay open across a re-draw (after typing a folder, say).
+                folded.open = missingOpen;
+                folded.addEventListener("toggle", () => {
+                    missingOpen = folded.open;
+                });
+                folded.append(summary, missingList);
+                group.append(folded);
+                list.append(group);
+            }
 
             widerButton.hidden = missing.length === 0;
         }
