@@ -17,8 +17,8 @@ from app.televisions.models import (
 )
 
 # Vizio's local API only ever presents a self-signed certificate - every
-# real client (including the open-source pyvizio library this adapter was
-# verified against) disables verification for it. Silence the resulting
+# real client (including the open-source pyvizio library, which was
+# consulted for this) disables verification for it. Silence the resulting
 # per-request warning rather than letting it spam logs for something that
 # is expected on every single call.
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
@@ -26,12 +26,13 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 class VizioSmartCastTelevision(TelevisionAdapter):
     """Vizio SmartCast TV - read-only status monitoring over Vizio's own
-    JSON-over-HTTPS local API. Verified against the real, open-source
-    `pyvizio` project (github.com/raman325/pyvizio) by reading its actual
-    request/response handling, not assumed.
+    JSON-over-HTTPS local API. Written for StreamGaffer. The open-source
+    `pyvizio` project (github.com/raman325/pyvizio, MIT licence) was
+    consulted for protocol facts only: endpoints, ports, field names and
+    pairing steps.
 
-    Two real protocol details that shaped this adapter, both confirmed in
-    pyvizio's source rather than guessed:
+    Two real protocol details that shaped this adapter, both taken from
+    pyvizio's source as facts rather than guessed:
 
     - Pairing is a genuine two-step PIN flow like Android TV's, but over
       plain HTTP PUT requests rather than a persistent socket: PUT
