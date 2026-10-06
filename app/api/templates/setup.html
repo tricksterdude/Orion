@@ -1706,18 +1706,16 @@
                                 {% endfor %}
                             </select>
                             <p class="hint">
-                                Not an mpv-specific setting - this is
-                                whichever player Stremio hands a video off
-                                to, which Windows decides (its own default
-                                app for <code>.m3u</code> playlist files),
-                                not a setting inside Stremio itself.
-                                StreamGaffer cannot read that from Windows
-                                directly, so it has to be told here to
-                                know which player to actually control for
-                                Stremio's pause, stop and track switching -
-                                whichever one is selected below still
-                                needs its own card configured too (its
-                                pipe name, port, etc).
+                                Stremio can hand a video to an external player. Choose
+                                that player here. Windows decides which
+                                player really opens it (its default app
+                                for <code>.m3u</code> playlist files), and
+                                StreamGaffer cannot read that from
+                                Windows, so it has to be told here to know
+                                which player to control for Stremio's
+                                pause, stop and track switching. The
+                                player chosen here also needs its own
+                                card set up below.
                             </p>
                             <button
                                 class="secondary"
@@ -1738,6 +1736,392 @@
                                 and choose "Always" if Windows offers it (some Windows 11 builds offer only "Just once"; the guide for your player shows whether the choice took). Then set
                                 the same player above and save.
                             </p>
+                        </div>
+                        <div class="player-card{% if not player_show['mpv'] %} not-installed{% endif %}">
+                        <details>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                mpv
+                            </summary>
+                        <div class="player-card-body">
+                        <div class="field-full">
+                            <label for="mpv-ipc">mpv pipe name</label>
+                            <input
+                                id="mpv-ipc"
+                                name="mpv_ipc"
+                                type="text"
+                                placeholder="e.g. \\.\pipe\mpv"
+                                value="{{ profile.media.playback.mpv_ipc }}"
+                            >
+                            <p class="hint">
+                                Needed only if mpv is selected above.
+                                In File Explorer, open the
+                                <code>mpv</code> folder inside Windows'
+                                Roaming AppData folder. Create a file named
+                                <code>mpv.conf</code> if it is not there,
+                                and put this line in it:
+                                "<code>input-ipc-server=\\.\pipe\mpv</code>".
+                                Quit mpv fully, then open it again. The
+                                pipe name below must match that line.
+                            </p>
+                            <p class="hint">
+                                StreamGaffer reads the file mpv is playing,
+                                including the audio track mpv has selected.
+                                It does not change mpv's own picture settings.
+                            </p>
+                        </div>
+                        <div class="field-full" id="mpv-bridge">
+                            <label>Stremio-launched mpv detection</label>
+                            <p class="hint">
+                                Stremio can hand a video off to a separate,
+                                real copy of mpv to play it. Windows runs
+                                that copy with extra permissions StreamGaffer
+                                does not have by default, so reading what it
+                                is playing needs a one-time Windows
+                                permission approval.
+                            </p>
+                            {% if mpv_bridge_needs_setup %}
+                                <p class="hint">
+                                    Clicking below opens a yellow Windows
+                                    prompt. Before approving it, check it
+                                    shows exactly:
+                                </p>
+                                <p class="hint">
+                                    Program name:
+                                    <code>StreamGaffer Playback Detection
+                                    Helper</code><br>
+                                    Verified publisher:
+                                    <code>Unknown publisher</code>
+                                    (expected - StreamGaffer is not yet
+                                    code-signed)
+                                </p>
+                                <p class="hint">
+                                    If the program name reads anything
+                                    else - a raw filename, a different
+                                    program, anything you do not
+                                    recognise - choose <strong>No</strong>
+                                    and tell Richard.
+                                </p>
+                                <button
+                                    class="secondary"
+                                    type="submit"
+                                    formmethod="post"
+                                    formaction="{{ url_for('home.setup_mpv_bridge_enable_route') }}"
+                                >
+                                    Turn on Stremio/mpv detection
+                                </button>
+                            {% else %}
+                                <p class="hint">
+                                    Already turned on. Windows will still
+                                    ask for this same permission again each
+                                    time StreamGaffer restarts and needs it
+                                    - that is normal and only happens once
+                                    per run, not once per film.
+                                </p>
+                            {% endif %}
+                        </div>
+                        </div>
+                        </details>
+                        </div>
+                        <div class="player-card{% if not player_show['vlc'] %} not-installed{% endif %}">
+                        <details>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                VLC
+                            </summary>
+                        <div class="player-card-body">
+                        <div class="field-full">
+                            <label for="vlc-host">
+                                VLC address
+                            </label>
+                            <input
+                                id="vlc-host"
+                                name="vlc_host"
+                                type="text"
+                                placeholder="e.g. 192.168.1.70:8080"
+                                value="{{ profile.media.playback.vlc_host }}"
+                            >
+                            <p class="hint">
+                                Needed only if VLC is selected above. Must
+                                be on your local network and VLC must be
+                                started with its web interface turned on:
+                                Tools &rarr; Preferences &rarr; Show
+                                settings: All &rarr; Interface &rarr; Main
+                                interfaces, tick "Web", then set a password
+                                under Interface &rarr; Main interfaces
+                                &rarr; Lua &rarr; Lua HTTP. Save that same
+                                password on the Settings page.
+                            </p>
+                            <p class="hint">
+                                Like Kodi, VLC is a single-user local player,
+                                not a shared server - there is no other
+                                device's session to accidentally pick up.
+                            </p>
+                            <p class="hint">
+                                VLC has no setting of its own for
+                                refresh-rate switching, so StreamGaffer
+                                always switches the display for VLC.
+                            </p>
+                            <p class="hint">
+                                <strong>Known limitation:</strong> VLC's
+                                own interface never tells StreamGaffer
+                                which audio track is currently playing, so
+                                switching tracks mid-file (for example
+                                Dolby to DTS) is invisible to it - the
+                                display/audio report keeps showing the
+                                file's own default track, and the
+                                automatic sound reconnect after a format
+                                change will not fire. For an accurate
+                                report, leave the file on its own default
+                                audio track rather than switching during
+                                playback.
+                            </p>
+                        </div>
+                        </div>
+                        </details>
+                        {% if playback_connections.vlc.configured %}
+                            <button
+                                class="remove player-card-delete"
+                                type="submit"
+                                form="forget-connection-vlc"
+                            >
+                                Delete
+                            </button>
+                        {% endif %}
+                        </div>
+                        <div class="player-card{% if not player_show['mpc-hc'] %} not-installed{% endif %}">
+                        <details>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                MPC-HC
+                            </summary>
+                        <div class="player-card-body">
+                        <p class="hint"><a href="{{ url_for('home.player_guide_route', player_id='mpc-hc') }}" target="_blank" rel="noopener">Setup guide for MPC-HC &rarr;</a> Step by step, with a check at the end.</p>
+                        <div class="field-full">
+                            <label for="mpc-hc-port">
+                                MPC-HC web-interface port
+                            </label>
+                            <input
+                                id="mpc-hc-port"
+                                name="mpc_hc_port"
+                                type="number"
+                                min="1"
+                                max="65535"
+                                value="{{ profile.media.playback.mpc_hc_port }}"
+                            >
+                            <p class="hint">
+                                Needed only if MPC-HC is selected above.
+                                In MPC-HC, open Options &rarr; Player &rarr;
+                                Web Interface, turn on its web interface,
+                                type the same port number there (for example
+                                24680 - Windows can reserve the usual 13579), and turn
+                                on the option that restricts it to localhost.
+                            </p>
+                            <p class="hint">
+                                StreamGaffer connects only through this PC;
+                                no network address or password is used.
+                            </p>
+                            <p class="hint">
+                                If audio takes a few seconds to arrive when
+                                playback starts or resumes, check MPC-HC's own
+                                Options &rarr; Playback &rarr; Output &rarr;
+                                Audio Renderer. "MPC Audio Renderer" has
+                                proven the most reliable choice against a real
+                                receiver; "System Default" and a device picked
+                                through DirectSound have both shown this delay.
+                                This is an MPC-HC setting, not something
+                                StreamGaffer can set for you.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="mpc_hc_display_refresh_managed"
+                                    {% if profile.media.playback.mpc_hc_display_refresh_managed %}checked{% endif %}
+                                >
+                                MPC-HC or madVR changes the display refresh rate
+                            </label>
+                            <p class="hint">
+                                Leave this off unless MPC-HC or madVR is
+                                already configured to switch refresh rate.
+                                When on, StreamGaffer observes playback but
+                                does not make a competing display change.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="mpc_hc_audio_passthrough"
+                                    {% if profile.media.playback.mpc_hc_audio_passthrough %}checked{% endif %}
+                                >
+                                MPC-HC sends compressed audio directly to the receiver
+                            </label>
+                            <p class="hint">
+                                Turn this on only when LAV Audio or another
+                                MPC-HC audio filter is configured for HDMI
+                                bitstreaming. StreamGaffer then leaves the
+                                Windows spatial-audio setting alone. This is
+                                separate from display switching.
+                            </p>
+                        </div>
+                        </div>
+                        </details>
+                        </div>
+                        <div class="player-card{% if not player_show['mpc-be'] %} not-installed{% endif %}">
+                        <details>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                MPC-BE
+                            </summary>
+                        <div class="player-card-body">
+                        <p class="hint"><a href="{{ url_for('home.player_guide_route', player_id='mpc-be') }}" target="_blank" rel="noopener">Setup guide for MPC-BE &rarr;</a> Step by step, with a check at the end.</p>
+                        <div class="field-full">
+                            <label for="mpc-be-port">
+                                MPC-BE web-interface port
+                            </label>
+                            <input
+                                id="mpc-be-port"
+                                name="mpc_be_port"
+                                type="number"
+                                min="1"
+                                max="65535"
+                                value="{{ profile.media.playback.mpc_be_port }}"
+                            >
+                            <p class="hint">
+                                In MPC-BE open View &rarr; Options &rarr;
+                                Webinterface. Tick "Listen on Port" with the
+                                same port number as here (for example 24685 -
+                                Windows can reserve the usual 13579), and
+                                tick "Allow access from localhost only". Use a
+                                different port than MPC-HC if both run on
+                                this PC. The setup guide above has every step.
+                            </p>
+                            <p class="hint">
+                                If Stremio starts MPC-BE, the phone app
+                                cannot list its audio tracks. Start MPC-BE
+                                with StreamGaffer's Launch MPC-BE button for
+                                that.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="mpc_be_display_refresh_managed"
+                                    {% if profile.media.playback.mpc_be_display_refresh_managed %}checked{% endif %}
+                                >
+                                MPC-BE or madVR changes the display refresh rate
+                            </label>
+                            <p class="hint">
+                                Leave this off unless MPC-BE or madVR is
+                                already configured to switch refresh rate.
+                                When on, StreamGaffer observes playback but
+                                does not make a competing display change.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="mpc_be_audio_passthrough"
+                                    {% if profile.media.playback.mpc_be_audio_passthrough %}checked{% endif %}
+                                >
+                                MPC-BE sends compressed audio directly to the receiver
+                            </label>
+                            <p class="hint">
+                                Turn this on only when LAV Audio or another
+                                MPC-BE audio filter is configured for HDMI
+                                bitstreaming. StreamGaffer then leaves the
+                                Windows spatial-audio setting alone. This is
+                                separate from display switching.
+                            </p>
+                        </div>
+                        </div>
+                        </details>
+                        </div>
+                        <div class="player-card{% if not player_show['potplayer'] %} not-installed{% endif %}">
+                        <details>
+                            <summary>
+                                <span
+                                    class="toggle-arrow"
+                                    data-toggle-arrow
+                                    aria-hidden="true"
+                                ></span>
+                                PotPlayer
+                            </summary>
+                        <div class="player-card-body">
+                        <div class="field-full">
+                            <p class="hint">
+                                <strong>PotPlayer (Windows only, experimental):</strong>
+                                select the PotPlayer monitor above only for PotPlayer
+                                26.08.19 / runtime 1.7.23122.0. StreamGaffer reads
+                                its unofficial local getter messages and never sends
+                                playback controls.
+                            </p>
+                            <p class="hint">
+                                Keep exactly one non-elevated
+                                PotPlayer instance open in the same signed-in session.
+                                Unknown builds, multiple instances, elevation
+                                mismatches, timeouts and invalid file paths all fail
+                                closed.
+                            </p>
+                            <p class="hint">
+                                <strong>Known limitation:</strong> PotPlayer does not
+                                expose the selected audio track through this getter
+                                protocol. StreamGaffer reports the file's default
+                                audio track, so changing tracks mid-file is invisible.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="potplayer_display_refresh_managed"
+                                    {% if profile.media.playback.potplayer_display_refresh_managed %}checked{% endif %}
+                                >
+                                PotPlayer changes the display refresh rate
+                            </label>
+                            <p class="hint">
+                                Leave this off unless PotPlayer already switches
+                                refresh rate. When on, StreamGaffer observes without
+                                making a competing display change.
+                            </p>
+                        </div>
+                        <div class="field-full">
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="potplayer_audio_passthrough"
+                                    {% if profile.media.playback.potplayer_audio_passthrough %}checked{% endif %}
+                                >
+                                PotPlayer sends compressed audio directly to the receiver
+                            </label>
+                            <p class="hint">
+                                Turn this on only when PotPlayer is configured for
+                                HDMI bitstreaming. StreamGaffer then leaves Windows
+                                spatial audio alone.
+                            </p>
+                        </div>
+                        </div>
+                        </details>
                         </div>
                         <details class="advanced server-details" {% if player_show.servers_open %}open{% endif %}>
                         <summary>
@@ -2082,416 +2466,6 @@
                         {% endif %}
                         </div>
                         </details>
-                        <div class="player-card{% if not player_show['mpv'] %} not-installed{% endif %}">
-                        <details>
-                            <summary>
-                                <span
-                                    class="toggle-arrow"
-                                    data-toggle-arrow
-                                    aria-hidden="true"
-                                ></span>
-                                mpv
-                            </summary>
-                        <div class="player-card-body">
-                        <div class="field-full">
-                            <label for="mpv-ipc">mpv pipe name</label>
-                            <input
-                                id="mpv-ipc"
-                                name="mpv_ipc"
-                                type="text"
-                                placeholder="e.g. \\.\pipe\mpv"
-                                value="{{ profile.media.playback.mpv_ipc }}"
-                            >
-                            <p class="hint">
-                                Needed only if mpv is selected above.
-                                In File Explorer, open the
-                                <code>mpv</code> folder inside Windows'
-                                Roaming AppData folder. Create a file named
-                                <code>mpv.conf</code> if it is not there,
-                                and put this line in it:
-                                "<code>input-ipc-server=\\.\pipe\mpv</code>".
-                                Quit mpv fully, then open it again. The
-                                pipe name below must match that line.
-                            </p>
-                            <p class="hint">
-                                StreamGaffer reads the file mpv is playing,
-                                including the audio track mpv has selected.
-                                It does not change mpv's own picture settings.
-                            </p>
-                        </div>
-                        <div class="field-full" id="mpv-bridge">
-                            <label>Stremio-launched mpv detection</label>
-                            <p class="hint">
-                                Stremio can hand a video off to a separate,
-                                real copy of mpv to play it. Windows runs
-                                that copy with extra permissions StreamGaffer
-                                does not have by default, so reading what it
-                                is playing needs a one-time Windows
-                                permission approval.
-                            </p>
-                            {% if mpv_bridge_needs_setup %}
-                                <p class="hint">
-                                    Clicking below opens a yellow Windows
-                                    prompt. Before approving it, check it
-                                    shows exactly:
-                                </p>
-                                <p class="hint">
-                                    Program name:
-                                    <code>StreamGaffer Playback Detection
-                                    Helper</code><br>
-                                    Verified publisher:
-                                    <code>Unknown publisher</code>
-                                    (expected - StreamGaffer is not yet
-                                    code-signed)
-                                </p>
-                                <p class="hint">
-                                    If the program name reads anything
-                                    else - a raw filename, a different
-                                    program, anything you do not
-                                    recognise - choose <strong>No</strong>
-                                    and tell Richard.
-                                </p>
-                                <button
-                                    class="secondary"
-                                    type="submit"
-                                    formmethod="post"
-                                    formaction="{{ url_for('home.setup_mpv_bridge_enable_route') }}"
-                                >
-                                    Turn on Stremio/mpv detection
-                                </button>
-                            {% else %}
-                                <p class="hint">
-                                    Already turned on. Windows will still
-                                    ask for this same permission again each
-                                    time StreamGaffer restarts and needs it
-                                    - that is normal and only happens once
-                                    per run, not once per film.
-                                </p>
-                            {% endif %}
-                        </div>
-                        </div>
-                        </details>
-                        </div>
-                        <div class="player-card{% if not player_show['vlc'] %} not-installed{% endif %}">
-                        <details>
-                            <summary>
-                                <span
-                                    class="toggle-arrow"
-                                    data-toggle-arrow
-                                    aria-hidden="true"
-                                ></span>
-                                VLC
-                            </summary>
-                        <div class="player-card-body">
-                        <div class="field-full">
-                            <label for="vlc-host">
-                                VLC address
-                            </label>
-                            <input
-                                id="vlc-host"
-                                name="vlc_host"
-                                type="text"
-                                placeholder="e.g. 192.168.1.70:8080"
-                                value="{{ profile.media.playback.vlc_host }}"
-                            >
-                            <p class="hint">
-                                Needed only if VLC is selected above. Must
-                                be on your local network and VLC must be
-                                started with its web interface turned on:
-                                Tools &rarr; Preferences &rarr; Show
-                                settings: All &rarr; Interface &rarr; Main
-                                interfaces, tick "Web", then set a password
-                                under Interface &rarr; Main interfaces
-                                &rarr; Lua &rarr; Lua HTTP. Save that same
-                                password on the Settings page.
-                            </p>
-                            <p class="hint">
-                                Like Kodi, VLC is a single-user local player,
-                                not a shared server - there is no other
-                                device's session to accidentally pick up.
-                            </p>
-                            <p class="hint">
-                                VLC has no setting of its own for
-                                refresh-rate switching, so StreamGaffer
-                                always switches the display for VLC.
-                            </p>
-                            <p class="hint">
-                                <strong>Known limitation:</strong> VLC's
-                                own interface never tells StreamGaffer
-                                which audio track is currently playing, so
-                                switching tracks mid-file (for example
-                                Dolby to DTS) is invisible to it - the
-                                display/audio report keeps showing the
-                                file's own default track, and the
-                                automatic sound reconnect after a format
-                                change will not fire. For an accurate
-                                report, leave the file on its own default
-                                audio track rather than switching during
-                                playback.
-                            </p>
-                        </div>
-                        </div>
-                        </details>
-                        {% if playback_connections.vlc.configured %}
-                            <button
-                                class="remove player-card-delete"
-                                type="submit"
-                                form="forget-connection-vlc"
-                            >
-                                Delete
-                            </button>
-                        {% endif %}
-                        </div>
-                        <div class="player-card{% if not player_show['mpc-hc'] %} not-installed{% endif %}">
-                        <details>
-                            <summary>
-                                <span
-                                    class="toggle-arrow"
-                                    data-toggle-arrow
-                                    aria-hidden="true"
-                                ></span>
-                                MPC-HC
-                            </summary>
-                        <div class="player-card-body">
-                        <p class="hint"><a href="{{ url_for('home.player_guide_route', player_id='mpc-hc') }}" target="_blank" rel="noopener">Setup guide for MPC-HC &rarr;</a> Step by step, with a check at the end.</p>
-                        <div class="field-full">
-                            <label for="mpc-hc-port">
-                                MPC-HC web-interface port
-                            </label>
-                            <input
-                                id="mpc-hc-port"
-                                name="mpc_hc_port"
-                                type="number"
-                                min="1"
-                                max="65535"
-                                value="{{ profile.media.playback.mpc_hc_port }}"
-                            >
-                            <p class="hint">
-                                Needed only if MPC-HC is selected above.
-                                In MPC-HC, open Options &rarr; Player &rarr;
-                                Web Interface, turn on its web interface,
-                                type the same port number there (for example
-                                24680 - Windows can reserve the usual 13579), and turn
-                                on the option that restricts it to localhost.
-                            </p>
-                            <p class="hint">
-                                StreamGaffer connects only through this PC;
-                                no network address or password is used.
-                            </p>
-                            <p class="hint">
-                                If audio takes a few seconds to arrive when
-                                playback starts or resumes, check MPC-HC's own
-                                Options &rarr; Playback &rarr; Output &rarr;
-                                Audio Renderer. "MPC Audio Renderer" has
-                                proven the most reliable choice against a real
-                                receiver; "System Default" and a device picked
-                                through DirectSound have both shown this delay.
-                                This is an MPC-HC setting, not something
-                                StreamGaffer can set for you.
-                            </p>
-                        </div>
-                        <div class="field-full">
-                            <label class="choice">
-                                <input
-                                    type="checkbox"
-                                    name="mpc_hc_display_refresh_managed"
-                                    {% if profile.media.playback.mpc_hc_display_refresh_managed %}checked{% endif %}
-                                >
-                                MPC-HC or madVR changes the display refresh rate
-                            </label>
-                            <p class="hint">
-                                Leave this off unless MPC-HC or madVR is
-                                already configured to switch refresh rate.
-                                When on, StreamGaffer observes playback but
-                                does not make a competing display change.
-                            </p>
-                        </div>
-                        <div class="field-full">
-                            <label class="choice">
-                                <input
-                                    type="checkbox"
-                                    name="mpc_hc_audio_passthrough"
-                                    {% if profile.media.playback.mpc_hc_audio_passthrough %}checked{% endif %}
-                                >
-                                MPC-HC sends compressed audio directly to the receiver
-                            </label>
-                            <p class="hint">
-                                Turn this on only when LAV Audio or another
-                                MPC-HC audio filter is configured for HDMI
-                                bitstreaming. StreamGaffer then leaves the
-                                Windows spatial-audio setting alone. This is
-                                separate from display switching.
-                            </p>
-                        </div>
-                        </div>
-                        </details>
-                        </div>
-                        <div class="player-card{% if not player_show['mpc-be'] %} not-installed{% endif %}">
-                        <details>
-                            <summary>
-                                <span
-                                    class="toggle-arrow"
-                                    data-toggle-arrow
-                                    aria-hidden="true"
-                                ></span>
-                                MPC-BE
-                            </summary>
-                        <div class="player-card-body">
-                        <p class="hint"><a href="{{ url_for('home.player_guide_route', player_id='mpc-be') }}" target="_blank" rel="noopener">Setup guide for MPC-BE &rarr;</a> Step by step, with a check at the end.</p>
-                        <div class="field-full">
-                            <label for="mpc-be-port">
-                                MPC-BE web-interface port
-                            </label>
-                            <input
-                                id="mpc-be-port"
-                                name="mpc_be_port"
-                                type="number"
-                                min="1"
-                                max="65535"
-                                value="{{ profile.media.playback.mpc_be_port }}"
-                            >
-                            <p class="hint">
-                                Needed only if MPC-BE is selected above.
-                                In MPC-BE, open View &rarr; Options &rarr;
-                                Webinterface, turn on "Listen on Port", keep
-                                the same port number (for example 24685 - Windows
-                                can reserve the usual 13579), and use a
-                                different port than MPC-HC if both run on
-                                this PC.
-                            </p>
-                            <p class="hint">
-                                Also turn on "Allow access from localhost
-                                only" on that same page - unlike MPC-HC,
-                                MPC-BE's web interface is reachable from
-                                your network by default, with no password,
-                                until this separate box is checked.
-                            </p>
-                            <p class="hint">
-                                StreamGaffer itself connects only through
-                                this PC; no network address or password is
-                                used.
-                            </p>
-                            <p class="hint">
-                                MPC-BE's web interface
-                                (<code>variables.html</code>) never reports
-                                which audio track is currently selected -
-                                worse than VLC, which at least lists every
-                                track in the file. When MPC-BE is launched
-                                by StreamGaffer with its own slave-mode
-                                connection, that separate channel does
-                                report the selected track and its name, and
-                                also supports remote audio/subtitle track
-                                switching from the mobile app. Without a
-                                slave connection, StreamGaffer falls back to
-                                analysing the file's own default audio
-                                track, and a mid-file track switch (for
-                                example Dolby to DTS) made outside
-                                StreamGaffer is invisible to it. See
-                                <code>docs/mpc-be.md</code>.
-                            </p>
-                        </div>
-                        <div class="field-full">
-                            <label class="choice">
-                                <input
-                                    type="checkbox"
-                                    name="mpc_be_display_refresh_managed"
-                                    {% if profile.media.playback.mpc_be_display_refresh_managed %}checked{% endif %}
-                                >
-                                MPC-BE or madVR changes the display refresh rate
-                            </label>
-                            <p class="hint">
-                                Leave this off unless MPC-BE or madVR is
-                                already configured to switch refresh rate.
-                                When on, StreamGaffer observes playback but
-                                does not make a competing display change.
-                            </p>
-                        </div>
-                        <div class="field-full">
-                            <label class="choice">
-                                <input
-                                    type="checkbox"
-                                    name="mpc_be_audio_passthrough"
-                                    {% if profile.media.playback.mpc_be_audio_passthrough %}checked{% endif %}
-                                >
-                                MPC-BE sends compressed audio directly to the receiver
-                            </label>
-                            <p class="hint">
-                                Turn this on only when LAV Audio or another
-                                MPC-BE audio filter is configured for HDMI
-                                bitstreaming. StreamGaffer then leaves the
-                                Windows spatial-audio setting alone. This is
-                                separate from display switching.
-                            </p>
-                        </div>
-                        </div>
-                        </details>
-                        </div>
-                        <div class="player-card{% if not player_show['potplayer'] %} not-installed{% endif %}">
-                        <details>
-                            <summary>
-                                <span
-                                    class="toggle-arrow"
-                                    data-toggle-arrow
-                                    aria-hidden="true"
-                                ></span>
-                                PotPlayer
-                            </summary>
-                        <div class="player-card-body">
-                        <div class="field-full">
-                            <p class="hint">
-                                <strong>PotPlayer (Windows only, experimental):</strong>
-                                select the PotPlayer monitor above only for PotPlayer
-                                26.08.19 / runtime 1.7.23122.0. StreamGaffer reads
-                                its unofficial local getter messages and never sends
-                                playback controls.
-                            </p>
-                            <p class="hint">
-                                Keep exactly one non-elevated
-                                PotPlayer instance open in the same signed-in session.
-                                Unknown builds, multiple instances, elevation
-                                mismatches, timeouts and invalid file paths all fail
-                                closed.
-                            </p>
-                            <p class="hint">
-                                <strong>Known limitation:</strong> PotPlayer does not
-                                expose the selected audio track through this getter
-                                protocol. StreamGaffer reports the file's default
-                                audio track, so changing tracks mid-file is invisible.
-                            </p>
-                        </div>
-                        <div class="field-full">
-                            <label class="choice">
-                                <input
-                                    type="checkbox"
-                                    name="potplayer_display_refresh_managed"
-                                    {% if profile.media.playback.potplayer_display_refresh_managed %}checked{% endif %}
-                                >
-                                PotPlayer changes the display refresh rate
-                            </label>
-                            <p class="hint">
-                                Leave this off unless PotPlayer already switches
-                                refresh rate. When on, StreamGaffer observes without
-                                making a competing display change.
-                            </p>
-                        </div>
-                        <div class="field-full">
-                            <label class="choice">
-                                <input
-                                    type="checkbox"
-                                    name="potplayer_audio_passthrough"
-                                    {% if profile.media.playback.potplayer_audio_passthrough %}checked{% endif %}
-                                >
-                                PotPlayer sends compressed audio directly to the receiver
-                            </label>
-                            <p class="hint">
-                                Turn this on only when PotPlayer is configured for
-                                HDMI bitstreaming. StreamGaffer then leaves Windows
-                                spatial audio alone.
-                            </p>
-                        </div>
-                        </div>
-                        </details>
-                        </div>
                         <div class="field-full">
                             <label class="choice">
                                 <input
@@ -2502,20 +2476,11 @@
                                 Enable automatic monitoring fallback
                             </label>
                             <p class="hint">
-                                Leave this off unless you specifically want
-                                StreamGaffer to watch only one playback
-                                connection at a time. Off (the normal
-                                choice), every enabled player/server below
-                                is monitored at once - detection, display
-                                switching and everything else works for
-                                whichever one you actually use. On,
-                                StreamGaffer watches only "Preferred"
-                                below, switching to "Backup" only if
-                                Preferred stops responding - any other
-                                connection, even one that's actively
-                                playing something, is not monitored at all
-                                while Preferred stays healthy, with no
-                                separate warning that this is happening.
+                                Leave this off. Off, StreamGaffer watches
+                                every connection you have ticked at once. On,
+                                it watches only the Preferred one below and
+                                switches to the Backup only if Preferred stops
+                                responding.
                             </p>
                         </div>
                         <div>

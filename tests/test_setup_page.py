@@ -470,7 +470,9 @@ try:
     assert 'name="mpc_be_display_refresh_managed"' in page
     assert "MPC-BE or madVR changes" in page
     assert 'name="mpc_be_audio_passthrough"' in page
-    assert "worse than VLC" in page
+    # The old wall of text about MPC-BE's web interface is now one short note.
+    assert "cannot list its audio tracks" in page
+    assert "variables.html" not in page
     assert "PotPlayer — local getter-only Windows messages" in page
     assert "PotPlayer (Windows only, experimental)" in page
     assert 'name="potplayer_display_refresh_managed"' in page
@@ -1622,6 +1624,14 @@ try:
     )
     assert 'class="player-card"' in detected_page  # MPC-HC is installed
     assert detected_page.count('class="player-card not-installed"') >= 3
+    # The media-server section comes after the players that are here, and
+    # the external-player hint no longer talks about mpv (test PC, 6
+    # October 2026).
+    assert detected_page.index("Media servers (Jellyfin") > detected_page.index(
+        "Setup guide for MPC-HC"
+    )
+    assert "Not an mpv-specific" not in detected_page
+    assert "Stremio can hand a video to an external player" in detected_page
     assert (
         'Media servers (Jellyfin, Emby, Plex) and Kodi on another device'
         in detected_page

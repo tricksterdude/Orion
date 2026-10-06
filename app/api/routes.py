@@ -1563,15 +1563,44 @@ def settings_route():
             "message": result_message,
         }
 
+    settings_status = {
+        "jellyfin": _jellyfin_setting_status(),
+        "emby": _emby_setting_status(),
+        "plex": _plex_setting_status(),
+        "kodi": _kodi_setting_status(),
+        "vlc": _vlc_setting_status(),
+    }
+
+    try:
+        current_profile = setup_profile_manager.snapshot()
+    except SetupProfileError:
+        current_profile = None
+
+    visible = _player_visibility(current_profile)
+    # A box for a server's or player's key shows when that server or player
+    # is here or set up, or a key is already saved. Everything else stays
+    # out of sight (test PC, 6 October: five unused boxes on Settings).
+    settings_show = {
+        name: bool(
+            status.get("configured")
+            or visible.get("kodi_card" if name == "kodi" else name)
+        )
+        for name, status in settings_status.items()
+    }
+
     response = make_response(
         render_template(
             "settings.html",
+            settings_show=settings_show,
+            settings_hidden_count=sum(
+                1 for shown in settings_show.values() if not shown
+            ),
             tmdb_setting=_tmdb_setting_status(),
-            jellyfin_setting=_jellyfin_setting_status(),
-            emby_setting=_emby_setting_status(),
-            plex_setting=_plex_setting_status(),
-            kodi_setting=_kodi_setting_status(),
-            vlc_setting=_vlc_setting_status(),
+            jellyfin_setting=settings_status["jellyfin"],
+            emby_setting=settings_status["emby"],
+            plex_setting=settings_status["plex"],
+            kodi_setting=settings_status["kodi"],
+            vlc_setting=settings_status["vlc"],
             setup_profile=_setup_profile_status(),
             settings_management_token=(
                 settings_management_token
