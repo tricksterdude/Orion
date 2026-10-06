@@ -12,6 +12,8 @@ Nothing here changes anything. The one fix offered, ticking the player under
 Playback monitoring, is a separate request the person presses.
 """
 
+from pathlib import Path
+
 PROVIDER_NAMES = {"mpc-hc": "MPC-HC", "mpc-be": "MPC-BE"}
 
 
@@ -28,7 +30,14 @@ def _safe(call, default=None):
         return default
 
 
-def run_checks(identifier, rows, profile, controller, minimum_version=None):
+def run_checks(
+    identifier,
+    rows,
+    profile,
+    controller,
+    minimum_version=None,
+    association=None,
+):
 
     row = next((item for item in rows if item["id"] == identifier), None)
     name = PROVIDER_NAMES.get(identifier, identifier)
@@ -156,17 +165,45 @@ def run_checks(identifier, rows, profile, controller, minimum_version=None):
         )
 
     external = str(playback.get("stremio_external_player") or "")
+    executable = Path(row["path"]).name if row and row.get("path") else name
 
     if external == identifier:
-        checks.append(
-            _check(
-                "Stremio hands its films to it",
-                "ok",
-                f"Stremio's external player is set to {name}. Windows must "
-                f"also open .m3u files with {name}: use \"Choose Stremio's "
-                "player in Windows\" in Setup.",
+        if association is None:
+            checks.append(
+                _check(
+                    "Stremio hands its films to it",
+                    "info",
+                    f"Stremio's external player is set to {name}. "
+                    "StreamGaffer could not read what Windows opens .m3u "
+                    "files with, so it cannot tell whether that is "
+                    f"{name} yet. In Setup, press \"Choose Stremio's "
+                    "player in Windows\", then check again.",
+                )
             )
-        )
+        elif executable.casefold() in association.casefold():
+            checks.append(
+                _check(
+                    "Stremio hands its films to it",
+                    "ok",
+                    f"Stremio's external player is {name}, and Windows "
+                    f"opens .m3u files with {executable}.",
+                )
+            )
+        else:
+            checks.append(
+                _check(
+                    "Stremio hands its films to it",
+                    "todo",
+                    f"Stremio's external player is {name}, but Windows "
+                    f"opens .m3u files with {association}. In Setup press "
+                    "\"Choose Stremio's player in Windows\", choose More "
+                    "apps, then Look for another app on this PC, and "
+                    f"browse to {executable}. If Windows offers Always, "
+                    "choose it. If it offers only Just once, choose that "
+                    "and then check again here: the choice has taken once "
+                    "this line turns green.",
+                )
+            )
     else:
         checks.append(
             _check(

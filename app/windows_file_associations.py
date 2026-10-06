@@ -1,6 +1,11 @@
 import subprocess
 from pathlib import Path
 
+try:  # Windows only; tests pass their own stand-in.
+    import winreg
+except ImportError:  # pragma: no cover
+    winreg = None
+
 DUMMY_FILENAME = "streamgaffer-player-association.m3u"
 
 # A playlist with no real entries - exists only so Windows has a real
@@ -73,3 +78,35 @@ def open_m3u_player_picker(user_data_root, runner=None):
         raise FileAssociationPickerError(
             "StreamGaffer could not open Windows' player picker."
         ) from error
+
+
+_M3U_CHOICE_KEY = (
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts"
+    r"\.m3u\UserChoice"
+)
+
+
+def m3u_default_application(registry=None):
+    """What Windows opens .m3u files with, as the text Windows records for
+    it (for a program chosen with "Open with" this is
+    "Applications\\mpc-hc64.exe"), or None if it cannot be read.
+
+    Read-only. Stremio hands its films to whatever this names, so a guide
+    can tell whether the choice a person made in Windows' own dialog really
+    took (the Windows 11 dialog sometimes offers only "Just once").
+    """
+
+    registry = registry if registry is not None else winreg
+
+    if registry is None:
+        return None
+
+    try:
+        with registry.OpenKey(
+            registry.HKEY_CURRENT_USER, _M3U_CHOICE_KEY
+        ) as key:
+            value, _kind = registry.QueryValueEx(key, "ProgId")
+    except OSError:
+        return None
+
+    return str(value).strip() or None

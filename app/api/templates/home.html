@@ -449,7 +449,7 @@
                         <strong>{{ found.name }} was found on this PC.</strong>
                         Set it up so StreamGaffer can work with it. It takes a couple of minutes.
                     </div>
-                    <a href="{{ url_for('home.player_guide_route', player_id=found.id) }}">Set up {{ found.name }}</a>
+                    <a href="{{ url_for('home.player_guide_route', player_id=found.id) }}" target="_blank" rel="noopener">Set up {{ found.name }}</a>
                     <button type="button" class="restart-orion-button" data-dismiss-new-player="{{ found.id }}">Not now</button>
                 </div>
             {% endfor %}

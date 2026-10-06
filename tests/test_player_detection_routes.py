@@ -167,8 +167,10 @@ with tempfile.TemporaryDirectory() as raw:
                 {"providers": [], "media": {"playback": {"player": "Stremio"}}}
             ),
             ["Kodi"],
+            ["AIOStreams"],
         )
-        assert visible["AIOStreams"] and visible["UsenetStreamer"]
+        # A service shows only when one is set up (or already ticked).
+        assert visible["AIOStreams"] and not visible["UsenetStreamer"]
         assert visible["MPC-HC"] and visible["PotPlayer"]  # found here
         assert visible["Kodi"]  # already ticked
         assert not visible["VLC"] and not visible["Jellyfin"]
