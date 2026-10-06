@@ -609,7 +609,7 @@ class MpcBeController:
         except (TypeError, ValueError):
             return None
 
-    def restart_audio_output(self, sleep=time.sleep):
+    def restart_audio_output(self, sleep=time.sleep, clock=time.monotonic):
         """Wakes MPC-BE's audio back up after the HDMI link has dropped.
 
         Found live 2026-10-05: when StreamGaffer switches the screen's
@@ -633,6 +633,7 @@ class MpcBeController:
         # it), and judge success by whether the position moved, not by
         # whether the reply to the jump command arrived in time.
         before = self._position_with_patience(sleep)
+        read_before_at = clock()
 
         if before is None:
             return {
@@ -646,6 +647,7 @@ class MpcBeController:
         for _attempt in range(5):
             sleep(0.6)
             after = self.position_milliseconds()
+            read_after_at = clock()
 
             if after is not None and after > before:
                 break
@@ -661,8 +663,45 @@ class MpcBeController:
 
         back = self._send_command_patiently(self.SEEK_BACKWARD_SMALL_COMMAND)
 
+        # One of the test PC's backward jumps got no reply in time (5
+        # October 2026), so the film could have been left a few seconds
+        # ahead. Give MPC-BE a moment to carry it out, then check the film
+        # really moved back by about the jump's length; if not, send it once
+        # more. Only once: a slow reply that was in fact carried out must not
+        # be doubled.
+        #
+        # The film keeps playing the whole time, so the jump's length and the
+        # move back are both judged with the playing time taken out. (The
+        # first version ignored it, saw "not moved back" whenever the jump
+        # was small next to the wait, and sent a second, unwanted jump back:
+        # test PC, 6 October 2026, "then again HTTP 200".)
+        played_ms = (read_after_at - read_before_at) * 1000
+        jump = after - before - played_ms
+
+        if jump <= 0:
+            # Paused, or time did not pass as expected: the whole difference
+            # is the jump.
+            jump = after - before
+
+        sleep(1.5)
+        settled = self.position_milliseconds()
+        settled_at = clock()
+        resent = False
+
+        if settled is not None:
+            played_since = (settled_at - read_after_at) * 1000
+            moved_back = (after + played_since) - settled
+
+            if moved_back < jump / 2:
+                back = (
+                    f"{back}, then again "
+                    f"{self._send_command_patiently(self.SEEK_BACKWARD_SMALL_COMMAND)}"
+                )
+                resent = True
+
         return {
             "ok": True,
+            "resent_back": resent,
             "message": (
                 "MPC-BE's audio output was reopened "
                 f"(forward: {sent}, back: {back})."

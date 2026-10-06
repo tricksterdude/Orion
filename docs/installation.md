@@ -120,13 +120,18 @@ upgrading or replacing it. Use a clean dedicated build account in that case.
 Later builds verify this environment and refuse to use the project's mutable
 `.venv`.
 
-The MSI `product_code` is pinned in
-`packaging/windows/release.json`. An issued MSI keeps that identity
-permanently, and only that exact MSI should be used for its normal **Repair**
-path. If the payload or package must change after a candidate has been installed,
-advance the MSI product version and generate a new product code. Windows can
-refuse a changed same-version package, or require an elevated command-line
-recache that does not represent the normal user experience.
+The MSI product code is worked out by `scripts/build-wix-installer.ps1` from
+the version in `config/version.py` (and the fixed upgrade code), so every new
+version gets a new product code and rebuilding the same version always gives
+the same one. This matters: Windows Installer only upgrades a product whose
+product code differs from the installed one. With a fixed code, 0.7.0 refused
+to install over 0.6.2 ("Another version of this product is already
+installed"), found on the test PC on 5 October 2026. An issued MSI keeps its
+identity permanently, and only that exact MSI should be used for its normal
+**Repair** path. If the payload or package must change after a candidate has
+been installed, advance the MSI product version. Windows can refuse a changed
+same-version package, or require an elevated command-line recache that does
+not represent the normal user experience.
 
 `scripts/build-wix-installer.ps1` then builds the per-user
 `StreamGaffer.msi`. The release manifest records the build Python version,

@@ -550,6 +550,67 @@ print(
     "items before the language tracks"
 )
 
+import requests
+
+
+class MixedSession:
+    """Replies in order; an Exception in the list is raised instead."""
+
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def get(self, url, timeout=None, headers=None):
+        self.calls.append({"url": url, "timeout": timeout})
+        item = self.responses[min(len(self.calls) - 1, len(self.responses) - 1)]
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+def with_active(active):
+    audio = dict(TRACKS_WITH_GAP["audio"], active=active)
+    return FakeResponse(payload=dict(TRACKS_WITH_GAP, audio=audio))
+
+
+def switcher(*responses):
+    session = MixedSession(responses)
+    return session, MpcHcController(
+        configuration=FakeConfiguration(),
+        session=session,
+        process_iter=lambda _fields: [],
+        executable=Path("missing.exe"),
+    )
+
+
+# Found on the test PC (6 October 2026): with bitstreaming on, MPC-HC
+# answers a track change late, the old half-second wait gave up, and the
+# phone app was told the switch failed although the track had changed.
+slow, slow_controller = switcher(
+    with_active(0), requests.exceptions.ReadTimeout("slow"), with_active(1)
+)
+assert slow_controller.set_audio_track(2) is True
+assert slow.calls[1]["timeout"] >= 3
+assert slow.calls[1]["url"].endswith("wm_command=2202")
+
+# No reply in time and the track really did not change: still a failure.
+never, never_controller = switcher(
+    with_active(0), requests.exceptions.ReadTimeout("slow"), with_active(0)
+)
+assert never_controller.set_audio_track(2) is False
+
+# The command could not be sent at all: a failure, with no waiting around.
+refused, refused_controller = switcher(
+    with_active(0), requests.exceptions.ConnectionError("refused")
+)
+assert refused_controller.set_audio_track(2) is False
+assert len(refused.calls) == 2
+
+print(
+    "✓ A track change MPC-HC answers late is judged by whether the track "
+    "really changed, not by the reply arriving in half a second"
+)
+
 out_of_range_session = SequencedSession(
     [FakeResponse(payload=TRACKS_WITH_GAP)]
 )
