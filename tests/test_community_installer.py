@@ -278,6 +278,15 @@ assert {item["name"] for item in ffprobe_definition["files"]} == {
     "LICENSE-FFMPEG-LGPLv3.txt",
 }
 assert set(ffprobe_definition["excluded_executables"]) == {"ffmpeg.exe", "ffplay.exe"}
+recipe = ffprobe_definition["build_recipe"]
+assert recipe["ffmpeg_patches"] == []
+library_patches = recipe["library_patches"]
+assert len(library_patches["patch_files"]["libaom"]) == 1
+assert [name.rsplit("/", 1)[-1] for name in library_patches["patch_files"]["aribb24"]] == ["12.patch", "13.patch", "17.patch"]
+assert "libvmaf" in library_patches["in_script_edits"]
+assert "glib" in library_patches["in_script_edits"]
+assert "library_patches" in ffprobe_notice
+assert "libvmaf" in configuration
 for marker in ("Assert-FileMatches", "Get-FileHash", "Definition.bytes", "Definition.sha256", "exact file allowlist", "excluded_executables", "THIRD-PARTY-NOTICES.txt", "FFPROBE-BUNDLE.json"):
     assert marker in fetch_ffprobe
 assert "GNU Lesser General Public License, version 3 or later" in ffprobe_notice
@@ -378,6 +387,7 @@ license_directories = sorted(
     entry.name for entry in licenses_root.iterdir() if entry.is_dir()
 )
 assert len(license_directories) >= 70
+assert "libvmaf" in license_directories
 for directory in license_directories:
     license_file = licenses_root / directory / "LICENSE.txt"
     assert license_file.is_file(), directory
