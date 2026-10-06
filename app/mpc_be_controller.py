@@ -736,6 +736,10 @@ class MpcBeController:
 
         return f"HTTP {response.status_code}"
 
+    def is_running(self):
+
+        return bool(self._running_process_ids())
+
     def toggle_pause(self):
 
         # One button either pauses or resumes - see

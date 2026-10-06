@@ -1,0 +1,236 @@
+"""Step-by-step setup guides for players, shown inside StreamGaffer.
+
+Richard's feedback from the second test PC (5 October 2026): after
+installing a player a new user is left thinking "now what?". Each guide here
+is the in-app version of the matching document in docs/player-setup/, so the
+steps a person needs are one click from the player's card and from the "new
+player found" notice. A player without a guide simply has none yet; nothing
+else depends on it.
+
+Wording here is written for a first-time user: plain words, menu paths as
+they appear in the player, no assumptions about what StreamGaffer knows.
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class GuideStep:
+
+    title: str
+    detail: str
+
+
+@dataclass(frozen=True)
+class PlayerGuide:
+
+    identifier: str
+    name: str
+    intro: str
+    # "2.8.2" style, shown before anything else when the player has one.
+    minimum_version: str | None
+    in_player: tuple
+    in_streamgaffer: tuple
+    good_to_know: tuple
+    document: str
+
+
+_PORT_STEP_TEXT = (
+    "Type a port number that no other player uses, for example {example}. "
+    "Avoid 13579: it is the usual default, and Windows can reserve ports "
+    "near it after a restart, which makes the web interface fail without a "
+    "message. Remember the number: you will type the same one into "
+    "StreamGaffer."
+)
+
+
+MPC_BE = PlayerGuide(
+    identifier="mpc-be",
+    name="MPC-BE",
+    intro=(
+        "MPC-BE is found on this PC. These steps make StreamGaffer see what "
+        "it is playing, switch the screen to the film's refresh rate, and "
+        "keep the sound working."
+    ),
+    minimum_version=None,
+    in_player=(
+        GuideStep(
+            "Turn on the web interface",
+            "In MPC-BE open View, then Options, then Webinterface. Tick "
+            "\"Listen on Port\". Also tick \"Allow access from localhost "
+            "only\" - it is a separate box. Left off, anyone on your home "
+            "network can control MPC-BE with no password.",
+        ),
+        GuideStep(
+            "Choose a port",
+            _PORT_STEP_TEXT.format(example="24685")
+            + " If MPC-HC is on this PC too, give each its own number.",
+        ),
+        GuideStep(
+            "Remember where you stopped",
+            "Open Options, then Player, and tick \"Remember file "
+            "position\". Without it a film never resumes where you left off.",
+        ),
+        GuideStep(
+            "Start on your language",
+            "Open Options, then Playback. Under \"Default track "
+            "preference\" set Audio to eng (or the three-letter code for "
+            "your language). Without it MPC-BE can start on the first track "
+            "in the file, which may be a foreign-language one.",
+        ),
+        GuideStep(
+            "Dolby and DTS straight to the receiver (optional)",
+            "Only if your receiver decodes Dolby and DTS itself. Open "
+            "Options, then Playback, then Internal Filters, then Audio "
+            "Decoders. Under Pass-through tick AC-3, E-AC-3, TrueHD, DTS "
+            "and DTS-HD. Leave \"Encode to AC-3\" and dynamic range "
+            "compression off. Set the audio renderer to MPC Audio "
+            "Renderer. Close MPC-BE and open it again afterwards. An MPC-BE "
+            "update unticks these boxes, so tick them again after any "
+            "update.",
+        ),
+    ),
+    in_streamgaffer=(
+        GuideStep(
+            "Enter the same port",
+            "In Setup, under Player connection settings, open the MPC-BE "
+            "card and type the number from step 2.",
+        ),
+        GuideStep(
+            "Leave screen switching to StreamGaffer",
+            "Keep \"MPC-BE owns display switching\" off, unless MPC-BE or "
+            "madVR already changes the refresh rate itself.",
+        ),
+        GuideStep(
+            "Tell it about the pass-through",
+            "Turn on \"MPC-BE sends audio directly to the receiver\" only "
+            "if you set up pass-through above.",
+        ),
+        GuideStep(
+            "Watch MPC-BE",
+            "Tick MPC-BE under Playback monitoring. Without this "
+            "StreamGaffer does not watch it at all. The checks on this page "
+            "can do it for you.",
+        ),
+        GuideStep(
+            "If Stremio should open its films in MPC-BE",
+            "Set Stremio's external player to MPC-BE, press \"Choose "
+            "Stremio's player in Windows\", then choose More apps, Look for "
+            "another app on this PC, and browse to mpc-be64.exe. Tick "
+            "\"Always use this app\".",
+        ),
+    ),
+    good_to_know=(
+        "A short skip and a few seconds of silence right after the screen "
+        "flickers at the start of a film are normal. StreamGaffer "
+        "reopens MPC-BE's sound after the screen changes mode.",
+        "If Stremio starts MPC-BE, the phone app cannot list its audio "
+        "tracks. Starting MPC-BE with StreamGaffer's Launch button makes "
+        "the list work.",
+    ),
+    document="mpc-be-setup-guide.md",
+)
+
+
+MPC_HC = PlayerGuide(
+    identifier="mpc-hc",
+    name="MPC-HC",
+    intro=(
+        "MPC-HC is found on this PC. These steps make StreamGaffer see what "
+        "it is playing, switch the screen to the film's refresh rate, and "
+        "follow audio track changes."
+    ),
+    minimum_version="2.8.2",
+    in_player=(
+        GuideStep(
+            "Check the version",
+            "In MPC-HC open Help, then About. It must be 2.8.2 or newer. "
+            "StreamGaffer cannot read an older MPC-HC: it is ignored even "
+            "when every setting is right. Update it first if needed (it is "
+            "free).",
+        ),
+        GuideStep(
+            "Turn on the web interface",
+            "Open View, then Options, then Player, then Web Interface. Tick "
+            "\"Listen on port\" and the option that limits it to localhost "
+            "only. The web interface has no password.",
+        ),
+        GuideStep(
+            "Choose a port",
+            _PORT_STEP_TEXT.format(example="24680")
+            + " If MPC-BE is on this PC too, give each its own number.",
+        ),
+        GuideStep(
+            "Use MPC Audio Renderer",
+            "Open Options, then Playback, then Output, and set the audio "
+            "renderer to MPC Audio Renderer. Not System Default, not a "
+            "named DirectSound device, not WASAPI exclusive: those caused "
+            "sound to arrive several seconds late or drop on a real "
+            "receiver.",
+        ),
+        GuideStep(
+            "Remember where you stopped",
+            "Open Options, then Player, and tick \"Remember file "
+            "position\".",
+        ),
+        GuideStep(
+            "Start on your language",
+            "Open Options, then Playback. Under \"Default track "
+            "preference\" set Audio to eng (or the three-letter code for "
+            "your language).",
+        ),
+        GuideStep(
+            "Dolby and DTS straight to the receiver (optional)",
+            "Only if your receiver decodes Dolby and DTS itself. MPC-HC "
+            "does this in its LAV Audio decoder settings (Options, then "
+            "Internal Filters), where the bitstreaming formats are ticked. "
+            "This has not been confirmed on real hardware yet, so treat it "
+            "as a try-it option.",
+        ),
+    ),
+    in_streamgaffer=(
+        GuideStep(
+            "Enter the same port",
+            "In Setup, under Player connection settings, open the MPC-HC "
+            "card and type the number from step 3.",
+        ),
+        GuideStep(
+            "Leave screen switching to StreamGaffer",
+            "Keep \"MPC-HC owns display switching\" off, unless MPC-HC or "
+            "madVR already changes the refresh rate itself.",
+        ),
+        GuideStep(
+            "Tell it about any pass-through",
+            "Turn on \"MPC-HC sends audio directly to the receiver\" only "
+            "if you set up pass-through above.",
+        ),
+        GuideStep(
+            "Watch MPC-HC",
+            "Tick MPC-HC under Playback monitoring. Without this "
+            "StreamGaffer does not watch it at all. The checks on this page "
+            "can do it for you.",
+        ),
+        GuideStep(
+            "If Stremio should open its films in MPC-HC",
+            "Set Stremio's external player to MPC-HC, press \"Choose "
+            "Stremio's player in Windows\", then choose More apps, Look for "
+            "another app on this PC, and browse to mpc-hc64.exe. Tick "
+            "\"Always use this app\".",
+        ),
+    ),
+    good_to_know=(
+        "The screen may flicker once when you switch between a Dolby and a "
+        "DTS track. That is StreamGaffer reconnecting the HDMI sound.",
+        "MPC-HC reports its audio track, so the phone app can list and "
+        "switch tracks even when Stremio started MPC-HC.",
+    ),
+    document="mpc-hc-setup-guide.md",
+)
+
+
+GUIDES = {guide.identifier: guide for guide in (MPC_BE, MPC_HC)}
+
+
+def guide_for(identifier):
+
+    return GUIDES.get(str(identifier or "").strip().casefold())
