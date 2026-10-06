@@ -361,6 +361,7 @@ class PlayerDetector:
         drives=None,
         clock=None,
         version_reader=None,
+        cache_seconds=0,
     ):
 
         self.store = store or PlayerLocationStore()
@@ -378,6 +379,11 @@ class PlayerDetector:
         self._drives = drives
         self._clock = clock or time.monotonic
         self._version_reader = version_reader or read_file_version
+        # Detection reads files and the registry, and the dashboard asks
+        # often. 0 means never reuse an answer (what tests use).
+        self._cache_seconds = cache_seconds
+        self._cache = None
+        self._cache_at = 0.0
 
     # -- the usual places -------------------------------------------------
 
@@ -572,9 +578,31 @@ class PlayerDetector:
             "Detect players again."
         )
 
-    def detect(self):
+    def forget_answers(self):
+
+        self._cache = None
+
+    def detect(self, fresh=False):
         """One row per known player; nothing here is slow or needs
-        permission."""
+        permission. A recent answer is reused unless `fresh` is asked for
+        (the Detect players button always asks)."""
+
+        now = self._clock()
+
+        if (
+            not fresh
+            and self._cache is not None
+            and self._cache_seconds
+            and now - self._cache_at < self._cache_seconds
+        ):
+            return [dict(row) for row in self._cache]
+
+        rows = self._detect_now()
+        self._cache = [dict(row) for row in rows]
+        self._cache_at = now
+        return rows
+
+    def _detect_now(self):
 
         manual = self.store.manual()
         found = self.store.found()
@@ -668,11 +696,13 @@ class PlayerDetector:
 
         path = self.resolve_typed_location(identifier, text)
         self.store.set("manual", identifier, path)
+        self.forget_answers()
         return path
 
     def forget_manual_location(self, identifier):
 
         self.store.clear(identifier, "manual")
+        self.forget_answers()
 
     # -- the wider search (only when asked) -----------------------------------
 
@@ -764,6 +794,8 @@ class PlayerDetector:
 
         for identifier, path in results.items():
             self.store.set("found", identifier, path)
+
+        self.forget_answers()
 
         return results
 

@@ -385,7 +385,7 @@ def _launch_stremio():
     return result
 
 
-player_detector = PlayerDetector()
+player_detector = PlayerDetector(cache_seconds=4)
 
 # Each controller works out where its program is once, when StreamGaffer
 # starts. Detection hands them anything found later (or typed in by hand).
@@ -419,10 +419,10 @@ _SERVER_CLIENT_IDS = {
 }
 
 
-def _detected_players():
+def _detected_players(fresh=False):
 
     try:
-        rows = player_detector.detect()
+        rows = player_detector.detect(fresh=fresh)
     except Exception:
         return []
 
@@ -671,6 +671,7 @@ player_capability_registry = (
             "jellyfin-media-player": _launch_jellyfin_media_player,
             "emby-theater": _launch_emby_theater,
         },
+        refresh=lambda: _detected_players(),
     )
 )
 
@@ -2821,7 +2822,9 @@ def players_detect_route():
     _require_player_detection_token()
 
     before = {
-        row["id"] for row in _detected_players() if row["installed"]
+        row["id"]
+        for row in _detected_players(fresh=True)
+        if row["installed"]
     }
     searched = request.form.get("wider") == "1"
     search_found = {}
@@ -2842,7 +2845,7 @@ def players_detect_route():
         except Exception:
             search_found = {}
 
-    rows = _detected_players()
+    rows = _detected_players(fresh=True)
     names = {row["id"]: row["name"] for row in rows}
     newly_found = [
         names[row["id"]]
