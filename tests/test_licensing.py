@@ -29,8 +29,93 @@ assert "redistribute" in first_party
 assert "FFmpeg" in first_party
 assert "FFprobe" in first_party
 assert "third-party" in notice.lower()
-assert "Neither project is licensed under the StreamGaffer Private Test License" in notice
 assert "is an open-source" not in contributing
+
+# ---- The revisions from the legal opinion of 3 October 2026 ------------
+#
+# Whitespace is folded so these do not depend on where lines happen to wrap.
+licence_text = " ".join(first_party.split())
+notice_text = " ".join(notice.split())
+installer_text = " ".join(installer.split())
+
+# UK spelling throughout the first-party terms; "License" survives only in
+# the proper name of the GNU licence.
+assert first_party.startswith("StreamGaffer Private Test Licence\n")
+assert licence_text.count("License") == licence_text.count(
+    "GNU Lesser General Public License"
+)
+
+# Clause 3: rights the law gives a lawful user cannot be signed away.
+assert (
+    "Nothing in this clause limits any right you have under applicable law "
+    "that cannot lawfully be excluded or restricted by agreement"
+    in licence_text
+)
+assert (
+    "sections 50A, 50B and 50BA of the Copyright, Designs and Patents Act "
+    "1988" in licence_text
+)
+
+# Clause 5: FFmpeg named, not owned, and its own licence left untouched.
+assert "GNU Lesser General Public License version 3 or later" in licence_text
+assert "Richard Nelson does not own them" in licence_text
+assert (
+    "nothing in this licence restricts any right you have under them"
+    in licence_text
+)
+
+# Clause 8: Scots law, with the consumer carve-out.
+assert "is governed by Scots law" in licence_text
+assert "the Scottish courts have exclusive jurisdiction" in licence_text
+assert (
+    "If you are a consumer, nothing in this clause removes any protection"
+    in licence_text
+)
+
+# Clauses 9 to 11, numbered, so none can be mistaken for a drafting note.
+for heading in (
+    "8. Governing law and jurisdiction",
+    "9. Entire agreement",
+    "10. Severability",
+    "11. Reservation of rights",
+):
+    assert f"\n{heading}\n" in first_party, heading
+
+assert "Subject to clause 5 and to any written terms" in licence_text
+assert (
+    "Subject to clause 5, no rights are granted except those stated "
+    "expressly in this licence." in licence_text
+)
+assert "Note -" not in first_party
+
+# The short terms shown by the installer agree with the full licence.
+assert "StreamGaffer Private Test Licence" in installer_text
+assert "governed by Scots law" in installer_text
+assert "cannot lawfully be excluded or restricted" in installer_text
+assert "nothing here restricts any right you have under those licences" in (
+    installer_text
+)
+
+# The notice: FFprobe is now really bundled, and NirSoft is not.
+assert (
+    "Neither project is licensed under the StreamGaffer Private Test Licence"
+    in notice_text
+)
+assert "FFPROBE-BUNDLE.json" in notice_text
+assert "If a future StreamGaffer package includes" not in notice_text
+assert (
+    "SoundVolumeView and SoundVolumeCommandLine, which are separate "
+    "freeware programs by NirSoft. They are not included with StreamGaffer."
+    in notice_text
+)
+assert "not affiliated with or endorsed by NirSoft" in notice_text
+
+print(
+    "✓ The licence carries the legal opinion's revisions: statutory rights, "
+    "named FFmpeg terms, Scots law, entire agreement, severability and a "
+    "numbered reservation of rights"
+)
+print("✓ The notice says FFprobe is bundled and NirSoft's tools are not")
 
 pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
 assert 'license = { file = "LICENSE" }' in pyproject

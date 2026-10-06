@@ -1,4 +1,4 @@
-StreamGaffer Private Test License
+StreamGaffer Private Test Licence
 
 Copyright (c) 2026 Richard Nelson. All rights reserved.
 
@@ -31,6 +31,11 @@ Except where applicable law does not allow a restriction, you may not:
 - reverse engineer, decompile, or disassemble the Software; or
 - remove or alter copyright, ownership, or licence notices.
 
+Nothing in this clause limits any right you have under applicable law that
+cannot lawfully be excluded or restricted by agreement (in the United
+Kingdom, including the acts permitted by sections 50A, 50B and 50BA of the
+Copyright, Designs and Patents Act 1988).
+
 4. No commercial entitlement or support
 
 This licence does not grant any right to a commercial release, paid service,
@@ -38,11 +43,16 @@ future version, update, maintenance, support, or continued access.
 
 5. Third-party components
 
-Third-party components are not owned by Richard Nelson and are not licensed
-under this licence. They remain subject to their own licences and notices,
-which are provided separately where applicable. This licence does not apply
-StreamGaffer's proprietary terms to FFmpeg, FFprobe, or any other third-party
-component.
+5.1 The Software includes third-party components, including the FFmpeg
+ffprobe program (FFprobe) and its libraries, which are licensed under the GNU
+Lesser General Public License version 3 or later and other licences. Richard
+Nelson does not own them, and this licence does not apply to them.
+
+5.2 Their licences, copyright notices and information on where to obtain
+their source code are provided with the Software, including in
+THIRD-PARTY-NOTICES.txt. Those licences, not this one, govern those
+components, and nothing in this licence restricts any right you have under
+them.
 
 6. No warranty
 
@@ -55,4 +65,31 @@ whether express, implied, or statutory.
 When your testing permission ends, you must stop using the Software and,
 if Richard Nelson asks, delete the copies in your possession or control.
 
-No rights are granted except those stated expressly in this licence.
+8. Governing law and jurisdiction
+
+8.1 This licence, and any dispute or claim arising out of or in connection
+with it, is governed by Scots law.
+
+8.2 Subject to clause 8.3, the Scottish courts have exclusive jurisdiction to
+settle any dispute or claim arising out of or in connection with this
+licence.
+
+8.3 If you are a consumer, nothing in this clause removes any protection or
+right of action that you have under the mandatory law of the country where
+you live.
+
+9. Entire agreement
+
+Subject to clause 5 and to any written terms of the private-testing
+programme agreed between you and Richard Nelson, this licence is the entire
+agreement between you and Richard Nelson about the Software.
+
+10. Severability
+
+If any provision of this licence is held to be invalid or unenforceable, the
+remaining provisions continue in full force and effect.
+
+11. Reservation of rights
+
+Subject to clause 5, no rights are granted except those stated expressly in
+this licence.
