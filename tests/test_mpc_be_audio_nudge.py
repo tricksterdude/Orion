@@ -28,10 +28,16 @@ class MovingSession:
     """A stand-in MPC-BE web interface that moves its position when it is
     sent the jump commands, like the real thing."""
 
-    def __init__(self, responds_to_jump=True, reply_times_out=False):
+    def __init__(
+        self,
+        responds_to_jump=True,
+        reply_times_out=False,
+        lose_first_back=False,
+    ):
         self.position = 60_000
         self.responds_to_jump = responds_to_jump
         self.reply_times_out = reply_times_out
+        self.lose_first_back = lose_first_back
         self.commands = []
 
     def get(self, url, timeout=None):
@@ -43,7 +49,11 @@ class MovingSession:
                 if command == 900:
                     self.position += 5_000
                 elif command == 899:
-                    self.position -= 5_000
+                    if self.lose_first_back:
+                        # The first backward jump never arrives.
+                        self.lose_first_back = False
+                    else:
+                        self.position -= 5_000
 
             if self.reply_times_out:
                 raise TimeoutError("slow reply")
@@ -82,6 +92,21 @@ assert session.commands == [900, 899]
 assert session.position == 60_000
 assert "TimeoutError" in outcome["message"]
 print("✓ A slow reply to the jump does not count as failure; the position decides")
+
+# A backward jump that never lands is sent once more, so the film is not left
+# a few seconds ahead; one that did land is not doubled.
+session = MovingSession(lose_first_back=True)
+outcome = controller_for(session).restart_audio_output(sleep=lambda s: None)
+assert outcome["ok"] is True and outcome["resent_back"] is True
+assert session.commands == [900, 899, 899]
+assert session.position == 60_000
+print("✓ A backward jump that did not land is sent once more")
+
+session = MovingSession()
+outcome = controller_for(session).restart_audio_output(sleep=lambda s: None)
+assert outcome["resent_back"] is False
+assert session.commands == [900, 899]
+print("✓ A backward jump that did land is not doubled")
 
 # If the jump does nothing, the command id is wrong: nothing more is sent.
 session = MovingSession(responds_to_jump=False)

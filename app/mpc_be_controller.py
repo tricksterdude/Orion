@@ -661,8 +661,27 @@ class MpcBeController:
 
         back = self._send_command_patiently(self.SEEK_BACKWARD_SMALL_COMMAND)
 
+        # One of the test PC's backward jumps got no reply in time (5
+        # October 2026), so the film could have been left a few seconds
+        # ahead. Give MPC-BE a moment to carry it out, then check the film
+        # really moved back by about the jump's length; if not, send it once
+        # more. Only once: a slow reply that was in fact carried out must not
+        # be doubled.
+        jump = after - before
+        sleep(1.5)
+        settled = self.position_milliseconds()
+        resent = False
+
+        if settled is not None and settled > after - jump / 2:
+            back = (
+                f"{back}, then again "
+                f"{self._send_command_patiently(self.SEEK_BACKWARD_SMALL_COMMAND)}"
+            )
+            resent = True
+
         return {
             "ok": True,
+            "resent_back": resent,
             "message": (
                 "MPC-BE's audio output was reopened "
                 f"(forward: {sent}, back: {back})."
