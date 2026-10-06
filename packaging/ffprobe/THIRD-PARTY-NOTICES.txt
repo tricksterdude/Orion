@@ -16,6 +16,11 @@ patches are fixed by BtbN FFmpeg-Builds commit
 3e6685eda92f9288c15ac320139622dcedca09a4. The corresponding source and build
 material must accompany a distributed StreamGaffer release.
 
+FFmpeg itself is not patched. BtbN's build applies patches to some of the
+libraries it links (libaom and aribb24) and edits a few library sources in
+place; they are listed under build_recipe.library_patches in bundle.json and
+are part of the build recipe commit above.
+
 The full licence text for every library below is installed alongside this
 file, under third-party-licenses/<name>/LICENSE.txt, fetched verbatim from
 each project's own official source (never reconstructed from a generic
@@ -69,6 +74,7 @@ vulkan-loader/; "Lilv and LV2 support libraries" -> lilv/ and lv2/.
   Lilv and LV2 support libraries    ISC
   Little CMS                        MIT
   mbed TLS                          Apache 2.0 or GPL 2.0 or later
+  Netflix libvmaf                   BSD 2-Clause and patent grant
   nv-codec-headers                  MIT
   oneVPL                            MIT
   OpenAL Soft                       LGPL 2.0 or later
