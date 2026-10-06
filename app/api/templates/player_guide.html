@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Set up {{ guide.name }} · StreamGaffer</title>
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/design-tokens.css') }}"
+    >
+    <style>
+        body { margin: 0; background: var(--background); color: var(--text); font-family: Inter, system-ui, sans-serif; }
+        main { max-width: 820px; margin: 0 auto; padding: 28px 20px 64px; display: grid; gap: 22px; }
+        a { color: var(--cyan); }
+        h1 { margin: 0; font-size: 30px; }
+        h2 { margin: 0 0 6px; font-size: 20px; }
+        p { margin: 0; color: var(--muted); line-height: 1.5; }
+        .panel { border: 1px solid var(--border); border-radius: 18px; padding: 20px; background: var(--panel, var(--surface)); display: grid; gap: 14px; }
+        ol.steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; counter-reset: step; }
+        ol.steps li { counter-increment: step; display: grid; grid-template-columns: 34px 1fr; gap: 12px; }
+        ol.steps li::before { content: counter(step); display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--border); color: var(--cyan); font-weight: 750; }
+        .step-title { font-weight: 750; color: var(--text); margin-bottom: 4px; }
+        .checks { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+        .check { display: grid; grid-template-columns: 26px 1fr; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
+        .mark { font-weight: 800; }
+        .check.ok .mark { color: var(--green); }
+        .check.todo .mark { color: var(--red); }
+        .check.info .mark { color: var(--muted); }
+        .check-label { font-weight: 700; }
+        .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+        .button, button { min-height: 38px; padding: 8px 16px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+        .button.primary { border-color: var(--cyan); color: var(--cyan); }
+        .notice { border: 1px solid var(--yellow); border-radius: 14px; padding: 12px 14px; color: var(--text); }
+        ul.know { margin: 0; padding-left: 20px; color: var(--muted); display: grid; gap: 6px; }
+        .back { font-size: 14px; }
+    </style>
+</head>
+<body>
+<main>
+    <a class="back" href="{{ url_for('home.home_route') }}">&larr; Back to the dashboard</a>
+
+    <header class="panel">
+        <h1>Set up {{ guide.name }}</h1>
+        <p>{{ guide.intro }}</p>
+        {% if guide.minimum_version %}
+            <p class="notice">
+                {{ guide.name }} {{ guide.minimum_version }} or newer is
+                needed. An older one is ignored even when every setting is
+                right.
+            </p>
+        {% endif %}
+    </header>
+
+    <section class="panel">
+        <div>
+            <h2>1. In {{ guide.name }}</h2>
+            <p>Do these inside {{ guide.name }} itself. Close its Options window with OK so the settings are saved.</p>
+        </div>
+        <ol class="steps">
+            {% for step in guide.in_player %}
+                <li>
+                    <div>
+                        <div class="step-title">{{ step.title }}</div>
+                        <p>{{ step.detail }}</p>
+                    </div>
+                </li>
+            {% endfor %}
+        </ol>
+    </section>
+
+    <section class="panel">
+        <div>
+            <h2>2. In StreamGaffer</h2>
+            <p>These go in <a href="{{ url_for('home.setup_route') }}">Setup</a>.</p>
+        </div>
+        <ol class="steps">
+            {% for step in guide.in_streamgaffer %}
+                <li>
+                    <div>
+                        <div class="step-title">{{ step.title }}</div>
+                        <p>{{ step.detail }}</p>
+                    </div>
+                </li>
+            {% endfor %}
+        </ol>
+    </section>
+
+    <section class="panel" id="checks">
+        <div>
+            <h2>3. Check it works</h2>
+            <p>StreamGaffer looks at what it can. Open {{ guide.name }} and load a film first for the fullest check.</p>
+        </div>
+        <ul class="checks">
+            {% for check in checks %}
+                <li class="check {{ check.state }}">
+                    <span class="mark" aria-hidden="true">{% if check.state == 'ok' %}&#10003;{% elif check.state == 'todo' %}&#10007;{% else %}&ndash;{% endif %}</span>
+                    <div>
+                        <div class="check-label">{{ check.label }}</div>
+                        <p>{{ check.detail }}</p>
+                        {% if check.fix == 'monitoring' %}
+                            <form method="post" action="{{ url_for('home.player_guide_monitoring_route', player_id=guide.identifier) }}">
+                                <input type="hidden" name="token" value="{{ settings_management_token }}">
+                                <button type="submit" class="primary" style="margin-top:8px">Tick it for me</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </li>
+            {% endfor %}
+        </ul>
+        {% if ticked_now %}
+            <div class="notice" id="restart-notice">
+                <p style="color:var(--text)">
+                    {{ guide.name }} is now ticked under Playback monitoring.
+                    StreamGaffer starts watching it the next time it starts.
+                </p>
+                <div class="actions" style="margin-top:10px">
+                    <button type="button" class="primary" id="restart-button">Restart StreamGaffer now</button>
+                </div>
+                <p id="restart-status" style="margin-top:8px"></p>
+            </div>
+        {% endif %}
+        <div class="actions">
+            <a class="button primary" href="{{ url_for('home.player_guide_route', player_id=guide.identifier) }}#checks">Check again</a>
+            <a class="button" href="{{ url_for('home.setup_route') }}">Open Setup</a>
+        </div>
+    </section>
+
+    {% if guide.good_to_know %}
+        <section class="panel">
+            <h2>Good to know</h2>
+            <ul class="know">
+                {% for line in guide.good_to_know %}<li>{{ line }}</li>{% endfor %}
+            </ul>
+        </section>
+    {% endif %}
+</main>
+
+{% if ticked_now %}
+<script>
+    (function () {
+        const button = document.getElementById("restart-button");
+        const status = document.getElementById("restart-status");
+
+        if (!button) return;
+
+        button.addEventListener("click", async () => {
+            button.disabled = true;
+            button.textContent = "Restarting...";
+
+            try {
+                const response = await fetch(
+                    "{{ url_for('home.setup_restart_route') }}",
+                    {
+                        method: "POST",
+                        headers: {"Content-Type": "application/x-www-form-urlencoded"},
+                        body: new URLSearchParams({
+                            token: {{ settings_management_token | tojson }},
+                        }),
+                    }
+                );
+                const data = await response.json();
+                const previous = data.previous_instance;
+                const deadline = Date.now() + 120000;
+
+                status.textContent = (
+                    "StreamGaffer is restarting. Choose Yes if Windows "
+                    + "asks. This page moves on by itself."
+                );
+
+                while (Date.now() < deadline) {
+                    await new Promise((resolve) => window.setTimeout(resolve, 500));
+
+                    try {
+                        const ready = await fetch(
+                            "{{ url_for('home.runtime_instance_route') }}",
+                            {cache: "no-store"}
+                        );
+
+                        if (ready.ok) {
+                            const state = await ready.json();
+
+                            if (previous && state.instance && state.instance !== previous) {
+                                window.location.replace(
+                                    "{{ url_for('home.player_guide_route', player_id=guide.identifier) }}#checks"
+                                );
+                                return;
+                            }
+                        }
+                    } catch (error) {
+                        // Still starting up.
+                    }
+                }
+            } catch (error) {
+                status.textContent = "Could not restart from here. Use the tray icon instead.";
+                button.disabled = false;
+                button.textContent = "Restart StreamGaffer now";
+            }
+        });
+    })();
+</script>
+{% endif %}
+</body>
+</html>

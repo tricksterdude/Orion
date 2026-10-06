@@ -1,0 +1,234 @@
+import copy
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+
+from app.api import routes
+from app.api.server import OrionAPIServer
+from app.player_detection import PLAYERS_BY_ID, PlayerDetector, PlayerLocationStore
+from app.player_guide_checks import run_checks
+from app.player_guides import GUIDES, guide_for
+
+
+print("=" * 60)
+print("PLAYER SETUP GUIDES TEST")
+print("=" * 60)
+print()
+
+# Every guide is complete and belongs to a player StreamGaffer can detect.
+assert set(GUIDES) == {"mpc-be", "mpc-hc"}
+
+for identifier, guide in GUIDES.items():
+    assert identifier in PLAYERS_BY_ID
+    assert guide.in_player and guide.in_streamgaffer and guide.good_to_know
+    assert all(step.title and step.detail for step in guide.in_player)
+    assert all(step.title and step.detail for step in guide.in_streamgaffer)
+    assert guide.document.endswith("-setup-guide.md")
+    # The in-app guide and the document next to it say the same thing about
+    # the things that cost the most time on the test PC.
+    text = " ".join(step.detail for step in guide.in_player)
+    assert "Remember file position" in text
+    assert "eng" in text
+    assert "13579" in text
+
+assert GUIDES["mpc-hc"].minimum_version == "2.8.2"
+assert "2.8.2" in GUIDES["mpc-hc"].in_player[0].detail
+assert guide_for("MPC-BE") is GUIDES["mpc-be"]
+assert guide_for("vlc") is None and guide_for("") is None and guide_for(None) is None
+print("✓ Each guide is complete, matches a detectable player, and names the "
+      "version, port and settings that mattered")
+
+
+class Controller:
+    def __init__(self, running=False, reachable=False, outdated=None, problem=None):
+        self._running, self._reachable = running, reachable
+        self._outdated, self._problem = outdated, problem
+
+    def is_running(self):
+        return self._running
+
+    def is_reachable(self):
+        return self._reachable
+
+    def outdated_version(self):
+        return self._outdated
+
+    def port_problem(self):
+        return self._problem
+
+
+def rows(*installed):
+    return [
+        {"id": name, "name": name, "installed": True, "path": f"C:\\{name}.exe",
+         "source": "default", "kind": "player", "problem": None}
+        for name in installed
+    ]
+
+
+def states(checks):
+    return {check["label"]: check["state"] for check in checks}
+
+
+profile = {
+    "providers": ["MPC-HC"],
+    "media": {"playback": {"mpc_hc_port": 24680, "stremio_external_player": "mpc-hc"}},
+}
+
+# Everything right.
+good = run_checks("mpc-hc", rows("mpc-hc"), profile,
+                  Controller(running=True, reachable=True), "2.8.2")
+assert all(check["state"] in {"ok"} for check in good), good
+print("✓ A correctly set up, running player passes every check")
+
+# Not installed.
+missing = run_checks("mpc-hc", [], profile, Controller(), "2.8.2")
+assert len(missing) == 1 and missing[0]["state"] == "todo"
+assert "Detect players" in missing[0]["detail"]
+
+# MPC-HC 2.8.1 running: says the version is the problem.
+old = run_checks("mpc-hc", rows("mpc-hc"), profile,
+                 Controller(running=True, outdated="2.8.1.0"), "2.8.2")
+verdict = states(old)
+assert verdict["The version is new enough"] == "todo"
+detail = {c["label"]: c["detail"] for c in old}["The version is new enough"]
+assert "2.8.1.0" in detail and "2.8.2" in detail
+print("✓ An older MPC-HC is named as the problem, with both versions")
+
+# Running but silent on the saved port.
+silent = run_checks("mpc-hc", rows("mpc-hc"), profile,
+                    Controller(running=True, reachable=False), "2.8.2")
+assert states(silent)["StreamGaffer can reach the web interface"] == "todo"
+assert "24680" in {c["label"]: c["detail"] for c in silent}["StreamGaffer can reach the web interface"]
+
+# Not open: cannot be checked, which is not a fault.
+closed = run_checks("mpc-hc", rows("mpc-hc"), profile, Controller(), "2.8.2")
+assert states(closed)["StreamGaffer can reach the web interface"] == "info"
+assert states(closed)["The version is new enough"] == "info"
+
+# Not ticked under Playback monitoring: offers the one-click fix.
+unticked = run_checks("mpc-be", rows("mpc-be"),
+                      {"providers": [], "media": {"playback": {"mpc_be_port": 24685}}},
+                      Controller(running=True, reachable=True))
+watching = [c for c in unticked if c["label"] == "StreamGaffer is watching it"][0]
+assert watching["state"] == "todo" and watching["fix"] == "monitoring"
+assert "MPC-BE" in watching["detail"]
+
+# A blocked port is explained in the player's own words.
+blocked = run_checks("mpc-be", rows("mpc-be"), profile,
+                     Controller(problem={"message": "Windows has taken port 24685."}))
+assert states(blocked)["The port is free"] == "todo"
+print("✓ Not open is 'cannot check', not a fault; a silent port, an unticked "
+      "player and a blocked port each get their own plain message")
+
+
+# ---- routes and the new-player notice ----
+class FakeProfileManager:
+    SUPPORTED_PROVIDERS = routes.SetupProfileManager.SUPPORTED_PROVIDERS
+
+    def __init__(self):
+        self.profile = {
+            "version": 1,
+            "media": {"playback": {"player": "Stremio"}, "audio": {}, "display": {}},
+            "services": [], "providers": ["Nuvio"],
+            "provider_failover": {"enabled": False, "preferred": "", "backup": ""},
+        }
+        self.done = False
+        self.saved = []
+
+    def snapshot(self):
+        return copy.deepcopy(self.profile)
+
+    def save(self, profile, mark_complete=True):
+        self.saved.append(copy.deepcopy(profile))
+        self.profile = copy.deepcopy(profile)
+
+    def completed(self):
+        return self.done
+
+
+original = {
+    name: getattr(routes, name)
+    for name in ("player_detector", "setup_profile_manager")
+}
+
+with tempfile.TemporaryDirectory() as raw:
+    root = Path(raw)
+    program_files = root / "Program Files"
+    (program_files / "MPC-BE").mkdir(parents=True)
+    (program_files / "MPC-BE" / "mpc-be64.exe").write_bytes(b"x")
+    store = PlayerLocationStore(root / "loc.json")
+    routes.player_detector = PlayerDetector(
+        store=store, environment={"ProgramFiles": str(program_files)},
+        registry=False, which=lambda name: None, drives=[],
+    )
+    manager = FakeProfileManager()
+    routes.setup_profile_manager = manager
+    restarts = []
+
+    try:
+        client = OrionAPIServer().app.test_client()
+        token = routes.settings_management_token
+
+        # Fresh install (never recorded, setup not finished): MPC-BE is new.
+        assert [n["id"] for n in routes._new_player_notices()] == ["mpc-be"]
+        print("✓ A newly found player with a guide is offered a notice")
+
+        page = client.get("/players/mpc-be/guide")
+        html = page.get_data(as_text=True)
+        assert page.status_code == 200
+        assert "Set up MPC-BE" in html and "Remember file position" in html
+        assert "Check it works" in html and "Tick it for me" in html
+        print("✓ The guide page shows the steps and the checks")
+
+        # Viewing the guide counts as being shown it.
+        assert routes._new_player_notices() == []
+        print("✓ Opening the guide clears the notice")
+
+        assert client.get("/players/vlc/guide").status_code == 404
+
+        # The tick fix needs the token, ticks once, and offers the restart.
+        assert client.post("/players/mpc-be/guide/monitoring",
+                           data={"token": "bad"}).status_code == 403
+        assert manager.saved == []
+        done = client.post("/players/mpc-be/guide/monitoring",
+                           data={"token": token}, follow_redirects=True)
+        assert manager.saved[-1]["providers"] == ["Nuvio", "MPC-BE"]
+        assert "Restart StreamGaffer now" in done.get_data(as_text=True)
+        client.post("/players/mpc-be/guide/monitoring", data={"token": token})
+        assert len(manager.saved) == 1  # already ticked: nothing saved again
+        print("✓ The one-click tick is protected, saves once, and offers a restart")
+
+        # Dismissing.
+        store.mark_seen([])  # keep the record, but forget what was seen
+        data = store._read()
+        data["seen"] = []
+        store._write(data)
+        assert [n["id"] for n in routes._new_player_notices()] == ["mpc-be"]
+        assert client.post("/players/mpc-be/guide/dismiss",
+                           data={"token": "bad"}).status_code == 403
+        assert client.post("/players/mpc-be/guide/dismiss",
+                           data={"token": token}).get_json() == {"ok": True}
+        assert routes._new_player_notices() == []
+        print("✓ 'Not now' dismisses the notice for good")
+
+        # An install that predates the notice is not nagged about what it has.
+        store.path.unlink()
+        manager.done = True
+        assert routes._new_player_notices() == []
+        assert store.seen() == ["mpc-be"]
+        print("✓ An existing install is not nagged about players it already has")
+
+        # The dashboard shows the notice when there is one.
+        data = store._read()
+        data["seen"] = []
+        store._write(data)
+        home = client.get("/").get_data(as_text=True)
+        assert "MPC-BE was found on this PC." in home
+        assert "Set up MPC-BE" in home and "Not now" in home
+        print("✓ The dashboard shows the notice with the setup link")
+    finally:
+        for name, value in original.items():
+            setattr(routes, name, value)
+
+print()
+print("✓ Player setup guides test passed")

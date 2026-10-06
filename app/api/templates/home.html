@@ -443,6 +443,17 @@
             <span id="restart-orion-status" class="hint" role="status"></span>
             {% include "_player_detection.html" %}
 
+            {% for found in new_player_notices %}
+                <div class="notice state-green new-player-notice" role="status" data-new-player="{{ found.id }}">
+                    <div class="notice-copy">
+                        <strong>{{ found.name }} was found on this PC.</strong>
+                        Set it up so StreamGaffer can work with it. It takes a couple of minutes.
+                    </div>
+                    <a href="{{ url_for('home.player_guide_route', player_id=found.id) }}">Set up {{ found.name }}</a>
+                    <button type="button" class="restart-orion-button" data-dismiss-new-player="{{ found.id }}">Not now</button>
+                </div>
+            {% endfor %}
+
             {% if update_result %}
                 <div class="notice {% if update_result.status == 'updated' %}state-green{% elif update_result.status == 'current' %}state-amber{% else %}state-red{% endif %}"{% if update_result.player_id %} id="player-launch-notice" data-player-id="{{ update_result.player_id }}"{% endif %}>
                     <strong>{{ update_result.message }}</strong>
@@ -1110,6 +1121,25 @@
                     restartButton.disabled = false;
                     restartButton.textContent = "Restart StreamGaffer";
                 }
+            });
+        })();
+    </script>
+    <script>
+        (function () {
+            document.querySelectorAll("[data-dismiss-new-player]").forEach((button) => {
+                button.addEventListener("click", async () => {
+                    const id = button.dataset.dismissNewPlayer;
+
+                    try {
+                        await fetch("/players/" + encodeURIComponent(id) + "/guide/dismiss", {
+                            method: "POST",
+                            headers: {"Content-Type": "application/x-www-form-urlencoded"},
+                            body: new URLSearchParams({token: {{ settings_management_token | tojson }}}),
+                        });
+                    } catch (error) {}
+
+                    button.closest(".new-player-notice").remove();
+                });
             });
         })();
     </script>

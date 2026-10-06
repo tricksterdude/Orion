@@ -483,7 +483,7 @@ try:
 
     # Network access and the phone's encrypted port are only read at
     # start-up, so turning them on here has to offer the restart.
-    assert "Restart needed for your phone" in confirmation
+    assert "Restart needed" in confirmation
     assert 'id="restart-button"' in confirmation
     assert "/setup/restart" in confirmation
     print("✓ Turning on the phone app offers a restart straight away")
@@ -515,7 +515,7 @@ try:
     assert "Could not reach the receiver." in failing_page
     print("✓ TV pairing and receiver connection failures are shown, not hidden")
 
-    assert "Restart needed for your phone" not in failing_page
+    assert "Restart needed" not in failing_page
     print("✓ No restart is offered when the phone app was not turned on")
 
     # Finishing the wizard leaves StreamGaffer watching the players this PC

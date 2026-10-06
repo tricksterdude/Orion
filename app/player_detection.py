@@ -209,13 +209,17 @@ class PlayerLocationStore:
 
     def _read(self):
 
+        empty = {"manual": {}, "found": {}, "seen": None}
+
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            return {"manual": {}, "found": {}}
+            return empty
 
         if not isinstance(data, dict):
-            return {"manual": {}, "found": {}}
+            return empty
+
+        seen = data.get("seen")
 
         return {
             "manual": {
@@ -226,6 +230,13 @@ class PlayerLocationStore:
                 str(key): str(value)
                 for key, value in (data.get("found") or {}).items()
             },
+            # None means "never recorded", which is different from "none
+            # seen yet": see PlayerLocationStore.seen().
+            "seen": (
+                [str(item) for item in seen]
+                if isinstance(seen, list)
+                else None
+            ),
         }
 
     def _write(self, data):
@@ -253,6 +264,26 @@ class PlayerLocationStore:
         with self._lock:
             data = self._read()
             data[section][identifier] = str(executable)
+            self._write(data)
+
+    def seen(self):
+        """Players the person has already been told about, or None if this
+        has never been recorded (an install that predates the notice)."""
+
+        with self._lock:
+            return self._read()["seen"]
+
+    def mark_seen(self, identifiers):
+
+        with self._lock:
+            data = self._read()
+            current = list(data["seen"] or [])
+
+            for identifier in identifiers:
+                if identifier not in current:
+                    current.append(str(identifier))
+
+            data["seen"] = current
             self._write(data)
 
     def clear(self, identifier, section=None):

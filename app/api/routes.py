@@ -101,6 +101,8 @@ from app.playback.analysis_status import (
     playback_analysis_status,
 )
 from app.player_capabilities import PlayerCapabilityRegistry
+from app.player_guide_checks import run_checks as run_player_guide_checks
+from app.player_guides import GUIDES as PLAYER_GUIDES, guide_for
 from app.player_detection import (
     PlayerDetector,
     PlayerLocationError,
@@ -525,6 +527,7 @@ def _player_detection_context(profile=None):
             show, (profile or {}).get("providers", [])
         ),
         "player_detection_token": settings_management_token,
+        "guided_players": _guided_player_links(rows),
     }
 
 
@@ -1076,6 +1079,7 @@ def _dashboard_static_context():
         "mobile_api_status": _mobile_api_status(),
         "local_network_address": local_network_address(),
         "settings_management_token": settings_management_token,
+        "new_player_notices": _new_player_notices(),
         **_player_detection_context(),
     }
 
@@ -1774,7 +1778,12 @@ def first_run_finish_route():
         not was_network or (now_mobile and not was_mobile)
     )
 
+    providers_before = list(current.get("providers", []))
     _apply_installed_player_defaults(current)
+    # Players ticked for monitoring only start being watched once
+    # StreamGaffer restarts, so that needs the same restart offer.
+    if list(current.get("providers", [])) != providers_before:
+        restart_needed = True
 
     try:
         setup_profile_manager.save(current, mark_complete=True)
@@ -2863,6 +2872,161 @@ def players_location_forget_route():
 
     player_detector.forget_manual_location(request.form.get("player", ""))
     return _player_detection_response({"ok": True})
+
+
+def _guide_controller(identifier):
+
+    return {"mpc-hc": mpc_hc_controller, "mpc-be": mpc_be_controller}.get(
+        identifier
+    )
+
+
+def _guided_player_links(rows=None):
+    """Installed players that have a setup guide, for links on cards and in
+    the wizard."""
+
+    rows = _detected_players() if rows is None else rows
+
+    return [
+        {"id": row["id"], "name": row["name"]}
+        for row in rows
+        if row["installed"] and row["id"] in PLAYER_GUIDES
+    ]
+
+
+def _new_player_notices():
+    """Guided players found on this PC that the person has not been shown the
+    guide for yet. An install that predates this notice is not nagged about
+    what it already has: the first look records everything present as seen."""
+
+    guided = _guided_player_links()
+    store = player_detector.store
+
+    try:
+        seen = store.seen()
+    except Exception:
+        return []
+
+    if seen is None:
+        try:
+            existing_install = bool(setup_profile_manager.completed())
+        except Exception:
+            existing_install = False
+
+        if existing_install:
+            try:
+                store.mark_seen([item["id"] for item in guided])
+            except Exception:
+                pass
+
+            return []
+
+        seen = []
+
+    return [item for item in guided if item["id"] not in seen]
+
+
+@home.get("/players/<player_id>/guide")
+def player_guide_route(player_id):
+
+    guide = guide_for(player_id)
+
+    if guide is None:
+        abort(404)
+
+    try:
+        profile = setup_profile_manager.snapshot()
+    except SetupProfileError:
+        profile = None
+
+    try:
+        player_detector.store.mark_seen([guide.identifier])
+    except Exception:
+        pass
+
+    checks = run_player_guide_checks(
+        guide.identifier,
+        _detected_players(),
+        profile,
+        _guide_controller(guide.identifier),
+        minimum_version=guide.minimum_version,
+    )
+    response = make_response(
+        render_template(
+            "player_guide.html",
+            guide=guide,
+            checks=checks,
+            ticked_now=request.args.get("ticked") == "1",
+            settings_management_token=settings_management_token,
+        )
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.post("/players/<player_id>/guide/monitoring")
+def player_guide_monitoring_route(player_id):
+    # The one fix the guide offers: tick the player under Playback
+    # monitoring. It only takes effect once StreamGaffer restarts, which the
+    # page then offers.
+
+    guide = guide_for(player_id)
+
+    if guide is None:
+        abort(404)
+
+    _require_player_detection_token()
+
+    provider = {"mpc-hc": "MPC-HC", "mpc-be": "MPC-BE"}[guide.identifier]
+
+    try:
+        current = setup_profile_manager.snapshot()
+    except SetupProfileError:
+        abort(409)
+
+    providers = list(current.get("providers", []))
+
+    if provider not in providers:
+        providers.append(provider)
+        current["providers"] = [
+            name
+            for name in SetupProfileManager.SUPPORTED_PROVIDERS
+            if name in providers
+        ]
+
+        try:
+            setup_profile_manager.save(
+                current,
+                mark_complete=setup_profile_manager.completed(),
+            )
+            service_status.reload()
+        except SetupProfileError:
+            abort(409)
+
+    return redirect(
+        url_for(
+            "home.player_guide_route",
+            player_id=guide.identifier,
+            ticked="1",
+        )
+        + "#checks"
+    )
+
+
+@home.post("/players/<player_id>/guide/dismiss")
+def player_guide_dismiss_route(player_id):
+
+    if guide_for(player_id) is None:
+        abort(404)
+
+    _require_player_detection_token()
+
+    try:
+        player_detector.store.mark_seen([player_id])
+    except Exception:
+        pass
+
+    return jsonify({"ok": True})
 
 
 @home.post("/setup/restart")

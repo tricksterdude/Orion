@@ -1,0 +1,180 @@
+"""The "does it work yet?" checks at the end of a player's setup guide.
+
+Each check says what it found in plain words, and is one of:
+
+- ok:   done and working.
+- todo: something to fix, with a short instruction (and, for the monitoring
+        tick, a one-click fix).
+- info: cannot be checked right now (for example the player is not open), or
+        is a choice rather than a fault.
+
+Nothing here changes anything. The one fix offered, ticking the player under
+Playback monitoring, is a separate request the person presses.
+"""
+
+PROVIDER_NAMES = {"mpc-hc": "MPC-HC", "mpc-be": "MPC-BE"}
+
+
+def _check(label, state, detail, fix=None):
+
+    return {"label": label, "state": state, "detail": detail, "fix": fix}
+
+
+def _safe(call, default=None):
+
+    try:
+        return call()
+    except Exception:
+        return default
+
+
+def run_checks(identifier, rows, profile, controller, minimum_version=None):
+
+    row = next((item for item in rows if item["id"] == identifier), None)
+    name = PROVIDER_NAMES.get(identifier, identifier)
+    checks = []
+
+    if row is None or not row.get("installed"):
+        return [
+            _check(
+                f"{name} is installed",
+                "todo",
+                f"StreamGaffer cannot find {name} on this PC. Install it, "
+                "then press Detect players on the dashboard.",
+            )
+        ]
+
+    checks.append(
+        _check(f"{name} is installed", "ok", f"Found at {row['path']}.")
+    )
+
+    running = bool(_safe(getattr(controller, "is_running", lambda: False)))
+    reachable = bool(
+        _safe(getattr(controller, "is_reachable", lambda: False))
+    )
+    playback = (profile or {}).get("media", {}).get("playback", {})
+    port = playback.get(f"{identifier.replace('-', '_')}_port")
+
+    if minimum_version:
+        outdated = _safe(getattr(controller, "outdated_version", lambda: None))
+
+        if outdated:
+            checks.append(
+                _check(
+                    "The version is new enough",
+                    "todo",
+                    f"{name} {outdated} is running, but StreamGaffer needs "
+                    f"{name} {minimum_version} or newer. Update {name} (it "
+                    "is free), then check again.",
+                )
+            )
+        elif reachable:
+            checks.append(
+                _check(
+                    "The version is new enough",
+                    "ok",
+                    f"{name} reports a version StreamGaffer can read.",
+                )
+            )
+        else:
+            checks.append(
+                _check(
+                    "The version is new enough",
+                    "info",
+                    f"Open {name} (with its web interface turned on) to "
+                    f"check this. It must be {minimum_version} or newer.",
+                )
+            )
+
+    problem = _safe(getattr(controller, "port_problem", lambda: None))
+
+    if problem:
+        checks.append(
+            _check("The port is free", "todo", problem["message"])
+        )
+    else:
+        checks.append(
+            _check(
+                "The port is free",
+                "ok",
+                f"Windows has not reserved port {port}."
+                if port
+                else "Windows has not reserved the port.",
+            )
+        )
+
+    if reachable:
+        checks.append(
+            _check(
+                "StreamGaffer can reach the web interface",
+                "ok",
+                f"{name} answers on port {port}.",
+            )
+        )
+    elif running:
+        checks.append(
+            _check(
+                "StreamGaffer can reach the web interface",
+                "todo",
+                f"{name} is open, but nothing answers on port {port}. "
+                f"Check that \"Listen on port\" is ticked in {name}'s "
+                "Options, that its port number is the same as the one in "
+                f"Setup, and that {name} was closed with OK so the setting "
+                "was saved.",
+            )
+        )
+    else:
+        checks.append(
+            _check(
+                "StreamGaffer can reach the web interface",
+                "info",
+                f"{name} is not open, so this cannot be checked. Open "
+                f"{name}, load a film, then check again.",
+            )
+        )
+
+    provider = PROVIDER_NAMES.get(identifier)
+    ticked = provider in (profile or {}).get("providers", [])
+
+    if ticked:
+        checks.append(
+            _check(
+                "StreamGaffer is watching it",
+                "ok",
+                f"{provider} is ticked under Playback monitoring.",
+            )
+        )
+    else:
+        checks.append(
+            _check(
+                "StreamGaffer is watching it",
+                "todo",
+                f"{provider} is not ticked under Playback monitoring, so "
+                "StreamGaffer ignores it.",
+                fix="monitoring",
+            )
+        )
+
+    external = str(playback.get("stremio_external_player") or "")
+
+    if external == identifier:
+        checks.append(
+            _check(
+                "Stremio hands its films to it",
+                "ok",
+                f"Stremio's external player is set to {name}. Windows must "
+                f"also open .m3u files with {name}: use \"Choose Stremio's "
+                "player in Windows\" in Setup.",
+            )
+        )
+    else:
+        checks.append(
+            _check(
+                "Stremio hands its films to it",
+                "info",
+                f"Stremio's external player is not {name}. That is fine if "
+                f"you play files in {name} directly.",
+            )
+        )
+
+    return checks

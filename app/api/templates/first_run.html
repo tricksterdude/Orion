@@ -491,13 +491,13 @@
                         {% if result.restart_needed %}
                             <div class="result-item">
                                 <div>
-                                    <strong>Restart needed for your phone</strong>
+                                    <strong>Restart needed</strong>
                                     <span id="restart-status">
-                                        StreamGaffer only starts listening for
-                                        your phone when it starts up, so it
-                                        needs one restart before the app can
-                                        connect. Windows may ask you to
-                                        confirm - choose Yes.
+                                        StreamGaffer only starts watching
+                                        your players and listening for your
+                                        phone when it starts up, so it needs
+                                        one restart first. Windows may ask
+                                        you to confirm - choose Yes.
                                     </span>
                                 </div>
                                 <button type="button" class="button" id="restart-button">
@@ -506,6 +506,16 @@
                             </div>
                         {% endif %}
                     </div>
+
+                    {% if guided_players %}
+                        <p class="hint">
+                            Next, set up your players:
+                            {% for item in guided_players %}
+                                <a href="{{ url_for('home.player_guide_route', player_id=item.id) }}">{{ item.name }}</a>{% if not loop.last %}, {% endif %}
+                            {% endfor %}.
+                            Each guide is step by step and ends with a check.
+                        </p>
+                    {% endif %}
 
                     <div class="actions">
                         <a class="button" href="{{ url_for('home.home_route') }}">
@@ -593,6 +603,16 @@
                                 </p>
                             {% endfor %}
                         </div>
+
+                        {% if guided_players %}
+                            <p class="hint">
+                                Step-by-step setup guides for the players found here:
+                                {% for item in guided_players %}
+                                    <a href="{{ url_for('home.player_guide_route', player_id=item.id) }}" target="_blank" rel="noopener">{{ item.name }}</a>{% if not loop.last %}, {% endif %}
+                                {% endfor %}.
+                                They open in a new tab, so you can follow one and come back.
+                            </p>
+                        {% endif %}
 
                         <details class="server-details" {% if player_show.servers_open %}open{% endif %}>
                         <summary>Connect a media server (Jellyfin, Emby, Plex) or Kodi on another device</summary>
