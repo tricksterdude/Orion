@@ -1,5 +1,6 @@
 import ipaddress
 import re
+import warnings
 
 import requests
 import urllib3
@@ -16,12 +17,12 @@ from app.televisions.models import (
     TelevisionStatus,
 )
 
-# Vizio's local API only ever presents a self-signed certificate - every
-# real client (including the open-source pyvizio library, which was
-# consulted for this) disables verification for it. Silence the resulting
-# per-request warning rather than letting it spam logs for something that
-# is expected on every single call.
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+# Vizio's local API only ever presents a self-signed certificate, so
+# certificate verification has to be skipped for it, and urllib3 warns on
+# every call. The warning is hidden only for the one television's own
+# address (see _hide_certificate_warning), never for the whole app: a
+# module-level urllib3.disable_warnings() would also hide the same warning
+# from any other code that skips verification by mistake.
 
 
 class VizioSmartCastTelevision(TelevisionAdapter):
@@ -110,8 +111,23 @@ class VizioSmartCastTelevision(TelevisionAdapter):
         self.timeout = float(timeout)
         self.pairing_timeout = float(pairing_timeout)
         self.request_method = request_method or requests.request
+        self._hide_certificate_warning()
         self._pairing_challenge_type = None
         self._pairing_token = None
+
+    def _hide_certificate_warning(self):
+        # urllib3's message names the host it is talking to, so this rule
+        # matches only requests to this television. The same warning for
+        # any other address still shows. Adding an identical rule again
+        # (a second adapter for the same TV) does not stack up.
+        warnings.filterwarnings(
+            "ignore",
+            message=(
+                r"Unverified HTTPS request is being made to host "
+                + re.escape(f"'{self.host}'")
+            ),
+            category=urllib3.exceptions.InsecureRequestWarning,
+        )
 
     @classmethod
     def validate_host(cls, value):
