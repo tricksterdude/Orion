@@ -177,7 +177,12 @@ jobs:
             "tests/test_service_details_page.py",
             "tests/test_aiostreams_template_updates.py",
             "tests/test_aiostreams_template_routes.py",
-            "tests/test_service_discovery.py"
+            "tests/test_service_discovery.py",
+            "tests/test_static_files_and_page_scripts.py",
+            "tests/test_player_detection.py",
+            "tests/test_player_detection_routes.py",
+            "tests/test_mpc_be_audio_nudge.py",
+            "tests/test_msi_product_code.py"
           )
 
           foreach ($test in $tests) {

@@ -2,7 +2,6 @@
     "schema": 2,
     "distribution": "internal-only",
     "architecture": "x64",
-    "product_code": "c802d884-3e29-4f5f-951f-5c5603f6644e",
     "python": {
         "version": "3.12.10",
         "url": "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip",

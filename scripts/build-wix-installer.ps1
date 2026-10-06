@@ -13,11 +13,6 @@ $script:ReleaseDefinitionPath = Join-Path $script:ProjectRoot "packaging\windows
 $script:ReleaseDefinition = Get-Content -LiteralPath $script:ReleaseDefinitionPath -Raw |
     ConvertFrom-Json
 $script:NuitkaBuildDefinition = $script:ReleaseDefinition.nuitka_build
-$script:ProductCode = [string]$script:ReleaseDefinition.product_code
-$parsedProductCode = [guid]::Empty
-if (-not [guid]::TryParse($script:ProductCode, [ref]$parsedProductCode)) {
-    throw "packaging/windows/release.json has an invalid product_code."
-}
 $script:NuitkaLockPath = Join-Path (
     Split-Path -Parent $script:ReleaseDefinitionPath
 ) $script:NuitkaBuildDefinition.requirements_lock
@@ -215,6 +210,26 @@ if (-not $versionLine) {
     throw "Could not read VERSION from $versionModule."
 }
 $script:ProductVersion = $versionLine.Matches[0].Groups[1].Value
+
+# Windows Installer only upgrades a product whose ProductCode is different
+# from the installed one (same UpgradeCode, higher version). A fixed code
+# made 0.7.0 refuse to install over 0.6.2 ("Another version of this
+# product is already installed", found on the test PC, 5 October 2026), so
+# the code is worked out from the version: every new version gets a new
+# code, and rebuilding the same version always gives the same one.
+$upgradeCode = "484d1f5e-4ee7-49b8-9339-04d476406da5"
+$seedBytes = [System.Text.Encoding]::UTF8.GetBytes(
+    "StreamGaffer MSI product|$upgradeCode|$($script:ProductVersion)"
+)
+$hashBytes = [System.Security.Cryptography.SHA256]::Create().ComputeHash($seedBytes)
+$codeBytes = [byte[]]$hashBytes[0..15]
+# Byte 7 is where .NET keeps the version nibble of a GUID built from bytes.
+$codeBytes[7] = ($codeBytes[7] -band 0x0F) -bor 0x50
+$codeBytes[8] = ($codeBytes[8] -band 0x3F) -bor 0x80
+$parsedProductCode = [guid]::new($codeBytes)
+$script:ProductCode = $parsedProductCode.ToString()
+Write-Host "Product code for version $($script:ProductVersion): $script:ProductCode"
+
 Write-Host "Packaging unsigned StreamGaffer $script:ProductVersion (SmartScreen warnings expected)..."
 
 dotnet build $script:WixProject `
