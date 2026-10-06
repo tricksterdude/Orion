@@ -249,6 +249,58 @@ class MpcHcController:
 
         return response.status_code == 200
 
+    TRACK_SWITCH_TIMEOUT = 4.0
+
+    def _send_track_command(self, wm_command):
+        """Sends a track-switch command and waits as long as MPC-HC needs.
+
+        Found on the test PC (6 October 2026): with Dolby/DTS bitstreaming
+        on, MPC-HC reopens its audio output on a track change and answers
+        the web command late. The usual half-second wait gave up, so the
+        phone app was told the switch failed (HTTP 409) although the track
+        had changed. Returns "ok" for a normal reply, "timeout" when no reply
+        came in time (the command may well have been carried out), and None
+        when it could not be sent at all.
+        """
+
+        try:
+            response = self.session.get(
+                self._command_url(wm_command),
+                timeout=self.TRACK_SWITCH_TIMEOUT,
+            )
+        except requests.exceptions.Timeout:
+            return "timeout"
+        except Exception:
+            return None
+
+        return "ok" if response.status_code == 200 else None
+
+    def _track_switched(self, kind, position, sleep=time.sleep):
+
+        for _attempt in range(6):
+            sleep(0.5)
+            document = self._read_status()
+
+            if document is not None:
+                active = (document.get(kind) or {}).get("active")
+
+                if active == position - 1:
+                    return True
+
+        return False
+
+    def _switch_track(self, kind, position, command_id):
+
+        sent = self._send_track_command(command_id)
+
+        if sent == "ok":
+            return True
+
+        if sent == "timeout":
+            return self._track_switched(kind, position)
+
+        return False
+
     @staticmethod
     def _track_command_id(document, kind, position):
 
@@ -295,7 +347,7 @@ class MpcHcController:
         if command_id is None:
             return False
 
-        return self._send_command(command_id)
+        return self._switch_track("audio", index, command_id)
 
     def set_subtitle_track(self, index):
 
@@ -336,7 +388,7 @@ class MpcHcController:
         if command_id is None:
             return False
 
-        return self._send_command(command_id)
+        return self._switch_track("subtitle", index, command_id)
 
     @classmethod
     def _valid_status(cls, document):
