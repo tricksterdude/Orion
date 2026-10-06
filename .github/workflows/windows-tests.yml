@@ -182,7 +182,8 @@ jobs:
             "tests/test_player_detection.py",
             "tests/test_player_detection_routes.py",
             "tests/test_mpc_be_audio_nudge.py",
-            "tests/test_msi_product_code.py"
+            "tests/test_msi_product_code.py",
+            "tests/test_player_guides.py"
           )
 
           foreach ($test in $tests) {
