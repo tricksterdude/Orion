@@ -89,13 +89,66 @@ with TemporaryDirectory() as directory:
         "certificate's DER bytes, for the mobile app to pin"
     )
 
-    cert_path, key_path = certificate.materialize()
-    assert cert_path.read_text(encoding="ascii") == cert_pem
-    assert key_path.read_text(encoding="ascii") == key_pem
+    # The private key must never stay on disk (review, 6 October 2026):
+    # older versions left data/mobile_tls/key.pem behind on every start.
+    folder = root / "data" / "mobile_tls"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "key.pem").write_text("old key", encoding="ascii")
+    (folder / "cert.pem").write_text("old cert", encoding="ascii")
+
+    import ssl as ssl_module
+
+    context = certificate.ssl_context()
+    assert isinstance(context, ssl_module.SSLContext)
+    assert context.protocol == ssl_module.PROTOCOL_TLS_SERVER
+    assert not (folder / "key.pem").exists()
+    assert not (folder / "cert.pem").exists()
+    assert not any(
+        path.name in ("key.pem", "cert.pem")
+        for path in root.rglob("*.pem")
+    )
+    assert not hasattr(certificate, "materialize")
+
+    # The temporary copy is gone too, and the context really holds the key:
+    # it can serve a TLS handshake with the certificate StreamGaffer pins.
+    import socket
+    import threading
+
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    port = listener.getsockname()[1]
+    def serve():
+        connection, _ = listener.accept()
+        try:
+            wrapped = context.wrap_socket(connection, server_side=True)
+            wrapped.recv(4)
+            wrapped.close()
+        except OSError:
+            pass
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    client_context = ssl_module.SSLContext(ssl_module.PROTOCOL_TLS_CLIENT)
+    client_context.check_hostname = False
+    client_context.verify_mode = ssl_module.CERT_NONE
+    with client_context.wrap_socket(
+        socket.create_connection(("127.0.0.1", port)),
+        server_hostname="localhost",
+    ) as client:
+        peer = client.getpeercert(binary_form=True)
+        client.sendall(b"ping")
+    thread.join(5)
+    listener.close()
+
+    import hashlib as hashlib_module
+
+    assert hashlib_module.sha256(peer).hexdigest() == fingerprint
 
     print(
-        "✓ materialize() writes the real certificate/key to disk "
-        "exactly as generated, for Werkzeug's ssl_context to read"
+        "✓ The private key is never left on disk: a stale key.pem from an "
+        "older version is removed, and the listener's context still serves "
+        "exactly the certificate the phone pins"
     )
 
 # A corrupted/tampered stored value must not be trusted as-is - it
@@ -515,7 +568,7 @@ try:
         def __init__(self, secure_settings=None):
             pass
 
-        def materialize(self):
+        def ssl_context(self):
             raise OSError("private local failure")
 
     free_probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
