@@ -594,9 +594,11 @@
                             {% endfor %}
                         </div>
 
-                        <details class="server-details" {% if player_show.any_server or player_show.kodi %}open{% endif %}>
+                        <details class="server-details" {% if player_show.servers_open %}open{% endif %}>
                         <summary>Connect a media server (Jellyfin, Emby, Plex) or Kodi on another device</summary>
-                        <label for="jellyfin-host">Jellyfin server address (optional)</label>
+                        {% include "_server_chooser.html" %}
+                        <div class="player-fields server-card{% if not player_show.jellyfin %} not-installed{% endif %}" data-server-card="jellyfin">
+<label for="jellyfin-host">Jellyfin server address (optional)</label>
                         <input
                             id="jellyfin-host" name="jellyfin_host" type="text"
                             placeholder="192.168.1.50:8096"
@@ -619,7 +621,9 @@
                                 {% if profile and profile.media.playback.jellyfin_audio_passthrough %}checked{% endif %}
                             >
                         </label>
-                        <label for="emby-host">Emby server address (optional)</label>
+                        </div>
+                        <div class="player-fields server-card{% if not player_show.emby %} not-installed{% endif %}" data-server-card="emby">
+<label for="emby-host">Emby server address (optional)</label>
                         <input
                             id="emby-host" name="emby_host" type="text"
                             placeholder="192.168.1.50:8096"
@@ -644,7 +648,9 @@
                             run on this PC, give Emby its own port (for example 8097) and use
                             it here, so "localhost" cannot reach the other one.
                         </p>
-                        <label for="plex-host">Plex server address (optional)</label>
+                        </div>
+                        <div class="player-fields server-card{% if not player_show.plex %} not-installed{% endif %}" data-server-card="plex">
+<label for="plex-host">Plex server address (optional)</label>
                         <input
                             id="plex-host" name="plex_host" type="text"
                             placeholder="192.168.1.50:32400"
@@ -656,7 +662,9 @@
                             placeholder="e.g. Chrome"
                             value="{{ profile.media.playback.plex_device_name if profile else '' }}"
                         >
-                        <label for="kodi-host">Kodi address (optional)</label>
+                        </div>
+                        <div class="player-fields server-card{% if not player_show.kodi_card %} not-installed{% endif %}" data-server-card="kodi">
+<label for="kodi-host">Kodi address (optional)</label>
                         <input
                             id="kodi-host" name="kodi_host" type="text"
                             placeholder="192.168.1.60:8080"
@@ -668,6 +676,7 @@
                             placeholder="kodi"
                             value="{{ profile.media.playback.kodi_username if profile else '' }}"
                         >
+                        </div>
                         <p class="hint">
                             Jellyfin, Emby and Plex are shared servers, so other
                             devices could be playing through them too. StreamGaffer

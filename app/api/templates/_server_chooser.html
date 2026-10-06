@@ -1,0 +1,47 @@
+{# "Add a server": shows one server's settings at a time, so the page does
+   not carry fields for servers nobody uses. Cards for servers already set up
+   are shown without asking. Included once, inside the media-server section,
+   by the wizard and by Setup. Nothing here has a name= attribute, so it adds
+   nothing to the form. #}
+<div class="server-chooser">
+    <label for="server-chooser">Add a server or Kodi</label>
+    <select id="server-chooser" data-server-chooser>
+        <option value="">Choose one…</option>
+        <option value="jellyfin">Jellyfin</option>
+        <option value="emby">Emby</option>
+        <option value="plex">Plex</option>
+        <option value="kodi">Kodi (on another device)</option>
+    </select>
+    <p class="hint">
+        Servers you have already set up are listed here automatically.
+        Choose one above to add another.
+    </p>
+</div>
+<script>
+    (function () {
+        const chooser = document.querySelector("[data-server-chooser]");
+
+        if (!chooser) return;
+
+        chooser.addEventListener("change", () => {
+            const card = document.querySelector(
+                '[data-server-card="' + chooser.value + '"]'
+            );
+
+            if (!card) return;
+
+            card.classList.remove("not-installed");
+
+            const details = card.querySelector("details");
+
+            if (details) details.open = true;
+
+            const field = card.querySelector("input, select");
+
+            if (field) field.focus();
+
+            card.scrollIntoView({ block: "nearest" });
+            chooser.value = "";
+        });
+    })();
+</script>
