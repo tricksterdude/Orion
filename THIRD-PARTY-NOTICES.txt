@@ -1,23 +1,28 @@
 STREAMGAFFER THIRD-PARTY NOTICE
 
-StreamGaffer depends on third-party software. Those components are owned by
+StreamGaffer includes third-party software. Those components are owned by
 their respective copyright holders and remain subject to their own licences
 and notices. The StreamGaffer Private Test Licence applies only to
 StreamGaffer's first-party materials and does not replace, restrict, or extend
 the terms granted by a third-party licence.
 
-Packaged builds include the applicable third-party licence material in a
-separate THIRD-PARTY-LICENSES directory and add an inventory to this notice.
-The package build must fail if it cannot collect that material.
+The licence texts and copyright notices of the components below are installed
+with StreamGaffer. At the end of this notice is a list, generated when the
+package is built, of the third-party Python packages and runtime components
+that are in this build.
 
 FFmpeg and FFprobe
-FFmpeg and FFprobe are third-party projects. A packaged StreamGaffer build
-includes the FFprobe program and the FFmpeg shared libraries it needs, in its
-own ffprobe folder. That folder carries its own notice
-(THIRD-PARTY-NOTICES.txt), the record of the exact build (FFPROBE-BUNDLE.json),
-the GNU Lesser General Public License text, the licence text of each library
-built into it, and where to obtain the corresponding source code. Neither
-project is licensed under the StreamGaffer Private Test Licence.
+A packaged StreamGaffer build includes the FFprobe program and the FFmpeg
+shared libraries it needs, in its own ffprobe folder. StreamGaffer runs
+FFprobe as a separate program; it does not load these libraries itself and
+contains no FFmpeg code. That folder carries its own notice
+(THIRD-PARTY-NOTICES.txt), the record of the exact build
+(FFPROBE-BUNDLE.json), the GNU Lesser General Public License text, and the
+licence text and copyright notices of each library built into it. FFmpeg and
+FFprobe are not licensed under the StreamGaffer Private Test Licence.
+The corresponding source for the FFmpeg binaries, including applicable build
+scripts, patches and source material for enabled libraries, is available at:
+  [SOURCE ADDRESS TO BE INSERTED BEFORE RELEASE - the public source package does not exist yet]
 
 NirSoft utilities (optional)
 StreamGaffer can work with SoundVolumeView and SoundVolumeCommandLine, which
@@ -25,3 +30,13 @@ are separate freeware programs by NirSoft. They are not included with
 StreamGaffer. If you choose to use them, obtain them yourself from NirSoft and
 follow NirSoft's applicable terms. StreamGaffer is not affiliated with or
 endorsed by NirSoft.
+
+StreamGaffer's own third-party components
+StreamGaffer is a Python application. The packaged build includes the
+CPython 3.12.10 runtime and the components that come with it (OpenSSL, libffi,
+expat, libmpdec, zlib, bzip2 and xz), the Microsoft Visual C++ runtime
+(vcruntime140.dll and vcruntime140_1.dll), and the Python packages that
+StreamGaffer needs to run. This is separate from the FFmpeg and FFprobe
+components above. The list that follows is generated from what is actually
+packaged, and each entry names its licence and the folder under
+THIRD-PARTY-LICENSES that holds its licence text and notices.

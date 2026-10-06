@@ -144,6 +144,17 @@ def collect(args):
     python_destination.parent.mkdir(parents=True)
     shutil.copyfile(args.python_license, python_destination)
 
+    bundled = args.fallback_root.resolve() / (
+        f"Python-{safe_component(args.python_version)}-bundled"
+    )
+    bundled_inventory = False
+    if bundled.is_dir():
+        for source in sorted(path for path in bundled.rglob("*") if path.is_file()):
+            target = licence_root / bundled.name / source.relative_to(bundled)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+        bundled_inventory = True
+
     inventory = []
     for distribution in selected_distributions(
         args.site_packages.resolve(), args.requirements.resolve()
@@ -161,10 +172,16 @@ def collect(args):
     lines = [
         base_notice,
         "",
-        "PACKAGED THIRD-PARTY INVENTORY",
+        "STREAMGAFFER'S OWN THIRD-PARTY COMPONENTS (PACKAGED INVENTORY)",
         "",
         f"- CPython {args.python_version} — see {LICENSE_DIRECTORY}/Python-{safe_component(args.python_version)}/LICENSE.txt",
     ]
+    if bundled_inventory:
+        lines.append(
+            f"- Components bundled with the Python runtime (OpenSSL, libffi, expat, "
+            f"libmpdec, zlib, bzip2, xz) — see {LICENSE_DIRECTORY}/"
+            f"Python-{safe_component(args.python_version)}-bundled/LICENSE.txt"
+        )
     for name, version, licence, count in inventory:
         folder = f"{safe_component(name)}-{safe_component(version)}"
         lines.append(

@@ -27,7 +27,7 @@ for text in (first_party, installer):
 assert "proprietary" in first_party.lower()
 assert "redistribute" in first_party
 assert "FFmpeg" in first_party
-assert "FFprobe" in first_party
+assert "ffprobe" in first_party
 assert "third-party" in notice.lower()
 assert "is an open-source" not in contributing
 
@@ -64,7 +64,7 @@ assert (
     in licence_text
 )
 
-# Clause 8: Scots law, with the consumer carve-out.
+# Clause 11: Scots law, with the consumer carve-out.
 assert "is governed by Scots law" in licence_text
 assert "the Scottish courts have exclusive jurisdiction" in licence_text
 assert (
@@ -72,15 +72,47 @@ assert (
     in licence_text
 )
 
-# Clauses 9 to 11, numbered, so none can be mistaken for a drafting note.
+# All fourteen clauses of the lawyer's final licence (6 October 2026), each
+# a numbered heading so none can be mistaken for a drafting note.
 for heading in (
-    "8. Governing law and jurisdiction",
-    "9. Entire agreement",
-    "10. Severability",
-    "11. Reservation of rights",
+    "1. Ownership",
+    "2. Limited private-testing permission",
+    "3. Restrictions",
+    "4. No commercial entitlement or support",
+    "5. Third-party components",
+    "6. Confidentiality",
+    "7. Feedback",
+    "8. No warranty",
+    "9. Limitation of liability",
+    "10. End of permission",
+    "11. Governing law and jurisdiction",
+    "12. Entire agreement",
+    "13. Severability",
+    "14. Reservation of rights",
 ):
     assert f"\n{heading}\n" in first_party, heading
 
+# Clause 5.1: the licence names ffprobe and the LGPL.
+assert (
+    "including the FFmpeg ffprobe program and its libraries, which are "
+    "licensed under the GNU Lesser General Public License version 3 or later"
+    in licence_text
+)
+# Clauses 6 to 9: confidentiality, feedback, no warranty, liability.
+assert '"Confidential Information" means non-public information' in licence_text
+assert (
+    "This clause does not apply to the third-party components or to the "
+    "information in THIRD-PARTY-NOTICES.txt" in licence_text
+)
+assert "You are not required to give feedback." in licence_text
+assert "perpetual, irrevocable, worldwide, royalty-free, non-exclusive licence" in licence_text
+assert "is limited to GBP 100" in licence_text
+assert "death or personal injury caused by negligence" in licence_text
+# Clause 10 keeps 6, 7, 9 and 11 alive after permission ends.
+assert (
+    "Clauses 6 (Confidentiality), 7 (Feedback), 9 (Limitation of liability) "
+    "and 11 (Governing law and jurisdiction) continue to apply" in licence_text
+)
 assert "Subject to clause 5 and to any written terms" in licence_text
 assert (
     "Subject to clause 5, no rights are granted except those stated "
@@ -88,19 +120,44 @@ assert (
 )
 assert "Note -" not in first_party
 
-# The short terms shown by the installer agree with the full licence.
-assert "StreamGaffer Private Test Licence" in installer_text
-assert "governed by Scots law" in installer_text
-assert "cannot lawfully be excluded or restricted" in installer_text
-assert "nothing here restricts any right you have under those licences" in (
-    installer_text
+# The installer shows the whole licence, so a tester accepts exactly what
+# is in LICENSE and the clause numbers cannot drift apart. Strip the RTF
+# markup and compare the words.
+rtf_words = (
+    installer.replace(r"{\rtf1\ansi\deff0", "")
+    .replace(r"{\fonttbl{\f0 Calibri;}}", "")
+    .replace(r"\f0\fs22", "")
+    .replace(r"\b0\par", " ")
+    .replace(r"\par", " ")
+    .replace(r"\b ", "")
+    .replace("\\{", "{")
+    .replace("\\}", "}")
+    .replace("\\\\", "\\")
 )
+# List bullets are drawn as a leading "- " in both; compare the words only.
+folded_licence = [word for word in first_party.split() if word != "-"]
+folded_installer = [
+    word for word in rtf_words.rstrip("} \r\n").split() if word != "-"
+]
+assert folded_installer == folded_licence
+assert "StreamGaffer Private Test Licence" in installer_text
+assert "14. Reservation of rights" in installer_text
+assert "11. Governing law and jurisdiction" in installer_text
+assert "11. Reservation of rights" not in installer_text
+assert "GBP 100" in installer_text
 
 # The notice: FFprobe is now really bundled, and NirSoft is not.
 assert (
-    "Neither project is licensed under the StreamGaffer Private Test Licence"
-    in notice_text
+    "FFmpeg and FFprobe are not licensed under the StreamGaffer Private "
+    "Test Licence" in notice_text
 )
+assert "does not load these libraries itself" in notice_text
+assert "[SOURCE ADDRESS TO BE INSERTED BEFORE RELEASE" in notice_text
+assert "fetched verbatim" not in notice_text
+# StreamGaffer's own third-party components are described separately from
+# the FFmpeg bundle, and the generated list says so.
+assert "StreamGaffer's own third-party components" in notice_text
+assert "Microsoft Visual C++ runtime" in notice_text
 assert "FFPROBE-BUNDLE.json" in notice_text
 assert "If a future StreamGaffer package includes" not in notice_text
 assert (
@@ -182,6 +239,18 @@ with tempfile.TemporaryDirectory() as temporary:
         encoding="utf-8"
     )
     assert "Example-Dep 1.2.3 — BSD-3-Clause" in generated_notice
+    assert (
+        "STREAMGAFFER'S OWN THIRD-PARTY COMPONENTS (PACKAGED INVENTORY)"
+        in generated_notice
+    )
+    # The components that come with the Python runtime get their own
+    # licence file (OpenSSL, libffi, expat, libmpdec, zlib, bzip2, xz).
+    assert "Components bundled with the Python runtime" in generated_notice
+    bundled_licence = (
+        output / "THIRD-PARTY-LICENSES" / "Python-3.12.10-bundled" / "LICENSE.txt"
+    )
+    assert bundled_licence.is_file()
+    assert "OpenSSL" in bundled_licence.read_text(encoding="utf-8")
     copied = (
         output
         / "THIRD-PARTY-LICENSES"

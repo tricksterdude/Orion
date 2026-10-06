@@ -303,7 +303,6 @@ for fact in (
     archive["filename"],
     archive["sha256"],
     ffprobe_definition["provider"]["release"],
-    source["url"],
     source["sha256"],
     source["commit"],
     recipe["commit"],
@@ -318,9 +317,47 @@ assert "BtbN build-scripts revision (not an FFmpeg source revision)" in (
     ffprobe_notice[max(0, recipe_position - 160) : recipe_position]
 )
 assert (
-    "Built with --enable-version3 and without --enable-gpl or "
+    "configured with --enable-version3 and without --enable-gpl or "
     "--enable-nonfree" in " ".join(ffprobe_notice.split())
 )
+# The source address is a clearly marked placeholder until the public source
+# package exists; the notice must not state an address that is not true.
+assert "[SOURCE ADDRESS TO BE INSERTED BEFORE RELEASE" in ffprobe_notice
+assert "It is not the corresponding source" in " ".join(ffprobe_notice.split())
+
+# What the binaries really contain, found by reading them (6 Oct 2026):
+# FFTW (GPL 2.0 or later) is linked statically into avformat-63.dll through
+# Chromaprint, and the compiler runtime and C library are linked statically
+# into every FFmpeg file. The notice says so and each has its own folder.
+normalised_notice = " ".join(ffprobe_notice.split())
+assert "avformat-63.dll contains FFTW 3.3.11" in normalised_notice
+assert "GNU General Public License, version 2 or later" in normalised_notice
+assert "  FFTW " in ffprobe_notice and "  libudfread " in ffprobe_notice
+for line in (
+    "GCC runtime (libgcc, libgomp)",
+    "mingw-w64 runtime and headers",
+    "winpthreads",
+):
+    assert line in ffprobe_notice, line
+licences_directory = root / "packaging" / "ffprobe" / "third-party-licenses"
+for folder in (
+    "fftw3", "libudfread", "gcc-runtime", "mingw-w64", "winpthreads",
+    "serd", "sord", "sratom", "zix",
+):
+    assert (licences_directory / folder / "LICENSE.txt").is_file(), folder
+gcc_text = (licences_directory / "gcc-runtime" / "LICENSE.txt").read_text(
+    encoding="utf-8"
+)
+assert "GCC RUNTIME LIBRARY EXCEPTION" in gcc_text
+assert "GNU GENERAL PUBLIC LICENSE" in gcc_text
+assert "Copyright" in (
+    licences_directory / "fftw3" / "LICENSE.txt"
+).read_text(encoding="utf-8")
+# The FreeType Licence's credit line is in the notice, with its text.
+assert "Portions of this software are copyright" in ffprobe_notice
+assert "FreeType Project LICENSE" in (
+    licences_directory / "freetype" / "LICENSE.txt"
+).read_text(encoding="utf-8")
 assert "is available at" in ffprobe_notice
 assert "must accompany a distributed StreamGaffer release" not in ffprobe_notice
 assert "fetched verbatim" not in ffprobe_notice
@@ -392,6 +429,11 @@ for directory in license_directories:
     license_file = licenses_root / directory / "LICENSE.txt"
     assert license_file.is_file(), directory
     assert license_file.stat().st_size > 0, directory
+    # BSD-style licences need the copyright notice to travel with the
+    # binary, so a bare licence text is not enough.
+    assert "copyright" in license_file.read_text(
+        encoding="utf-8", errors="replace"
+    ).lower(), f"No copyright wording in {directory}"
 for marker in ("LicensesSourceRoot", "LicensesDirectoryName", "third-party-licenses"):
     assert marker in fetch_ffprobe
 assert "did not match its source exactly" in fetch_ffprobe
