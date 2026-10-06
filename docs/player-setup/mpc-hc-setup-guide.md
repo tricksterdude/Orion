@@ -13,7 +13,7 @@ This guide covers everything you need to set in MPC-HC and in StreamGaffer so th
 
 ## Before you start
 
-- Install MPC-HC (version 2.8.2 was tested). Use the 64-bit version.
+- Install **MPC-HC 2.8.2 or newer** (2.8.2 was tested). Use the 64-bit version. StreamGaffer cannot read what an older MPC-HC is playing: it is ignored, with every setting looking right. Check your version in MPC-HC under Help, About. StreamGaffer now says so on Diagnostics if it finds an older one running.
 - If MPC-BE is also on this PC, give each player its own web-interface port (step 2 below). They must not share one.
 - Close MPC-HC while you change its settings, then open it again once you have finished.
 
@@ -98,6 +98,7 @@ MPC-HC rarely shows in Windows' own list, so the browse step is normal.
 | MPC-HC starts a film but there is no sound | Switch audio track in MPC-HC and back. If it keeps happening, tell Richard which player, which film and what the StreamGaffer log says. |
 | The film starts on the wrong language | Check Part 1, step 5. |
 | A film never resumes | Check Part 1, step 4. |
+| Diagnostics says MPC-HC is too old, or StreamGaffer ignores a running MPC-HC | Update MPC-HC to 2.8.2 or newer (Part 1 does not matter until then). It was found on the test PC with 2.8.1: every setting was right and nothing was detected. |
 | StreamGaffer does not react to MPC-HC at all | Check that MPC-HC is ticked under Playback monitoring (Part 2) and that the port in MPC-HC matches Setup. |
 
 ## Record of what was verified
@@ -106,4 +107,4 @@ MPC-HC rarely shows in Windows' own list, so the browse step is normal.
 - MPC Audio Renderer removing the startup delay: verified on Richard's Denon receiver, 1 October 2026 (one receiver and one PC).
 - MPC-HC or madVR switching the refresh rate itself, and pass-through through LAV Audio: not yet verified.
 - Whether MPC-HC goes silent at the start of a film after the screen switches, as MPC-BE does: not yet known. The automatic fix StreamGaffer has for MPC-BE does not apply to MPC-HC.
-- Setting up MPC-HC from scratch by following this guide on a second PC: in progress on 5 October 2026. This record is updated when it finishes.
+- Setting up MPC-HC from scratch by following this guide on a second PC: all the settings were set as written on 5 October 2026, but nothing was detected because that PC had MPC-HC 2.8.1, older than the 2.8.2 StreamGaffer needs. This record is updated when it is retried on 2.8.2 or newer.
