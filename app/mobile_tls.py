@@ -1,6 +1,9 @@
 import datetime
 import hashlib
 import json
+import ssl
+import tempfile
+from pathlib import Path
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -193,22 +196,40 @@ class MobileTlsCertificate:
 
         return cert_pem, key_pem
 
-    def materialize(self):
-        # Werkzeug's ssl_context wants file paths, not PEM strings in
-        # memory - written once per process start into this install's
-        # own data folder (already private to this Windows user account,
-        # the same trust boundary secure_settings.json itself relies on).
+    def remove_stored_files(self):
+        # Earlier versions wrote the private key to data/mobile_tls/key.pem
+        # on every start and never removed it. On a source install under a
+        # shared folder Windows lets every local account read it (found
+        # 6 October 2026 in a review). Nothing reads those files any more.
+        for name in ("key.pem", "cert.pem"):
+            try:
+                (self.directory / name).unlink()
+            except OSError:
+                pass
+
+        try:
+            self.directory.rmdir()
+        except OSError:
+            pass
+
+    def ssl_context(self):
+        # Python can only load a private key from a file, so it is written
+        # to a private temporary folder for the instant it takes to load,
+        # then removed. The key is never kept on disk: the encrypted copy
+        # in the secure settings is the only one.
         cert_pem, key_pem = self.ensure()
+        self.remove_stored_files()
 
-        self.directory.mkdir(parents=True, exist_ok=True)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 
-        cert_path = self.directory / "cert.pem"
-        key_path = self.directory / "key.pem"
+        with tempfile.TemporaryDirectory(prefix="streamgaffer-tls-") as folder:
+            cert_path = Path(folder) / "cert.pem"
+            key_path = Path(folder) / "key.pem"
+            cert_path.write_text(cert_pem, encoding="ascii")
+            key_path.write_text(key_pem, encoding="ascii")
+            context.load_cert_chain(str(cert_path), str(key_path))
 
-        cert_path.write_text(cert_pem, encoding="ascii")
-        key_path.write_text(key_pem, encoding="ascii")
-
-        return cert_path, key_path
+        return context
 
     def fingerprint(self):
         # A SHA-256 hash of the certificate's real DER bytes (not the

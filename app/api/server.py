@@ -224,7 +224,7 @@ class OrionAPIServer:
             certificate = MobileTlsCertificate(
                 secure_settings=secure_settings_store
             )
-            cert_path, key_path = certificate.materialize()
+            ssl_context = certificate.ssl_context()
         except Exception:
             # A certificate problem must never take the whole app down
             # - the dashboard and playback carry on - but the phone
@@ -246,7 +246,7 @@ class OrionAPIServer:
                 debug=False,
                 use_reloader=False,
                 threaded=True,
-                ssl_context=(str(cert_path), str(key_path)),
+                ssl_context=ssl_context,
             ),
             name="orion-mobile-tls",
             daemon=True,
