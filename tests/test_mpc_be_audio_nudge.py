@@ -108,6 +108,77 @@ assert outcome["resent_back"] is False
 assert session.commands == [900, 899]
 print("✓ A backward jump that did land is not doubled")
 
+# The film keeps playing while the nudge works. With a small jump (a second)
+# the film's own playing time during the wait is bigger than the jump, which
+# made the first version think the backward jump had not landed and send it
+# again (test PC, 6 October 2026: "back HTTP 200, then again HTTP 200").
+class Timeline:
+    def __init__(self):
+        self.now = 100.0
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+    def clock(self):
+        return self.now
+
+
+class LivePlayback:
+    def __init__(self, timeline, jump=1000, lose_first_back=False):
+        self.timeline = timeline
+        self.jump = jump
+        self.offset = 0
+        self.lose_first_back = lose_first_back
+        self.commands = []
+
+    def position(self):
+        return int(60_000 + (self.timeline.now - 100.0) * 1000 + self.offset)
+
+    def get(self, url, timeout=None):
+        if "command.html" in url:
+            command = int(url.rsplit("=", 1)[1])
+            self.commands.append(command)
+            self.timeline.sleep(0.05)
+
+            if command == 900:
+                self.offset += self.jump
+            elif command == 899:
+                if self.lose_first_back:
+                    self.lose_first_back = False
+                else:
+                    self.offset -= self.jump
+
+            return FakeResponse()
+
+        return FakeResponse(
+            '<p id="file">Film.mkv</p><p id="filepath">C:\\Media\\Film.mkv</p>'
+            '<p id="state">2</p><p id="hdr">HDR</p><p id="version">1.9.1</p>'
+            f'<p id="position">{self.position()}</p>'
+        )
+
+
+for jump in (1000, 5000, 20000):
+    timeline = Timeline()
+    live = LivePlayback(timeline, jump=jump)
+    outcome = controller_for(live).restart_audio_output(
+        sleep=timeline.sleep, clock=timeline.clock
+    )
+    assert outcome["ok"] is True
+    assert live.commands == [900, 899], (jump, live.commands)
+    assert outcome["resent_back"] is False
+    # Back where it would have been: no skip beyond the jump itself.
+    assert live.offset == 0
+
+lost_timeline = Timeline()
+lost = LivePlayback(lost_timeline, jump=1000, lose_first_back=True)
+outcome = controller_for(lost).restart_audio_output(
+    sleep=lost_timeline.sleep, clock=lost_timeline.clock
+)
+assert lost.commands == [900, 899, 899], lost.commands
+assert lost.offset == 0 and outcome["resent_back"] is True
+print("✓ With the film playing in real time, a small jump is not sent back "
+      "twice, and a backward jump that really did not land still is")
+
 # If the jump does nothing, the command id is wrong: nothing more is sent.
 session = MovingSession(responds_to_jump=False)
 outcome = controller_for(session).restart_audio_output(sleep=lambda s: None)
