@@ -1,6 +1,9 @@
 import json
+import os
+import sys
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 import jwt
 import requests
@@ -29,6 +32,27 @@ class PushSendError(PushNotificationError):
         self.fcm_status = fcm_status
 
 
+def _running_from_tests():
+    """True when the program being run is one of the project's own test
+    scripts (anything in a folder called tests).
+
+    Found 6 October 2026: a development checkout holding a real phone
+    registration and real push credentials sent real notifications to
+    Richard's phone every time the test suite ran ("You watched The Matrix",
+    "didn't switch as expected") - the tests use sample films and sample
+    mismatches. Real sends are refused while tests run unless explicitly
+    allowed with STREAMGAFFER_ALLOW_PUSH_IN_TESTS=1.
+    """
+
+    if os.environ.get("STREAMGAFFER_ALLOW_PUSH_IN_TESTS") == "1":
+        return False
+
+    try:
+        return Path(sys.argv[0]).resolve().parent.name.casefold() == "tests"
+    except (OSError, ValueError, IndexError):
+        return False
+
+
 class PushNotifier:
 
     TOKEN_URI = "https://oauth2.googleapis.com/token"
@@ -48,6 +72,12 @@ class PushNotifier:
     def __init__(self, credentials_path=None, secure_settings=None):
 
         self._credentials_path = credentials_path
+        # A notifier built on the real saved settings (the app's own, or a
+        # test's careless default) never reaches the phone from a test.
+        # Tests that give it their own settings are unaffected.
+        self._block_real_sends = (
+            secure_settings is None and _running_from_tests()
+        )
         self._secure_settings = secure_settings or SecureSettingsStore()
         self._credentials = None
         self._access_token = None
@@ -179,6 +209,11 @@ class PushNotifier:
         return access_token
 
     def send(self, fcm_token, title, body, platform=None, data=None):
+
+        if getattr(self, "_block_real_sends", False):
+            raise PushNotificationError(
+                "Push notifications are not sent while tests run."
+            )
 
         credentials = self._load_credentials()
         access_token = self._access_token_value()
