@@ -191,7 +191,8 @@ jobs:
             "tests/test_server_port_problems.py",
             "tests/test_track_labels.py",
             "tests/test_windows_file_associations.py",
-            "tests/test_windows_port_reservations.py"
+            "tests/test_windows_port_reservations.py",
+            "tests/test_vizio_warning_scope.py"
           )
 
           foreach ($test in $tests) {
