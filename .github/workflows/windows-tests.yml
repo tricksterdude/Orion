@@ -182,7 +182,16 @@ jobs:
             "tests/test_player_detection.py",
             "tests/test_player_detection_routes.py",
             "tests/test_mpc_be_audio_nudge.py",
-            "tests/test_msi_product_code.py"
+            "tests/test_msi_product_code.py",
+            "tests/test_player_guides.py",
+            "tests/test_push_guard.py",
+            "tests/test_pc_input.py",
+            "tests/test_player_port_fix.py",
+            "tests/test_port_protection.py",
+            "tests/test_server_port_problems.py",
+            "tests/test_track_labels.py",
+            "tests/test_windows_file_associations.py",
+            "tests/test_windows_port_reservations.py"
           )
 
           foreach ($test in $tests) {
