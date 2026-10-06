@@ -304,6 +304,31 @@ with tempfile.TemporaryDirectory() as raw:
         assert "2.8.1.0 is installed" in guide_page
         print("✓ A too-old MPC-HC is called out in red on the dashboard and "
               "at the top of its guide")
+
+        # ...and it is not also told "was found, set it up" about that same
+        # old version (test PC, 6 October 2026). MPC-BE, which is fine, still is.
+        assert 'data-new-player="mpc-hc"' not in home
+        assert 'data-new-player="mpc-be"' in home
+        assert [n["id"] for n in routes._new_player_notices()] == ["mpc-be"]
+        # Once MPC-HC is current the notice appears.
+        routes.player_detector = PlayerDetector(
+            store=store,
+            environment={"ProgramFiles": str(program_files)},
+            registry=False, which=lambda name: None, drives=[],
+            version_reader=lambda path: (
+                "2.8.2.0" if "mpc-hc" in str(path).lower() else None
+            ),
+        )
+        # (opening its guide above counted as seen, so reset that first)
+        data = store._read()
+        data["seen"] = []
+        store._write(data)
+        routes._detected_players(fresh=True)
+        assert sorted(n["id"] for n in routes._new_player_notices()) == [
+            "mpc-be", "mpc-hc",
+        ]
+        print("✓ A too-old player gets the red notice only; the found notice "
+              "waits until it is current")
     finally:
         for name, value in original.items():
             setattr(routes, name, value)

@@ -4,6 +4,7 @@ import io
 import json
 import re
 import secrets
+import socket
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -430,13 +431,68 @@ def _detected_players(fresh=False):
     return rows
 
 
+# Players whose address can point at another computer. Every other player
+# runs on this PC, so once it is uninstalled nothing is left to use.
+_PLAYER_HOST_FIELDS = {"kodi": "kodi_host", "vlc": "vlc_host"}
+
+
+def _address_is_this_pc(address):
+    """True for an empty address and for any way of naming this PC."""
+
+    text = str(address or "").strip().casefold()
+
+    if not text:
+        return True
+
+    host = text.split("://", 1)[-1].split("/", 1)[0]
+
+    if host.startswith("["):
+        host = host[1:].split("]", 1)[0]
+    elif host.count(":") == 1:
+        host = host.split(":", 1)[0]
+
+    if host in {"localhost", "0.0.0.0", "::1"} or host.startswith("127."):
+        return True
+
+    try:
+        own = {socket.gethostname().casefold()}
+        own.update(
+            address[4][0]
+            for address in socket.getaddrinfo(socket.gethostname(), None)
+        )
+    except OSError:
+        return False
+
+    return host in own
+
+
+def _player_is_remote(playback, identifier):
+    """A Kodi or VLC whose saved address is another computer."""
+
+    field = _PLAYER_HOST_FIELDS.get(identifier)
+
+    return bool(field) and not _address_is_this_pc(playback.get(field))
+
+
 def _player_visibility(profile, rows=None):
     """Which players' settings to show: ones found on this PC, plus any
-    already in use, so nobody loses a setting they rely on."""
+    already in use, so nobody loses a setting they rely on.
+
+    "In use" counts only while it can still work. A player that runs on
+    this PC and has been uninstalled is not in use, even if it is still
+    ticked or saved (test PC, 6 October 2026: uninstalling VLC and MPC-HC
+    left both showing everywhere). Kodi and VLC on another computer stay,
+    because they never needed to be installed here."""
 
     rows = _detected_players() if rows is None else rows
     show = {row["id"]: bool(row["installed"]) for row in rows}
     playback = (profile or {}).get("media", {}).get("playback", {})
+    found_here = dict(show)
+
+    def can_work(identifier):
+        return bool(found_here.get(identifier)) or _player_is_remote(
+            playback, identifier
+        )
 
     in_use = set()
 
@@ -472,7 +528,8 @@ def _player_visibility(profile, rows=None):
             in_use.add(identifier)
 
     for identifier in in_use:
-        show[identifier] = True
+        if can_work(identifier):
+            show[identifier] = True
 
     # A server's own settings show only when an address is saved for it or
     # its desktop app is on this PC. Ticking it under Playback monitoring
@@ -487,7 +544,9 @@ def _player_visibility(profile, rows=None):
         show[server] = host_saved or installed.get(client, False)
         servers_in_use = servers_in_use or host_saved
 
-    kodi_card = bool(playback.get("kodi_host")) or installed.get("kodi", False)
+    kodi_card = _player_is_remote(playback, "kodi") or installed.get(
+        "kodi", False
+    )
     show["kodi_card"] = kodi_card
     show["servers_in_use"] = servers_in_use
     show["any_server"] = any(show[server] for server in _SERVER_CLIENT_IDS)
@@ -515,11 +574,26 @@ def _provider_visibility(show, providers, services=()):
                 str(name).casefold() for name in services
             }
 
-        # Something already ticked is never hidden from the person.
-        if provider in (providers or []):
+        # A service or server that is already ticked is never hidden from the
+        # person. A player is different: _player_visibility already decided
+        # whether it can still work, and an uninstalled one that is only
+        # still ticked must go.
+        if provider in (providers or []) and provider not in _PROVIDER_PLAYER_IDS:
             visible[provider] = True
 
     return visible
+
+
+def _players_signature(rows):
+    """A short fingerprint of which players are installed and which are too
+    old. The page compares it with a fresh detection, so Detect players knows
+    when the lists on the page are out of date (test PC, 6 October 2026: an
+    uninstall left a red alert up until the window was reopened by hand)."""
+
+    return "|".join(
+        f"{row['id']}={int(bool(row['installed']))}{int(bool(row.get('outdated')))}"
+        for row in sorted(rows, key=lambda row: row["id"])
+    )
 
 
 def _player_detection_context(profile=None):
@@ -528,6 +602,7 @@ def _player_detection_context(profile=None):
     show = _player_visibility(profile, rows)
     return {
         "detected_players": rows,
+        "detected_signature": _players_signature(rows),
         "player_show": show,
         "provider_visible": _provider_visibility(
             show,
@@ -606,19 +681,17 @@ def _apply_installed_player_defaults(profile):
 
 def _stremio_external_player_choices(profile):
     """The external players Stremio can hand off to, limited to ones on this
-    PC - plus the saved choice, so a saved setting never silently changes."""
+    PC. A saved choice that has since been uninstalled is not offered (test
+    PC, 6 October 2026: MPC-HC stayed the only choice after it was removed).
+    When none is installed the whole list is shown, so the menu is never
+    empty."""
 
     show = _player_visibility(profile)
-    saved = str(
-        ((profile or {}).get("media", {}).get("playback", {}))
-        .get("stremio_external_player")
-        or ""
-    )
 
     return tuple(
         choice
         for choice in STREMIO_EXTERNAL_PLAYER_CHOICES
-        if show.get(choice) or choice == saved
+        if show.get(choice)
     ) or STREMIO_EXTERNAL_PLAYER_CHOICES
 
 
@@ -1580,10 +1653,22 @@ def settings_route():
     # A box for a server's or player's key shows when that server or player
     # is here or set up, or a key is already saved. Everything else stays
     # out of sight (test PC, 6 October: five unused boxes on Settings).
+    playback_saved = (
+        (current_profile or {}).get("media", {}).get("playback", {})
+    )
     settings_show = {
         name: bool(
-            status.get("configured")
-            or visible.get("kodi_card" if name == "kodi" else name)
+            visible.get("kodi_card" if name == "kodi" else name)
+            or (
+                status.get("configured")
+                # A saved key keeps a box on show. Kodi and VLC on this PC
+                # are the exception: once the program is gone the key can
+                # do nothing.
+                and (
+                    name not in _PLAYER_HOST_FIELDS
+                    or _player_is_remote(playback_saved, name)
+                )
+            )
         )
         for name, status in settings_status.items()
     }
@@ -2825,6 +2910,7 @@ def _player_detection_response(extra=None, status=200):
     rows = _detected_players()
     body = {
         "players": rows,
+        "signature": _players_signature(rows),
         "installed_count": sum(1 for row in rows if row["installed"]),
         **(extra or {}),
     }
@@ -2948,7 +3034,16 @@ def _new_player_notices():
     guide for yet. An install that predates this notice is not nagged about
     what it already has: the first look records everything present as seen."""
 
-    guided = _guided_player_links()
+    rows = _detected_players()
+    # A player that is too old gets the red "needs updating" notice instead.
+    # Telling the person to set up that same old version contradicted it (test
+    # PC, 6 October 2026); the "found" notice appears once it is current.
+    too_old = {row["id"] for row in rows if row.get("outdated")}
+    guided = [
+        item
+        for item in _guided_player_links(rows)
+        if item["id"] not in too_old
+    ]
     store = player_detector.store
 
     try:
