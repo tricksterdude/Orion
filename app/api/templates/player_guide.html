@@ -343,7 +343,9 @@
                 data.set("action", "restart");
 
                 try {
-                    const response = await fetch(form.action, {
+                    // getAttribute, not form.action: the buttons are named "action", which
+                    // hides the form's own address property in the browser.
+                    const response = await fetch(form.getAttribute("action"), {
                         method: "POST",
                         body: new URLSearchParams(data),
                     });
