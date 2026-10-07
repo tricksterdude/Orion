@@ -120,6 +120,7 @@ from app.pc_input import (
     stremio_navigator,
 )
 from app.plex_controller import PlexController
+from app.potplayer_controller import PotPlayerController
 from app.port_protection import PortProtection, default_targets
 from app.vlc_controller import VlcController
 from app.mobile_tls import (
@@ -215,6 +216,7 @@ mpc_hc_controller = MpcHcController()
 mpc_be_controller = MpcBeController()
 vlc_controller = VlcController()
 mpv_controller = MpvController()
+potplayer_controller = PotPlayerController()
 kodi_controller = KodiController()
 jellyfin_controller = JellyfinController()
 emby_controller = EmbyController()
@@ -3024,6 +3026,8 @@ def _guide_controller(identifier):
         "emby": emby_controller,
         "plex": plex_controller,
         "kodi": kodi_controller,
+        "mpv": mpv_controller,
+        "potplayer": potplayer_controller,
     }.get(identifier)
 
 
@@ -3126,6 +3130,8 @@ PROVIDER_NAMES_FOR_GUIDES = {
     "emby": "Emby",
     "plex": "Plex",
     "kodi": "Kodi",
+    "mpv": "mpv",
+    "potplayer": "PotPlayer",
 }
 
 

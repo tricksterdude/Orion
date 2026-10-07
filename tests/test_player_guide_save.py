@@ -34,11 +34,13 @@ for identifier, guide in GUIDES.items():
         },
         "plex": {"address", "plex_token", "browser_name", "monitoring"},
         "kodi": {"address", "username", "password", "monitoring"},
+        "mpv": {"pipe", "monitoring"},
+        "potplayer": {"monitoring", "display", "passthrough"},
     }.get(identifier, {"port", "display", "passthrough", "monitoring"})
     keys = [step.key for step in guide.in_player]
     assert all(keys) and len(keys) == len(set(keys))
     assert [step.title for step in guide.also] == (
-        [] if identifier in ("vlc", "jellyfin", "kodi")
+        [] if identifier in ("vlc", "jellyfin", "kodi", "potplayer")
         else (
             ["If you use pass-through, set Windows spatial audio to Guided"]
             if identifier in ("emby", "plex")
@@ -118,7 +120,8 @@ original = {
     for name in (
         "player_detector", "setup_profile_manager", "service_status",
         "secure_settings_store", "jellyfin_controller", "emby_controller",
-        "plex_controller", "kodi_controller",
+        "plex_controller", "kodi_controller", "mpv_controller",
+        "potplayer_controller",
     )
 }
 
@@ -252,7 +255,7 @@ with tempfile.TemporaryDirectory() as raw:
         # Needs the protected token, and only for a player that has a guide.
         assert client.post("/players/mpc-be/guide/save",
                            data={"port": "24700"}).status_code == 403
-        assert client.post("/players/potplayer/guide/save",
+        assert client.post("/players/stremio/guide/save",
                            data={"token": token}).status_code == 404
         print("✓ Saving needs the protected token, and only players with a guide")
 
@@ -590,6 +593,84 @@ with tempfile.TemporaryDirectory() as raw:
         assert secrets.values[SecureSettingsStore.KODI_PASSWORD] == "p@ss word 1"
         print("✓ Kodi's page saves its address, optional username and password "
               "(encrypted store only) and tick, and its checks fit a single-user player")
+
+        # ---- mpv: a pipe name that may be left empty, and no port or web page.
+        class FakePipePlayer:
+            def __init__(self):
+                self.reachable = False
+                self.status_message = ""
+
+            def is_reachable(self):
+                return self.reachable
+
+            def status(self):
+                return {"message": self.status_message}
+
+        fake_mpv = FakePipePlayer()
+        routes.mpv_controller = fake_mpv
+        (program_files / "mpv").mkdir(parents=True, exist_ok=True)
+        (program_files / "mpv" / "mpv.exe").write_bytes(b"x")
+        routes.player_detector = PlayerDetector(
+            store=store, environment={"ProgramFiles": str(program_files)},
+            registry=False, which=lambda name: None, drives=[],
+            version_reader=lambda path: "2.8.2.0" if "mpc-hc" in str(path).lower() else None,
+        )
+        manager.profile["media"]["playback"]["mpv_ipc"] = ""
+        manager.profile["media"]["playback"]["stremio_external_player"] = "mpv"
+
+        page = client.get("/players/mpv/guide").get_data(as_text=True)
+        assert "Set up mpv" in page and 'name="pipe"' in page
+        assert "input-ipc-server" in page and "Advanced: most people" not in page
+        assert "mpv is installed" in page
+        # no port and no web page for mpv
+        assert "The port is free" not in page and "web interface" not in page.split("Check it works")[1].split("Good to know")[0]
+        assert "StreamGaffer can reach mpv" in page
+        assert "If Stremio should open its films in mpv" in page
+
+        client.post("/players/mpv/guide/save", data={
+            "token": token, "action": "save", "pipe": "", "monitoring": "on",
+        })
+        assert manager.profile["media"]["playback"]["mpv_ipc"] == ""
+        assert "mpv" in manager.profile["providers"]
+        client.post("/players/mpv/guide/save", data={
+            "token": token, "action": "save", "pipe": "\\\\.\\pipe\\mpv2", "monitoring": "on",
+        })
+        assert manager.profile["media"]["playback"]["mpv_ipc"] == "\\\\.\\pipe\\mpv2"
+        fake_mpv.reachable = True
+        page = client.get("/players/mpv/guide").get_data(as_text=True)
+        assert "mpv answers on" in page
+        print("✓ mpv's page saves its pipe (or leaves it empty) and tick, and its checks have no port or web page")
+
+        # ---- PotPlayer: nothing to type, a strict version, two folded boxes.
+        fake_pot = FakePipePlayer()
+        routes.potplayer_controller = fake_pot
+        (program_files / "Daum" / "PotPlayer").mkdir(parents=True, exist_ok=True)
+        (program_files / "Daum" / "PotPlayer" / "PotPlayerMini64.exe").write_bytes(b"x")
+        manager.profile["media"]["playback"]["potplayer_display_refresh_managed"] = False
+        manager.profile["media"]["playback"]["potplayer_audio_passthrough"] = False
+        pot_row_visible = any(
+            row["id"] == "potplayer" and row["installed"]
+            for row in routes._detected_players(fresh=True)
+        )
+        if pot_row_visible:
+            page = client.get("/players/potplayer/guide").get_data(as_text=True)
+            assert "Set up PotPlayer" in page and "26.08.19" in page
+            assert "Advanced: most people leave these off" in page
+            assert "or newer is needed" not in page  # the version must match exactly
+            fake_pot.status_message = "PotPlayer 26.1 is not the tested build."
+            page = client.get("/players/potplayer/guide").get_data(as_text=True)
+            assert "PotPlayer 26.1 is not the tested build." in page
+            assert "the only PotPlayer window open" in page
+            fake_pot.reachable = True
+            page = client.get("/players/potplayer/guide").get_data(as_text=True)
+            assert "StreamGaffer can read the PotPlayer window." in page
+        client.post("/players/potplayer/guide/save", data={
+            "token": token, "action": "save", "monitoring": "on", "passthrough": "on",
+        })
+        assert manager.profile["media"]["playback"]["potplayer_audio_passthrough"] is True
+        assert manager.profile["media"]["playback"]["potplayer_display_refresh_managed"] is False
+        assert "PotPlayer" in manager.profile["providers"]
+        print("✓ PotPlayer's page has nothing to type, saves its tick and two advanced boxes, and says the exact version")
 
     finally:
         for name, value in original.items():

@@ -13,5 +13,7 @@ Word copies are kept in the shared folder `C:\SharedFolder\Player setup guides\`
 | Emby | [emby-setup-guide.md](emby-setup-guide.md) |
 | Plex | [plex-setup-guide.md](plex-setup-guide.md) |
 | Kodi | [kodi-setup-guide.md](kodi-setup-guide.md) |
+| mpv | [mpv-setup-guide.md](mpv-setup-guide.md) |
+| PotPlayer | [potplayer-setup-guide.md](potplayer-setup-guide.md) |
 
 Developer notes for each player (how it is detected, source research, live-test logs) stay in `docs/<player>.md`, for example [mpc-be.md](../mpc-be.md).
