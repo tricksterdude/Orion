@@ -3067,6 +3067,11 @@ def _render_player_guide(
             saved=saved,
             form_error=form_error,
             field_values=_guide_field_values(guide, profile, submitted),
+            advanced_open=any(
+                _guide_field_values(guide, profile, submitted).get(field.name)
+                for field in guide.fields
+                if field.advanced
+            ),
             ticked_steps=(
                 submitted.getlist("ticks")
                 if submitted is not None
