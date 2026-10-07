@@ -3229,6 +3229,21 @@ def player_guide_route(player_id):
     )
 
 
+@home.get("/players/<player_id>/guide/save")
+def player_guide_save_page_route(player_id):
+    # A refused save is shown at the save address; reloading that page asks
+    # the browser for it again with a GET, so send it back to the guide.
+
+    guide = guide_for(player_id)
+
+    if guide is None:
+        abort(404)
+
+    return redirect(
+        url_for("home.player_guide_route", player_id=guide.identifier)
+    )
+
+
 @home.post("/players/<player_id>/guide/save")
 def player_guide_save_route(player_id):
     # One save for everything on the guide page: StreamGaffer's own settings
@@ -3279,6 +3294,16 @@ def player_guide_save_route(player_id):
             typed = request.form.get(field.name, "")
 
             if typed:
+                # Checked now, before anything is saved, so a mistyped key
+                # does not leave the other settings half-saved.
+                try:
+                    SecureSettingsStore.validate(
+                        getattr(SecureSettingsStore, field.secret_name),
+                        typed,
+                    )
+                except SecureSettingsError as error:
+                    return refused(str(error))
+
                 new_secrets.append((field, typed))
         elif field.kind == "monitoring":
             wanted = request.form.get(field.name) == "on"

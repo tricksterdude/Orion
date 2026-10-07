@@ -338,6 +338,22 @@ with tempfile.TemporaryDirectory() as raw:
         assert "has not been installed" not in page
         assert "is installed" not in page  # a server has no install check
 
+        # A mistyped key is refused up front: nothing else is half-saved, and
+        # the typed address stays on the page.
+        saves_before = manager.saves
+        bad_key = client.post("/players/jellyfin/guide/save", data={
+            "token": token, "action": "save", "address": "localhost:8096",
+            "api_key": "not-a-real-key", "monitoring": "on",
+        })
+        assert bad_key.status_code == 400
+        assert "Enter a valid 32-character Jellyfin API key." in bad_key.get_data(as_text=True)
+        assert 'value="localhost:8096"' in bad_key.get_data(as_text=True)
+        assert manager.saves == saves_before
+        assert manager.profile["media"]["playback"]["jellyfin_host"] == ""
+        assert "Jellyfin" not in manager.profile["providers"]
+        # Reloading the refused page (a GET at the save address) goes back to the guide.
+        assert client.get("/players/jellyfin/guide/save").status_code == 302
+
         # An empty address is refused; the browser name may be empty.
         refused = client.post("/players/jellyfin/guide/save", data={
             "token": token, "action": "save", "address": "", "api_key": "k1",
@@ -347,7 +363,7 @@ with tempfile.TemporaryDirectory() as raw:
 
         client.post("/players/jellyfin/guide/save", data={
             "token": token, "action": "save", "address": "localhost:8096",
-            "api_key": "secret-key-1", "browser_name": "", "monitoring": "on",
+            "api_key": "0123456789abcdef0123456789abcdef", "browser_name": "", "monitoring": "on",
             "passthrough": "on",
         })
         playback = manager.profile["media"]["playback"]
@@ -355,10 +371,10 @@ with tempfile.TemporaryDirectory() as raw:
         assert playback["jellyfin_device_name"] == ""
         assert playback["jellyfin_audio_passthrough"] is True
         assert "Jellyfin" in manager.profile["providers"]
-        assert secrets.values[SecureSettingsStore.JELLYFIN_API_KEY] == "secret-key-1"
-        assert "secret-key-1" not in str(manager.profile)
+        assert secrets.values[SecureSettingsStore.JELLYFIN_API_KEY] == "0123456789abcdef0123456789abcdef"
+        assert "0123456789abcdef0123456789abcdef" not in str(manager.profile)
         page = client.get("/players/jellyfin/guide").get_data(as_text=True)
-        assert "The API key is saved" in page and "secret-key-1" not in page
+        assert "The API key is saved" in page and "0123456789abcdef0123456789abcdef" not in page
         assert '<details class="advanced" open>' in page  # pass-through is on
 
         # A browser name is saved, and cleared again when emptied.
@@ -367,7 +383,7 @@ with tempfile.TemporaryDirectory() as raw:
             "browser_name": "Chrome", "monitoring": "on",
         })
         assert manager.profile["media"]["playback"]["jellyfin_device_name"] == "Chrome"
-        assert secrets.values[SecureSettingsStore.JELLYFIN_API_KEY] == "secret-key-1"  # kept
+        assert secrets.values[SecureSettingsStore.JELLYFIN_API_KEY] == "0123456789abcdef0123456789abcdef"  # kept
         client.post("/players/jellyfin/guide/save", data={
             "token": token, "action": "save", "address": "localhost:8096",
             "browser_name": "", "monitoring": "on",
