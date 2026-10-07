@@ -3499,7 +3499,7 @@ def player_guide_monitoring_route(player_id):
 
     _require_player_detection_token()
 
-    provider = {"mpc-hc": "MPC-HC", "mpc-be": "MPC-BE"}[guide.identifier]
+    provider = PROVIDER_NAMES_FOR_GUIDES[guide.identifier]
 
     try:
         current = setup_profile_manager.snapshot()
