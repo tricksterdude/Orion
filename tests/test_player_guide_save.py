@@ -149,6 +149,9 @@ with tempfile.TemporaryDirectory() as raw:
         assert "Save and restart" in page and "Check again" in page
         # A restart that never completes is reported, not left on "Restarting".
         assert "has not come back after two minutes" in page
+        # The buttons are named "action", so form.action would be the button, not the
+        # address: the page must read the attribute (found live, 7 Oct 2026).
+        assert 'form.getAttribute("action")' in page and "fetch(form.action" not in page
         assert "Settings inside MPC-BE" in page
         # The main tick says what it does; the two ownership boxes sit under
         # a folded "Advanced" heading, open only when one of them is ticked.
