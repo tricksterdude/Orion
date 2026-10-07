@@ -39,6 +39,7 @@
         .check.todo .mark { color: var(--red); }
         .check.info .mark { color: var(--muted); }
         .check-label { font-weight: 700; }
+        .copy-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
         .actions { display: flex; flex-wrap: wrap; gap: 10px; }
         .button, button { min-height: 38px; padding: 8px 16px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
         .button.primary, button.primary { border-color: var(--cyan); color: var(--cyan); }
@@ -141,6 +142,22 @@
                                     <option value="{{ value }}" {% if field_values[field.name] == value %}selected{% endif %}>{{ label }}</option>
                                 {% endfor %}
                             </select>
+                        {% elif field.kind == 'copy' %}
+                            <label for="field-{{ field.name }}">{{ field.label }}</label>
+                            {% if extras.get(field.extra_key) %}
+                                <div class="copy-row">
+                                    <input
+                                        id="field-{{ field.name }}"
+                                        type="text"
+                                        class="wide"
+                                        value="{{ extras[field.extra_key] }}"
+                                        readonly
+                                    >
+                                    <button type="button" data-copy-from="field-{{ field.name }}">Copy</button>
+                                </div>
+                            {% else %}
+                                <p>Not available yet. It appears once your AIOStreams is linked and Nuvio's version has been checked (see the checks below).</p>
+                            {% endif %}
                         {% elif field.kind == 'secret' %}
                             <label for="field-{{ field.name }}">{{ field.label }}</label>
                             <input
@@ -297,6 +314,24 @@
         const token = {{ settings_management_token | tojson }};
         const instance = {{ runtime_instance | tojson }};
         const form = document.getElementById("guide-form");
+
+        // "Copy" buttons next to a read-only value.
+        document.querySelectorAll("[data-copy-from]").forEach((button) => {
+            button.addEventListener("click", async () => {
+                const source = document.getElementById(button.dataset.copyFrom);
+
+                try {
+                    await navigator.clipboard.writeText(source.value);
+                } catch (error) {
+                    source.select();
+                    document.execCommand("copy");
+                }
+
+                const label = button.textContent;
+                button.textContent = "Copied";
+                window.setTimeout(() => { button.textContent = label; }, 1500);
+            });
+        });
         let channel = null;
 
         try {

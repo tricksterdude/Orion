@@ -593,3 +593,263 @@ def run_server_checks(
         )
 
     return checks
+
+
+EXTERNAL_PLAYER_NAMES = {"mpv": "mpv", "mpc-hc": "MPC-HC", "mpc-be": "MPC-BE"}
+
+
+def run_stremio_checks(rows, profile, status, chosen_controller, association=None):
+    """Stremio is detected through the outside player it hands films to, so
+    this looks at Stremio, that player, the Windows hand-off and the tick."""
+
+    playback = (profile or {}).get("media", {}).get("playback", {})
+    chosen = str(playback.get("stremio_external_player") or "mpv")
+
+    if chosen not in EXTERNAL_PLAYER_NAMES:
+        chosen = "mpv"
+
+    player = EXTERNAL_PLAYER_NAMES[chosen]
+    checks = []
+    stremio_row = next((r for r in rows if r["id"] == "stremio"), None)
+
+    if stremio_row and stremio_row.get("installed"):
+        checks.append(
+            _check(
+                "Stremio is installed",
+                "ok",
+                f"Found at {stremio_row['path']}.",
+            )
+        )
+    else:
+        checks.append(
+            _check(
+                "Stremio is installed",
+                "todo",
+                "StreamGaffer cannot find Stremio on this PC. Install it, "
+                "then press Detect players on the dashboard.",
+            )
+        )
+
+    state = str((status or {}).get("state") or "")
+    message = str((status or {}).get("message") or "")
+
+    if state == "ready":
+        checks.append(
+            _check(
+                "StreamGaffer is detecting Stremio's playback",
+                "ok",
+                message or "Stremio's playback is being detected.",
+            )
+        )
+    elif state in ("restart_required", "unavailable"):
+        checks.append(
+            _check(
+                "StreamGaffer is detecting Stremio's playback",
+                "todo",
+                message or "Stremio's playback is not being detected.",
+            )
+        )
+    else:
+        checks.append(
+            _check(
+                "StreamGaffer is detecting Stremio's playback",
+                "info",
+                "Stremio is not open, so this cannot be checked. Open "
+                "Stremio, play a film, then check again.",
+            )
+        )
+
+    player_row = next((r for r in rows if r["id"] == chosen), None)
+
+    if not player_row or not player_row.get("installed"):
+        checks.append(
+            _check(
+                f"{player} is installed",
+                "todo",
+                f"StreamGaffer cannot find {player} on this PC. Install it "
+                "or choose another player above.",
+            )
+        )
+    else:
+        checks.append(
+            _check(
+                f"{player} is installed",
+                "ok",
+                f"Found at {player_row['path']}.",
+            )
+        )
+
+        if bool(_safe(getattr(chosen_controller, "is_reachable", lambda: False))):
+            checks.append(
+                _check(
+                    f"StreamGaffer can reach {player}",
+                    "ok",
+                    f"{player} answers.",
+                )
+            )
+        else:
+            checks.append(
+                _check(
+                    f"StreamGaffer can reach {player}",
+                    "info",
+                    f"{player} is not open or not set up yet. Use {player}'s "
+                    "own setup page (from Setup), open it, then check again.",
+                )
+            )
+
+    checks.extend(
+        _stremio_handoff_checks(chosen, player, player_row, playback, association)
+    )
+
+    provider = player
+    ticked = provider in (profile or {}).get("providers", [])
+
+    if ticked:
+        checks.append(
+            _check(
+                "StreamGaffer is watching it",
+                "ok",
+                f"{provider} is ticked under Playback monitoring.",
+            )
+        )
+    else:
+        checks.append(
+            _check(
+                "StreamGaffer is watching it",
+                "todo",
+                f"{provider} is not ticked under Playback monitoring, so "
+                "StreamGaffer cannot see what Stremio plays.",
+                fix="monitoring",
+            )
+        )
+
+    return checks
+
+
+def run_nuvio_checks(rows, profile, status, readiness):
+    """Nuvio goes through StreamGaffer's local bridge to your AIOStreams, so
+    the checks are the pieces of that chain."""
+
+    status = status or {}
+    readiness = readiness or {}
+    checks = []
+    version = str(status.get("version") or "")
+    installed = bool(readiness.get("nuvio_installed") or status.get("installed"))
+
+    if installed:
+        checks.append(
+            _check(
+                "Nuvio is installed",
+                "ok",
+                f"Nuvio Desktop {version} is installed.".replace("  ", " "),
+            )
+        )
+    else:
+        checks.append(
+            _check(
+                "Nuvio is installed",
+                "todo",
+                "StreamGaffer cannot find Nuvio Desktop on this PC. Install "
+                "it, then press Detect players on the dashboard.",
+            )
+        )
+
+    if installed and readiness.get("nuvio_supported"):
+        checks.append(
+            _check(
+                "This Nuvio version has been checked",
+                "ok",
+                "StreamGaffer has checked this version of Nuvio.",
+            )
+        )
+    elif installed:
+        checks.append(
+            _check(
+                "This Nuvio version has been checked",
+                "todo",
+                f"Nuvio {version or '(unknown version)'} is not a version "
+                "StreamGaffer has checked yet, so detection stays off for "
+                "your protection until it is added.",
+            )
+        )
+
+    if readiness.get("service_configured"):
+        checks.append(
+            _check(
+                "Your local AIOStreams is set up",
+                "ok",
+                "StreamGaffer knows your AIOStreams service.",
+            )
+        )
+    else:
+        checks.append(
+            _check(
+                "Your local AIOStreams is set up",
+                "todo",
+                "StreamGaffer does not know a local AIOStreams service yet. "
+                "Set it up from Setup, then check again.",
+            )
+        )
+
+    if readiness.get("linked"):
+        checks.append(
+            _check(
+                "Your AIOStreams configuration is linked",
+                "ok",
+                "Linked"
+                + (
+                    f" (last checked {readiness['template_version']})."
+                    if readiness.get("template_version")
+                    else "."
+                ),
+            )
+        )
+    else:
+        checks.append(
+            _check(
+                "Your AIOStreams configuration is linked",
+                "todo",
+                "Open the AIOStreams service page in StreamGaffer and press "
+                "Link existing configuration.",
+            )
+        )
+
+    if readiness.get("provider_enabled"):
+        checks.append(
+            _check(
+                "StreamGaffer is watching it",
+                "ok",
+                "Nuvio is ticked under Playback monitoring.",
+            )
+        )
+    else:
+        checks.append(
+            _check(
+                "StreamGaffer is watching it",
+                "todo",
+                "Nuvio is not ticked under Playback monitoring, so "
+                "StreamGaffer ignores it.",
+                fix="monitoring",
+            )
+        )
+
+    if status.get("playback_capture_active"):
+        checks.append(
+            _check(
+                "Nuvio was opened from StreamGaffer",
+                "ok",
+                "StreamGaffer can see Nuvio's playback.",
+            )
+        )
+    else:
+        checks.append(
+            _check(
+                "Nuvio was opened from StreamGaffer",
+                "info",
+                "StreamGaffer cannot tell yet. After you add the address to "
+                "Nuvio, close Nuvio completely and start it with "
+                "StreamGaffer's Launch Nuvio, play a film, then check again.",
+            )
+        )
+
+    return checks

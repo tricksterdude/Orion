@@ -53,6 +53,11 @@ class GuideField:
     noun: str = "password"
     # For a "choice" box: (value, label) pairs.
     choices: tuple = ()
+    # For a "monitoring" box that follows a choice: the name of that
+    # choice box (Stremio: which player it opens its films in).
+    monitoring_of: str = ""
+    # For a "copy" box: the key of the value the page supplies.
+    extra_key: str = ""
 
 
 @dataclass(frozen=True)
@@ -1140,10 +1145,190 @@ POTPLAYER = PlayerGuide(
 )
 
 
+STREMIO = PlayerGuide(
+    identifier="stremio",
+    name="Stremio",
+    intro=(
+        "Stremio itself shows StreamGaffer nothing. Instead Stremio hands "
+        "each film to an outside player (mpv, MPC-HC or MPC-BE), and "
+        "StreamGaffer watches that player. So this page is about three "
+        "things: which player Stremio uses, making that player the one "
+        "Windows opens, and letting StreamGaffer watch it. Stremio's own "
+        "add-ons (such as AIOStreams) are yours; StreamGaffer does not "
+        "change them."
+    ),
+    minimum_version=None,
+    steps_note=(
+        "These are done in Stremio and in Windows. Setting names can differ "
+        "slightly between Stremio versions."
+    ),
+    in_player=(
+        GuideStep(
+            "Turn on Stremio's External Player",
+            "In Stremio open Settings, then Player, and turn on External "
+            "Player (the wording can differ a little between versions). "
+            "Without it Stremio plays films in its own window and "
+            "StreamGaffer cannot see them.",
+        ),
+        GuideStep(
+            "Make the same player Windows' default for .m3u files",
+            "Stremio hands films over as an .m3u file, and Windows decides "
+            "which program opens it. In StreamGaffer's Setup press "
+            "\"Choose Stremio's player in Windows\", then choose More apps, "
+            "Look for another app on this PC, and browse to the player's "
+            "program. Choose Always if Windows offers it. StreamGaffer "
+            "never changes this itself, and the check below shows whether "
+            "it took.",
+        ),
+        GuideStep(
+            "mpv only: allow the detection helper",
+            "If you chose mpv, press \"Turn on Stremio/mpv detection\" in "
+            "Setup. Windows asks once for permission: choose Yes. For MPC-HC "
+            "and MPC-BE use their own setup pages to turn on their web "
+            "interface.",
+        ),
+        GuideStep(
+            "Start Stremio and play a film",
+            "Then press Check again. A film must be playing for the fullest "
+            "check.",
+        ),
+    ),
+    in_streamgaffer=(),
+    good_to_know=(
+        "Only mpv, MPC-HC and MPC-BE work with Stremio this way. The "
+        "other players on this PC can still be watched when you open "
+        "films in them yourself.",
+        "Closing Stremio from StreamGaffer closes it hard and can lose "
+        "'continue watching' progress, so StreamGaffer asks first.",
+        "After a Stremio update the first film may need the player set up "
+        "again; the checks below show what changed.",
+    ),
+    document="stremio-setup-guide.md",
+    fields=(
+        GuideField(
+            "external_player",
+            "The player Stremio opens its films in",
+            "choice",
+            "Pick the one you set in Stremio's External Player setting. "
+            "StreamGaffer watches this player.",
+            "stremio_external_player",
+            choices=(
+                ("mpv", "mpv"),
+                ("mpc-hc", "MPC-HC"),
+                ("mpc-be", "MPC-BE"),
+            ),
+        ),
+        GuideField(
+            "monitoring",
+            "Let StreamGaffer look after Stremio playback (through the "
+            "player above): screen refresh rate, receiver and spatial audio",
+            "monitoring",
+            "Turn this on for StreamGaffer to work. It ticks the player "
+            "chosen above under Playback monitoring and takes effect after "
+            "StreamGaffer restarts.",
+            monitoring_of="external_player",
+        ),
+    ),
+)
+
+
+NUVIO = PlayerGuide(
+    identifier="nuvio",
+    name="Nuvio",
+    intro=(
+        "Nuvio Desktop gets its streams from your own AIOStreams. For "
+        "StreamGaffer to see what Nuvio is playing, Nuvio is pointed at a "
+        "small local address that StreamGaffer provides. It passes "
+        "everything through to your AIOStreams unchanged and takes note of "
+        "what Nuvio picks. So this page links your AIOStreams, gives you "
+        "that address, and checks the pieces."
+    ),
+    minimum_version=None,
+    steps_note=(
+        "These are done in StreamGaffer's Services page and in Nuvio. Menu "
+        "names can differ between Nuvio versions."
+    ),
+    in_player=(
+        GuideStep(
+            "Link your AIOStreams setup",
+            "StreamGaffer needs your local AIOStreams running (it comes "
+            "from Setup). In StreamGaffer open the AIOStreams service page "
+            "and press Link existing configuration. StreamGaffer wraps your "
+            "configuration without replacing or resetting it.",
+        ),
+        GuideStep(
+            "Tick Nuvio monitoring above",
+            "The first part of this page has the tick. It only works once "
+            "Nuvio's version has been checked (see the checks at the end).",
+        ),
+        GuideStep(
+            "Put StreamGaffer's address into Nuvio",
+            "Press Copy next to the address above. In Nuvio open Addons and "
+            "add that address, then remove the direct AIOStreams entry so "
+            "Nuvio uses StreamGaffer's. If AIOStreams later reports a "
+            "change to its configuration, add the same address again.",
+        ),
+        GuideStep(
+            "Close Nuvio completely and open it from StreamGaffer",
+            "Quit Nuvio fully, then start it with StreamGaffer's Launch "
+            "Nuvio (the tray menu or the dashboard). Started that way, "
+            "StreamGaffer can see its playback.",
+        ),
+        GuideStep(
+            "After a Nuvio update",
+            "StreamGaffer only trusts Nuvio versions it has checked. After "
+            "an update, detection can switch itself off until the new "
+            "version is added; the version check below says so.",
+        ),
+    ),
+    in_streamgaffer=(),
+    good_to_know=(
+        "StreamGaffer never reads Nuvio's account, add-ons or private "
+        "settings. It sees only what the local address passes through.",
+        "The address is local to this PC and cannot be reached from other "
+        "devices.",
+        "Going straight from one episode to the next is treated as one "
+        "viewing session, not a stop.",
+    ),
+    document="nuvio-setup-guide.md",
+    fields=(
+        GuideField(
+            "manifest",
+            "StreamGaffer's address for Nuvio",
+            "copy",
+            "Add this in Nuvio's Addons instead of the direct AIOStreams "
+            "entry. It appears once your AIOStreams is linked and Nuvio's "
+            "version is checked.",
+            extra_key="manifest_url",
+        ),
+        GuideField(
+            "monitoring",
+            "Let StreamGaffer look after Nuvio playback: screen refresh "
+            "rate, receiver and spatial audio",
+            "monitoring",
+            "Turn this on for StreamGaffer to work. It takes effect after "
+            "StreamGaffer restarts.",
+        ),
+        GuideField(
+            "keepalive",
+            "Try flicker-free Nuvio episode changes",
+            "checkbox",
+            "Off by default. StreamGaffer keeps a silent sound connection "
+            "open while Nuvio plays. If it is not ready, the reliable "
+            "screen refresh is used instead. Takes effect after "
+            "StreamGaffer restarts.",
+            "nuvio_audio_keepalive_enabled",
+            advanced=True,
+        ),
+    ),
+)
+
+
 GUIDES = {
     guide.identifier: guide
     for guide in (
-        MPC_BE, MPC_HC, VLC, JELLYFIN, EMBY, PLEX, KODI, MPV, POTPLAYER
+        MPC_BE, MPC_HC, VLC, JELLYFIN, EMBY, PLEX, KODI, MPV, POTPLAYER,
+        STREMIO, NUVIO,
     )
 }
 
