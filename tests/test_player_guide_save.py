@@ -319,6 +319,22 @@ with tempfile.TemporaryDirectory() as raw:
         assert secrets.values == {SecureSettingsStore.VLC_PASSWORD: "hunter2"}
         print("✓ VLC's page saves its address, password (encrypted store only, "
               "never shown or put in the profile) and monitoring tick")
+        # "Tick it for me" must work for every guide, not just the MPC players
+        # (it crashed for the others: found 7 Oct 2026).
+        providers_before = list(manager.profile["providers"])
+        for guide_id, provider_name in (
+            ("vlc", "VLC"), ("mpc-be", "MPC-BE"),
+            ("jellyfin", "Jellyfin"), ("emby", "Emby"), ("plex", "Plex"),
+            ("kodi", "Kodi"),
+        ):
+            manager.profile["providers"] = [
+                name for name in manager.profile["providers"] if name != provider_name
+            ]
+            tick = client.post(f"/players/{guide_id}/guide/monitoring", data={"token": token})
+            assert tick.status_code == 302, (guide_id, tick.status_code)
+            assert provider_name in manager.profile["providers"], guide_id
+        manager.profile["providers"] = providers_before
+        print("✓ 'Tick it for me' works on every setup page")
         # ---- Jellyfin (a server): address, API key, optional browser name, tick.
         class FakeJellyfin:
             def __init__(self):
