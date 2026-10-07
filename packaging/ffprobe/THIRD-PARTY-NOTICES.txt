@@ -1,101 +1,164 @@
 STREAMGAFFER FFPROBE THIRD-PARTY NOTICE
 
-StreamGaffer ships only ffprobe.exe and its required FFmpeg shared libraries.
-It does not ship ffmpeg.exe or ffplay.exe. The exact binary origin, hashes,
-source archive, build recipe and configure line are recorded in bundle.json.
+StreamGaffer installs ffprobe.exe and the FFmpeg shared libraries it needs, in
+the ffprobe folder next to this file. It does not install ffmpeg.exe or
+ffplay.exe. StreamGaffer runs ffprobe.exe as a separate program, passing it
+command-line arguments and reading its output. StreamGaffer does not load
+these libraries itself and contains no FFmpeg code.
 
 FFmpeg and the bundled libav* / libsw* libraries
-  Version: n9.0.2-20260919
-  Licence: GNU Lesser General Public License, version 3 or later
-  Source: https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz
+  FFmpeg version:       9.0.2 (reported by the program as n9.0.2-20260919)
+  Licence:              GNU Lesser General Public License, version 3 or later
+                        (FFmpeg's own code; see "Other licences in this build"
+                        below)
+  Built by:             BtbN FFmpeg-Builds, release autobuild-2026-09-19-13-11
+  Archive distributed:  ffmpeg-n9.0.2-win64-lgpl-shared-9.0.zip
+  Archive SHA-256:      74e35908a759dbebca48c1f382ea0366f3d9d270e4bf4660503803052896b807
+  FFmpeg source revision (tag n9.0.2):
+                        946fcce07b6dcd0331c8cc609192aeff5e1924f8
+  FFmpeg source archive ffmpeg-9.0.2.tar.xz, SHA-256:
+                        8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
+  BtbN build-scripts revision (not an FFmpeg source revision):
+                        3e6685eda92f9288c15ac320139622dcedca09a4
   The complete LGPLv3 text is installed as LICENSE-FFMPEG-LGPLv3.txt.
 
-The BtbN LGPL build enables the following compatible third-party libraries.
-Their exact versions, source locations, checksums, build instructions and any
-patches are fixed by BtbN FFmpeg-Builds commit
-3e6685eda92f9288c15ac320139622dcedca09a4. The corresponding source and build
-material must accompany a distributed StreamGaffer release.
+FFmpeg was configured with --enable-version3 and without --enable-gpl or
+--enable-nonfree. This was confirmed on the bundled program with
+"ffprobe -version" and "ffprobe -L", which report the GNU Lesser General Public
+License, version 3 or later.
 
-The full licence text for every library below is installed alongside this
-file, under third-party-licenses/<name>/LICENSE.txt, fetched verbatim from
-each project's own official source (never reconstructed from a generic
-template). <name> is a lowercase, hyphenated version of the library name
-below (for example "AOMedia libaom" -> third-party-licenses/libaom/). Three
-rows in this table cover two separate upstream projects each and have two
-corresponding folders: "Shaderc and SPIR-V tools" -> shaderc/ and
-spirv-tools/; "Vulkan headers and loader" -> vulkan-headers/ and
-vulkan-loader/; "Lilv and LV2 support libraries" -> lilv/ and lv2/.
+Other licences in this build
+The FFmpeg libraries contain third-party code under other licences, listed
+below. In particular, avformat-63.dll contains FFTW 3.3.11, which is licensed
+under the GNU General Public License, version 2 or later. It is linked in
+statically through the Chromaprint library. The FFTW copyright notice and
+licence text are in third-party-licenses/fftw3/. The compiler runtime and C
+library are also linked in statically (see "Compiler runtime and C library").
 
-  Library / project                 Licence family
-  AOMedia libaom                    BSD 2-Clause
-  AMF headers                       MIT
-  ARIB STD-B24 library              LGPL 3.0
-  aribcaption                       MIT
-  Brotli                            MIT
-  Cairo                             LGPL 2.1 or MPL 1.1
-  Chromaprint                       LGPL 2.1 or later
-  dav1d                             BSD 2-Clause
-  Fontconfig                        MIT
-  FreeType                          FreeType Licence or GPL 2.0
-  FriBidi                           LGPL 2.1 or later
-  Game Music Emu                    LGPL 2.1 or later
-  GLib                              LGPL 2.1 or later
-  GNU libiconv                      LGPL 2.1 or later
-  GNU MP                            LGPL 3.0 or later or GPL 2.0 or later
-  HarfBuzz                          MIT-style
-  JPEG XL                           BSD 3-Clause
-  Kvazaar                           BSD 3-Clause
-  LAME                              LGPL 2.0 or later
-  LCMS2                             MIT
-  LCEVC decoder                     BSD 3-Clause
-  libass                            ISC
-  libbluray                         LGPL 2.1 or later
-  libffi                            MIT
-  libogg                            BSD 3-Clause
-  libopenmpt                        BSD 3-Clause
-  libplacebo                        LGPL 2.1 or later
-  libpng                            libpng Licence
-  librist                           BSD 2-Clause
-  librsvg                           LGPL 2.1 or later
-  libssh                            LGPL 2.1 or later
-  libtheora                         BSD 3-Clause
-  libunibreak                       Zlib
-  libva                             MIT
-  libvorbis                         BSD 3-Clause
-  libvpx                            BSD 3-Clause
-  libwebp                           BSD 3-Clause
-  libxml2                           MIT
-  libzmq                            MPL 2.0
-  Lilv and LV2 support libraries    ISC
-  Little CMS                        MIT
-  mbed TLS                          Apache 2.0 or GPL 2.0 or later
-  nv-codec-headers                  MIT
-  oneVPL                            MIT
-  OpenAL Soft                       LGPL 2.0 or later
-  OpenAPV                           BSD 3-Clause
-  OpenCL headers                    Apache 2.0
-  opencore-amr                      Apache 2.0
-  OpenH264                          BSD 2-Clause
-  OpenJPEG                          BSD 2-Clause
-  Opus                              BSD 3-Clause
-  Pango                             LGPL 2.0 or later
-  PCRE2                             BSD 3-Clause
-  Pixman                            MIT
-  rav1e                             BSD 2-Clause
-  SDL                               Zlib
-  Shaderc and SPIR-V tools          Apache 2.0
-  Snappy                            BSD 3-Clause
-  SoX Resampler                     LGPL 2.1 or later
-  SRT                               MPL 2.0
-  SVT-AV1                           BSD 3-Clause and patent licence
-  TwoLAME                           LGPL 2.1 or later
-  uavs3d                            BSD 3-Clause
-  Vulkan headers and loader         Apache 2.0 or MIT
-  VVenc                             BSD 3-Clause-Clear
-  xz / liblzma                      Public domain and LGPL components
-  zimg                              WTFPL 2.0
-  zlib                              Zlib
-  ZVBI                              LGPL 2.1 or later
+Build record
+FFPROBE-BUNDLE.json, installed alongside this file, is the build record of the
+bundled program. It lists the archive above, the SHA-256 hash and size of every
+bundled file, the FFmpeg source archive and its hash, the two revisions above,
+the patches (see below) and the complete configure line. It is a record of the
+build. It is not the corresponding source.
+
+Corresponding source
+The corresponding source for the FFmpeg binaries, including applicable build
+scripts, patches and source material for enabled libraries, is available at:
+  [SOURCE ADDRESS TO BE INSERTED BEFORE RELEASE - the public source package does not exist yet]
+It contains the FFmpeg 9.0.2 source archive with its signature, the BtbN build
+scripts and patches at the revision above, the source of each enabled
+third-party library at the version those scripts use, a copy of the original
+BtbN archive, bundle.json, the configure line, a README with directions and a
+list of every file with its SHA-256 hash.
+
+Patches
+FFmpeg itself is built unmodified from the n9.0.2 tag. The BtbN build applies
+patches to two of the libraries it links (libaom and aribb24) and makes small
+in-place edits to the source of some others. They are listed under
+build_recipe.library_patches in FFPROBE-BUNDLE.json and are part of the BtbN
+build scripts at the revision above.
+
+Enabled third-party libraries
+The BtbN LGPL build enables the third-party libraries listed below, with the
+libraries they depend on. This list was checked against the configure line
+recorded in FFPROBE-BUNDLE.json and against the BtbN build scripts at the
+revision above.
+
+The licence text and copyright notices of each library below are installed
+alongside this file, under third-party-licenses/<name>/LICENSE.txt. <name> is a
+lowercase, hyphenated version of the library name below (for example "AOMedia
+libaom" -> third-party-licenses/libaom/). Some rows cover more than one
+upstream project and have more than one folder: "Shaderc and SPIR-V tools" ->
+shaderc/ and spirv-tools/; "Vulkan headers and loader" -> vulkan-headers/ and
+vulkan-loader/; "Lilv and LV2 support libraries" -> lilv/, lv2/, serd/, sord/,
+sratom/ and zix/.
+
+  Library / project               Licence family
+  AOMedia libaom                  BSD 2-Clause
+  AMF headers                     MIT
+  ARIB STD-B24 library            LGPL 3.0
+  aribcaption                     MIT
+  Brotli                          MIT
+  Cairo                           LGPL 2.1 or MPL 1.1
+  Chromaprint                     MIT, with parts of FFmpeg (LGPL 2.1 or later)
+  dav1d                           BSD 2-Clause
+  FFTW                            GPL 2.0 or later
+  Fontconfig                      MIT
+  FreeType                        FreeType Licence or GPL 2.0
+  FriBidi                         LGPL 2.1 or later
+  Game Music Emu                  LGPL 2.1 or later
+  GLib                            LGPL 2.1 or later
+  GNU libiconv                    LGPL 2.1 or later
+  GNU MP                          LGPL 3.0 or later or GPL 2.0 or later
+  HarfBuzz                        MIT-style
+  JPEG XL                         BSD 3-Clause
+  Kvazaar                         BSD 3-Clause
+  LAME                            LGPL 2.0 or later
+  LCMS2                           MIT
+  LCEVC decoder                   BSD 3-Clause-Clear
+  libass                          ISC
+  libbluray                       LGPL 2.1 or later
+  libffi                          MIT
+  libogg                          BSD 3-Clause
+  libopenmpt                      BSD 3-Clause
+  libplacebo                      LGPL 2.1 or later
+  libpng                          libpng Licence
+  librist                         BSD 2-Clause
+  librsvg                         LGPL 2.1 or later
+  libssh                          LGPL 2.1 or later
+  libtheora                       BSD 3-Clause
+  libudfread                      LGPL 2.1 or later
+  libunibreak                     Zlib
+  libva                           MIT
+  libvmaf                         BSD 2-Clause plus patent grant
+  libvorbis                       BSD 3-Clause
+  libvpx                          BSD 3-Clause
+  libwebp                         BSD 3-Clause
+  libxml2                         MIT
+  libzmq                          MPL 2.0
+  Lilv and LV2 support libraries  ISC (Lilv, LV2, serd, sord, sratom, zix)
+  mbed TLS                        Apache 2.0 or GPL 2.0 or later
+  nv-codec-headers                MIT
+  oneVPL                          MIT
+  OpenAL Soft                     LGPL 2.0 or later
+  OpenAPV                         BSD 3-Clause
+  OpenCL headers                  Apache 2.0
+  opencore-amr                    Apache 2.0
+  OpenH264                        BSD 2-Clause
+  OpenJPEG                        BSD 2-Clause
+  Opus                            BSD 3-Clause
+  Pango                           LGPL 2.0 or later
+  PCRE2                           BSD 3-Clause
+  Pixman                          MIT
+  rav1e                           BSD 2-Clause
+  SDL                             Zlib
+  Shaderc and SPIR-V tools        Apache 2.0
+  Snappy                          BSD 3-Clause
+  SoX Resampler                   LGPL 2.1 or later
+  SRT                             MPL 2.0
+  SVT-AV1                         BSD 3-Clause-Clear and AOMedia patent licence
+  TwoLAME                         LGPL 2.1 or later
+  uavs3d                          BSD 3-Clause
+  Vulkan headers and loader       Apache 2.0 or MIT
+  VVenc                           BSD 3-Clause-Clear
+  xz / liblzma                    Public domain and LGPL components
+  zimg                            WTFPL 2.0
+  zlib                            Zlib
+  ZVBI                            LGPL 2.1 or later
+
+Compiler runtime and C library
+These are linked statically into the FFmpeg files. Their licence texts and
+copyright notices are in third-party-licenses/gcc-runtime/,
+third-party-licenses/mingw-w64/ and third-party-licenses/winpthreads/.
+
+  GCC runtime (libgcc, libgomp)           GPL 3.0 with GCC Runtime Library Exception 3.1
+  mingw-w64 runtime and headers           ZPL 2.1, public domain and BSD-style
+  winpthreads                             MIT-style and BSD-style
+
+FreeType
+Portions of this software are copyright (c) 2026 The FreeType Project
+(www.freetype.org). All rights reserved.
 
 Windows system libraries, Schannel and the Universal C Runtime are supplied by
 Windows and are not redistributed in this folder.
