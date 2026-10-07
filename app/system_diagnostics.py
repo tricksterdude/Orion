@@ -1264,10 +1264,13 @@ class SystemDiagnostics:
                     "No action is required.",
                 )
 
+            # A warning, not "Action required": the player is simply closed
+            # between films and starts with the next playback, so there is
+            # nothing broken to fix (test PC, 6 October 2026).
             return self._check(
                 "stremio",
                 "AIOStreams detection",
-                "action_required",
+                "warning",
                 f"Stremio is open, but {player_name} isn't currently running.",
                 (
                     "StreamGaffer detects Stremio's playback through "

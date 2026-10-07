@@ -920,7 +920,7 @@ try:
         if check["id"] == "stremio"
     )
 
-    assert stremio_mpv_stopped_check["status"] == "action_required"
+    assert stremio_mpv_stopped_check["status"] == "warning"
     assert "isn't currently running" in (
         stremio_mpv_stopped_check["summary"]
     )
@@ -990,7 +990,7 @@ try:
         if check["id"] == "stremio"
     )
 
-    assert stremio_mpc_be_stopped_check["status"] == "action_required"
+    assert stremio_mpc_be_stopped_check["status"] == "warning"
     assert "MPC-BE isn't currently running" in (
         stremio_mpc_be_stopped_check["summary"]
     )
