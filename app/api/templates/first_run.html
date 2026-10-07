@@ -496,7 +496,7 @@
                                         StreamGaffer only starts watching
                                         your players and listening for your
                                         phone when it starts up, so it needs
-                                        one restart first. Windows may ask
+                                        one restart first.{% if guided_players %} Do that once you have set up your players (next).{% endif %} Windows may ask
                                         you to confirm - choose Yes.
                                     </span>
                                 </div>
@@ -509,15 +509,19 @@
 
                     {% if guided_players %}
                         <p class="hint">
-                            Next, set up your players:
-                            {% for item in guided_players %}
-                                <a href="{{ url_for('home.player_guide_route', player_id=item.id) }}">{{ item.name }}</a>{% if not loop.last %}, {% endif %}
-                            {% endfor %}.
-                            Each guide is step by step and ends with a check.
+                            Next, set up your players
+                            ({% for item in guided_players %}{{ item.name }}{% if not loop.last %}, {% endif %}{% endfor %}).
+                            A short guide for each fills in its settings and
+                            checks that it works.
                         </p>
                     {% endif %}
 
                     <div class="actions">
+                        {% if guided_players %}
+                            <a class="button" href="{{ url_for('home.first_run_players_route') }}">
+                                Set up your players
+                            </a>
+                        {% endif %}
                         <a class="button" href="{{ url_for('home.home_route') }}">
                             Go to Dashboard
                         </a>
@@ -606,11 +610,9 @@
 
                         {% if guided_players %}
                             <p class="hint">
-                                Step-by-step setup guides for the players found here:
-                                {% for item in guided_players %}
-                                    <a href="{{ url_for('home.player_guide_route', player_id=item.id) }}" target="_blank" rel="noopener">{{ item.name }}</a>{% if not loop.last %}, {% endif %}
-                                {% endfor %}.
-                                They open in a new tab, so you can follow one and come back.
+                                When you press Finish, StreamGaffer walks you
+                                through setting up each of these:
+                                {% for item in guided_players %}{{ item.name }}{% if not loop.last %}, {% endif %}{% endfor %}.
                             </p>
                         {% endif %}
 

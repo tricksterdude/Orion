@@ -50,7 +50,11 @@
 </head>
 <body>
 <main>
-    <a class="back" href="{{ url_for('home.home_route') }}">&larr; Back to the dashboard</a>
+    {% if wizard %}
+        <a class="back" href="{{ url_for('home.first_run_players_route') }}">&larr; Back to your players</a>
+    {% else %}
+        <a class="back" href="{{ url_for('home.home_route') }}">&larr; Back to the dashboard</a>
+    {% endif %}
 
     <header class="panel">
         <h1>Set up {{ guide.name }}</h1>
@@ -88,6 +92,7 @@
         action="{{ url_for('home.player_guide_save_route', player_id=guide.identifier) }}"
     >
         <input type="hidden" name="token" value="{{ settings_management_token }}">
+        {% if wizard %}<input type="hidden" name="wizard" value="1">{% endif %}
 
         <section class="panel" id="settings">
             <div>
@@ -223,6 +228,7 @@
                         {% if check.fix == 'monitoring' %}
                             <form method="post" action="{{ url_for('home.player_guide_monitoring_route', player_id=guide.identifier) }}">
                                 <input type="hidden" name="token" value="{{ settings_management_token }}">
+                                {% if wizard %}<input type="hidden" name="wizard" value="1">{% endif %}
                                 <button type="submit" class="primary" style="margin-top:8px">Tick it for me</button>
                             </form>
                         {% endif %}
@@ -230,7 +236,7 @@
                 </li>
             {% endfor %}
         </ul>
-        {% if ticked_now %}
+        {% if ticked_now and not wizard %}
             <div class="notice" id="restart-notice">
                 <p style="color:var(--text)">
                     {% if saved %}Saved.{% endif %}
@@ -245,10 +251,16 @@
         {% endif %}
         <p id="guide-status" role="status"></p>
         <div class="actions">
-            <button type="submit" class="primary" form="guide-form" name="action" value="restart" id="save-restart-button">Save and restart</button>
-            <button type="submit" form="guide-form" name="action" value="save">Save</button>
-            <button type="submit" form="guide-form" name="action" value="check">Check again</button>
-            <a class="button" href="{{ url_for('home.setup_route') }}">Open Setup</a>
+            {% if wizard %}
+                <button type="submit" class="primary" form="guide-form" name="action" value="wizard">Save and go back</button>
+                <button type="submit" form="guide-form" name="action" value="check">Check again</button>
+                <a class="button" href="{{ url_for('home.first_run_players_route') }}">Skip for now</a>
+            {% else %}
+                <button type="submit" class="primary" form="guide-form" name="action" value="restart" id="save-restart-button">Save and restart</button>
+                <button type="submit" form="guide-form" name="action" value="save">Save</button>
+                <button type="submit" form="guide-form" name="action" value="check">Check again</button>
+                <a class="button" href="{{ url_for('home.setup_route') }}">Open Setup</a>
+            {% endif %}
         </div>
     </section>
 
