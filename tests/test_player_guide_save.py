@@ -152,6 +152,8 @@ with tempfile.TemporaryDirectory() as raw:
         # The buttons are named "action", so form.action would be the button, not the
         # address: the page must read the attribute (found live, 7 Oct 2026).
         assert 'form.getAttribute("action")' in page and "fetch(form.action" not in page
+        # After a restart the page reloads with a fresh address (a #-only change would not).
+        assert '"?back=" + Date.now()' in page
         assert "Settings inside MPC-BE" in page
         # The main tick says what it does; the two ownership boxes sit under
         # a folded "Advanced" heading, open only when one of them is ticked.
