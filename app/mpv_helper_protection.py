@@ -75,29 +75,63 @@ def _file_hash(path):
         return None
 
 
+def _tree_files(root):
+    """Every file under a helper folder, as paths relative to it.
+
+    The compiled helper is not a single file: it is an .exe plus the
+    Python runtime and library files it loads, all in one folder. The
+    protected copy has to be that whole folder, not just the .exe, or the
+    protected .exe would not start."""
+
+    root = Path(root)
+
+    return sorted(
+        path.relative_to(root)
+        for path in root.rglob("*")
+        if path.is_file() and path.suffix != ".updating"
+    )
+
+
 def protected_copy_is_current(source_path, protected_path):
     """Whether the protected copy exists and matches the current build.
 
-    A simple content-hash comparison, not a cryptographic guarantee of
-    anything on its own (see the module docstring) - its job here is only
-    to detect "a newer packaged build shipped, the protected copy is
-    stale" so updates actually take effect, not to detect tampering.
-    Tampering protection comes from the destination directory's own ACL
-    (ordinary processes can't write there at all), not from this check.
+    A simple content-hash comparison of every file in the helper's folder,
+    not a cryptographic guarantee of anything on its own (see the module
+    docstring) - its job here is only to detect "a newer packaged build
+    shipped, the protected copy is stale" so updates actually take effect,
+    not to detect tampering. Tampering protection comes from the
+    destination directory's own ACL (ordinary processes can't write there
+    at all), not from this check.
     """
 
+    source_path = Path(source_path)
     protected_path = Path(protected_path)
 
-    if not protected_path.is_file():
+    if not protected_path.is_file() or not source_path.is_file():
         return False
 
-    source_hash = _file_hash(source_path)
-    protected_hash = _file_hash(protected_path)
+    source_root = source_path.parent
+    protected_root = protected_path.parent
 
-    return (
-        source_hash is not None
-        and source_hash == protected_hash
-    )
+    try:
+        if source_root.resolve() == protected_root.resolve():
+            return True
+    except OSError:
+        pass
+
+    for relative in _tree_files(source_root):
+        counterpart = (
+            protected_path
+            if relative == Path(source_path.name)
+            else protected_root / relative
+        )
+        source_hash = _file_hash(source_root / relative)
+        protected_hash = _file_hash(counterpart)
+
+        if source_hash is None or source_hash != protected_hash:
+            return False
+
+    return True
 
 
 def install_protected_copy(source_path, protected_path):
@@ -109,21 +143,35 @@ def install_protected_copy(source_path, protected_path):
     destination directory if needed (inherits Program Files' own
     protection - a directory created under it does not need its own
     explicit ACL to already be unwritable by standard users).
+
+    Copies the helper's whole folder, the .exe last, so the .exe being
+    present means the copy is complete.
     """
 
+    source_path = Path(source_path)
     protected_path = Path(protected_path)
-    protected_path.parent.mkdir(parents=True, exist_ok=True)
+    source_root = source_path.parent
+    protected_root = protected_path.parent
+    protected_root.mkdir(parents=True, exist_ok=True)
 
-    temporary_path = protected_path.with_name(
-        f"{protected_path.name}.updating"
-    )
-    shutil.copy2(source_path, temporary_path)
-    # Rename rather than copy directly onto the live path, so a helper
-    # launched mid-update never sees a half-written file.
-    temporary_path.replace(protected_path)
+    # (relative source path, destination) for every file, exe last.
+    pairs = [
+        (relative, protected_root / relative)
+        for relative in _tree_files(source_root)
+        if relative != Path(source_path.name)
+    ] + [(Path(source_path.name), protected_path)]
+
+    for relative, destination in pairs:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path = destination.with_name(
+            f"{destination.name}.updating"
+        )
+        shutil.copy2(source_root / relative, temporary_path)
+        # Rename rather than copy directly onto the live path, so a helper
+        # launched mid-update never sees a half-written file.
+        temporary_path.replace(destination)
 
     return protected_path
-
 
 def ensure_protected_copy(source_path, helper_name, program_files=None):
     """Installs or refreshes the protected copy if this one is stale.

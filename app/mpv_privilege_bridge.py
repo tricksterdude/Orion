@@ -27,6 +27,9 @@ from app.windows_named_pipe import (
 
 BRIDGE_PIPE = r"\\.\pipe\streamgaffer-mpv-bridge"
 HELPER_EXECUTABLE_NAME = "mpv_elevation_helper.exe"
+# The compiled helper is its own folder (exe plus the runtime files it loads)
+# inside the install folder, like desktop_window and tray_app.
+HELPER_FOLDER_NAME = "mpv_elevation_helper"
 
 # Any process that talks to the bridge - including a compromised
 # Medium-integrity one - can only ever ask for one of these fixed
@@ -1086,7 +1089,9 @@ def _helper_command(argv0=None, packaged=None, parent_creation_time=None):
 
     if running_packaged_install(argv0=executable, packaged=packaged):
         per_user_path = (
-            Path(executable).resolve().parent / HELPER_EXECUTABLE_NAME
+            Path(executable).resolve().parent
+            / HELPER_FOLDER_NAME
+            / HELPER_EXECUTABLE_NAME
         )
         # Prefer an already-installed protected copy (see
         # app/mpv_helper_protection.py) - only the very first elevation

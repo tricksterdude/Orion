@@ -175,14 +175,14 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 if (-not $SkipNuitka) {
-    Write-Host "Compiling background.exe, desktop_window.exe and tray_app.exe with Nuitka..."
+    Write-Host "Compiling background.exe, desktop_window.exe, tray_app.exe and mpv_elevation_helper.exe with Nuitka..."
     & (Join-Path $PSScriptRoot "build-nuitka-standalone.ps1") -OutputDirectory $script:NuitkaOutputRoot
     if ($LASTEXITCODE -ne 0) {
         throw "Nuitka compilation failed."
     }
 }
 
-foreach ($distName in @("background.dist", "desktop_window.dist", "tray_app.dist")) {
+foreach ($distName in @("background.dist", "desktop_window.dist", "tray_app.dist", "mpv_elevation_helper.dist")) {
     $distPath = Join-Path $script:NuitkaOutputRoot $distName
     if (-not (Test-Path -LiteralPath $distPath -PathType Container)) {
         throw "Expected a Nuitka output at $distPath. Run without -SkipNuitka first."
@@ -242,6 +242,7 @@ dotnet build $script:WixProject `
     "/p:BackgroundDistDir=$(Join-Path $script:NuitkaOutputRoot 'background.dist')" `
     "/p:DesktopWindowDistDir=$(Join-Path $script:NuitkaOutputRoot 'desktop_window.dist')" `
     "/p:TrayAppDistDir=$(Join-Path $script:NuitkaOutputRoot 'tray_app.dist')" `
+    "/p:MpvHelperDistDir=$(Join-Path $script:NuitkaOutputRoot 'mpv_elevation_helper.dist')" `
     "/p:FfprobeBundleDir=$script:FfprobeBundleRoot"
 
 if ($LASTEXITCODE -ne 0) {
@@ -277,6 +278,9 @@ foreach ($forbiddenFile in $ffprobeDefinition.excluded_executables) {
     if ($msiFiles -contains [string]$forbiddenFile) {
         throw "The MSI contains forbidden executable $forbiddenFile."
     }
+}
+if ($msiFiles -notcontains "mpv_elevation_helper.exe") {
+    throw "The MSI is missing mpv_elevation_helper.exe, so Turn on Stremio/mpv detection could not work."
 }
 $leakedMsi = @($msiFiles | Where-Object { Test-FirstPartyPythonMsiFileName -Name $_ })
 if ($leakedMsi.Count -gt 0) {

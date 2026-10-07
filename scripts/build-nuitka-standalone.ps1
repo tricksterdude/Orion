@@ -109,8 +109,19 @@ function Initialize-MsvcEnvironment {
 function Invoke-NuitkaStandaloneCompile {
     param(
         [string]$EntryPoint,
-        [string[]]$ExtraArguments = @()
+        [string[]]$ExtraArguments = @(),
+        [string]$FileDescription = ""
     )
+
+    # The description is what Windows shows as the program name (taskbar,
+    # Task Manager, and the "Do you want to allow..." box for the helper).
+    $versionInfo = @($script:VersionInfo | ForEach-Object {
+        if ($FileDescription -and $_ -like "--file-description=*") {
+            "--file-description=$FileDescription"
+        } else {
+            $_
+        }
+    })
 
     $arguments = @(
         "-m", "nuitka",
@@ -119,7 +130,7 @@ function Invoke-NuitkaStandaloneCompile {
         "--file-reference-choice=runtime",
         "--assume-yes-for-downloads",
         "--output-dir=$script:OutputRoot"
-    ) + $script:VersionInfo + $ExtraArguments + @($EntryPoint)
+    ) + $versionInfo + $ExtraArguments + @($EntryPoint)
 
     Push-Location $script:ProjectRoot
     try {
@@ -329,11 +340,27 @@ Copy-RuntimeDataFiles -DistDirectory $trayDist -RelativePaths @(
 )
 Remove-FirstPartyPythonSource -DistDirectory $trayDist
 
+# The elevated helper that lets StreamGaffer read playback from an mpv that
+# Stremio started with administrator rights. Its own folder, because the
+# protected copy under Program Files is made from the whole folder.
+Write-Host "Compiling scripts/mpv_elevation_helper.py (elevated mpv detection helper)..."
+Invoke-NuitkaStandaloneCompile -EntryPoint "scripts/mpv_elevation_helper.py" -ExtraArguments @(
+    $script:NoConsole,
+    $script:AppIcon
+) -FileDescription "StreamGaffer Playback Detection Helper"
+
+$helperDist = Join-Path $script:OutputRoot "mpv_elevation_helper.dist"
+if (-not (Test-Path -LiteralPath (Join-Path $helperDist "mpv_elevation_helper.exe") -PathType Leaf)) {
+    throw "The compile did not produce mpv_elevation_helper.exe."
+}
+Remove-FirstPartyPythonSource -DistDirectory $helperDist
+
 Write-Host ""
 Write-Host "Standalone compile complete (unsigned payload; no first-party .py)."
 Write-Host "  Runtime: $backgroundDist\background.exe"
 Write-Host "  Window shell: $desktopDist\desktop_window.exe"
 Write-Host "  Tray: $trayDist\tray_app.exe"
+Write-Host "  Detection helper: $helperDist\mpv_elevation_helper.exe"
 Write-Host ""
 Write-Host "Not done by this script: WiX installer packaging - see" `
     "packaging/wix and scripts/build-wix-installer.ps1."

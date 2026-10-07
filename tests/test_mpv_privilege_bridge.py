@@ -1027,9 +1027,14 @@ from tempfile import TemporaryDirectory  # noqa: E402
 with TemporaryDirectory() as packaged_test_root:
 
     root = Path(packaged_test_root)
-    per_user_exe = root / "install" / "mpv_elevation_helper.exe"
+    install_folder = root / "install"
+    background_exe = install_folder / "background.exe"
+    per_user_exe = (
+        install_folder / "mpv_elevation_helper" / "mpv_elevation_helper.exe"
+    )
     per_user_exe.parent.mkdir(parents=True)
     per_user_exe.write_bytes(b"packaged build")
+    (per_user_exe.parent / "python3.dll").write_bytes(b"runtime")
     program_files = root / "Program Files"
 
     original_program_files = os.environ.get("ProgramFiles")
@@ -1044,7 +1049,7 @@ with TemporaryDirectory() as packaged_test_root:
         resolved_per_user_exe = per_user_exe.resolve()
 
         command, _arguments = _helper_command(
-            argv0=str(per_user_exe), packaged=True
+            argv0=str(background_exe), packaged=True
         )
         assert command == str(resolved_per_user_exe)
 
@@ -1063,8 +1068,17 @@ with TemporaryDirectory() as packaged_test_root:
         protected_path.parent.mkdir(parents=True)
         protected_path.write_bytes(b"packaged build")
 
+        # The exe alone is not a complete copy: the runtime file next to
+        # it is missing, so the per-user one is still the one to use.
         command, _arguments = _helper_command(
-            argv0=str(per_user_exe), packaged=True
+            argv0=str(background_exe), packaged=True
+        )
+        assert command == str(resolved_per_user_exe)
+
+        (protected_path.parent / "python3.dll").write_bytes(b"runtime")
+
+        command, _arguments = _helper_command(
+            argv0=str(background_exe), packaged=True
         )
         assert command == str(protected_path)
 
