@@ -14,7 +14,12 @@ Playback monitoring, is a separate request the person presses.
 
 from pathlib import Path
 
-PROVIDER_NAMES = {"mpc-hc": "MPC-HC", "mpc-be": "MPC-BE", "vlc": "VLC"}
+PROVIDER_NAMES = {
+    "mpc-hc": "MPC-HC",
+    "mpc-be": "MPC-BE",
+    "vlc": "VLC",
+    "jellyfin": "Jellyfin",
+}
 
 # Players Stremio can hand its films to. VLC is not one of them (yet), so its
 # guide has no "Stremio hands its films to it" line.
@@ -284,6 +289,145 @@ def run_checks(
                 "info",
                 f"Stremio's external player is not {name}. That is fine if "
                 f"you play files in {name} directly.",
+            )
+        )
+
+    return checks
+
+
+def run_server_checks(identifier, profile, controller, key_saved=None):
+    """The same kind of list for a media server: is its address set, is the
+    key saved and accepted, is it really that server, and is anything playing
+    on this PC. Nothing here changes anything."""
+
+    name = PROVIDER_NAMES.get(identifier, identifier)
+    playback = (profile or {}).get("media", {}).get("playback", {})
+    address = str(playback.get(f"{identifier}_host") or "").strip()
+    checks = []
+
+    if not address:
+        checks.append(
+            _check(
+                f"{name}'s address is set",
+                "todo",
+                f"No address is saved for {name}, so StreamGaffer does not "
+                "know where to look. Type it in the first part of this "
+                "page, then check again.",
+            )
+        )
+    else:
+        checks.append(
+            _check(
+                f"{name}'s address is set",
+                "ok",
+                f"StreamGaffer looks for {name} at {address}.",
+            )
+        )
+
+    if key_saved is False:
+        checks.append(
+            _check(
+                "The API key is saved",
+                "todo",
+                f"No {name} API key is saved in StreamGaffer. Make one in "
+                f"the {name} dashboard (step 2) and paste it into the API "
+                "key box above.",
+            )
+        )
+    elif key_saved:
+        checks.append(
+            _check("The API key is saved", "ok", f"A {name} API key is saved.")
+        )
+
+    problem = _safe(getattr(controller, "port_problem", lambda: None))
+
+    if problem:
+        checks.append(
+            _check("The port is free", "todo", problem["message"])
+        )
+
+    if address and key_saved:
+        reachable = bool(
+            _safe(getattr(controller, "is_reachable", lambda: False))
+        )
+
+        if reachable:
+            checks.append(
+                _check(
+                    f"StreamGaffer reaches {name} and the key works",
+                    "ok",
+                    f"{name} answered at {address} and accepted the key.",
+                )
+            )
+
+            server = _safe(getattr(controller, "identify_server", lambda: None))
+            kind = (server or {}).get("kind")
+
+            if kind and kind != name:
+                checks.append(
+                    _check(
+                        f"It really is {name}",
+                        "todo",
+                        f"The address {address} answers as {kind}, not "
+                        f"{name}. Both use port 8096 by default, so the two "
+                        "addresses may be swapped. Check each server's "
+                        "address in Setup.",
+                    )
+                )
+
+            playing = _safe(getattr(controller, "now_playing", lambda: None))
+
+            if playing:
+                checks.append(
+                    _check(
+                        "A film is playing on this PC",
+                        "ok",
+                        f"StreamGaffer can see what {name} is playing here.",
+                    )
+                )
+            else:
+                checks.append(
+                    _check(
+                        "A film is playing on this PC",
+                        "info",
+                        f"Nothing from {name} is playing on this PC right "
+                        "now. Start a film in the desktop app (or in the "
+                        "browser you named above), then check again. A "
+                        "film playing on a phone or TV is ignored on "
+                        "purpose.",
+                    )
+                )
+        else:
+            checks.append(
+                _check(
+                    f"StreamGaffer reaches {name} and the key works",
+                    "todo",
+                    f"Nothing useful answered at {address}. Check that the "
+                    f"server is running, that the address is right, and "
+                    "that the API key is the one from the dashboard and has "
+                    "not been deleted.",
+                )
+            )
+
+    provider = PROVIDER_NAMES.get(identifier)
+    ticked = provider in (profile or {}).get("providers", [])
+
+    if ticked:
+        checks.append(
+            _check(
+                "StreamGaffer is watching it",
+                "ok",
+                f"{provider} is ticked under Playback monitoring.",
+            )
+        )
+    else:
+        checks.append(
+            _check(
+                "StreamGaffer is watching it",
+                "todo",
+                f"{provider} is not ticked under Playback monitoring, so "
+                "StreamGaffer ignores it.",
+                fix="monitoring",
             )
         )
 

@@ -135,7 +135,7 @@
                                 name="{{ field.name }}"
                                 type="password"
                                 class="wide"
-                                placeholder="{% if field_values[field.name] %}A password is saved - leave empty to keep it{% else %}Type the password{% endif %}"
+                                placeholder="{% if field_values[field.name] %}The {{ field.noun }} is saved - leave empty to keep it{% else %}Type the {{ field.noun }}{% endif %}"
                                 value=""
                                 autocomplete="new-password"
                             >
@@ -158,13 +158,20 @@
 
         <section class="panel" id="in-player">
             <div>
-                <h2>2. Settings inside {{ guide.name }}</h2>
+                <h2>2. {% if guide.kind == 'server' %}Steps in {{ guide.name }}{% else %}Settings inside {{ guide.name }}{% endif %}</h2>
                 <p>
-                    Do these inside {{ guide.name }} itself and tick each one
-                    when it is done. Close its Options window with OK so the
-                    settings are saved. StreamGaffer cannot change these for
-                    you, so the ticks are your own checklist: they are
-                    remembered when you press Save.
+                    {% if guide.kind == 'server' %}
+                        Do these in {{ guide.name }} itself (the dashboard in a
+                        web browser, or its desktop app) and tick each one when
+                        it is done.
+                    {% else %}
+                        Do these inside {{ guide.name }} itself and tick each one
+                        when it is done. Close its Options window with OK so the
+                        settings are saved.
+                    {% endif %}
+                    StreamGaffer cannot change these for you, so the ticks are
+                    your own checklist: they are remembered when you press
+                    Save.
                 </p>
             </div>
             <ol class="steps">
@@ -191,7 +198,7 @@
     <section class="panel" id="checks">
         <div>
             <h2>3. Check it works</h2>
-            <p>StreamGaffer looks at what it can. Open {{ guide.name }} and load a film first for the fullest check. Checking saves what is above first.</p>
+            <p>StreamGaffer looks at what it can. {% if guide.kind == 'server' %}Start a film in {{ guide.name }} on this PC first{% else %}Open {{ guide.name }} and load a film first{% endif %} for the fullest check. Checking saves what is above first.</p>
         </div>
         <ul class="checks">
             {% for check in checks %}

@@ -22,15 +22,16 @@ print()
 for identifier, guide in GUIDES.items():
     names = {field.name for field in guide.fields}
     assert "monitoring" in names
-    assert names == (
-        {"address", "password", "monitoring"}
-        if identifier == "vlc"
-        else {"port", "display", "passthrough", "monitoring"}
-    )
+    assert names == {
+        "vlc": {"address", "password", "monitoring"},
+        "jellyfin": {
+            "address", "api_key", "browser_name", "monitoring", "passthrough",
+        },
+    }.get(identifier, {"port", "display", "passthrough", "monitoring"})
     keys = [step.key for step in guide.in_player]
     assert all(keys) and len(keys) == len(set(keys))
     assert [step.title for step in guide.also] == (
-        [] if identifier == "vlc"
+        [] if identifier in ("vlc", "jellyfin")
         else [f"If Stremio should open its films in {guide.name}"]
     )
 print("✓ Each guide lists its StreamGaffer settings and gives every step a "
@@ -105,7 +106,7 @@ original = {
     name: getattr(routes, name)
     for name in (
         "player_detector", "setup_profile_manager", "service_status",
-        "secure_settings_store",
+        "secure_settings_store", "jellyfin_controller",
     )
 }
 
@@ -293,7 +294,7 @@ with tempfile.TemporaryDirectory() as raw:
         assert store.ticks("vlc") == ["show-all-settings", "close-vlc-and-open-it-again"]
         page = client.get("/players/vlc/guide").get_data(as_text=True)
         assert 'value="localhost:8080"' in page
-        assert "A password is saved" in page and "hunter2" not in page
+        assert "The password is saved" in page and "hunter2" not in page
 
         # Leaving the password empty keeps the saved one.
         client.post("/players/vlc/guide/save", data={
@@ -303,6 +304,92 @@ with tempfile.TemporaryDirectory() as raw:
         assert secrets.values == {SecureSettingsStore.VLC_PASSWORD: "hunter2"}
         print("✓ VLC's page saves its address, password (encrypted store only, "
               "never shown or put in the profile) and monitoring tick")
+        # ---- Jellyfin (a server): address, API key, optional browser name, tick.
+        class FakeJellyfin:
+            def __init__(self):
+                self.reachable = False
+                self.playing = None
+                self.kind = "Jellyfin"
+                self.problem = None
+
+            def is_reachable(self):
+                return self.reachable
+
+            def now_playing(self):
+                return self.playing
+
+            def identify_server(self):
+                return {"kind": self.kind, "name": "x"}
+
+            def port_problem(self):
+                return self.problem
+
+        fake_jf = FakeJellyfin()
+        routes.jellyfin_controller = fake_jf
+        manager.profile["media"]["playback"]["jellyfin_host"] = ""
+        manager.profile["media"]["playback"]["jellyfin_device_name"] = ""
+        manager.profile["media"]["playback"]["jellyfin_audio_passthrough"] = False
+
+        page = client.get("/players/jellyfin/guide").get_data(as_text=True)
+        assert "Set up Jellyfin" in page and 'name="address"' in page
+        assert "Type the API key" in page and 'name="browser_name"' in page
+        assert "Open the Jellyfin dashboard" in page
+        assert "Make an API key" in page
+        assert "has not been installed" not in page
+        assert "is installed" not in page  # a server has no install check
+
+        # An empty address is refused; the browser name may be empty.
+        refused = client.post("/players/jellyfin/guide/save", data={
+            "token": token, "action": "save", "address": "", "api_key": "k1",
+        })
+        assert refused.status_code == 400
+        assert secrets.values.get(SecureSettingsStore.JELLYFIN_API_KEY) is None
+
+        client.post("/players/jellyfin/guide/save", data={
+            "token": token, "action": "save", "address": "localhost:8096",
+            "api_key": "secret-key-1", "browser_name": "", "monitoring": "on",
+            "passthrough": "on",
+        })
+        playback = manager.profile["media"]["playback"]
+        assert playback["jellyfin_host"] == "localhost:8096"
+        assert playback["jellyfin_device_name"] == ""
+        assert playback["jellyfin_audio_passthrough"] is True
+        assert "Jellyfin" in manager.profile["providers"]
+        assert secrets.values[SecureSettingsStore.JELLYFIN_API_KEY] == "secret-key-1"
+        assert "secret-key-1" not in str(manager.profile)
+        page = client.get("/players/jellyfin/guide").get_data(as_text=True)
+        assert "The API key is saved" in page and "secret-key-1" not in page
+        assert '<details class="advanced" open>' in page  # pass-through is on
+
+        # A browser name is saved, and cleared again when emptied.
+        client.post("/players/jellyfin/guide/save", data={
+            "token": token, "action": "save", "address": "localhost:8096",
+            "browser_name": "Chrome", "monitoring": "on",
+        })
+        assert manager.profile["media"]["playback"]["jellyfin_device_name"] == "Chrome"
+        assert secrets.values[SecureSettingsStore.JELLYFIN_API_KEY] == "secret-key-1"  # kept
+        client.post("/players/jellyfin/guide/save", data={
+            "token": token, "action": "save", "address": "localhost:8096",
+            "browser_name": "", "monitoring": "on",
+        })
+        assert manager.profile["media"]["playback"]["jellyfin_device_name"] == ""
+
+        # The checks, shown on the page.
+        fake_jf.reachable, fake_jf.playing = True, None
+        page = client.get("/players/jellyfin/guide").get_data(as_text=True)
+        assert "StreamGaffer reaches Jellyfin and the key works" in page
+        assert "Nothing from Jellyfin is playing on this PC" in page
+        fake_jf.playing = {"Id": 1}
+        page = client.get("/players/jellyfin/guide").get_data(as_text=True)
+        assert "StreamGaffer can see what Jellyfin is playing here." in page
+        fake_jf.kind = "Emby"
+        page = client.get("/players/jellyfin/guide").get_data(as_text=True)
+        assert "answers as Emby, not Jellyfin" in page
+        fake_jf.kind, fake_jf.reachable = "Jellyfin", False
+        page = client.get("/players/jellyfin/guide").get_data(as_text=True)
+        assert "Nothing useful answered at localhost:8096" in page
+        print("✓ Jellyfin's page saves its address, key (encrypted store only), "
+              "browser name and tick, and its checks say what they find")
     finally:
         for name, value in original.items():
             setattr(routes, name, value)

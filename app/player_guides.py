@@ -47,6 +47,10 @@ class GuideField:
     secret_name: str = ""
     placeholder: str = ""
     advanced: bool = False
+    # A text box that may be left empty (otherwise empty is refused).
+    optional: bool = False
+    # What a "secret" box holds, for the words around it.
+    noun: str = "password"
 
 
 @dataclass(frozen=True)
@@ -63,6 +67,9 @@ class PlayerGuide:
     document: str
     # The StreamGaffer settings the guide page lets the person change.
     fields: tuple = ()
+    # "player" for a program on this PC, "server" for a media server that
+    # may be on another computer (no install check, different checks).
+    kind: str = "player"
 
     @property
     def also(self):
@@ -467,7 +474,126 @@ VLC = PlayerGuide(
 )
 
 
-GUIDES = {guide.identifier: guide for guide in (MPC_BE, MPC_HC, VLC)}
+JELLYFIN = PlayerGuide(
+    identifier="jellyfin",
+    name="Jellyfin",
+    kind="server",
+    intro=(
+        "Jellyfin is a media server, so StreamGaffer talks to the server "
+        "itself (it can be on this PC or on another computer at home) and "
+        "asks it what is playing on this PC. It needs the server's address "
+        "and an API key from the server's dashboard."
+    ),
+    minimum_version=None,
+    in_player=(
+        GuideStep(
+            "Open the Jellyfin dashboard",
+            "On any computer at home open a web browser and go to your "
+            "server's address, for example http://192.168.1.50:8096 (or "
+            "http://localhost:8096 on the PC that runs Jellyfin). Sign in "
+            "as an administrator and open Dashboard.",
+        ),
+        GuideStep(
+            "Make an API key",
+            "In the Dashboard, under Advanced, open API Keys and press the "
+            "plus button. Name it StreamGaffer. Copy the long key it shows: "
+            "you will paste it into StreamGaffer's API key box above. Anyone "
+            "with this key can control your server, so do not share it.",
+        ),
+        GuideStep(
+            "Choose how you will watch",
+            "If you watch in the Jellyfin desktop app (Jellyfin Media Player "
+            "or Jellyfin Desktop) on this PC, there is nothing to set: "
+            "StreamGaffer recognises it by this PC's name. If you watch in a "
+            "web browser on this PC instead, fill in the browser's name box "
+            "above (the next step shows where to find the name).",
+        ),
+        GuideStep(
+            "Find the browser's name (browser only)",
+            "Skip this if you use the desktop app. Start a film in the "
+            "browser on this PC, then in the Jellyfin dashboard open Devices "
+            "and look for the entry that is playing now. Copy its name "
+            "exactly as shown, for example Chrome, and put it in the "
+            "browser's name box above. If Jellyfin itself runs on this PC, "
+            "a browser on this PC is recognised without it.",
+        ),
+        GuideStep(
+            "Dolby and DTS straight to the receiver (optional)",
+            "Only if your receiver decodes Dolby and DTS itself, and only in "
+            "the desktop app (a web browser cannot do this). In the desktop "
+            "app's settings open Audio and turn on the pass-through options "
+            "for the formats your receiver supports. Names differ between "
+            "versions, and this has not been confirmed with StreamGaffer on "
+            "every version, so treat it as a try-it option.",
+        ),
+    ),
+    in_streamgaffer=(),
+    good_to_know=(
+        "Jellyfin is a shared server: phones, tablets and TVs at home may be "
+        "playing from it at the same time. StreamGaffer ignores them on "
+        "purpose and only reacts to a film playing on this PC.",
+        "StreamGaffer reads the film's file to report its video and sound, "
+        "so a film must be one it can read from this PC.",
+        "Pause and Stop from StreamGaffer are sent to the server, so the "
+        "app stays open either way.",
+    ),
+    document="jellyfin-setup-guide.md",
+    fields=(
+        GuideField(
+            "address",
+            "Jellyfin server address",
+            "text",
+            "Where the server is. On this PC type localhost:8096; on "
+            "another computer type its address on your home network, for "
+            "example 192.168.1.50:8096.",
+            "jellyfin_host",
+            placeholder="e.g. localhost:8096 or 192.168.1.50:8096",
+        ),
+        GuideField(
+            "api_key",
+            "Jellyfin API key",
+            "secret",
+            "The key you made in the Jellyfin dashboard. Kept encrypted for "
+            "this Windows account and never shown again. Leave empty to "
+            "keep the one already saved.",
+            secret_name="JELLYFIN_API_KEY",
+            noun="API key",
+        ),
+        GuideField(
+            "browser_name",
+            "Only if you watch in a web browser on this PC: the browser's "
+            "name as Jellyfin shows it",
+            "text",
+            "Leave empty if you use the Jellyfin desktop app, which "
+            "StreamGaffer recognises on its own. Steps 3 and 4 in the list below say "
+            "where to find the name.",
+            "jellyfin_device_name",
+            placeholder="e.g. Chrome",
+            optional=True,
+        ),
+        GuideField(
+            "monitoring",
+            "Let StreamGaffer look after Jellyfin playback: screen refresh "
+            "rate, receiver and spatial audio",
+            "monitoring",
+            "Turn this on for StreamGaffer to work. It takes effect after "
+            "StreamGaffer restarts.",
+        ),
+        GuideField(
+            "passthrough",
+            "My receiver decodes Dolby and DTS itself (pass-through)",
+            "checkbox",
+            "Tick only if you turned on pass-through in the Jellyfin "
+            "desktop app. StreamGaffer then leaves Windows' spatial-audio "
+            "setting alone.",
+            "jellyfin_audio_passthrough",
+            advanced=True,
+        ),
+    ),
+)
+
+
+GUIDES = {guide.identifier: guide for guide in (MPC_BE, MPC_HC, VLC, JELLYFIN)}
 
 
 def guide_for(identifier):
