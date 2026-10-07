@@ -155,7 +155,7 @@ with tempfile.TemporaryDirectory() as raw:
         form = {
             "token": token, "action": "save",
             "port": "24700", "display": "on", "monitoring": "on",
-            "ticks": ["choose-a-port", "not-a-real-step"],
+            "ticks": ["use-the-same-port", "not-a-real-step"],
         }
         response = client.post("/players/mpc-be/guide/save", data=form)
         assert response.status_code == 302
@@ -168,7 +168,7 @@ with tempfile.TemporaryDirectory() as raw:
         assert "MPC-BE" in manager.profile["providers"]
         assert "Nuvio" in manager.profile["providers"]  # others untouched
         assert playback["mpc_hc_port"] == 24680  # the other player untouched
-        assert store.ticks("mpc-be") == ["choose-a-port"]  # unknown step dropped
+        assert store.ticks("mpc-be") == ["use-the-same-port"]  # unknown step dropped
         print("✓ Save writes the player's settings into the saved profile and "
               "leaves everything else alone")
 
@@ -176,7 +176,7 @@ with tempfile.TemporaryDirectory() as raw:
         page = client.get(response.headers["Location"]).get_data(as_text=True)
         assert 'value="24700"' in page
         assert "Saved." in page and "uses" in page  # and a restart is offered
-        assert 'value="choose-a-port"\n                                    checked' in page
+        assert 'value="use-the-same-port"\n                                    checked' in page
         print("✓ Saved values and ticks come back, and a restart is offered after "
               "a change")
 
@@ -204,7 +204,7 @@ with tempfile.TemporaryDirectory() as raw:
         for bad in ("abc", "70000", ""):
             refused = client.post("/players/mpc-be/guide/save", data={
                 "token": token, "action": "save", "port": bad,
-                "display": "on", "ticks": "choose-a-port",
+                "display": "on", "ticks": "use-the-same-port",
             })
             text = refused.get_data(as_text=True)
             assert refused.status_code == 400
