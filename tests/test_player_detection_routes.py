@@ -134,8 +134,10 @@ with tempfile.TemporaryDirectory() as raw:
         assert routes._players_signature(shown) != signature
         shown[0] = {**rows_now[0], "outdated": True}
         assert routes._players_signature(shown) != signature
-        home_page = client.get("/").get_data(as_text=True)
-        assert 'data-signature="' in home_page
+        assert routes._player_detection_context()["detected_signature"] == signature
+        # (a fresh install is sent to the first-run page, which has the panel too)
+        home_page = client.get("/", follow_redirects=True).get_data(as_text=True)
+        assert 'data-signature="' + signature + '"' in home_page
         print("✓ Detect players sends a fingerprint so a page that is out of "
               "date (an uninstall, a version update) knows to refresh")
 
