@@ -15,5 +15,7 @@ Word copies are kept in the shared folder `C:\SharedFolder\Player setup guides\`
 | Kodi | [kodi-setup-guide.md](kodi-setup-guide.md) |
 | mpv | [mpv-setup-guide.md](mpv-setup-guide.md) |
 | PotPlayer | [potplayer-setup-guide.md](potplayer-setup-guide.md) |
+| Stremio | [stremio-setup-guide.md](stremio-setup-guide.md) |
+| Nuvio | [nuvio-setup-guide.md](nuvio-setup-guide.md) |
 
 Developer notes for each player (how it is detected, source research, live-test logs) stay in `docs/<player>.md`, for example [mpc-be.md](../mpc-be.md).

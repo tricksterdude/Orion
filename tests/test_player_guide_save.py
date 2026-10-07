@@ -1,3 +1,4 @@
+import html
 import copy
 import tempfile
 from pathlib import Path
@@ -35,12 +36,16 @@ for identifier, guide in GUIDES.items():
         "plex": {"address", "plex_token", "browser_name", "monitoring"},
         "kodi": {"address", "username", "password", "monitoring"},
         "mpv": {"pipe", "monitoring"},
+        "stremio": {"external_player", "monitoring"},
+        "nuvio": {"manifest", "monitoring", "keepalive"},
         "potplayer": {"monitoring", "display", "passthrough"},
     }.get(identifier, {"port", "display", "passthrough", "monitoring"})
     keys = [step.key for step in guide.in_player]
     assert all(keys) and len(keys) == len(set(keys))
     assert [step.title for step in guide.also] == (
-        [] if identifier in ("vlc", "jellyfin", "kodi", "potplayer")
+        [] if identifier in (
+            "vlc", "jellyfin", "kodi", "potplayer", "stremio", "nuvio"
+        )
         else (
             ["If you use pass-through, set Windows spatial audio to Guided"]
             if identifier in ("emby", "plex")
@@ -121,7 +126,9 @@ original = {
         "player_detector", "setup_profile_manager", "service_status",
         "secure_settings_store", "jellyfin_controller", "emby_controller",
         "plex_controller", "kodi_controller", "mpv_controller",
-        "potplayer_controller",
+        "potplayer_controller", "stremio_controller", "nuvio_controller",
+        "mpc_hc_controller", "mpc_be_controller",
+        "_nuvio_bridge_readiness",
     )
 }
 
@@ -255,7 +262,7 @@ with tempfile.TemporaryDirectory() as raw:
         # Needs the protected token, and only for a player that has a guide.
         assert client.post("/players/mpc-be/guide/save",
                            data={"port": "24700"}).status_code == 403
-        assert client.post("/players/stremio/guide/save",
+        assert client.post("/players/nothing-here/guide/save",
                            data={"token": token}).status_code == 404
         print("✓ Saving needs the protected token, and only players with a guide")
 
@@ -671,6 +678,117 @@ with tempfile.TemporaryDirectory() as raw:
         assert manager.profile["media"]["playback"]["potplayer_display_refresh_managed"] is False
         assert "PotPlayer" in manager.profile["providers"]
         print("✓ PotPlayer's page has nothing to type, saves its tick and two advanced boxes, and says the exact version")
+
+        # ---- Stremio: the player it opens its films in, and the tick that
+        # follows that choice (Stremio itself is never ticked).
+        class FakeStremio:
+            def __init__(self):
+                self.state, self.message = "stopped", ""
+
+            def status(self):
+                return {"state": self.state, "message": self.message}
+
+        fake_stremio = FakeStremio()
+        routes.stremio_controller = fake_stremio
+        (program_files / "Stremio").mkdir(parents=True, exist_ok=True)
+        manager.profile["media"]["playback"]["stremio_external_player"] = "mpv"
+        manager.profile["providers"] = []
+
+        page = html.unescape(client.get("/players/stremio/guide").get_data(as_text=True))
+        assert "Set up Stremio" in page and 'name="external_player"' in page
+        assert "The player Stremio opens its films in" in page
+        assert '<option value="mpc-be">MPC-BE</option>' in page or "MPC-BE</option>" in page
+        assert "Turn on Stremio's External Player" in page
+        assert "Advanced: most people" not in page
+
+        client.post("/players/stremio/guide/save", data={
+            "token": token, "action": "save", "external_player": "mpc-be",
+            "monitoring": "on",
+        })
+        assert manager.profile["media"]["playback"]["stremio_external_player"] == "mpc-be"
+        assert "MPC-BE" in manager.profile["providers"]
+        assert "mpv" not in manager.profile["providers"]
+        page = html.unescape(client.get("/players/stremio/guide").get_data(as_text=True))
+        assert '<option value="mpc-be" selected>' in page
+
+        # An unknown player is refused and nothing changes.
+        saves_before = manager.saves
+        bad = client.post("/players/stremio/guide/save", data={
+            "token": token, "action": "save", "external_player": "vlc", "monitoring": "on",
+        })
+        assert bad.status_code == 400 and "Choose one of the options" in bad.get_data(as_text=True)
+        assert manager.saves == saves_before
+        # Choosing another player and ticking follows the choice.
+        client.post("/players/stremio/guide/save", data={
+            "token": token, "action": "save", "external_player": "mpv", "monitoring": "on",
+        })
+        assert "mpv" in manager.profile["providers"]
+
+        # "Tick it for me" ticks the chosen player, not "Stremio".
+        manager.profile["providers"] = []
+        manager.profile["media"]["playback"]["stremio_external_player"] = "mpc-hc"
+        tick = client.post("/players/stremio/guide/monitoring", data={"token": token})
+        assert tick.status_code == 302
+        assert manager.profile["providers"] == ["MPC-HC"]
+
+        # Checks: Stremio's own state and the chosen player.
+        fake_stremio.state, fake_stremio.message = "restart_required", "Turn on External Player in Stremio."
+        page = html.unescape(client.get("/players/stremio/guide").get_data(as_text=True))
+        assert "StreamGaffer is detecting Stremio's playback" in page
+        assert "Turn on External Player in Stremio." in page
+        fake_stremio.state, fake_stremio.message = "ready", "Stremio is open and detected."
+        page = html.unescape(client.get("/players/stremio/guide").get_data(as_text=True))
+        assert "Stremio is open and detected." in page
+        print("✓ Stremio's page saves the player it uses, ticks that player (not Stremio), "
+              "refuses an unknown one, and shows what Stremio's own check says")
+
+        # ---- Nuvio: the address to copy, the tick, and the chain of checks.
+        class FakeNuvio:
+            def __init__(self):
+                self.version, self.capture = "1.1.27", False
+
+            def status(self):
+                return {
+                    "installed": True, "version": self.version,
+                    "playback_capture_active": self.capture,
+                }
+
+        fake_nuvio = FakeNuvio()
+        routes.nuvio_controller = fake_nuvio
+        readiness = {
+            "service_configured": True, "linked": False, "nuvio_installed": True,
+            "nuvio_supported": True, "provider_enabled": False,
+            "manifest_available": False, "manifest_url": "", "template_version": "",
+        }
+        routes._nuvio_bridge_readiness = lambda status=None: dict(readiness)
+        manager.profile["providers"] = []
+        manager.profile["media"]["playback"]["nuvio_audio_keepalive_enabled"] = False
+
+        page = html.unescape(client.get("/players/nuvio/guide").get_data(as_text=True))
+        assert "Set up Nuvio" in page and "StreamGaffer's address for Nuvio" in page
+        assert "Not available yet" in page  # nothing to copy until linked
+        assert "Your AIOStreams configuration is linked" in page
+        assert "Link existing configuration" in page
+        assert "Try flicker-free Nuvio episode changes" in page
+
+        readiness.update(linked=True, manifest_available=True,
+                         manifest_url="http://127.0.0.1:8765/players/nuvio/bridge/manifest.json")
+        page = html.unescape(client.get("/players/nuvio/guide").get_data(as_text=True))
+        assert 'value="http://127.0.0.1:8765/players/nuvio/bridge/manifest.json"' in page
+        assert "data-copy-from=" in page and "readonly" in page
+
+        client.post("/players/nuvio/guide/save", data={
+            "token": token, "action": "save", "monitoring": "on", "keepalive": "on",
+        })
+        assert "Nuvio" in manager.profile["providers"]
+        assert manager.profile["media"]["playback"]["nuvio_audio_keepalive_enabled"] is True
+        assert manager.profile["media"]["playback"].get("manifest") is None  # copy boxes save nothing
+        readiness.update(provider_enabled=True, nuvio_supported=False)
+        fake_nuvio.version = "9.9.9"
+        page = html.unescape(client.get("/players/nuvio/guide").get_data(as_text=True))
+        assert "9.9.9" in page and "is not a version StreamGaffer has checked yet" in page
+        print("✓ Nuvio's page offers the address to copy once linked, saves its tick and "
+              "advanced box, and explains an unchecked Nuvio version")
 
     finally:
         for name, value in original.items():

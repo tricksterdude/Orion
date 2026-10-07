@@ -105,7 +105,9 @@ from app.player_capabilities import PlayerCapabilityRegistry
 from app.windows_file_associations import m3u_default_application
 from app.player_guide_checks import (
     run_checks as run_player_guide_checks,
+    run_nuvio_checks,
     run_server_checks,
+    run_stremio_checks,
 )
 from app.player_guides import GUIDES as PLAYER_GUIDES, guide_for
 from app.player_detection import (
@@ -3028,6 +3030,8 @@ def _guide_controller(identifier):
         "kodi": kodi_controller,
         "mpv": mpv_controller,
         "potplayer": potplayer_controller,
+        "stremio": stremio_controller,
+        "nuvio": nuvio_controller,
     }.get(identifier)
 
 
@@ -3115,11 +3119,51 @@ def _guide_field_values(guide, profile, submitted=None):
                 field.profile_key, field.choices[0][0]
             )
         elif field.kind == "monitoring":
-            values[field.name] = provider in providers
+            choice = None
+
+            if field.monitoring_of:
+                source = next(
+                    f for f in guide.fields if f.name == field.monitoring_of
+                )
+                choice = playback.get(source.profile_key)
+
+            values[field.name] = (
+                _guide_provider(guide, field, choice) in providers
+            )
+        elif field.kind == "copy":
+            values[field.name] = None
         else:
             values[field.name] = bool(playback.get(field.profile_key))
 
     return values
+
+
+# The player a Stremio setup page watches: the one Stremio opens its films in.
+EXTERNAL_PLAYER_PROVIDERS = {"mpv": "mpv", "mpc-hc": "MPC-HC", "mpc-be": "MPC-BE"}
+
+
+def _guide_provider(guide, field, choice=None):
+    """The Playback monitoring entry a guide's monitoring tick stands for."""
+
+    if field.monitoring_of:
+        return EXTERNAL_PLAYER_PROVIDERS.get(choice or "mpv", "mpv")
+
+    return PROVIDER_NAMES_FOR_GUIDES.get(guide.identifier)
+
+
+def _guide_extras(guide):
+    """Values the page supplies for its "copy" boxes."""
+
+    if guide.identifier == "nuvio":
+        try:
+            readiness = _nuvio_bridge_readiness()
+        except Exception:
+            return {}
+
+        if readiness.get("manifest_available") and readiness.get("manifest_url"):
+            return {"manifest_url": readiness["manifest_url"]}
+
+    return {}
 
 
 PROVIDER_NAMES_FOR_GUIDES = {
@@ -3132,6 +3176,7 @@ PROVIDER_NAMES_FOR_GUIDES = {
     "kodi": "Kodi",
     "mpv": "mpv",
     "potplayer": "PotPlayer",
+    "nuvio": "Nuvio",
 }
 
 
@@ -3155,6 +3200,42 @@ def _guide_secret_saved(guide):
 def _guide_checks(guide, profile):
     """The "does it work yet?" list for one guide, for its own page and for
     the wizard's list of players."""
+
+    if guide.identifier == "stremio":
+        playback = ((profile or {}).get("media") or {}).get("playback") or {}
+        chosen = str(playback.get("stremio_external_player") or "mpv")
+
+        try:
+            status = stremio_controller.status()
+        except Exception:
+            status = {}
+
+        return run_stremio_checks(
+            _detected_players(),
+            profile,
+            status,
+            {
+                "mpv": mpv_controller,
+                "mpc-hc": mpc_hc_controller,
+                "mpc-be": mpc_be_controller,
+            }.get(chosen, mpv_controller),
+            association=m3u_default_application(),
+        )
+
+    if guide.identifier == "nuvio":
+        try:
+            status = nuvio_controller.status()
+        except Exception:
+            status = {}
+
+        try:
+            readiness = _nuvio_bridge_readiness(status)
+        except Exception:
+            readiness = {}
+
+        return run_nuvio_checks(
+            _detected_players(), profile, status, readiness
+        )
 
     if guide.kind == "server":
         return run_server_checks(
@@ -3228,6 +3309,7 @@ def _render_player_guide(
             ticked_now=restart_needed or request.args.get("ticked") == "1",
             saved=saved,
             wizard=wizard,
+            extras=_guide_extras(guide),
             form_error=form_error,
             field_values=_guide_field_values(guide, profile, submitted),
             advanced_open=any(
@@ -3391,7 +3473,7 @@ def player_guide_save_route(player_id):
     before = _guide_field_values(guide, current)
     playback = current["media"]["playback"]
     providers = list(current.get("providers", []))
-    provider = PROVIDER_NAMES_FOR_GUIDES[guide.identifier]
+    provider = PROVIDER_NAMES_FOR_GUIDES.get(guide.identifier)
 
     new_secrets = []
 
@@ -3427,11 +3509,22 @@ def player_guide_save_route(player_id):
                 new_secrets.append((field, typed))
         elif field.kind == "monitoring":
             wanted = request.form.get(field.name) == "on"
+            target = provider
 
-            if wanted and provider not in providers:
-                providers.append(provider)
-            elif not wanted and provider in providers:
-                providers.remove(provider)
+            if field.monitoring_of:
+                source = next(
+                    f for f in guide.fields if f.name == field.monitoring_of
+                )
+                target = _guide_provider(
+                    guide, field, playback.get(source.profile_key)
+                )
+
+            if wanted and target not in providers:
+                providers.append(target)
+            elif not wanted and target in providers:
+                providers.remove(target)
+        elif field.kind == "copy":
+            continue
         else:
             playback[field.profile_key] = request.form.get(field.name) == "on"
 
@@ -3505,12 +3598,20 @@ def player_guide_monitoring_route(player_id):
 
     _require_player_detection_token()
 
-    provider = PROVIDER_NAMES_FOR_GUIDES[guide.identifier]
-
     try:
         current = setup_profile_manager.snapshot()
     except SetupProfileError:
         abort(409)
+
+    if guide.identifier == "stremio":
+        # Stremio is watched through the player it opens its films in.
+        provider = EXTERNAL_PLAYER_PROVIDERS.get(
+            current["media"]["playback"].get("stremio_external_player")
+            or "mpv",
+            "mpv",
+        )
+    else:
+        provider = PROVIDER_NAMES_FOR_GUIDES[guide.identifier]
 
     providers = list(current.get("providers", []))
 
