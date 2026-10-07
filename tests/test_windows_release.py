@@ -89,7 +89,8 @@ for dependency in (
     "PyJWT==2.15.0",
 ):
     assert dependency in nuitka_lock
-assert nuitka_lock.count("--hash=sha256:") == 36
+# (35: pystray, the old LGPL tray library, was removed on 7 Oct 2026.)
+assert nuitka_lock.count("--hash=sha256:") == 35
 assert ">=" not in nuitka_lock
 
 source = builder.read_text(encoding="utf-8-sig")
