@@ -71,11 +71,12 @@ class PlayerGuide:
 
 
 _PORT_STEP_TEXT = (
-    "Type a port number that no other player uses, for example {example}. "
-    "Avoid 13579: it is the usual default, and Windows can reserve ports "
-    "near it after a restart, which makes the web interface fail without a "
-    "message. Remember the number: you will type the same one into "
-    "StreamGaffer."
+    "Use the port you chose in the StreamGaffer section above: type that "
+    "same number here. If you have not chosen one yet, pick a number that "
+    "no other player uses, for example {example}, and put it in the "
+    "StreamGaffer box too. Avoid 13579: it is the usual default, and "
+    "Windows can reserve ports near it after a restart, which makes the "
+    "web interface fail without a message."
 )
 
 
@@ -97,7 +98,7 @@ MPC_BE = PlayerGuide(
             "network can control MPC-BE with no password.",
         ),
         GuideStep(
-            "Choose a port",
+            "Use the same port",
             _PORT_STEP_TEXT.format(example="24685")
             + " If MPC-HC is on this PC too, give each its own number.",
         ),
@@ -228,7 +229,7 @@ MPC_HC = PlayerGuide(
             "only. The web interface has no password.",
         ),
         GuideStep(
-            "Choose a port",
+            "Use the same port",
             _PORT_STEP_TEXT.format(example="24680")
             + " If MPC-BE is on this PC too, give each its own number.",
         ),
