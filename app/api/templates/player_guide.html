@@ -23,6 +23,9 @@
         .step-title { font-weight: 750; color: var(--text); margin-bottom: 4px; display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
         .step-title input, label.choice input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; }
         .fields { display: grid; gap: 16px; }
+        details.advanced { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; display: grid; gap: 14px; }
+        details.advanced > summary { cursor: pointer; font-weight: 700; color: var(--text); }
+        details.advanced > .field { margin-top: 14px; }
         .field { display: grid; gap: 6px; }
         .field label { font-weight: 700; color: var(--text); }
         label.choice { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
@@ -94,7 +97,13 @@
                 </p>
             </div>
             <div class="fields">
+                {% set ns = namespace(advanced=false) %}
                 {% for field in guide.fields %}
+                    {% if field.advanced and not ns.advanced %}
+                        {% set ns.advanced = true %}
+                        <details class="advanced" {% if advanced_open %}open{% endif %}>
+                            <summary>Advanced: most people leave these off</summary>
+                    {% endif %}
                     <div class="field">
                         {% if field.kind == 'number' %}
                             <label for="field-{{ field.name }}">{{ field.label }}</label>
@@ -119,6 +128,7 @@
                         <p>{{ field.hint }}</p>
                     </div>
                 {% endfor %}
+                {% if ns.advanced %}</details>{% endif %}
             </div>
         </section>
 

@@ -114,6 +114,14 @@ with tempfile.TemporaryDirectory() as raw:
         assert 'value="turn-on-the-web-interface"' in page
         assert "Save and restart" in page and "Check again" in page
         assert "Settings inside MPC-BE" in page
+        # The main tick says what it does; the two ownership boxes sit under
+        # a folded "Advanced" heading, open only when one of them is ticked.
+        assert "Let StreamGaffer look after MPC-BE playback" in page
+        assert "Advanced: most people leave these off" in page
+        assert '<details class="advanced" open>' in page  # pass-through is on
+        hc_page = client.get("/players/mpc-hc/guide").get_data(as_text=True)
+        assert '<details class="advanced" >' in hc_page   # both off: folded
+        assert "My receiver decodes Dolby and DTS itself" in hc_page
         print("✓ The page shows the saved settings and the checklist, with Save and "
               "restart and Check again")
 

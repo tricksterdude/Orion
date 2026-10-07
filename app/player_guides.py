@@ -41,6 +41,7 @@ class GuideField:
     kind: str
     hint: str
     profile_key: str = ""
+    advanced: bool = False
 
 
 @dataclass(frozen=True)
@@ -177,29 +178,30 @@ MPC_BE = PlayerGuide(
             "mpc_be_port",
         ),
         GuideField(
+            "monitoring",
+            "Let StreamGaffer look after MPC-BE playback: screen refresh "
+            "rate, receiver and spatial audio",
+            "monitoring",
+            "Turn this on for StreamGaffer to work. It takes effect after "
+            "StreamGaffer restarts.",
+        ),
+        GuideField(
             "display",
-            "MPC-BE or madVR changes the display refresh rate",
+            "MPC-BE already matches the screen to each film itself",
             "checkbox",
-            "Leave this off unless MPC-BE or madVR already switches the "
-            "refresh rate itself. When on, StreamGaffer watches but does not "
-            "make a competing display change.",
+            "Leave off unless you set up madVR (or MPC-BE) to do this. "
+            "When off, StreamGaffer does it for you.",
             "mpc_be_display_refresh_managed",
+            advanced=True,
         ),
         GuideField(
             "passthrough",
-            "MPC-BE sends compressed audio directly to the receiver",
+            "My receiver decodes Dolby and DTS itself (pass-through)",
             "checkbox",
-            "Turn this on only if you set up pass-through in MPC-BE. "
-            "StreamGaffer then leaves the Windows spatial-audio setting "
-            "alone.",
+            "Tick only if you turned on pass-through in MPC-BE. "
+            "StreamGaffer then leaves Windows' spatial-audio setting alone.",
             "mpc_be_audio_passthrough",
-        ),
-        GuideField(
-            "monitoring",
-            "StreamGaffer watches MPC-BE (Playback monitoring)",
-            "monitoring",
-            "Without this StreamGaffer does not watch MPC-BE at all. It "
-            "takes effect after StreamGaffer restarts.",
+            advanced=True,
         ),
     ),
 )
@@ -310,29 +312,30 @@ MPC_HC = PlayerGuide(
             "mpc_hc_port",
         ),
         GuideField(
+            "monitoring",
+            "Let StreamGaffer look after MPC-HC playback: screen refresh "
+            "rate, receiver and spatial audio",
+            "monitoring",
+            "Turn this on for StreamGaffer to work. It takes effect after "
+            "StreamGaffer restarts.",
+        ),
+        GuideField(
             "display",
-            "MPC-HC or madVR changes the display refresh rate",
+            "MPC-HC already matches the screen to each film itself",
             "checkbox",
-            "Leave this off unless MPC-HC or madVR already switches the "
-            "refresh rate itself. When on, StreamGaffer watches but does not "
-            "make a competing display change.",
+            "Leave off unless you set up madVR (or MPC-HC) to do this. "
+            "When off, StreamGaffer does it for you.",
             "mpc_hc_display_refresh_managed",
+            advanced=True,
         ),
         GuideField(
             "passthrough",
-            "MPC-HC sends compressed audio directly to the receiver",
+            "My receiver decodes Dolby and DTS itself (pass-through)",
             "checkbox",
-            "Turn this on only if you set up pass-through in MPC-HC. "
-            "StreamGaffer then leaves the Windows spatial-audio setting "
-            "alone.",
+            "Tick only if you turned on pass-through in MPC-HC. "
+            "StreamGaffer then leaves Windows' spatial-audio setting alone.",
             "mpc_hc_audio_passthrough",
-        ),
-        GuideField(
-            "monitoring",
-            "StreamGaffer watches MPC-HC (Playback monitoring)",
-            "monitoring",
-            "Without this StreamGaffer does not watch MPC-HC at all. It "
-            "takes effect after StreamGaffer restarts.",
+            advanced=True,
         ),
     ),
 )
