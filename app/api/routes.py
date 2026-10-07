@@ -3070,13 +3070,41 @@ def _new_player_notices():
     return [item for item in guided if item["id"] not in seen]
 
 
-@home.get("/players/<player_id>/guide")
-def player_guide_route(player_id):
+def _guide_field_values(guide, profile, submitted=None):
+    """What each of the guide's StreamGaffer settings currently holds, or what
+    the person just typed when a save was refused (so nothing typed is lost)."""
 
-    guide = guide_for(player_id)
+    playback = ((profile or {}).get("media") or {}).get("playback") or {}
+    providers = list((profile or {}).get("providers") or [])
+    provider = PROVIDER_NAMES_FOR_GUIDES.get(guide.identifier)
+    values = {}
 
-    if guide is None:
-        abort(404)
+    for field in guide.fields:
+        if submitted is not None:
+            if field.kind == "number":
+                values[field.name] = str(submitted.get(field.name, ""))
+            else:
+                values[field.name] = submitted.get(field.name) == "on"
+        elif field.kind == "number":
+            values[field.name] = playback.get(field.profile_key, "")
+        elif field.kind == "monitoring":
+            values[field.name] = provider in providers
+        else:
+            values[field.name] = bool(playback.get(field.profile_key))
+
+    return values
+
+
+PROVIDER_NAMES_FOR_GUIDES = {"mpc-hc": "MPC-HC", "mpc-be": "MPC-BE"}
+
+
+def _render_player_guide(
+    guide,
+    form_error=None,
+    submitted=None,
+    saved=False,
+    restart_needed=False,
+):
 
     try:
         profile = setup_profile_manager.snapshot()
@@ -3100,6 +3128,12 @@ def player_guide_route(player_id):
         (row for row in _detected_players() if row["id"] == guide.identifier),
         {},
     )
+
+    try:
+        ticked_steps = player_detector.store.ticks(guide.identifier)
+    except Exception:
+        ticked_steps = []
+
     response = make_response(
         render_template(
             "player_guide.html",
@@ -3108,13 +3142,141 @@ def player_guide_route(player_id):
                 guide_row.get("problem") if guide_row.get("outdated") else None
             ),
             checks=checks,
-            ticked_now=request.args.get("ticked") == "1",
+            ticked_now=restart_needed or request.args.get("ticked") == "1",
+            saved=saved,
+            form_error=form_error,
+            field_values=_guide_field_values(guide, profile, submitted),
+            advanced_open=any(
+                _guide_field_values(guide, profile, submitted).get(field.name)
+                for field in guide.fields
+                if field.advanced
+            ),
+            ticked_steps=(
+                submitted.getlist("ticks")
+                if submitted is not None
+                else ticked_steps
+            ),
+            runtime_instance=runtime_instance_id,
             settings_management_token=settings_management_token,
         )
     )
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 
+
+@home.get("/players/<player_id>/guide")
+def player_guide_route(player_id):
+
+    guide = guide_for(player_id)
+
+    if guide is None:
+        abort(404)
+
+    return _render_player_guide(
+        guide,
+        saved=request.args.get("saved") == "1",
+        restart_needed=request.args.get("restart") == "1",
+    )
+
+
+@home.post("/players/<player_id>/guide/save")
+def player_guide_save_route(player_id):
+    # One save for everything on the guide page: StreamGaffer's own settings
+    # for the player (the same saved profile Setup writes) and which of the
+    # player-side steps the person has ticked off. "restart" answers with
+    # JSON so the page can restart StreamGaffer itself afterwards.
+
+    guide = guide_for(player_id)
+
+    if guide is None:
+        abort(404)
+
+    _require_player_detection_token()
+
+    action = request.form.get("action", "save")
+    wants_json = action == "restart"
+
+    def refused(message):
+
+        if wants_json:
+            return jsonify({"ok": False, "error": message}), 400
+
+        return _render_player_guide(
+            guide, form_error=message, submitted=request.form
+        ), 400
+
+    try:
+        current = setup_profile_manager.snapshot()
+    except SetupProfileError:
+        abort(409)
+
+    before = _guide_field_values(guide, current)
+    playback = current["media"]["playback"]
+    providers = list(current.get("providers", []))
+    provider = PROVIDER_NAMES_FOR_GUIDES[guide.identifier]
+
+    for field in guide.fields:
+        if field.kind == "number":
+            typed = str(request.form.get(field.name, "")).strip()
+
+            if not typed:
+                return refused(f"Type a number for: {field.label}.")
+
+            playback[field.profile_key] = typed
+        elif field.kind == "monitoring":
+            wanted = request.form.get(field.name) == "on"
+
+            if wanted and provider not in providers:
+                providers.append(provider)
+            elif not wanted and provider in providers:
+                providers.remove(provider)
+        else:
+            playback[field.profile_key] = request.form.get(field.name) == "on"
+
+    current["providers"] = [
+        name
+        for name in SetupProfileManager.SUPPORTED_PROVIDERS
+        if name in providers
+    ]
+
+    try:
+        setup_profile_manager.save(
+            current,
+            mark_complete=setup_profile_manager.completed(),
+        )
+        service_status.reload()
+    except (SetupProfileError, OnboardingError) as error:
+        return refused(str(error))
+
+    valid_steps = {step.key for step in guide.in_player}
+
+    try:
+        player_detector.store.set_ticks(
+            guide.identifier,
+            [
+                key
+                for key in request.form.getlist("ticks")
+                if key in valid_steps
+            ],
+        )
+    except Exception:
+        pass
+
+    after = _guide_field_values(guide, setup_profile_manager.snapshot())
+    restart_needed = before != after
+
+    if wants_json:
+        return jsonify({"ok": True, "restart_needed": restart_needed})
+
+    args = {"player_id": guide.identifier, "saved": "1"}
+
+    if restart_needed:
+        args["restart"] = "1"
+
+    return redirect(
+        url_for("home.player_guide_route", **args)
+        + ("#checks" if action == "check" else "")
+    )
 
 @home.post("/players/<player_id>/guide/monitoring")
 def player_guide_monitoring_route(player_id):

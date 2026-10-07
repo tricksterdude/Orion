@@ -11,6 +11,7 @@ Wording here is written for a first-time user: plain words, menu paths as
 they appear in the player, no assumptions about what StreamGaffer knows.
 """
 
+import re
 from dataclasses import dataclass
 
 
@@ -19,6 +20,28 @@ class GuideStep:
 
     title: str
     detail: str
+
+    @property
+    def key(self):
+        """A stable name for the step, used to remember that it was ticked."""
+
+        return re.sub(r"[^a-z0-9]+", "-", self.title.casefold()).strip("-")
+
+
+@dataclass(frozen=True)
+class GuideField:
+    """One StreamGaffer setting that can be changed from the guide page.
+
+    kind is "number" or "checkbox". profile_key is the key under
+    media.playback in the saved profile; the special kind "monitoring" is the
+    player's entry under Playback monitoring instead."""
+
+    name: str
+    label: str
+    kind: str
+    hint: str
+    profile_key: str = ""
+    advanced: bool = False
 
 
 @dataclass(frozen=True)
@@ -33,14 +56,28 @@ class PlayerGuide:
     in_streamgaffer: tuple
     good_to_know: tuple
     document: str
+    # The StreamGaffer settings the guide page lets the person change.
+    fields: tuple = ()
+
+    @property
+    def also(self):
+        """The StreamGaffer steps that are advice only: there is nothing to
+        type or tick for them on the guide page itself."""
+
+        return tuple(
+            step
+            for step in self.in_streamgaffer
+            if step.title.startswith("If Stremio")
+        )
 
 
 _PORT_STEP_TEXT = (
-    "Type a port number that no other player uses, for example {example}. "
-    "Avoid 13579: it is the usual default, and Windows can reserve ports "
-    "near it after a restart, which makes the web interface fail without a "
-    "message. Remember the number: you will type the same one into "
-    "StreamGaffer."
+    "Use the port you chose in the StreamGaffer section above: type that "
+    "same number here. If you have not chosen one yet, pick a number that "
+    "no other player uses, for example {example}, and put it in the "
+    "StreamGaffer box too. Avoid 13579: it is the usual default, and "
+    "Windows can reserve ports near it after a restart, which makes the "
+    "web interface fail without a message."
 )
 
 
@@ -62,7 +99,7 @@ MPC_BE = PlayerGuide(
             "network can control MPC-BE with no password.",
         ),
         GuideStep(
-            "Choose a port",
+            "Use the same port",
             _PORT_STEP_TEXT.format(example="24685")
             + " If MPC-HC is on this PC too, give each its own number.",
         ),
@@ -131,6 +168,42 @@ MPC_BE = PlayerGuide(
         "the list work.",
     ),
     document="mpc-be-setup-guide.md",
+    fields=(
+        GuideField(
+            "port",
+            "MPC-BE web-interface port",
+            "number",
+            "The same number you typed into MPC-BE's Webinterface options. "
+            "For example 24685. Avoid 13579, which Windows can reserve.",
+            "mpc_be_port",
+        ),
+        GuideField(
+            "monitoring",
+            "Let StreamGaffer look after MPC-BE playback: screen refresh "
+            "rate, receiver and spatial audio",
+            "monitoring",
+            "Turn this on for StreamGaffer to work. It takes effect after "
+            "StreamGaffer restarts.",
+        ),
+        GuideField(
+            "display",
+            "MPC-BE already matches the screen to each film itself",
+            "checkbox",
+            "Leave off unless you set up madVR (or MPC-BE) to do this. "
+            "When off, StreamGaffer does it for you.",
+            "mpc_be_display_refresh_managed",
+            advanced=True,
+        ),
+        GuideField(
+            "passthrough",
+            "My receiver decodes Dolby and DTS itself (pass-through)",
+            "checkbox",
+            "Tick only if you turned on pass-through in MPC-BE. "
+            "StreamGaffer then leaves Windows' spatial-audio setting alone.",
+            "mpc_be_audio_passthrough",
+            advanced=True,
+        ),
+    ),
 )
 
 
@@ -158,7 +231,7 @@ MPC_HC = PlayerGuide(
             "only. The web interface has no password.",
         ),
         GuideStep(
-            "Choose a port",
+            "Use the same port",
             _PORT_STEP_TEXT.format(example="24680")
             + " If MPC-BE is on this PC too, give each its own number.",
         ),
@@ -229,6 +302,42 @@ MPC_HC = PlayerGuide(
         "switch tracks even when Stremio started MPC-HC.",
     ),
     document="mpc-hc-setup-guide.md",
+    fields=(
+        GuideField(
+            "port",
+            "MPC-HC web-interface port",
+            "number",
+            "The same number you typed into MPC-HC's Web Interface options. "
+            "For example 24680. Avoid 13579, which Windows can reserve.",
+            "mpc_hc_port",
+        ),
+        GuideField(
+            "monitoring",
+            "Let StreamGaffer look after MPC-HC playback: screen refresh "
+            "rate, receiver and spatial audio",
+            "monitoring",
+            "Turn this on for StreamGaffer to work. It takes effect after "
+            "StreamGaffer restarts.",
+        ),
+        GuideField(
+            "display",
+            "MPC-HC already matches the screen to each film itself",
+            "checkbox",
+            "Leave off unless you set up madVR (or MPC-HC) to do this. "
+            "When off, StreamGaffer does it for you.",
+            "mpc_hc_display_refresh_managed",
+            advanced=True,
+        ),
+        GuideField(
+            "passthrough",
+            "My receiver decodes Dolby and DTS itself (pass-through)",
+            "checkbox",
+            "Tick only if you turned on pass-through in MPC-HC. "
+            "StreamGaffer then leaves Windows' spatial-audio setting alone.",
+            "mpc_hc_audio_passthrough",
+            advanced=True,
+        ),
+    ),
 )
 
 
