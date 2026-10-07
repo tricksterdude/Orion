@@ -7,6 +7,8 @@ from app.api.server import OrionAPIServer
 from app.mpc_be_controller import MpcBeConfigurationError, MpcBeController
 from app.player_detection import PlayerDetector, PlayerLocationStore
 from app.player_guides import GUIDES
+from app.player_guide_checks import run_checks
+from app.secure_settings import SecureSettingsError, SecureSettingsStore
 from app.setup_profile import SetupProfileError
 
 
@@ -18,14 +20,19 @@ print()
 # Every guide declares what can be changed on its page, and each tickable
 # step has a stable name to remember it by.
 for identifier, guide in GUIDES.items():
-    assert {field.name for field in guide.fields} == {
-        "port", "display", "passthrough", "monitoring"
-    }
+    names = {field.name for field in guide.fields}
+    assert "monitoring" in names
+    assert names == (
+        {"address", "password", "monitoring"}
+        if identifier == "vlc"
+        else {"port", "display", "passthrough", "monitoring"}
+    )
     keys = [step.key for step in guide.in_player]
     assert all(keys) and len(keys) == len(set(keys))
-    assert [step.title for step in guide.also] == [
-        f"If Stremio should open its films in {guide.name}"
-    ]
+    assert [step.title for step in guide.also] == (
+        [] if identifier == "vlc"
+        else [f"If Stremio should open its films in {guide.name}"]
+    )
 print("✓ Each guide lists its StreamGaffer settings and gives every step a "
       "stable name")
 
@@ -80,9 +87,26 @@ class FakeServiceStatus:
         pass
 
 
+class FakeSecrets:
+    def __init__(self):
+        self.values = {}
+        self.broken = False
+
+    def configured(self, key):
+        return key in self.values
+
+    def set(self, key, value):
+        if self.broken:
+            raise SecureSettingsError("The VLC password could not be saved.")
+        self.values[key] = value
+
+
 original = {
     name: getattr(routes, name)
-    for name in ("player_detector", "setup_profile_manager", "service_status")
+    for name in (
+        "player_detector", "setup_profile_manager", "service_status",
+        "secure_settings_store",
+    )
 }
 
 with tempfile.TemporaryDirectory() as raw:
@@ -100,6 +124,16 @@ with tempfile.TemporaryDirectory() as raw:
     manager = FakeProfileManager()
     routes.setup_profile_manager = manager
     routes.service_status = FakeServiceStatus()
+    secrets = FakeSecrets()
+    routes.secure_settings_store = secrets
+    (program_files / "VideoLAN" / "VLC").mkdir(parents=True)
+    (program_files / "VideoLAN" / "VLC" / "vlc.exe").write_bytes(b"x")
+    manager.profile["media"]["playback"]["vlc_host"] = ""
+    routes.player_detector = PlayerDetector(
+        store=store, environment={"ProgramFiles": str(program_files)},
+        registry=False, which=lambda name: None, drives=[],
+        version_reader=lambda path: "2.8.2.0" if "mpc-hc" in str(path).lower() else None,
+    )
 
     try:
         client = OrionAPIServer().app.test_client()
@@ -205,7 +239,7 @@ with tempfile.TemporaryDirectory() as raw:
         # Needs the protected token, and only for a player that has a guide.
         assert client.post("/players/mpc-be/guide/save",
                            data={"port": "24700"}).status_code == 403
-        assert client.post("/players/vlc/guide/save",
+        assert client.post("/players/potplayer/guide/save",
                            data={"token": token}).status_code == 404
         print("✓ Saving needs the protected token, and only players with a guide")
 
@@ -221,9 +255,88 @@ with tempfile.TemporaryDirectory() as raw:
         assert store.ticks("mpc-hc") == ["check-the-version"]
         assert store.ticks("mpc-be") == []  # its last save ticked nothing
         print("✓ MPC-HC saves its own settings and ticks, separately from MPC-BE")
+
+        # ---- VLC: an address, a password kept in the encrypted store, and the
+        # monitoring tick.
+        page = client.get("/players/vlc/guide").get_data(as_text=True)
+        assert "Set up VLC" in page and 'name="address"' in page
+        assert 'type="password"' in page and "Type the password" in page
+        assert 'value="turn-on-the-web-interface"' in page
+
+        # An empty address is refused; so is a refused password store, and a
+        # password is never put in the saved profile.
+        refused = client.post("/players/vlc/guide/save", data={
+            "token": token, "action": "save", "address": "",
+            "password": "hunter2",
+        })
+        assert refused.status_code == 400 and "Not saved." in refused.get_data(as_text=True)
+        assert "hunter2" not in refused.get_data(as_text=True)
+        assert secrets.values == {}
+        secrets.broken = True
+        refused = client.post("/players/vlc/guide/save", data={
+            "token": token, "action": "save", "address": "localhost:8080",
+            "password": "hunter2",
+        })
+        assert refused.status_code == 400
+        assert "hunter2" not in refused.get_data(as_text=True)
+        secrets.broken = False
+
+        client.post("/players/vlc/guide/save", data={
+            "token": token, "action": "save", "address": "localhost:8080",
+            "password": "hunter2", "monitoring": "on",
+            "ticks": ["show-all-settings", "close-vlc-and-open-it-again"],
+        })
+        assert manager.profile["media"]["playback"]["vlc_host"] == "localhost:8080"
+        assert "VLC" in manager.profile["providers"]
+        assert secrets.values == {SecureSettingsStore.VLC_PASSWORD: "hunter2"}
+        assert "hunter2" not in str(manager.profile)
+        assert store.ticks("vlc") == ["show-all-settings", "close-vlc-and-open-it-again"]
+        page = client.get("/players/vlc/guide").get_data(as_text=True)
+        assert 'value="localhost:8080"' in page
+        assert "A password is saved" in page and "hunter2" not in page
+
+        # Leaving the password empty keeps the saved one.
+        client.post("/players/vlc/guide/save", data={
+            "token": token, "action": "save", "address": "localhost:8080",
+            "password": "", "monitoring": "on",
+        })
+        assert secrets.values == {SecureSettingsStore.VLC_PASSWORD: "hunter2"}
+        print("✓ VLC's page saves its address, password (encrypted store only, "
+              "never shown or put in the profile) and monitoring tick")
     finally:
         for name, value in original.items():
             setattr(routes, name, value)
+
+# VLC's checks: address, password, reachability, and no Stremio line.
+class VlcController:
+    def __init__(self, reachable=False, problem=None):
+        self._reachable, self._problem = reachable, problem
+
+    def is_reachable(self):
+        return self._reachable
+
+    def port_problem(self):
+        return self._problem
+
+
+vlc_rows = [{"id": "vlc", "name": "VLC", "installed": True, "path": r"C:\VLC\vlc.exe"}]
+bare = {"providers": [], "media": {"playback": {"vlc_host": ""}}}
+checks = {c["label"]: c for c in run_checks("vlc", vlc_rows, bare, VlcController(), password_saved=False)}
+assert checks["VLC's address is set"]["state"] == "todo"
+assert checks["The password is saved"]["state"] == "todo"
+assert checks["StreamGaffer is watching it"]["state"] == "todo"
+assert "The port is free" not in checks  # only ever reported when a problem exists
+assert not any("Stremio" in label for label in checks)
+assert checks["StreamGaffer can reach the web interface"]["state"] == "info"
+ready = {"providers": ["VLC"], "media": {"playback": {"vlc_host": "localhost:8080"}}}
+checks = {c["label"]: c for c in run_checks("vlc", vlc_rows, ready, VlcController(reachable=True), password_saved=True)}
+assert all(c["state"] == "ok" for c in checks.values()), checks
+assert "localhost:8080" in checks["StreamGaffer can reach the web interface"]["detail"]
+blocked = {c["label"]: c for c in run_checks(
+    "vlc", vlc_rows, ready, VlcController(problem={"message": "Windows has taken port 8080."}),
+    password_saved=True)}
+assert blocked["The port is free"]["state"] == "todo"
+print("✓ VLC's checks cover the address, password, reachability and a blocked port, with no Stremio line")
 
 # Setup and Settings reload (or ask) when a guide page saves.
 templates = Path("app/api/templates")

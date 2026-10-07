@@ -32,15 +32,20 @@ class GuideStep:
 class GuideField:
     """One StreamGaffer setting that can be changed from the guide page.
 
-    kind is "number" or "checkbox". profile_key is the key under
-    media.playback in the saved profile; the special kind "monitoring" is the
-    player's entry under Playback monitoring instead."""
+    kind is "number", "text" or "checkbox". profile_key is the key under
+    media.playback in the saved profile. The kind "monitoring" is the
+    player's entry under Playback monitoring instead, and "secret" is a
+    password kept in the encrypted settings store (secret_name is its name on
+    SecureSettingsStore): it is never shown, and leaving it blank keeps the
+    saved one."""
 
     name: str
     label: str
     kind: str
     hint: str
     profile_key: str = ""
+    secret_name: str = ""
+    placeholder: str = ""
     advanced: bool = False
 
 
@@ -341,7 +346,128 @@ MPC_HC = PlayerGuide(
 )
 
 
-GUIDES = {guide.identifier: guide for guide in (MPC_BE, MPC_HC)}
+VLC = PlayerGuide(
+    identifier="vlc",
+    name="VLC",
+    intro=(
+        "VLC is found on this PC. These steps make StreamGaffer see what it "
+        "is playing and switch the screen to the film's refresh rate. VLC "
+        "only talks to StreamGaffer through its web interface, and that "
+        "always needs a password."
+    ),
+    minimum_version=None,
+    in_player=(
+        GuideStep(
+            "Show all settings",
+            "In VLC open Tools, then Preferences. At the bottom left, under "
+            "\"Show settings\", choose All. The options below are hidden "
+            "until you do.",
+        ),
+        GuideStep(
+            "Turn on the web interface",
+            "In the list on the left open Interface, then Main interfaces, "
+            "and tick Web. Do not use the Telnet option for this: it is a "
+            "different thing and StreamGaffer does not use it.",
+        ),
+        GuideStep(
+            "Set a password",
+            "Still under Main interfaces, open Lua, and under Lua HTTP "
+            "type a password into the Password box. VLC's web interface will "
+            "not start without one. Use letters and numbers; StreamGaffer "
+            "accepts any plain keyboard characters. You will type the same "
+            "password into StreamGaffer.",
+        ),
+        GuideStep(
+            "Use the same port as the address above",
+            "VLC uses port 8080 for its web interface unless you change it, "
+            "and the address you typed in the StreamGaffer section above "
+            "must end in the same number. If something else on this PC "
+            "already uses 8080, or Windows has reserved it after a restart, "
+            "the web interface fails without a message. In that case search "
+            "VLC's advanced preferences for \"HTTP server port\", choose "
+            "another number such as 8085, and change the address above to "
+            "match (for example localhost:8085).",
+        ),
+        GuideStep(
+            "Close VLC and open it again",
+            "Click Save, then quit VLC completely and start it again. The "
+            "web interface only starts when VLC starts, so none of the above "
+            "works until you do this.",
+        ),
+        GuideStep(
+            "Dolby and DTS straight to the receiver (optional)",
+            "Only if your receiver decodes Dolby and DTS itself. In "
+            "Preferences open Audio and tick \"Use S/PDIF when available\", "
+            "then restart VLC. This has not been confirmed on real hardware "
+            "with StreamGaffer yet, so treat it as a try-it option.",
+        ),
+    ),
+    in_streamgaffer=(
+        GuideStep(
+            "Enter VLC's address",
+            "If VLC is on this PC type localhost:8080 (or the port from the "
+            "step above). VLC on another computer at home works too: type "
+            "that computer's address, for example 192.168.1.70:8080, and "
+            "turn on VLC's web interface there. It must be on your home "
+            "network.",
+        ),
+        GuideStep(
+            "Enter the same password",
+            "Type the password you set under Lua HTTP. StreamGaffer keeps it "
+            "encrypted for this Windows account and never shows it again. "
+            "Leave the box empty to keep the one already saved.",
+        ),
+        GuideStep(
+            "Watch VLC",
+            "Tick VLC under Playback monitoring. Without this StreamGaffer "
+            "does not watch it at all. It takes effect after StreamGaffer "
+            "restarts.",
+        ),
+    ),
+    good_to_know=(
+        "StreamGaffer always switches the screen for VLC: VLC has no "
+        "refresh-rate setting of its own to hand over.",
+        "VLC does not tell StreamGaffer which audio track is playing. "
+        "Switching tracks halfway through a film (for example Dolby to DTS) "
+        "is invisible to StreamGaffer, and the sound can stay silent until "
+        "the film is restarted. Leave the film on its own default audio "
+        "track.",
+        "StreamGaffer reads the film's file to report its video and sound, "
+        "so a film streamed over the network or played from a disc is "
+        "reported with less detail.",
+    ),
+    document="vlc-setup-guide.md",
+    fields=(
+        GuideField(
+            "address",
+            "VLC's address",
+            "text",
+            "The place StreamGaffer finds VLC's web interface, for example "
+            "localhost:8080. VLC on another home computer works too.",
+            "vlc_host",
+            placeholder="localhost:8080",
+        ),
+        GuideField(
+            "password",
+            "VLC's web-interface password",
+            "secret",
+            "The password you set under Lua HTTP in VLC. Kept encrypted for "
+            "this Windows account. Leave empty to keep the one saved.",
+            secret_name="VLC_PASSWORD",
+        ),
+        GuideField(
+            "monitoring",
+            "Let StreamGaffer look after VLC playback: screen refresh rate, "
+            "receiver and spatial audio",
+            "monitoring",
+            "Turn this on for StreamGaffer to work. It takes effect after "
+            "StreamGaffer restarts.",
+        ),
+    ),
+)
+
+
+GUIDES = {guide.identifier: guide for guide in (MPC_BE, MPC_HC, VLC)}
 
 
 def guide_for(identifier):

@@ -29,6 +29,7 @@
         .field { display: grid; gap: 6px; }
         .field label { font-weight: 700; color: var(--text); }
         label.choice { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+        input[type=text], input[type=password] { width: 100%; max-width: 420px; box-sizing: border-box; min-height: 38px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--text); font: inherit; }
         input[type=number] { max-width: 180px; min-height: 38px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--text); font: inherit; }
         .checks { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
         .check { display: grid; grid-template-columns: 26px 1fr; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
@@ -114,6 +115,29 @@
                                 min="1"
                                 max="65535"
                                 value="{{ field_values[field.name] }}"
+                            >
+                        {% elif field.kind == 'text' %}
+                            <label for="field-{{ field.name }}">{{ field.label }}</label>
+                            <input
+                                id="field-{{ field.name }}"
+                                name="{{ field.name }}"
+                                type="text"
+                                class="wide"
+                                placeholder="{{ field.placeholder }}"
+                                value="{{ field_values[field.name] }}"
+                                autocomplete="off"
+                                spellcheck="false"
+                            >
+                        {% elif field.kind == 'secret' %}
+                            <label for="field-{{ field.name }}">{{ field.label }}</label>
+                            <input
+                                id="field-{{ field.name }}"
+                                name="{{ field.name }}"
+                                type="password"
+                                class="wide"
+                                placeholder="{% if field_values[field.name] %}A password is saved - leave empty to keep it{% else %}Type the password{% endif %}"
+                                value=""
+                                autocomplete="new-password"
                             >
                         {% else %}
                             <label class="choice">

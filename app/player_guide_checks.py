@@ -14,7 +14,11 @@ Playback monitoring, is a separate request the person presses.
 
 from pathlib import Path
 
-PROVIDER_NAMES = {"mpc-hc": "MPC-HC", "mpc-be": "MPC-BE"}
+PROVIDER_NAMES = {"mpc-hc": "MPC-HC", "mpc-be": "MPC-BE", "vlc": "VLC"}
+
+# Players Stremio can hand its films to. VLC is not one of them (yet), so its
+# guide has no "Stremio hands its films to it" line.
+STREMIO_EXTERNAL_PLAYERS = ("mpc-hc", "mpc-be")
 
 
 def _check(label, state, detail, fix=None):
@@ -37,6 +41,7 @@ def run_checks(
     controller,
     minimum_version=None,
     association=None,
+    password_saved=None,
 ):
 
     row = next((item for item in rows if item["id"] == identifier), None)
@@ -63,6 +68,29 @@ def run_checks(
     )
     playback = (profile or {}).get("media", {}).get("playback", {})
     port = playback.get(f"{identifier.replace('-', '_')}_port")
+    # VLC is found by an address (it can be on another computer), the MPC
+    # players by a port on this PC.
+    address = (
+        str(playback.get("vlc_host") or "").strip()
+        if identifier == "vlc"
+        else ""
+    )
+    where = address if identifier == "vlc" else f"port {port}"
+
+    if identifier == "vlc" and not address:
+        checks.append(
+            _check(
+                "VLC's address is set",
+                "todo",
+                "No address is saved for VLC, so StreamGaffer does not know "
+                "where to look. Type it in the first part of this page, for "
+                "example localhost:8080, then check again.",
+            )
+        )
+    elif identifier == "vlc":
+        checks.append(
+            _check("VLC's address is set", "ok", f"StreamGaffer looks for VLC at {address}.")
+        )
 
     if minimum_version:
         outdated = _safe(getattr(controller, "outdated_version", lambda: None))
@@ -106,7 +134,9 @@ def run_checks(
         checks.append(
             _check("The port is free", "todo", problem["message"])
         )
-    else:
+    elif identifier != "vlc":
+        # (VLC may be on another computer, where this PC's port does not
+        # matter, so it only ever reports a problem.)
         checks.append(
             _check(
                 "The port is free",
@@ -122,7 +152,7 @@ def run_checks(
             _check(
                 "StreamGaffer can reach the web interface",
                 "ok",
-                f"{name} answers on port {port}.",
+                f"{name} answers on {where}.",
             )
         )
     elif running:
@@ -137,6 +167,21 @@ def run_checks(
                 "was saved.",
             )
         )
+    elif identifier == "vlc":
+        # StreamGaffer cannot tell whether VLC is open (it may be on another
+        # computer), so this is advice, not a fault.
+        checks.append(
+            _check(
+                "StreamGaffer can reach the web interface",
+                "info",
+                f"Nothing answers at {address or 'VLC'}. That is normal if "
+                "VLC is closed: open VLC, then check again. If VLC is open, "
+                "check that Web is ticked under Interface, Main interfaces, "
+                "that a Lua HTTP password is set, that VLC was closed and "
+                "opened again afterwards, and that the address above is "
+                "right.",
+            )
+        )
     else:
         checks.append(
             _check(
@@ -146,6 +191,26 @@ def run_checks(
                 f"{name}, load a film, then check again.",
             )
         )
+
+    if identifier == "vlc" and password_saved is not None:
+        if password_saved:
+            checks.append(
+                _check(
+                    "The password is saved",
+                    "ok",
+                    "A VLC password is saved in StreamGaffer.",
+                )
+            )
+        else:
+            checks.append(
+                _check(
+                    "The password is saved",
+                    "todo",
+                    "VLC's web interface always needs a password, and none "
+                    "is saved in StreamGaffer. Type the one you set under "
+                    "Lua HTTP in the first part of this page.",
+                )
+            )
 
     provider = PROVIDER_NAMES.get(identifier)
     ticked = provider in (profile or {}).get("providers", [])
@@ -168,6 +233,9 @@ def run_checks(
                 fix="monitoring",
             )
         )
+
+    if identifier not in STREMIO_EXTERNAL_PLAYERS:
+        return checks
 
     external = str(playback.get("stremio_external_player") or "")
     executable = Path(row["path"]).name if row and row.get("path") else name
