@@ -9,7 +9,7 @@ VLC only talks to StreamGaffer through its web interface, and that always needs 
 1. **Show all settings.** Tools, Preferences. At the bottom left choose "Show settings: All". The options below are hidden until you do.
 2. **Turn on the web interface.** Interface, Main interfaces, tick **Web**. Do not use the Telnet option: it is a different thing and StreamGaffer does not use it.
 3. **Set a password.** Still under Main interfaces, open Lua, and type a password under Lua HTTP. VLC's web interface will not start without one.
-4. **Check the port.** VLC uses 8080 unless changed. If something else uses 8080, or Windows has reserved it after a restart, the web interface fails without a message. Search the advanced preferences for "HTTP server port", pick another number such as 8085, and use it in StreamGaffer's address.
+4. **Use the same port as the address.** VLC uses 8080 unless changed, and the address you give StreamGaffer must end in the same number. If something else uses 8080, or Windows has reserved it after a restart, the web interface fails without a message. Search the advanced preferences for "HTTP server port", pick another number such as 8085, and change StreamGaffer's address to match.
 5. **Close VLC and open it again.** The web interface only starts when VLC starts.
 6. **Dolby and DTS straight to the receiver (optional).** Preferences, Audio, tick "Use S/PDIF when available", restart VLC. Not yet confirmed on real hardware with StreamGaffer: treat as try-it.
 

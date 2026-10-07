@@ -375,13 +375,15 @@ VLC = PlayerGuide(
             "password into StreamGaffer.",
         ),
         GuideStep(
-            "Check the port",
-            "VLC uses port 8080 for its web interface unless you change it. "
-            "If something else on this PC already uses 8080, or Windows has "
-            "reserved it after a restart, the web interface fails without "
-            "a message. In that case search the advanced preferences for "
-            "\"HTTP server port\", choose another number such as 8085, and "
-            "use that number in the address below.",
+            "Use the same port as the address above",
+            "VLC uses port 8080 for its web interface unless you change it, "
+            "and the address you typed in the StreamGaffer section above "
+            "must end in the same number. If something else on this PC "
+            "already uses 8080, or Windows has reserved it after a restart, "
+            "the web interface fails without a message. In that case search "
+            "VLC's advanced preferences for \"HTTP server port\", choose "
+            "another number such as 8085, and change the address above to "
+            "match (for example localhost:8085).",
         ),
         GuideStep(
             "Close VLC and open it again",
