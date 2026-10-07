@@ -169,9 +169,14 @@
                 <h2>2. {% if guide.kind == 'server' %}Steps in {{ guide.name }}{% else %}Settings inside {{ guide.name }}{% endif %}</h2>
                 <p>
                     {% if guide.kind == 'server' %}
-                        Do these in {{ guide.name }} itself (the dashboard in a
-                        web browser, or its desktop app) and tick each one when
-                        it is done.
+                        {% if guide.shared_server %}
+                            Do these in {{ guide.name }} itself (the dashboard in a
+                            web browser, or its desktop app) and tick each one when
+                            it is done.
+                        {% else %}
+                            Do these in {{ guide.name }} itself and tick each one
+                            when it is done.
+                        {% endif %}
                     {% else %}
                         Do these inside {{ guide.name }} itself and tick each one
                         when it is done. Close its Options window with OK so the
