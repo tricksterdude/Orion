@@ -3023,6 +3023,7 @@ def _guide_controller(identifier):
         "jellyfin": jellyfin_controller,
         "emby": emby_controller,
         "plex": plex_controller,
+        "kodi": kodi_controller,
     }.get(identifier)
 
 
@@ -3124,6 +3125,7 @@ PROVIDER_NAMES_FOR_GUIDES = {
     "jellyfin": "Jellyfin",
     "emby": "Emby",
     "plex": "Plex",
+    "kodi": "Kodi",
 }
 
 
@@ -3172,6 +3174,10 @@ def _render_player_guide(
                 (f.noun for f in guide.fields if f.kind == "secret"),
                 "API key",
             ),
+            key_required=not any(
+                f.optional for f in guide.fields if f.kind == "secret"
+            ),
+            shared_server=guide.shared_server,
         )
     else:
         checks = run_player_guide_checks(

@@ -21,6 +21,7 @@ PROVIDER_NAMES = {
     "jellyfin": "Jellyfin",
     "emby": "Emby",
     "plex": "Plex",
+    "kodi": "Kodi",
 }
 
 # Players Stremio can hand its films to. VLC is not one of them (yet), so its
@@ -298,7 +299,13 @@ def run_checks(
 
 
 def run_server_checks(
-    identifier, profile, controller, key_saved=None, key_noun="API key"
+    identifier,
+    profile,
+    controller,
+    key_saved=None,
+    key_noun="API key",
+    key_required=True,
+    shared_server=True,
 ):
     """The same kind of list for a media server: is its address set, is the
     key saved and accepted, is it really that server, and is anything playing
@@ -328,7 +335,18 @@ def run_server_checks(
             )
         )
 
-    if key_saved is False:
+    if key_saved is False and not key_required:
+        # e.g. Kodi with authentication off: a missing password is fine.
+        checks.append(
+            _check(
+                f"The {key_noun} is saved",
+                "info",
+                f"No {name} {key_noun} is saved. That is fine if "
+                f"{name}'s authentication is off; if it is on, type the "
+                f"{key_noun} in the box above.",
+            )
+        )
+    elif key_saved is False:
         checks.append(
             _check(
                 f"The {key_noun} is saved",
@@ -353,7 +371,17 @@ def run_server_checks(
             _check("The port is free", "todo", problem["message"])
         )
 
-    if address and key_saved:
+    if address and (key_saved or not key_required):
+        # No secret in use (Kodi without authentication): say only that
+        # StreamGaffer reaches it.
+        works = f" and the {key_noun} works" if key_saved else ""
+        accepted = f" and accepted the {key_noun}" if key_saved else ""
+        right_one = (
+            f", and that the {key_noun} is the right one and has not "
+            "been deleted or changed"
+            if key_saved
+            else ""
+        )
         reachable = bool(
             _safe(getattr(controller, "is_reachable", lambda: False))
         )
@@ -361,10 +389,9 @@ def run_server_checks(
         if reachable:
             checks.append(
                 _check(
-                    f"StreamGaffer reaches {name} and the {key_noun} works",
+                    f"StreamGaffer reaches {name}{works}",
                     "ok",
-                    f"{name} answered at {address} and accepted the "
-                    f"{key_noun}.",
+                    f"{name} answered at {address}{accepted}.",
                 )
             )
 
@@ -385,10 +412,29 @@ def run_server_checks(
 
             playing = _safe(getattr(controller, "now_playing", lambda: None))
 
-            if playing:
+            where = " on this PC" if shared_server else ""
+
+            if playing and not shared_server:
                 checks.append(
                     _check(
-                        "A film is playing on this PC",
+                        f"A film is playing in {name}",
+                        "ok",
+                        f"StreamGaffer can see what {name} is playing.",
+                    )
+                )
+            elif not playing and not shared_server:
+                checks.append(
+                    _check(
+                        f"A film is playing in {name}",
+                        "info",
+                        f"Nothing is playing in {name} right now. Start a "
+                        "film in it, then check again.",
+                    )
+                )
+            elif playing:
+                checks.append(
+                    _check(
+                        f"A film is playing{where}",
                         "ok",
                         f"StreamGaffer can see what {name} is playing here.",
                     )
@@ -396,7 +442,7 @@ def run_server_checks(
             else:
                 checks.append(
                     _check(
-                        "A film is playing on this PC",
+                        f"A film is playing{where}",
                         "info",
                         f"Nothing from {name} is playing on this PC right "
                         "now. Start a film in the desktop app (or in the "
@@ -408,12 +454,11 @@ def run_server_checks(
         else:
             checks.append(
                 _check(
-                    f"StreamGaffer reaches {name} and the {key_noun} works",
+                    f"StreamGaffer reaches {name}{works}",
                     "todo",
-                    f"Nothing useful answered at {address}. Check that the "
-                    f"server is running, that the address is right, and "
-                    f"that the {key_noun} is the right one and has not "
-                    "been deleted or changed.",
+                    f"Nothing useful answered at {address}. Check that "
+                    f"{name} is running and that the address is right"
+                    f"{right_one}.",
                 )
             )
 
