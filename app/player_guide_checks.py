@@ -20,6 +20,7 @@ PROVIDER_NAMES = {
     "vlc": "VLC",
     "jellyfin": "Jellyfin",
     "emby": "Emby",
+    "plex": "Plex",
 }
 
 # Players Stremio can hand its films to. VLC is not one of them (yet), so its
@@ -296,7 +297,9 @@ def run_checks(
     return checks
 
 
-def run_server_checks(identifier, profile, controller, key_saved=None):
+def run_server_checks(
+    identifier, profile, controller, key_saved=None, key_noun="API key"
+):
     """The same kind of list for a media server: is its address set, is the
     key saved and accepted, is it really that server, and is anything playing
     on this PC. Nothing here changes anything."""
@@ -328,16 +331,19 @@ def run_server_checks(identifier, profile, controller, key_saved=None):
     if key_saved is False:
         checks.append(
             _check(
-                "The API key is saved",
+                f"The {key_noun} is saved",
                 "todo",
-                f"No {name} API key is saved in StreamGaffer. Make one in "
-                f"the {name} dashboard (step 2) and paste it into the API "
-                "key box above.",
+                f"No {name} {key_noun} is saved in StreamGaffer. Follow "
+                f"step 2 below and paste it into the {key_noun} box above.",
             )
         )
     elif key_saved:
         checks.append(
-            _check("The API key is saved", "ok", f"A {name} API key is saved.")
+            _check(
+                f"The {key_noun} is saved",
+                "ok",
+                f"A {name} {key_noun} is saved.",
+            )
         )
 
     problem = _safe(getattr(controller, "port_problem", lambda: None))
@@ -355,9 +361,10 @@ def run_server_checks(identifier, profile, controller, key_saved=None):
         if reachable:
             checks.append(
                 _check(
-                    f"StreamGaffer reaches {name} and the key works",
+                    f"StreamGaffer reaches {name} and the {key_noun} works",
                     "ok",
-                    f"{name} answered at {address} and accepted the key.",
+                    f"{name} answered at {address} and accepted the "
+                    f"{key_noun}.",
                 )
             )
 
@@ -401,12 +408,12 @@ def run_server_checks(identifier, profile, controller, key_saved=None):
         else:
             checks.append(
                 _check(
-                    f"StreamGaffer reaches {name} and the key works",
+                    f"StreamGaffer reaches {name} and the {key_noun} works",
                     "todo",
                     f"Nothing useful answered at {address}. Check that the "
                     f"server is running, that the address is right, and "
-                    "that the API key is the one from the dashboard and has "
-                    "not been deleted.",
+                    f"that the {key_noun} is the right one and has not "
+                    "been deleted or changed.",
                 )
             )
 

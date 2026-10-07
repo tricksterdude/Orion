@@ -218,6 +218,7 @@ mpv_controller = MpvController()
 kodi_controller = KodiController()
 jellyfin_controller = JellyfinController()
 emby_controller = EmbyController()
+plex_controller = PlexController()
 jellyfin_media_player = jellyfin_media_player_launcher()
 emby_theater = emby_theater_launcher()
 nuvio_bridge = nuvio_aiostreams_bridge
@@ -3021,6 +3022,7 @@ def _guide_controller(identifier):
         "vlc": vlc_controller,
         "jellyfin": jellyfin_controller,
         "emby": emby_controller,
+        "plex": plex_controller,
     }.get(identifier)
 
 
@@ -3121,6 +3123,7 @@ PROVIDER_NAMES_FOR_GUIDES = {
     "vlc": "VLC",
     "jellyfin": "Jellyfin",
     "emby": "Emby",
+    "plex": "Plex",
 }
 
 
@@ -3165,6 +3168,10 @@ def _render_player_guide(
             profile,
             _guide_controller(guide.identifier),
             key_saved=_guide_secret_saved(guide),
+            key_noun=next(
+                (f.noun for f in guide.fields if f.kind == "secret"),
+                "API key",
+            ),
         )
     else:
         checks = run_player_guide_checks(
