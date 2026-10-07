@@ -113,7 +113,7 @@ MPC_BE = PlayerGuide(
     identifier="mpc-be",
     name="MPC-BE",
     intro=(
-        "MPC-BE is found on this PC. These steps make StreamGaffer see what "
+        "These steps make StreamGaffer see what "
         "it is playing, switch the screen to the film's refresh rate, and "
         "keep the sound working."
     ),
@@ -240,7 +240,7 @@ MPC_HC = PlayerGuide(
     identifier="mpc-hc",
     name="MPC-HC",
     intro=(
-        "MPC-HC is found on this PC. These steps make StreamGaffer see what "
+        "These steps make StreamGaffer see what "
         "it is playing, switch the screen to the film's refresh rate, and "
         "follow audio track changes."
     ),
@@ -375,7 +375,7 @@ VLC = PlayerGuide(
     identifier="vlc",
     name="VLC",
     intro=(
-        "VLC is found on this PC. These steps make StreamGaffer see what it "
+        "These steps make StreamGaffer see what it "
         "is playing and switch the screen to the film's refresh rate. VLC "
         "only talks to StreamGaffer through its web interface, and that "
         "always needs a password."
@@ -990,7 +990,7 @@ MPV = PlayerGuide(
     identifier="mpv",
     name="mpv",
     intro=(
-        "mpv is found on this PC. mpv does not accept remote control unless "
+        "mpv does not accept remote control unless "
         "it is started with a pipe turned on, so these steps add one line to "
         "mpv's settings file and tell StreamGaffer its name. StreamGaffer "
         "only reads what mpv is playing: it never changes mpv's picture or "
@@ -1075,7 +1075,7 @@ POTPLAYER = PlayerGuide(
     identifier="potplayer",
     name="PotPlayer",
     intro=(
-        "PotPlayer is found on this PC. PotPlayer has no setting to turn on: "
+        "PotPlayer has no setting to turn on: "
         "StreamGaffer asks the PotPlayer window what it is playing. This is "
         "experimental and fussy by design, so these steps are about keeping "
         "PotPlayer in the one state StreamGaffer can read. StreamGaffer "

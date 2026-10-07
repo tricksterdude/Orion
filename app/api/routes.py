@@ -3309,6 +3309,8 @@ def _render_player_guide(
             ticked_now=restart_needed or request.args.get("ticked") == "1",
             saved=saved,
             wizard=wizard,
+            found_note=guide.kind == "player",
+            found_here=bool(guide_row.get("installed")),
             extras=_guide_extras(guide),
             form_error=form_error,
             field_values=_guide_field_values(guide, profile, submitted),

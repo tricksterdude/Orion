@@ -553,6 +553,7 @@ with tempfile.TemporaryDirectory() as raw:
 
         page = client.get("/players/kodi/guide").get_data(as_text=True)
         assert "Set up Kodi" in page and 'name="username"' in page
+        assert "found on this PC" not in page  # a server page says nothing about an app on this PC
         assert "Type the password" in page and "Advanced: most people" not in page
         assert "Allow remote control via HTTP" in page
         assert "single-user player" in page
@@ -629,6 +630,9 @@ with tempfile.TemporaryDirectory() as raw:
         assert "Set up mpv" in page and 'name="pipe"' in page
         assert "input-ipc-server" in page and "Advanced: most people" not in page
         assert "mpv is installed" in page
+        assert "mpv is found on this PC." in page and "was not found on this PC" not in page  # says what was really found
+        pot_page = client.get("/players/potplayer/guide").get_data(as_text=True)
+        assert "PotPlayer was not found on this PC" in pot_page  # nothing of it here yet
         # no port and no web page for mpv
         assert "The port is free" not in page and "web interface" not in page.split("Check it works")[1].split("Good to know")[0]
         assert "StreamGaffer can reach mpv" in page
