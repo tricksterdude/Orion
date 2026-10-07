@@ -30,6 +30,7 @@
         .field label { font-weight: 700; color: var(--text); }
         label.choice { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
         input[type=text], input[type=password] { width: 100%; max-width: 420px; box-sizing: border-box; min-height: 38px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--text); font: inherit; }
+        select { max-width: 100%; min-height: 38px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface, transparent); color: var(--text); font: inherit; }
         input[type=number] { max-width: 180px; min-height: 38px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--text); font: inherit; }
         .checks { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
         .check { display: grid; grid-template-columns: 26px 1fr; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
@@ -128,6 +129,13 @@
                                 autocomplete="off"
                                 spellcheck="false"
                             >
+                        {% elif field.kind == 'choice' %}
+                            <label for="field-{{ field.name }}">{{ field.label }}</label>
+                            <select id="field-{{ field.name }}" name="{{ field.name }}">
+                                {% for value, label in field.choices %}
+                                    <option value="{{ value }}" {% if field_values[field.name] == value %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
                         {% elif field.kind == 'secret' %}
                             <label for="field-{{ field.name }}">{{ field.label }}</label>
                             <input
