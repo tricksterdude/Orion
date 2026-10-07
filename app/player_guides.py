@@ -72,6 +72,9 @@ class PlayerGuide:
     # "player" for a program on this PC, "server" for a media server that
     # may be on another computer (no install check, different checks).
     kind: str = "player"
+    # One sentence after the intro of the player-side steps, for what
+    # to do to make them stick (it differs from player to player).
+    steps_note: str = ""
     # False for a single-user program (Kodi): its checks speak of the
     # film playing in it, not of this PC's session on a shared server.
     shared_server: bool = True
@@ -188,6 +191,7 @@ MPC_BE = PlayerGuide(
         "the list work.",
     ),
     document="mpc-be-setup-guide.md",
+    steps_note="Close its Options window with OK so the settings are saved.",
     fields=(
         GuideField(
             "port",
@@ -322,6 +326,7 @@ MPC_HC = PlayerGuide(
         "switch tracks even when Stremio started MPC-HC.",
     ),
     document="mpc-hc-setup-guide.md",
+    steps_note="Close its Options window with OK so the settings are saved.",
     fields=(
         GuideField(
             "port",
@@ -452,6 +457,7 @@ VLC = PlayerGuide(
         "reported with less detail.",
     ),
     document="vlc-setup-guide.md",
+    steps_note="Press Save in VLC's Preferences window, then restart VLC.",
     fields=(
         GuideField(
             "address",
@@ -1036,6 +1042,7 @@ MPV = PlayerGuide(
         "and re-reads it.",
     ),
     document="mpv-setup-guide.md",
+    steps_note="mpv has no settings window: its settings are lines in mpv.conf.",
     fields=(
         GuideField(
             "pipe",
