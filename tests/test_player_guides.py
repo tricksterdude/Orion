@@ -16,7 +16,7 @@ print("=" * 60)
 print()
 
 # Every guide is complete and belongs to a player StreamGaffer can detect.
-assert set(GUIDES) == {"mpc-be", "mpc-hc"}
+assert set(GUIDES) == {"mpc-be", "mpc-hc", "vlc"}
 
 for identifier, guide in GUIDES.items():
     assert identifier in PLAYERS_BY_ID
@@ -27,14 +27,21 @@ for identifier, guide in GUIDES.items():
     # The in-app guide and the document next to it say the same thing about
     # the things that cost the most time on the test PC.
     text = " ".join(step.detail for step in guide.in_player)
-    assert "Remember file position" in text
-    assert "eng" in text
-    assert "13579" in text
+
+    if identifier.startswith("mpc-"):
+        assert "Remember file position" in text
+        assert "eng" in text
+        assert "13579" in text
+    else:
+        # VLC: the web interface and its password are what cost the time.
+        assert "Web" in text and "Lua HTTP" in text and "8080" in text
+        assert "password" in text.casefold()
 
 assert GUIDES["mpc-hc"].minimum_version == "2.8.2"
 assert "2.8.2" in GUIDES["mpc-hc"].in_player[0].detail
 assert guide_for("MPC-BE") is GUIDES["mpc-be"]
-assert guide_for("vlc") is None and guide_for("") is None and guide_for(None) is None
+assert guide_for("vlc") is GUIDES["vlc"]
+assert guide_for("potplayer") is None and guide_for("") is None and guide_for(None) is None
 print("✓ Each guide is complete, matches a detectable player, and names the "
       "version, port and settings that mattered")
 
@@ -241,7 +248,7 @@ with tempfile.TemporaryDirectory() as raw:
         assert routes._new_player_notices() == []
         print("✓ Opening the guide clears the notice")
 
-        assert client.get("/players/vlc/guide").status_code == 404
+        assert client.get("/players/potplayer/guide").status_code == 404
 
         # The tick fix needs the token, ticks once, and offers the restart.
         assert client.post("/players/mpc-be/guide/monitoring",

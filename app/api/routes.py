@@ -209,6 +209,7 @@ stremio_controller = StremioController()
 nuvio_controller = NuvioController()
 mpc_hc_controller = MpcHcController()
 mpc_be_controller = MpcBeController()
+vlc_controller = VlcController()
 mpv_controller = MpvController()
 kodi_controller = KodiController()
 jellyfin_controller = JellyfinController()
@@ -2925,9 +2926,11 @@ def players_location_forget_route():
 
 def _guide_controller(identifier):
 
-    return {"mpc-hc": mpc_hc_controller, "mpc-be": mpc_be_controller}.get(
-        identifier
-    )
+    return {
+        "mpc-hc": mpc_hc_controller,
+        "mpc-be": mpc_be_controller,
+        "vlc": vlc_controller,
+    }.get(identifier)
 
 
 def _guided_player_links(rows=None):
@@ -2985,12 +2988,20 @@ def _guide_field_values(guide, profile, submitted=None):
     values = {}
 
     for field in guide.fields:
-        if submitted is not None:
-            if field.kind == "number":
+        if field.kind == "secret":
+            # Never sent back to the page: only whether one is saved.
+            try:
+                values[field.name] = secure_settings_store.configured(
+                    getattr(SecureSettingsStore, field.secret_name)
+                )
+            except SecureSettingsError:
+                values[field.name] = False
+        elif submitted is not None:
+            if field.kind in ("number", "text"):
                 values[field.name] = str(submitted.get(field.name, ""))
             else:
                 values[field.name] = submitted.get(field.name) == "on"
-        elif field.kind == "number":
+        elif field.kind in ("number", "text"):
             values[field.name] = playback.get(field.profile_key, "")
         elif field.kind == "monitoring":
             values[field.name] = provider in providers
@@ -3000,7 +3011,7 @@ def _guide_field_values(guide, profile, submitted=None):
     return values
 
 
-PROVIDER_NAMES_FOR_GUIDES = {"mpc-hc": "MPC-HC", "mpc-be": "MPC-BE"}
+PROVIDER_NAMES_FOR_GUIDES = {"mpc-hc": "MPC-HC", "mpc-be": "MPC-BE", "vlc": "VLC"}
 
 
 def _render_player_guide(
@@ -3028,6 +3039,11 @@ def _render_player_guide(
         _guide_controller(guide.identifier),
         minimum_version=guide.minimum_version,
         association=m3u_default_application(),
+        password_saved=(
+            _vlc_setting_status()["configured"]
+            if guide.identifier == "vlc"
+            else None
+        ),
     )
     guide_row = next(
         (row for row in _detected_players() if row["id"] == guide.identifier),
@@ -3115,14 +3131,21 @@ def player_guide_save_route(player_id):
     providers = list(current.get("providers", []))
     provider = PROVIDER_NAMES_FOR_GUIDES[guide.identifier]
 
+    new_secrets = []
+
     for field in guide.fields:
-        if field.kind == "number":
+        if field.kind in ("number", "text"):
             typed = str(request.form.get(field.name, "")).strip()
 
             if not typed:
-                return refused(f"Type a number for: {field.label}.")
+                return refused(f"Fill in: {field.label}.")
 
             playback[field.profile_key] = typed
+        elif field.kind == "secret":
+            typed = request.form.get(field.name, "")
+
+            if typed:
+                new_secrets.append((field, typed))
         elif field.kind == "monitoring":
             wanted = request.form.get(field.name) == "on"
 
@@ -3145,7 +3168,14 @@ def player_guide_save_route(player_id):
             mark_complete=setup_profile_manager.completed(),
         )
         service_status.reload()
-    except (SetupProfileError, OnboardingError) as error:
+
+        # Passwords go to the encrypted store only after the rest saved, and
+        # are never written to the profile.
+        for field, typed in new_secrets:
+            secure_settings_store.set(
+                getattr(SecureSettingsStore, field.secret_name), typed
+            )
+    except (SetupProfileError, OnboardingError, SecureSettingsError) as error:
         return refused(str(error))
 
     valid_steps = {step.key for step in guide.in_player}
