@@ -297,6 +297,16 @@
                         // Still starting up.
                     }
                 }
+
+                // Two minutes and no new StreamGaffer: say so, instead of
+                // leaving the page on "Restarting" for ever.
+                status.textContent = (
+                    "StreamGaffer has not come back after two minutes. "
+                    + "Use the StreamGaffer icon by the clock to start it, "
+                    + "then reload this page."
+                );
+                button.disabled = false;
+                button.textContent = label;
             } catch (error) {
                 status.textContent = "Could not restart from here. Use the tray icon instead.";
                 button.disabled = false;

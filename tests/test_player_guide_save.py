@@ -113,6 +113,8 @@ with tempfile.TemporaryDirectory() as raw:
         assert 'name="ticks"' in page
         assert 'value="turn-on-the-web-interface"' in page
         assert "Save and restart" in page and "Check again" in page
+        # A restart that never completes is reported, not left on "Restarting".
+        assert "has not come back after two minutes" in page
         assert "Settings inside MPC-BE" in page
         # The main tick says what it does; the two ownership boxes sit under
         # a folded "Advanced" heading, open only when one of them is ticked.
