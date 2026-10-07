@@ -12,6 +12,13 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- The tray no longer contains any third-party tray library. The tray that
+  ships in the installer was already StreamGaffer's own PowerShell tray
+  (`scripts/orion-tray.ps1`); the Python tray built on pystray (LGPL) was only a
+  leftover fallback, now removed from the program, its requirements and the
+  build lock. The one thing only the fallback did, showing the guided
+  spatial-audio advice as a notification once per playback session, is now done
+  by the PowerShell tray.
 - Stremio's dashboard card gained a real Pause/Stop/Close three-button
   shape instead of a single "Stop" that actually hard-closed Stremio:
   Pause toggles whichever external player Stremio is configured for

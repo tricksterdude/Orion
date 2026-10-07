@@ -11,6 +11,15 @@ root with:
 wscript.exe //B //Nologo ".\scripts\orion-launch.vbs"
 ```
 
+The tray is `scripts/orion-tray.ps1`, which uses Windows' own notification-area
+and menu code. The installed program starts it from `tray_app.exe`; a source
+checkout starts it with the command above. No third-party tray library is
+involved (the earlier Python fallback built on pystray was removed on
+7 October 2026, so that LGPL library is no longer in the program).
+
+While a film is playing, the tray shows StreamGaffer's guided spatial-audio
+advice as a notification, once per playback session.
+
 Left-clicking the icon opens Orion. Right-clicking provides a compact menu:
 
 - Open Orion
