@@ -70,6 +70,8 @@ for identifier, guide in GUIDES.items():
         # VLC: the web interface and its password are what cost the time.
         assert "Web" in text and "Lua HTTP" in text and "8080" in text
         assert "password" in text.casefold()
+        # the passthrough tick is under Output modules, not on the simple Audio page
+        assert "Windows Multimedia Device output" in text and "Use S/PDIF" not in text
 
 assert GUIDES["mpc-hc"].minimum_version == "2.8.2"
 assert "2.8.2" in GUIDES["mpc-hc"].in_player[0].detail

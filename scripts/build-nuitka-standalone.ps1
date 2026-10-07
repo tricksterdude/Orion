@@ -119,7 +119,7 @@ function Invoke-NuitkaStandaloneCompile {
         "--file-reference-choice=runtime",
         "--assume-yes-for-downloads",
         "--output-dir=$script:OutputRoot"
-    ) + $ExtraArguments + @($EntryPoint)
+    ) + $script:VersionInfo + $ExtraArguments + @($EntryPoint)
 
     Push-Location $script:ProjectRoot
     try {
@@ -255,6 +255,22 @@ function Assert-DataFoldersShipped {
 }
 
 $script:AppIcon = "--windows-icon-from-ico=assets/orion.ico"
+# Without version information Windows shows the bare file name (for example
+# "desktop_window.exe") when right-clicking the taskbar icon and in Task Manager.
+$versionLine = Select-String -LiteralPath (Join-Path $script:ProjectRoot "config\version.py") `
+    -Pattern '^VERSION\s*=\s*"(\d+(?:\.\d+){0,3})"'
+if (-not $versionLine) {
+    throw "Could not read a numeric VERSION from config\version.py."
+}
+$numericVersion = $versionLine.Matches[0].Groups[1].Value
+while (($numericVersion -split "\.").Count -lt 4) { $numericVersion += ".0" }
+$script:VersionInfo = @(
+    "--company-name=StreamGaffer",
+    "--product-name=StreamGaffer",
+    "--file-description=StreamGaffer",
+    "--product-version=$numericVersion",
+    "--file-version=$numericVersion"
+)
 # The background runtime, window shell and tray icon are all launched
 # without a console attached (matching how pythonw.exe / a hidden
 # PowerShell window run them today) - 'disable' is Nuitka's free

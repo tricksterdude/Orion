@@ -422,9 +422,12 @@ VLC = PlayerGuide(
         GuideStep(
             "Dolby and DTS straight to the receiver (optional)",
             "Only if your receiver decodes Dolby and DTS itself. In "
-            "Preferences open Audio and tick \"Use S/PDIF when available\", "
-            "then restart VLC. This has not been confirmed on real hardware "
-            "with StreamGaffer yet, so treat it as a try-it option.",
+            "Preferences (Show settings: All) open Audio, then Output "
+            "modules, then Windows Multimedia Device output, and set "
+            "\"HDMI/SPDIF audio passthrough\" to Enabled. Click Save, quit "
+            "VLC completely and open it again. This has not been confirmed "
+            "on real hardware with StreamGaffer yet, so treat it as a "
+            "try-it option.",
         ),
     ),
     in_streamgaffer=(
@@ -471,7 +474,7 @@ VLC = PlayerGuide(
             "The place StreamGaffer finds VLC's web interface, for example "
             "localhost:8080. VLC on another home computer works too.",
             "vlc_host",
-            placeholder="localhost:8080",
+            placeholder="e.g. localhost:8080",
         ),
         GuideField(
             "password",

@@ -181,6 +181,11 @@
                                 value=""
                                 autocomplete="new-password"
                             >
+                            {% if field_values[field.name] %}
+                                <p class="found-ok">&#10003; A {{ field.noun }} is saved.</p>
+                            {% else %}
+                                <p class="secret-none">No {{ field.noun }} is saved yet.</p>
+                            {% endif %}
                         {% else %}
                             <label class="choice">
                                 <input
