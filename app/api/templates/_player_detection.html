@@ -80,6 +80,7 @@
     data-location-url="{{ url_for('home.players_location_route') }}"
     data-forget-url="{{ url_for('home.players_location_forget_route') }}"
     data-token="{{ player_detection_token }}"
+    data-signature="{{ detected_signature }}"
     hidden
 >
     <h3>Players on this PC</h3>
@@ -316,6 +317,18 @@
                 const found = result.data.newly_found || [];
 
                 if (found.length) changed = true;
+
+                // Anything that differs from what the page was drawn with
+                // (a player uninstalled, or updated past the version check)
+                // also means the lists on the page are out of date.
+                if (
+                    result.data.signature
+                    && panel.dataset.signature !== undefined
+                    && result.data.signature !== panel.dataset.signature
+                ) {
+                    changed = true;
+                    panel.dataset.signature = result.data.signature;
+                }
 
                 render(
                     result.data.players,
