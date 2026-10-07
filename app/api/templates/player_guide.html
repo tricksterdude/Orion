@@ -289,7 +289,11 @@
                             const state = await ready.json();
 
                             if (previous && state.instance && state.instance !== previous) {
-                                window.location.replace(guideUrl + "#checks");
+                                // A fresh address each time: changing only the #part of the address
+                                // would move the page, not reload it.
+                                window.location.replace(
+                                    guideUrl + "?back=" + Date.now() + "#checks"
+                                );
                                 return;
                             }
                         }
