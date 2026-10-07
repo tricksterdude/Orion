@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "product": "FFprobe",
-  "version": "n9.0.2-20260919",
+  "version": "n9.0.2-20261006",
   "architecture": "win64",
   "license": "LGPL-3.0-or-later",
   "bundle_directory": "ffprobe",
   "provider": {
-    "name": "BtbN FFmpeg-Builds",
-    "release": "autobuild-2026-09-19-13-11",
-    "release_url": "https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-09-19-13-11",
-    "workflow_run": "https://github.com/BtbN/FFmpeg-Builds/actions/runs/35442268553",
-    "workflow_job": "https://github.com/BtbN/FFmpeg-Builds/actions/runs/35442268553/job/105898002752"
+    "name": "StreamGaffer build, using the BtbN FFmpeg-Builds scripts",
+    "built": "2026-10-06",
+    "release": "ffprobe-n9.0.2-20261006",
+    "release_url": "https://github.com/tricksterdude/streamgaffer-third-party-source/releases/tag/ffprobe-n9.0.2-20261006",
+    "release_status": "published 7 October 2026"
   },
   "archive": {
-    "filename": "ffmpeg-n9.0.2-win64-lgpl-shared-9.0.zip",
-    "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-09-19-13-11/ffmpeg-n9.0.2-win64-lgpl-shared-9.0.zip",
-    "bytes": 76388759,
-    "sha256": "74e35908a759dbebca48c1f382ea0366f3d9d270e4bf4660503803052896b807",
+    "filename": "ffmpeg-n9.0.2-win64-lgpl-shared-9.0-probe.zip",
+    "url": "https://github.com/tricksterdude/streamgaffer-third-party-source/releases/download/ffprobe-n9.0.2-20261006/ffmpeg-n9.0.2-win64-lgpl-shared-9.0-probe.zip",
+    "bytes": 19295001,
+    "sha256": "13d80de29c4d3993fbfeb2b608a90e1d85a150030627ae34b6cf472f7f0d4b87",
     "root": "ffmpeg-n9.0.2-win64-lgpl-shared-9.0"
   },
   "source": {
@@ -34,35 +34,154 @@
     "commit": "3e6685eda92f9288c15ac320139622dcedca09a4",
     "tree": "3234e1ab2b294cd4858b54acf074e190515a6581",
     "target": "win64",
-    "variant": "lgpl-shared 9.0",
+    "variant": "lgpl-shared 9.0, with stage edits",
     "compiler": "gcc 16.2.0 (crosstool-NG 1.29.0.7_b1a94f6)",
     "ffmpeg_patches": [],
     "library_patches": {
-      "note": "ffmpeg_patches is empty because FFmpeg itself is built unmodified from the n9.0.2 tag. The BtbN build does patch some of the libraries FFmpeg links. Those patches and edits are in the recipe commit above.",
-      "patch_files": {
-        "libaom": ["patches/aom/0001-Fall-back-to-built-in-vmaf-model-on-load-failure.patch"],
-        "aribb24": ["patches/aribb24/12.patch", "patches/aribb24/13.patch", "patches/aribb24/17.patch"]
-      },
+      "note": "ffmpeg_patches is empty because FFmpeg itself is built unmodified from the n9.0.2 tag. None of the libraries that remain in this build has a patch file. The mingw-w64 stage edits one of its own source files while it builds.",
+      "patch_files": {},
       "in_script_edits": {
-        "libvmaf": "scripts.d/45-vmaf.sh: removes the unused tools build and renames swap, min and max in libvmaf/src/svm.cpp",
-        "glib": "scripts.d/50-librsvg/10-glib.sh: removes the gio_win32_appinfo_init call from gio/giomodule.c",
-        "cairo": "scripts.d/50-librsvg/20-cairo.sh: removes the default-visibility attribute in src/cairo.h",
-        "zimg": "scripts.d/50-zimg.sh: adds an include of exception to src/zimg/api/zimg.cpp",
-        "other_build_system_edits": "libudfread, libbluray, libwebp, libva, pango, sdl, soxr, twolame, aribb24 and libvmaf have small build-file edits (meson, CMake, autoconf) in their scripts.d scripts"
+        "mingw-w64": "scripts.d/10-mingw.sh: a sed edit gives the constructor in mingw-w64-crt/ssp/stack_chk_guard.c the highest priority"
       }
     },
-    "configuration": "--prefix=/ffbuild/prefix --pkg-config-flags=--static --pkg-config=pkg-config --cross-prefix=x86_64-w64-mingw32- --arch=x86_64 --target-os=mingw32 --enable-version3 --disable-debug --enable-shared --disable-static --disable-w32threads --enable-pthreads --enable-iconv --enable-zlib --enable-libxml2 --enable-libvmaf --enable-fontconfig --enable-libharfbuzz --enable-libfreetype --enable-libfribidi --enable-vulkan --enable-libdav1d --enable-libvorbis --enable-librav1e --enable-librsvg --disable-libxcb --disable-xlib --disable-libpulse --enable-gmp --enable-lzma --enable-liblcevc-dec --enable-opencl --enable-amf --enable-libaom --disable-avisynth --enable-chromaprint --disable-libdavs2 --disable-libdvdread --disable-libdvdnav --disable-libfdk-aac --enable-ffnvcodec --enable-cuda-llvm --disable-frei0r --enable-libgme --enable-libkvazaar --enable-libaribb24 --enable-libaribcaption --enable-libass --enable-libbluray --enable-libjxl --enable-libmp3lame --enable-libopus --enable-libplacebo --enable-librist --enable-libssh --enable-libtheora --enable-libvpx --enable-libwebp --enable-libzmq --enable-lv2 --enable-libvpl --enable-openal --enable-liboapv --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-libopenh264 --enable-libopenjpeg --enable-libopenmpt --disable-librubberband --enable-schannel --enable-sdl2 --enable-libsnappy --enable-libsoxr --enable-libsrt --enable-libsvtav1 --enable-libtwolame --enable-libuavs3d --disable-libdrm --enable-vaapi --disable-libvidstab --enable-libvvenc --disable-whisper --disable-libx264 --disable-libx265 --disable-libxavs2 --disable-libxvid --enable-libzimg --enable-libzvbi --extra-cflags=-DLIBTWOLAME_STATIC --extra-cxxflags= --extra-libs=-lgomp --extra-ldflags=-pthread --extra-ldexeflags= --cc=x86_64-w64-mingw32-gcc --cxx=x86_64-w64-mingw32-g++ --ar=x86_64-w64-mingw32-gcc-ar --ranlib=x86_64-w64-mingw32-gcc-ranlib --nm=x86_64-w64-mingw32-gcc-nm --extra-version=20260919"
+    "configuration": "--prefix=/ffbuild/prefix --pkg-config-flags=--static --pkg-config=pkg-config --cross-prefix=x86_64-w64-mingw32- --arch=x86_64 --target-os=mingw32 --enable-version3 --disable-debug --enable-shared --disable-static --disable-w32threads --enable-pthreads --enable-iconv --enable-zlib --disable-libfribidi --disable-gmp --enable-libxml2 --enable-lzma --disable-fontconfig --disable-libharfbuzz --disable-libfreetype --disable-liblcevc-dec --disable-libvorbis --disable-opencl --disable-libpulse --disable-libvmaf --disable-libxcb --disable-xlib --disable-vulkan --disable-amf --disable-libaom --disable-avisynth --disable-chromaprint --enable-libdav1d --disable-libdavs2 --disable-libdvdread --disable-libdvdnav --disable-libfdk-aac --disable-ffnvcodec --disable-cuda-llvm --disable-frei0r --disable-libgme --disable-libkvazaar --disable-libaribb24 --disable-libaribcaption --disable-libass --disable-libbluray --disable-libjxl --disable-libmp3lame --disable-libopus --disable-libplacebo --disable-librist --disable-librsvg --disable-libssh --disable-libtheora --disable-libvpx --disable-libwebp --disable-libzmq --disable-lv2 --disable-libvpl --disable-openal --disable-liboapv --disable-libopencore-amrnb --disable-libopencore-amrwb --disable-libopenh264 --disable-libopenjpeg --disable-libopenmpt --disable-librav1e --disable-librubberband --enable-schannel --disable-sdl2 --disable-libsnappy --disable-libsoxr --disable-libsrt --disable-libsvtav1 --disable-libtwolame --disable-libuavs3d --disable-libdrm --disable-vaapi --disable-libvidstab --disable-libvvenc --disable-whisper --disable-libx264 --disable-libx265 --disable-libxavs2 --disable-libxvid --disable-libzimg --disable-libzvbi --extra-cflags= --extra-cxxflags= --extra-libs= --extra-ldflags= --extra-ldexeflags= --cc=x86_64-w64-mingw32-gcc --cxx=x86_64-w64-mingw32-g++ --ar=x86_64-w64-mingw32-gcc-ar --ranlib=x86_64-w64-mingw32-gcc-ranlib --nm=x86_64-w64-mingw32-gcc-nm --extra-version=20261006\n  libavutil      61.  1.102 / 61.  1.102\n  libavcodec     63.  1.102 / 63.  1.102\n  libavformat    63.  1.102 / 63.  1.102\n  libavdevice    63.  1.102 / 63.  1.102\n  libavfilter    12.  1.102 / 12.  1.102\n  libswscale     10.  1.102 / 10.  1.102\n  libswresample   7.  1.102 /  7.  1.102\n\n  configuration:\n    --prefix=/ffbuild/prefix\n    --pkg-config-flags=--static\n    --pkg-config=pkg-config --cross-prefix=x86_64-w64-mingw32-\n    --arch=x86_64\n    --target-os=mingw32\n    --enable-version3\n    --disable-debug\n    --enable-shared\n    --disable-static\n    --disable-w32threads\n    --enable-pthreads\n    --enable-iconv\n    --enable-zlib\n    --disable-libfribidi\n    --disable-gmp\n    --enable-libxml2\n    --enable-lzma\n    --disable-fontconfig\n    --disable-libharfbuzz\n    --disable-libfreetype\n    --disable-liblcevc-dec\n    --disable-libvorbis\n    --disable-opencl\n    --disable-libpulse\n    --disable-libvmaf\n    --disable-libxcb\n    --disable-xlib\n    --disable-vulkan\n    --disable-amf\n    --disable-libaom\n    --disable-avisynth\n    --disable-chromaprint\n    --enable-libdav1d\n    --disable-libdavs2\n    --disable-libdvdread\n    --disable-libdvdnav\n    --disable-libfdk-aac\n    --disable-ffnvcodec\n    --disable-cuda-llvm\n    --disable-frei0r\n    --disable-libgme\n    --disable-libkvazaar\n    --disable-libaribb24\n    --disable-libaribcaption\n    --disable-libass\n    --disable-libbluray\n    --disable-libjxl\n    --disable-libmp3lame\n    --disable-libopus\n    --disable-libplacebo\n    --disable-librist\n    --disable-librsvg\n    --disable-libssh\n    --disable-libtheora\n    --disable-libvpx\n    --disable-libwebp\n    --disable-libzmq\n    --disable-lv2\n    --disable-libvpl\n    --disable-openal\n    --disable-liboapv\n    --disable-libopencore-amrnb\n    --disable-libopencore-amrwb\n    --disable-libopenh264\n    --disable-libopenjpeg\n    --disable-libopenmpt\n    --disable-librav1e\n    --disable-librubberband\n    --enable-schannel\n    --disable-sdl2\n    --disable-libsnappy\n    --disable-libsoxr\n    --disable-libsrt\n    --disable-libsvtav1\n    --disable-libtwolame\n    --disable-libuavs3d\n    --disable-libdrm\n    --disable-vaapi\n    --disable-libvidstab\n    --disable-libvvenc\n    --disable-whisper\n    --disable-libx264\n    --disable-libx265\n    --disable-libxavs2\n    --disable-libxvid\n    --disable-libzimg\n    --disable-libzvbi\n    --extra-cflags=\n    --extra-cxxflags=\n    --extra-libs=\n    --extra-ldflags=\n    --extra-ldexeflags=\n    --cc=x86_64-w64-mingw32-gcc\n    --cxx=x86_64-w64-mingw32-g++\n    --ar=x86_64-w64-mingw32-gcc-ar\n    --ranlib=x86_64-w64-mingw32-gcc-ranlib\n    --nm=x86_64-w64-mingw32-gcc-nm\n    --extra-version=20261006",
+    "stage_edits": {
+      "note": "In 74 BtbN stage scripts the line 'return 0' in ffbuild_enabled() is changed to 'return -1' so the library or step is not built. The edits are in the patch file in the source package. Nothing else in the scripts is changed.",
+      "count": 74,
+      "patch_file": "ffprobe-edits.patch (in the source package)",
+      "stages": [
+        "scripts.d/25-fftw3.sh",
+        "scripts.d/25-fribidi.sh",
+        "scripts.d/25-gmp.sh",
+        "scripts.d/25-libpng.sh",
+        "scripts.d/25-openssl.sh",
+        "scripts.d/45-fonts/25-freetype.sh",
+        "scripts.d/45-fonts/35-fontconfig.sh",
+        "scripts.d/45-fonts/45-harfbuzz.sh",
+        "scripts.d/45-fonts/50-freetype.sh",
+        "scripts.d/45-libvorbis.sh",
+        "scripts.d/45-opencl.sh",
+        "scripts.d/45-vmaf.sh",
+        "scripts.d/50-amf.sh",
+        "scripts.d/50-gme.sh",
+        "scripts.d/50-kvazaar.sh",
+        "scripts.d/50-libaribb24.sh",
+        "scripts.d/50-libass.sh",
+        "scripts.d/50-libbluray.sh",
+        "scripts.d/50-libjxl/45-brotli.sh",
+        "scripts.d/50-libjxl/45-lcms2.sh",
+        "scripts.d/50-libmp3lame.sh",
+        "scripts.d/50-libopus.sh",
+        "scripts.d/50-librist/40-mbedtls.sh",
+        "scripts.d/50-librsvg/10-glib.sh",
+        "scripts.d/50-librsvg/20-cairo.sh",
+        "scripts.d/50-librsvg/30-pango.sh",
+        "scripts.d/50-libssh.sh",
+        "scripts.d/50-libtheora.sh",
+        "scripts.d/50-libwebp.sh",
+        "scripts.d/50-libzmq.sh",
+        "scripts.d/50-lilv/96-lv2.sh",
+        "scripts.d/50-lilv/96-serd.sh",
+        "scripts.d/50-lilv/96-zix.sh",
+        "scripts.d/50-lilv/97-sord.sh",
+        "scripts.d/50-lilv/98-sratom.sh",
+        "scripts.d/50-lilv/99-lilv.sh",
+        "scripts.d/50-openh264.sh",
+        "scripts.d/50-openjpeg.sh",
+        "scripts.d/50-opencore-amr.sh",
+        "scripts.d/50-sdl.sh",
+        "scripts.d/50-snappy.sh",
+        "scripts.d/50-soxr.sh",
+        "scripts.d/50-srt.sh",
+        "scripts.d/50-twolame.sh",
+        "scripts.d/50-vaapi/99-finalize.sh",
+        "scripts.d/50-zimg.sh",
+        "scripts.d/50-zvbi.sh",
+        "scripts.d/47-vulkan/40-vulkan-headers.sh",
+        "scripts.d/47-vulkan/45-vulkan-loader.sh",
+        "scripts.d/47-vulkan/50-shaderc.sh",
+        "scripts.d/47-vulkan/55-spirv-cross.sh",
+        "scripts.d/47-vulkan/60-spirv-headers.sh",
+        "scripts.d/47-vulkan/99-enable.sh",
+        "scripts.d/50-aom.sh",
+        "scripts.d/50-chromaprint.sh",
+        "scripts.d/50-ffnvcodec.sh",
+        "scripts.d/50-lcevcdec.sh",
+        "scripts.d/50-libaribcaption.sh",
+        "scripts.d/50-libcurl.sh",
+        "scripts.d/50-libjxl/50-libjxl.sh",
+        "scripts.d/50-libplacebo.sh",
+        "scripts.d/50-librist/50-librist.sh",
+        "scripts.d/50-librsvg/99-librsvg.sh",
+        "scripts.d/50-libvpx.sh",
+        "scripts.d/50-onevpl.sh",
+        "scripts.d/50-openal.sh",
+        "scripts.d/50-openapv.sh",
+        "scripts.d/50-openmpt.sh",
+        "scripts.d/50-rav1e.sh",
+        "scripts.d/50-svtav1.sh",
+        "scripts.d/50-uavs3d.sh",
+        "scripts.d/50-vaapi/50-libva.sh",
+        "scripts.d/50-vvenc.sh",
+        "scripts.d/55-rustdedup.sh"
+      ]
+    }
   },
   "files": [
-    {"name": "ffprobe.exe", "archive_path": "bin/ffprobe.exe", "bytes": 228864, "sha256": "1b61d47afd7f629bece8035f4f5b44c8d3ee937dda63e334e8f8a1205550d2f5"},
-    {"name": "avcodec-63.dll", "archive_path": "bin/avcodec-63.dll", "bytes": 90353152, "sha256": "e5bb21e6e8e0f8de6fcf1597f6484bce0b970ffa02e0cab08b5b9412686532a2"},
-    {"name": "avdevice-63.dll", "archive_path": "bin/avdevice-63.dll", "bytes": 4047872, "sha256": "aec6d2d6cca83b215740fa39792613b56a237dc07299b7319f41a6bc5176a336"},
-    {"name": "avfilter-12.dll", "archive_path": "bin/avfilter-12.dll", "bytes": 30806016, "sha256": "6f1b99910727462ccad0dee07db258358280397c33fc5c0e27e0966b49d71be6"},
-    {"name": "avformat-63.dll", "archive_path": "bin/avformat-63.dll", "bytes": 22668800, "sha256": "562c324c7d5996cae8e75f84e7f14b33d38e360432c1bd758d92c5170a982497"},
-    {"name": "avutil-61.dll", "archive_path": "bin/avutil-61.dll", "bytes": 3014656, "sha256": "94f9d395d5c80c5150ebbcc545d977e922a54da09ff870a1c22c548a2cb0bd69"},
-    {"name": "swresample-7.dll", "archive_path": "bin/swresample-7.dll", "bytes": 733696, "sha256": "0cd24a1750d9cacb02b9d063cc4983338811182fea8c3b820689c33899f58802"},
-    {"name": "swscale-10.dll", "archive_path": "bin/swscale-10.dll", "bytes": 2330624, "sha256": "90674374b5b65e90de09ecc69c1d1b1f6ad5992029ddc2c6e6c6ee8cd7f66ade"},
-    {"name": "LICENSE-FFMPEG-LGPLv3.txt", "archive_path": "LICENSE.txt", "bytes": 7651, "sha256": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768"}
+    {
+      "name": "ffprobe.exe",
+      "archive_path": "bin/ffprobe.exe",
+      "bytes": 228864,
+      "sha256": "a49175faae845673490bea5fa364b007679c5c0b802dabbaf17d1668a590fd01"
+    },
+    {
+      "name": "avcodec-63.dll",
+      "archive_path": "bin/avcodec-63.dll",
+      "bytes": 22179328,
+      "sha256": "1587432ac1606bf533529afa378f28fe667c541b39b779389c5d87853be2c916"
+    },
+    {
+      "name": "avdevice-63.dll",
+      "archive_path": "bin/avdevice-63.dll",
+      "bytes": 155648,
+      "sha256": "977009506db1c5a4bec3414203edab49415b13b5fb4479d56cfd538884e3a66f"
+    },
+    {
+      "name": "avfilter-12.dll",
+      "archive_path": "bin/avfilter-12.dll",
+      "bytes": 6595072,
+      "sha256": "0164bf09e94995235a0173f12fa61da21826314e8d1e0ee721255c8558e9022a"
+    },
+    {
+      "name": "avformat-63.dll",
+      "archive_path": "bin/avformat-63.dll",
+      "bytes": 5200896,
+      "sha256": "5782dcda4f7af6e60efdd496e7060841e884a95f594f971e34ecd858ede9a5a4"
+    },
+    {
+      "name": "avutil-61.dll",
+      "archive_path": "bin/avutil-61.dll",
+      "bytes": 1141248,
+      "sha256": "94ebf161cf59f76ce83cfd0f270511a6d7f83dc10fa5f2acb118bdd435c3e54b"
+    },
+    {
+      "name": "swresample-7.dll",
+      "archive_path": "bin/swresample-7.dll",
+      "bytes": 180224,
+      "sha256": "ae6bcfd2ebe4e6e1a8c52a002f55a0cf990992985907e3cdb2ac289e5ac48b9e"
+    },
+    {
+      "name": "swscale-10.dll",
+      "archive_path": "bin/swscale-10.dll",
+      "bytes": 2159616,
+      "sha256": "51cdfa95d2ec22bdeecfe38456749c95451790b26166b17b2df5828a499608ed"
+    },
+    {
+      "name": "LICENSE-FFMPEG-LGPLv3.txt",
+      "archive_path": "LICENSE.txt",
+      "bytes": 7651,
+      "sha256": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768"
+    }
   ],
   "excluded_executables": [
     "ffmpeg.exe",

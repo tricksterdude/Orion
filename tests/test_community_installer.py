@@ -261,17 +261,28 @@ assert "FfprobeBundleDir=$(FfprobeBundleDir)" in project
 assert (root / "packaging" / "wix" / "License.rtf").is_file()
 assert (root / "packaging" / "wix" / "stop-packaged-runtime.vbs").is_file()
 
-assert ffprobe_definition["version"] == "n9.0.2-20260919"
+assert ffprobe_definition["version"] == "n9.0.2-20261006"
 assert ffprobe_definition["architecture"] == "win64"
 assert ffprobe_definition["license"] == "LGPL-3.0-or-later"
-assert ffprobe_definition["archive"]["bytes"] == 76388759
-assert ffprobe_definition["archive"]["sha256"] == "74e35908a759dbebca48c1f382ea0366f3d9d270e4bf4660503803052896b807"
+assert ffprobe_definition["archive"]["bytes"] == 19295001
+assert ffprobe_definition["archive"]["sha256"] == "13d80de29c4d3993fbfeb2b608a90e1d85a150030627ae34b6cf472f7f0d4b87"
 assert ffprobe_definition["source"]["sha256"] == "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e"
 assert ffprobe_definition["build_recipe"]["commit"] == "3e6685eda92f9288c15ac320139622dcedca09a4"
 configuration = ffprobe_definition["build_recipe"]["configuration"]
 assert all(flag in configuration for flag in ("--enable-version3", "--enable-shared", "--disable-static"))
 assert "--enable-gpl" not in configuration
 assert "--enable-nonfree" not in configuration
+# The GPL libraries found inside the first build on 6 October 2026 (FFTW
+# through Chromaprint, and zvbi) are switched off, together with the other
+# libraries ffprobe does not need to read a file.
+for flag in (
+    "--disable-chromaprint", "--disable-libzvbi", "--disable-librav1e",
+    "--disable-librsvg", "--disable-libvmaf", "--disable-libaom",
+    "--disable-libx264", "--disable-libx265",
+):
+    assert flag in configuration, flag
+for flag in ("--enable-chromaprint", "--enable-libzvbi", "--enable-librav1e", "--enable-librsvg"):
+    assert flag not in configuration, flag
 assert {item["name"] for item in ffprobe_definition["files"]} == {
     "ffprobe.exe", "avcodec-63.dll", "avdevice-63.dll", "avfilter-12.dll",
     "avformat-63.dll", "avutil-61.dll", "swresample-7.dll", "swscale-10.dll",
@@ -280,13 +291,18 @@ assert {item["name"] for item in ffprobe_definition["files"]} == {
 assert set(ffprobe_definition["excluded_executables"]) == {"ffmpeg.exe", "ffplay.exe"}
 recipe = ffprobe_definition["build_recipe"]
 assert recipe["ffmpeg_patches"] == []
+stage_edits = recipe["stage_edits"]
+assert stage_edits["count"] == 74
+assert len(stage_edits["stages"]) == len(set(stage_edits["stages"])) == 74
+for stage in ("scripts.d/50-chromaprint.sh", "scripts.d/50-zvbi.sh", "scripts.d/25-fftw3.sh", "scripts.d/50-rav1e.sh"):
+    assert stage in stage_edits["stages"], stage
+for stage in ("scripts.d/20-zlib.sh", "scripts.d/20-libiconv.sh", "scripts.d/25-xz.sh", "scripts.d/25-libxml2.sh", "scripts.d/50-dav1d.sh"):
+    assert stage not in stage_edits["stages"], stage
 library_patches = recipe["library_patches"]
-assert len(library_patches["patch_files"]["libaom"]) == 1
-assert [name.rsplit("/", 1)[-1] for name in library_patches["patch_files"]["aribb24"]] == ["12.patch", "13.patch", "17.patch"]
-assert "libvmaf" in library_patches["in_script_edits"]
-assert "glib" in library_patches["in_script_edits"]
+assert library_patches["patch_files"] == {}
+assert "mingw-w64" in library_patches["in_script_edits"]
 assert "library_patches" in ffprobe_notice
-assert "libvmaf" in configuration
+assert ffprobe_definition["provider"]["release_status"].startswith("published")
 for marker in ("Assert-FileMatches", "Get-FileHash", "Definition.bytes", "Definition.sha256", "exact file allowlist", "excluded_executables", "THIRD-PARTY-NOTICES.txt", "FFPROBE-BUNDLE.json"):
     assert marker in fetch_ffprobe
 assert "GNU Lesser General Public License, version 3 or later" in ffprobe_notice
@@ -302,7 +318,6 @@ recipe = ffprobe_definition["build_recipe"]
 for fact in (
     archive["filename"],
     archive["sha256"],
-    ffprobe_definition["provider"]["release"],
     source["sha256"],
     source["commit"],
     recipe["commit"],
@@ -320,78 +335,56 @@ assert (
     "configured with --enable-version3 and without --enable-gpl or "
     "--enable-nonfree" in " ".join(ffprobe_notice.split())
 )
-# The source address is a clearly marked placeholder until the public source
-# package exists; the notice must not state an address that is not true.
-assert "[SOURCE ADDRESS TO BE INSERTED BEFORE RELEASE" in ffprobe_notice
+# The source address is the real, published release page (7 Oct 2026), and it
+# matches the release the bundle record names.
+assert "[SOURCE ADDRESS" not in ffprobe_notice
+assert ffprobe_definition["provider"]["release_url"] in ffprobe_notice
 assert "It is not the corresponding source" in " ".join(ffprobe_notice.split())
 
-# What the binaries really contain, found by reading them (6 Oct 2026):
-# FFTW (GPL 2.0 or later) is linked statically into avformat-63.dll through
-# Chromaprint, and the compiler runtime and C library are linked statically
-# into every FFmpeg file. The notice says so and each has its own folder.
+# What the binaries contain, found by reading them (6 Oct 2026): the first
+# build had FFTW (GPL 2.0 or later) and zvbi (GPL-2-only files) linked in.
+# The rebuilt program does not, and the notice no longer names them. The
+# compiler runtime and C library are linked statically into every file.
 normalised_notice = " ".join(ffprobe_notice.split())
-assert "avformat-63.dll contains FFTW 3.3.11" in normalised_notice
-assert "GNU General Public License, version 2 or later" in normalised_notice
-assert "  FFTW " in ffprobe_notice and "  libudfread " in ffprobe_notice
+for removed in ("FFTW", "ZVBI", "Chromaprint", "librsvg", "rav1e", "libvmaf"):
+    assert removed not in ffprobe_notice, removed
+assert "GNU General Public License, version 2 or later" not in normalised_notice
+for library_line in (
+    "  dav1d ", "  GNU libiconv ", "  libxml2 ", "  xz / liblzma ", "  zlib ",
+):
+    assert library_line in ffprobe_notice, library_line
 for line in (
-    "GCC runtime (libgcc, libgomp)",
+    "GCC runtime (libgcc)",
     "mingw-w64 runtime and headers",
     "winpthreads",
 ):
     assert line in ffprobe_notice, line
 licences_directory = root / "packaging" / "ffprobe" / "third-party-licenses"
-for folder in (
-    "fftw3", "libudfread", "gcc-runtime", "mingw-w64", "winpthreads",
-    "serd", "sord", "sratom", "zix",
-):
-    assert (licences_directory / folder / "LICENSE.txt").is_file(), folder
+EXPECTED_LICENCE_FOLDERS = {
+    "dav1d", "libiconv", "libxml2", "xz", "zlib",
+    "gcc-runtime", "mingw-w64", "winpthreads",
+}
+assert {
+    entry.name for entry in licences_directory.iterdir() if entry.is_dir()
+} == EXPECTED_LICENCE_FOLDERS
 gcc_text = (licences_directory / "gcc-runtime" / "LICENSE.txt").read_text(
     encoding="utf-8"
 )
 assert "GCC RUNTIME LIBRARY EXCEPTION" in gcc_text
 assert "GNU GENERAL PUBLIC LICENSE" in gcc_text
-assert "Copyright" in (
-    licences_directory / "fftw3" / "LICENSE.txt"
-).read_text(encoding="utf-8")
-# The FreeType Licence's credit line is in the notice, with its text.
-assert "Portions of this software are copyright" in ffprobe_notice
-assert "FreeType Project LICENSE" in (
-    licences_directory / "freetype" / "LICENSE.txt"
-).read_text(encoding="utf-8")
 assert "is available at" in ffprobe_notice
 assert "must accompany a distributed StreamGaffer release" not in ffprobe_notice
 assert "fetched verbatim" not in ffprobe_notice
 
 # Every library the build really enables has its licence text in the
-# bundle. Found while applying the opinion: libvmaf was enabled in the
-# build but missing from both the table and the licence folder.
+# bundle, and the table above names it.
 ENABLED_LIBRARY_FOLDERS = {
     "iconv": "libiconv", "zlib": "zlib", "libxml2": "libxml2",
-    "libvmaf": "libvmaf", "fontconfig": "fontconfig",
-    "libharfbuzz": "harfbuzz", "libfreetype": "freetype",
-    "libfribidi": "fribidi", "vulkan": "vulkan-headers",
-    "libdav1d": "dav1d", "libvorbis": "libvorbis", "librav1e": "rav1e",
-    "librsvg": "librsvg", "gmp": "gmp", "lzma": "xz",
-    "liblcevc-dec": "lcevc-decoder", "opencl": "opencl-headers",
-    "amf": "amf-headers", "libaom": "libaom", "chromaprint": "chromaprint",
-    "ffnvcodec": "nv-codec-headers", "libgme": "game-music-emu",
-    "libkvazaar": "kvazaar", "libaribb24": "aribb24",
-    "libaribcaption": "aribcaption", "libass": "libass",
-    "libbluray": "libbluray", "libjxl": "libjxl", "libmp3lame": "lame",
-    "libopus": "opus", "libplacebo": "libplacebo", "librist": "librist",
-    "libssh": "libssh", "libtheora": "libtheora", "libvpx": "libvpx",
-    "libwebp": "libwebp", "libzmq": "libzmq", "lv2": "lv2",
-    "libvpl": "onevpl", "openal": "openal-soft", "liboapv": "openapv",
-    "libopencore-amrnb": "opencore-amr", "libopencore-amrwb": "opencore-amr",
-    "libopenh264": "openh264", "libopenjpeg": "openjpeg",
-    "libopenmpt": "libopenmpt", "sdl2": "sdl", "libsnappy": "snappy",
-    "libsoxr": "soxr", "libsrt": "srt", "libsvtav1": "svt-av1",
-    "libtwolame": "twolame", "libuavs3d": "uavs3d", "vaapi": "libva",
-    "libvvenc": "vvenc", "libzimg": "zimg", "libzvbi": "zvbi",
+    "lzma": "xz", "libdav1d": "dav1d",
 }
 # Switches that turn on a build mode or a Windows facility, not a library
 # with its own licence text.
-NOT_A_LIBRARY = {"version3", "shared", "pthreads", "cuda-llvm", "schannel"}
+NOT_A_LIBRARY = {"version3", "shared", "pthreads", "schannel"}
 
 enabled = {
     flag[len("--enable-"):]
@@ -408,7 +401,6 @@ for flag in sorted(enabled & set(ENABLED_LIBRARY_FOLDERS)):
         / "LICENSE.txt"
     ).is_file(), f"{flag} -> {folder}"
 
-assert "  libvmaf " in ffprobe_notice
 print(
     "✓ FFprobe notice names the exact build, its verified licence "
     "configuration and a real source location, and every library the "
@@ -423,8 +415,7 @@ licenses_root = root / "packaging" / "ffprobe" / "third-party-licenses"
 license_directories = sorted(
     entry.name for entry in licenses_root.iterdir() if entry.is_dir()
 )
-assert len(license_directories) >= 70
-assert "libvmaf" in license_directories
+assert len(license_directories) == 8
 for directory in license_directories:
     license_file = licenses_root / directory / "LICENSE.txt"
     assert license_file.is_file(), directory
