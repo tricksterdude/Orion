@@ -3146,26 +3146,12 @@ def _guide_secret_saved(guide):
     return None
 
 
-def _render_player_guide(
-    guide,
-    form_error=None,
-    submitted=None,
-    saved=False,
-    restart_needed=False,
-):
-
-    try:
-        profile = setup_profile_manager.snapshot()
-    except SetupProfileError:
-        profile = None
-
-    try:
-        player_detector.store.mark_seen([guide.identifier])
-    except Exception:
-        pass
+def _guide_checks(guide, profile):
+    """The "does it work yet?" list for one guide, for its own page and for
+    the wizard's list of players."""
 
     if guide.kind == "server":
-        checks = run_server_checks(
+        return run_server_checks(
             guide.identifier,
             profile,
             _guide_controller(guide.identifier),
@@ -3179,20 +3165,42 @@ def _render_player_guide(
             ),
             shared_server=guide.shared_server,
         )
-    else:
-        checks = run_player_guide_checks(
-            guide.identifier,
-            _detected_players(),
-            profile,
-            _guide_controller(guide.identifier),
-            minimum_version=guide.minimum_version,
-            association=m3u_default_application(),
-            password_saved=(
-                _vlc_setting_status()["configured"]
-                if guide.identifier == "vlc"
-                else None
-            ),
-        )
+
+    return run_player_guide_checks(
+        guide.identifier,
+        _detected_players(),
+        profile,
+        _guide_controller(guide.identifier),
+        minimum_version=guide.minimum_version,
+        association=m3u_default_application(),
+        password_saved=(
+            _vlc_setting_status()["configured"]
+            if guide.identifier == "vlc"
+            else None
+        ),
+    )
+
+
+def _render_player_guide(
+    guide,
+    form_error=None,
+    submitted=None,
+    saved=False,
+    restart_needed=False,
+    wizard=False,
+):
+
+    try:
+        profile = setup_profile_manager.snapshot()
+    except SetupProfileError:
+        profile = None
+
+    try:
+        player_detector.store.mark_seen([guide.identifier])
+    except Exception:
+        pass
+
+    checks = _guide_checks(guide, profile)
     guide_row = next(
         (row for row in _detected_players() if row["id"] == guide.identifier),
         {},
@@ -3213,6 +3221,7 @@ def _render_player_guide(
             checks=checks,
             ticked_now=restart_needed or request.args.get("ticked") == "1",
             saved=saved,
+            wizard=wizard,
             form_error=form_error,
             field_values=_guide_field_values(guide, profile, submitted),
             advanced_open=any(
@@ -3238,6 +3247,75 @@ def _render_player_guide(
     return response
 
 
+def _wizard_player_rows(profile):
+    """The players (and servers already given an address) the wizard offers
+    to set up, each with whether its checks are all clear, and the guides for
+    servers not yet set up."""
+
+    rows = []
+    shown = set()
+
+    def row_for(guide, name):
+        checks = _guide_checks(guide, profile)
+        todo = [check["label"] for check in checks if check["state"] == "todo"]
+        return {
+            "id": guide.identifier,
+            "name": name,
+            "ready": not todo,
+            "todo": todo,
+        }
+
+    for item in _guided_player_links():
+        guide = guide_for(item["id"])
+
+        if guide is not None:
+            rows.append(row_for(guide, item["name"]))
+            shown.add(guide.identifier)
+
+    playback = ((profile or {}).get("media") or {}).get("playback") or {}
+
+    for guide in PLAYER_GUIDES.values():
+        if (
+            guide.kind == "server"
+            and str(playback.get(f"{guide.identifier}_host") or "").strip()
+        ):
+            rows.append(row_for(guide, guide.name))
+            shown.add(guide.identifier)
+
+    others = [
+        {"id": guide.identifier, "name": guide.name}
+        for guide in PLAYER_GUIDES.values()
+        if guide.kind == "server" and guide.identifier not in shown
+    ]
+
+    return rows, others
+
+
+@home.get("/first-run/players")
+def first_run_players_route():
+    # The last step of the wizard: after the basics are saved, walk through
+    # each player StreamGaffer found, one guide page at a time. It comes after
+    # the save on purpose: a guide page saves into the same profile, and the
+    # wizard's own form would overwrite it if the two overlapped.
+
+    try:
+        profile = setup_profile_manager.snapshot()
+    except SetupProfileError:
+        profile = None
+
+    rows, others = _wizard_player_rows(profile)
+    response = make_response(
+        render_template(
+            "first_run_players.html",
+            rows=rows,
+            others=others,
+            settings_management_token=settings_management_token,
+        )
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
 @home.get("/players/<player_id>/guide")
 def player_guide_route(player_id):
 
@@ -3250,6 +3328,7 @@ def player_guide_route(player_id):
         guide,
         saved=request.args.get("saved") == "1",
         restart_needed=request.args.get("restart") == "1",
+        wizard=request.args.get("wizard") == "1",
     )
 
 
@@ -3284,6 +3363,7 @@ def player_guide_save_route(player_id):
 
     action = request.form.get("action", "save")
     wants_json = action == "restart"
+    wizard = request.form.get("wizard") == "1"
 
     def refused(message):
 
@@ -3291,7 +3371,10 @@ def player_guide_save_route(player_id):
             return jsonify({"ok": False, "error": message}), 400
 
         return _render_player_guide(
-            guide, form_error=message, submitted=request.form
+            guide,
+            form_error=message,
+            submitted=request.form,
+            wizard=wizard,
         ), 400
 
     try:
@@ -3388,9 +3471,14 @@ def player_guide_save_route(player_id):
     if wants_json:
         return jsonify({"ok": True, "restart_needed": restart_needed})
 
+    if action == "wizard":
+        return redirect(url_for("home.first_run_players_route"))
+
     args = {"player_id": guide.identifier, "saved": "1"}
 
-    if restart_needed:
+    if wizard:
+        args["wizard"] = "1"
+    elif restart_needed:
         args["restart"] = "1"
 
     return redirect(
@@ -3437,11 +3525,14 @@ def player_guide_monitoring_route(player_id):
         except SetupProfileError:
             abort(409)
 
+    wizard_args = {"wizard": "1"} if request.form.get("wizard") == "1" else {}
+
     return redirect(
         url_for(
             "home.player_guide_route",
             player_id=guide.identifier,
             ticked="1",
+            **wizard_args,
         )
         + "#checks"
     )
