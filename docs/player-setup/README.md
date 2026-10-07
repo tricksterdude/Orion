@@ -12,5 +12,6 @@ Word copies are kept in the shared folder `C:\SharedFolder\Player setup guides\`
 | Jellyfin | [jellyfin-setup-guide.md](jellyfin-setup-guide.md) |
 | Emby | [emby-setup-guide.md](emby-setup-guide.md) |
 | Plex | [plex-setup-guide.md](plex-setup-guide.md) |
+| Kodi | [kodi-setup-guide.md](kodi-setup-guide.md) |
 
 Developer notes for each player (how it is detected, source research, live-test logs) stay in `docs/<player>.md`, for example [mpc-be.md](../mpc-be.md).

@@ -33,11 +33,12 @@ for identifier, guide in GUIDES.items():
             "address", "api_key", "browser_name", "monitoring", "display_control",
         },
         "plex": {"address", "plex_token", "browser_name", "monitoring"},
+        "kodi": {"address", "username", "password", "monitoring"},
     }.get(identifier, {"port", "display", "passthrough", "monitoring"})
     keys = [step.key for step in guide.in_player]
     assert all(keys) and len(keys) == len(set(keys))
     assert [step.title for step in guide.also] == (
-        [] if identifier in ("vlc", "jellyfin")
+        [] if identifier in ("vlc", "jellyfin", "kodi")
         else (
             ["If you use pass-through, set Windows spatial audio to Guided"]
             if identifier in ("emby", "plex")
@@ -117,7 +118,7 @@ original = {
     for name in (
         "player_detector", "setup_profile_manager", "service_status",
         "secure_settings_store", "jellyfin_controller", "emby_controller",
-        "plex_controller",
+        "plex_controller", "kodi_controller",
     )
 }
 
@@ -517,6 +518,62 @@ with tempfile.TemporaryDirectory() as raw:
         assert "that the token is the right one" in page
         print("✓ Plex's page saves its address, token (encrypted store only, under its own "
               "box name), player name and tick, and its checks say 'token'")
+
+        # ---- Kodi: optional username and password, a single-user player.
+        fake_kodi = FakeJellyfin()
+        routes.kodi_controller = fake_kodi
+        manager.profile["media"]["playback"]["kodi_host"] = ""
+        manager.profile["media"]["playback"]["kodi_username"] = ""
+
+        page = client.get("/players/kodi/guide").get_data(as_text=True)
+        assert "Set up Kodi" in page and 'name="username"' in page
+        assert "Type the password" in page and "Advanced: most people" not in page
+        assert "Allow remote control via HTTP" in page
+        assert "single-user player" in page
+
+        # No password and no username is allowed (authentication off).
+        client.post("/players/kodi/guide/save", data={
+            "token": token, "action": "save", "address": "localhost:8080",
+            "monitoring": "on",
+        })
+        playback = manager.profile["media"]["playback"]
+        assert playback["kodi_host"] == "localhost:8080"
+        assert playback["kodi_username"] == ""
+        assert "Kodi" in manager.profile["providers"]
+        assert secrets.values.get(SecureSettingsStore.KODI_PASSWORD) is None
+        # ...and with no password saved the check is advice, and Kodi is still tried.
+        fake_kodi.reachable, fake_kodi.playing = True, None
+        page = client.get("/players/kodi/guide").get_data(as_text=True)
+        assert "That is fine if Kodi" in page and "authentication is off" in page
+        assert "StreamGaffer reaches Kodi" in page and "Kodi and the password works" not in page
+        assert "Nothing is playing in Kodi right now" in page
+        assert "on this PC" not in page.split("Check it works")[1].split("Good to know")[0]
+        fake_kodi.reachable = False
+        page = client.get("/players/kodi/guide").get_data(as_text=True)
+        assert "Check that Kodi is running and that the address is right." in page
+        fake_kodi.reachable = True
+        fake_kodi.playing = {"x": 1}
+        page = client.get("/players/kodi/guide").get_data(as_text=True)
+        assert "StreamGaffer can see what Kodi is playing." in page
+
+        # A username and password are saved when given; the password stays private.
+        client.post("/players/kodi/guide/save", data={
+            "token": token, "action": "save", "address": "192.168.1.60:8080",
+            "username": "kodi", "password": "p@ss word 1", "monitoring": "on",
+        })
+        assert manager.profile["media"]["playback"]["kodi_username"] == "kodi"
+        assert secrets.values[SecureSettingsStore.KODI_PASSWORD] == "p@ss word 1"
+        assert "p@ss word 1" not in str(manager.profile)
+        page = client.get("/players/kodi/guide").get_data(as_text=True)
+        assert "The password is saved" in page and "p@ss word 1" not in page
+        # Empty keeps it.
+        client.post("/players/kodi/guide/save", data={
+            "token": token, "action": "save", "address": "192.168.1.60:8080",
+            "username": "kodi", "monitoring": "on",
+        })
+        assert secrets.values[SecureSettingsStore.KODI_PASSWORD] == "p@ss word 1"
+        print("✓ Kodi's page saves its address, optional username and password "
+              "(encrypted store only) and tick, and its checks fit a single-user player")
 
     finally:
         for name, value in original.items():

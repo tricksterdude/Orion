@@ -206,7 +206,7 @@
     <section class="panel" id="checks">
         <div>
             <h2>3. Check it works</h2>
-            <p>StreamGaffer looks at what it can. {% if guide.kind == 'server' %}Start a film in {{ guide.name }} on this PC first{% else %}Open {{ guide.name }} and load a film first{% endif %} for the fullest check. Checking saves what is above first.</p>
+            <p>StreamGaffer looks at what it can. {% if guide.kind == 'server' %}Start a film in {{ guide.name }}{% if guide.shared_server %} on this PC{% endif %} first{% else %}Open {{ guide.name }} and load a film first{% endif %} for the fullest check. Checking saves what is above first.</p>
         </div>
         <ul class="checks">
             {% for check in checks %}

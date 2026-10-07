@@ -72,6 +72,9 @@ class PlayerGuide:
     # "player" for a program on this PC, "server" for a media server that
     # may be on another computer (no install check, different checks).
     kind: str = "player"
+    # False for a single-user program (Kodi): its checks speak of the
+    # film playing in it, not of this PC's session on a shared server.
+    shared_server: bool = True
 
     @property
     def also(self):
@@ -868,9 +871,115 @@ PLEX = PlayerGuide(
 )
 
 
+KODI = PlayerGuide(
+    identifier="kodi",
+    name="Kodi",
+    kind="server",
+    shared_server=False,
+    intro=(
+        "Kodi is controlled through its web interface, so StreamGaffer "
+        "needs to know where it is (on this PC, or on another device at "
+        "home) and, if you set one, the username and password. Unlike "
+        "Jellyfin, Emby and Plex, Kodi is a single-user player, not a "
+        "shared server."
+    ),
+    minimum_version=None,
+    in_player=(
+        GuideStep(
+            "Turn on remote control over HTTP",
+            "In Kodi open Settings (the cog), then Services, then Control. "
+            "Tick \"Allow remote control via HTTP\". If you cannot see the "
+            "option, raise the settings level (the cog at the bottom left "
+            "of the settings screen) from Standard to Advanced or Expert.",
+        ),
+        GuideStep(
+            "Choose a username and password",
+            "On the same screen you can turn on authentication. If you do, "
+            "set a username and a password that is not blank, and put the "
+            "same two in StreamGaffer above. If authentication is off, "
+            "leave both empty in StreamGaffer.",
+        ),
+        GuideStep(
+            "Check the port",
+            "Kodi uses port 8080 for this unless you change it on the same "
+            "screen. VLC's web interface uses 8080 by default too, so if "
+            "both are on the same PC give one of them another number, for "
+            "example 8081, and put that number in the address above.",
+        ),
+        GuideStep(
+            "Leave Kodi's own refresh-rate switching off",
+            "In Kodi open Settings, then Player, then Videos, and set "
+            "\"Adjust display refresh rate\" to Off, so StreamGaffer does "
+            "the switching. If you turn it on, Kodi does the switching "
+            "and StreamGaffer steps aside, so the two never compete.",
+        ),
+        GuideStep(
+            "Dolby and DTS straight to the receiver (optional)",
+            "Only if your receiver decodes Dolby and DTS itself. In Kodi "
+            "open Settings, then System, then Audio, turn on \"Allow "
+            "passthrough\" and the formats your receiver supports. "
+            "StreamGaffer reads this from Kodi by itself, so there is "
+            "nothing to tick in StreamGaffer for it.",
+        ),
+    ),
+    in_streamgaffer=(),
+    good_to_know=(
+        "StreamGaffer reads Kodi's own pass-through setting while a film "
+        "plays, so you never have to tell it.",
+        "If Kodi is on another device, StreamGaffer cannot start it for "
+        "you; its Launch button only works for a Kodi on this PC.",
+        "Kodi's web interface has no encryption, so keep it on your home "
+        "network. StreamGaffer refuses internet addresses.",
+    ),
+    document="kodi-setup-guide.md",
+    fields=(
+        GuideField(
+            "address",
+            "Kodi address",
+            "text",
+            "Where Kodi is. On this PC type localhost:8080; on another "
+            "device type its address on your home network, for example "
+            "192.168.1.60:8080.",
+            "kodi_host",
+            placeholder="e.g. localhost:8080 or 192.168.1.60:8080",
+        ),
+        GuideField(
+            "username",
+            "Kodi username (only if Kodi asks for one)",
+            "text",
+            "Leave empty if Kodi's authentication is off.",
+            "kodi_username",
+            placeholder="kodi",
+            optional=True,
+        ),
+        GuideField(
+            "password",
+            "Kodi password (only if Kodi asks for one)",
+            "secret",
+            "Kept encrypted for this Windows account and never shown "
+            "again. Leave empty to keep the one already saved, or if "
+            "Kodi's authentication is off.",
+            secret_name="KODI_PASSWORD",
+            noun="password",
+            optional=True,
+        ),
+        GuideField(
+            "monitoring",
+            "Let StreamGaffer look after Kodi playback: screen refresh "
+            "rate, receiver and spatial audio",
+            "monitoring",
+            "Turn this on for StreamGaffer to work. It takes effect after "
+            "StreamGaffer restarts.",
+        ),
+    ),
+)
+
+
 GUIDES = {
     guide.identifier: guide
-    for guide in (MPC_BE, MPC_HC, VLC, JELLYFIN, EMBY, PLEX)
+    for guide in (
+        MPC_BE, MPC_HC, VLC, JELLYFIN, EMBY, PLEX, KODI
+    )
 }
 
 
