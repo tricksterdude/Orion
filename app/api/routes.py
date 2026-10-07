@@ -3020,6 +3020,7 @@ def _guide_controller(identifier):
         "mpc-be": mpc_be_controller,
         "vlc": vlc_controller,
         "jellyfin": jellyfin_controller,
+        "emby": emby_controller,
     }.get(identifier)
 
 
@@ -3096,12 +3097,16 @@ def _guide_field_values(guide, profile, submitted=None):
             except SecureSettingsError:
                 values[field.name] = False
         elif submitted is not None:
-            if field.kind in ("number", "text"):
+            if field.kind in ("number", "text", "choice"):
                 values[field.name] = str(submitted.get(field.name, ""))
             else:
                 values[field.name] = submitted.get(field.name) == "on"
         elif field.kind in ("number", "text"):
             values[field.name] = playback.get(field.profile_key, "")
+        elif field.kind == "choice":
+            values[field.name] = playback.get(
+                field.profile_key, field.choices[0][0]
+            )
         elif field.kind == "monitoring":
             values[field.name] = provider in providers
         else:
@@ -3115,6 +3120,7 @@ PROVIDER_NAMES_FOR_GUIDES = {
     "mpc-be": "MPC-BE",
     "vlc": "VLC",
     "jellyfin": "Jellyfin",
+    "emby": "Emby",
 }
 
 
@@ -3197,7 +3203,12 @@ def _render_player_guide(
             form_error=form_error,
             field_values=_guide_field_values(guide, profile, submitted),
             advanced_open=any(
-                _guide_field_values(guide, profile, submitted).get(field.name)
+                (
+                    _guide_field_values(guide, profile, submitted).get(field.name)
+                    != field.choices[0][0]
+                    if field.kind == "choice"
+                    else _guide_field_values(guide, profile, submitted).get(field.name)
+                )
                 for field in guide.fields
                 if field.advanced
             ),
@@ -3290,6 +3301,13 @@ def player_guide_save_route(player_id):
                 return refused(f"Fill in: {field.label}.")
 
             playback[field.profile_key] = typed
+        elif field.kind == "choice":
+            chosen = request.form.get(field.name, "")
+
+            if chosen not in {value for value, _label in field.choices}:
+                return refused(f"Choose one of the options for: {field.label}.")
+
+            playback[field.profile_key] = chosen
         elif field.kind == "secret":
             typed = request.form.get(field.name, "")
 

@@ -51,6 +51,8 @@ class GuideField:
     optional: bool = False
     # What a "secret" box holds, for the words around it.
     noun: str = "password"
+    # For a "choice" box: (value, label) pairs.
+    choices: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,9 @@ class PlayerGuide:
     def also(self):
         """The StreamGaffer steps that are advice only: there is nothing to
         type or tick for them on the guide page itself."""
+
+        if self.kind == "server":
+            return self.in_streamgaffer
 
         return tuple(
             step
@@ -593,7 +598,155 @@ JELLYFIN = PlayerGuide(
 )
 
 
-GUIDES = {guide.identifier: guide for guide in (MPC_BE, MPC_HC, VLC, JELLYFIN)}
+EMBY = PlayerGuide(
+    identifier="emby",
+    name="Emby",
+    kind="server",
+    intro=(
+        "Emby is a media server, so StreamGaffer talks to the server itself "
+        "(it can be on this PC or on another computer at home) and asks it "
+        "what is playing on this PC. It needs the server's address and an "
+        "API key from the server's dashboard."
+    ),
+    minimum_version=None,
+    in_player=(
+        GuideStep(
+            "Open the Emby dashboard",
+            "On any computer at home open a web browser and go to your "
+            "server's address, for example http://192.168.1.50:8096 (or "
+            "http://localhost:8096 on the PC that runs Emby). Sign in as an "
+            "administrator and open the dashboard.",
+        ),
+        GuideStep(
+            "Make an API key",
+            "In the dashboard, under Advanced, open API Keys and choose New "
+            "API Key. Name it StreamGaffer. Copy the long key it shows: you "
+            "will paste it into StreamGaffer's API key box above. Anyone "
+            "with this key can control your server, so do not share it.",
+        ),
+        GuideStep(
+            "Choose how you will watch",
+            "If you watch in the Emby desktop app (Emby for Windows, from "
+            "the Microsoft Store) on this PC, there is nothing to set: "
+            "StreamGaffer recognises it by this PC's name. If you watch in "
+            "a web browser on this PC instead, fill in the player's name "
+            "box above (the next step shows where to find the name). The "
+            "same applies if Emby runs in Docker on this PC: a player on "
+            "this PC then reaches it through Docker and does not look "
+            "local, so it is recognised by its name instead.",
+        ),
+        GuideStep(
+            "Find the player's name (browser or Docker only)",
+            "Skip this if you use the desktop app and Emby is not in "
+            "Docker. Start a film in the browser on this PC, then in the "
+            "Emby dashboard open Devices and look for the entry that is "
+            "playing now. Copy its name exactly as shown, for example "
+            "Chrome, and put it in the player's name box above.",
+        ),
+        GuideStep(
+            "Sound to the receiver (optional)",
+            "Only if you want the receiver to show each film's real format. "
+            "In Emby for Windows open Settings, then Video Player, and turn "
+            "on exclusive audio and the pass-through options for the "
+            "formats your receiver supports. While a film plays, other "
+            "Windows sounds will not come out of that output. Setting names "
+            "differ between versions of the app.",
+        ),
+        GuideStep(
+            "Refresh rate in the Emby app",
+            "In Emby for Windows open Settings, then Display Control, for "
+            "the screen you use. If StreamGaffer switches the refresh rate "
+            "(the default, see the Advanced box above), turn Emby's own "
+            "automatic refresh switching off. If you chose Emby, turn it "
+            "on. Never leave both on: they would compete, and with both "
+            "off there is no switch at all.",
+        ),
+    ),
+    in_streamgaffer=(
+        GuideStep(
+            "If you use pass-through, set Windows spatial audio to Guided",
+            "In Setup, under Windows spatial-audio switching, choose "
+            "Guided. With pass-through the receiver decodes the film "
+            "itself, so Windows' Dolby or DTS setting is not involved, and "
+            "StreamGaffer cannot see whether the Emby app is passing the "
+            "sound through.",
+        ),
+    ),
+    good_to_know=(
+        "Emby is a shared server: phones, tablets and TVs at home may be "
+        "playing from it at the same time. StreamGaffer ignores them on "
+        "purpose and only reacts to a film playing on this PC.",
+        "Emby's web player and unknown players always keep StreamGaffer's "
+        "own refresh switching; the Advanced choice is for the desktop app.",
+        "StreamGaffer notes the audio track that is playing when the film "
+        "starts. A track changed later in the film is not followed.",
+        "Emby and Jellyfin both use port 8096 by default; a check tells you "
+        "if the two addresses are swapped.",
+    ),
+    document="emby-setup-guide.md",
+    fields=(
+        GuideField(
+            "address",
+            "Emby server address",
+            "text",
+            "Where the server is. On this PC type localhost:8096; on "
+            "another computer type its address on your home network, for "
+            "example 192.168.1.50:8096.",
+            "emby_host",
+            placeholder="e.g. localhost:8096 or 192.168.1.50:8096",
+        ),
+        GuideField(
+            "api_key",
+            "Emby API key",
+            "secret",
+            "The key you made in the Emby dashboard. Kept encrypted for "
+            "this Windows account and never shown again. Leave empty to "
+            "keep the one already saved.",
+            secret_name="EMBY_API_KEY",
+            noun="API key",
+        ),
+        GuideField(
+            "browser_name",
+            "Only if you watch in a web browser, or Emby runs in Docker on "
+            "this PC: the player's name as Emby shows it",
+            "text",
+            "Leave empty if you use the Emby desktop app and Emby is not in "
+            "Docker; StreamGaffer recognises that on its own. Steps 3 and 4 "
+            "in the list below say where to find the name.",
+            "emby_device_name",
+            placeholder="e.g. Chrome",
+            optional=True,
+        ),
+        GuideField(
+            "monitoring",
+            "Let StreamGaffer look after Emby playback: screen refresh "
+            "rate, receiver and spatial audio",
+            "monitoring",
+            "Turn this on for StreamGaffer to work. It takes effect after "
+            "StreamGaffer restarts.",
+        ),
+        GuideField(
+            "display_control",
+            "Emby desktop app: who switches the screen's refresh rate",
+            "choice",
+            "Leave on StreamGaffer unless you want Emby's own switching. "
+            "Whichever you choose, set Emby's automatic refresh switching "
+            "to match (step 6 below). This does not control HDR.",
+            "emby_display_control",
+            advanced=True,
+            choices=(
+                ("streamgaffer", "StreamGaffer (recommended)"),
+                ("emby", "Emby does it itself"),
+            ),
+        ),
+    ),
+)
+
+
+GUIDES = {
+    guide.identifier: guide
+    for guide in (MPC_BE, MPC_HC, VLC, JELLYFIN, EMBY)
+}
 
 
 def guide_for(identifier):

@@ -27,12 +27,19 @@ for identifier, guide in GUIDES.items():
         "jellyfin": {
             "address", "api_key", "browser_name", "monitoring", "passthrough",
         },
+        "emby": {
+            "address", "api_key", "browser_name", "monitoring", "display_control",
+        },
     }.get(identifier, {"port", "display", "passthrough", "monitoring"})
     keys = [step.key for step in guide.in_player]
     assert all(keys) and len(keys) == len(set(keys))
     assert [step.title for step in guide.also] == (
         [] if identifier in ("vlc", "jellyfin")
-        else [f"If Stremio should open its films in {guide.name}"]
+        else (
+            ["If you use pass-through, set Windows spatial audio to Guided"]
+            if identifier == "emby"
+            else [f"If Stremio should open its films in {guide.name}"]
+        )
     )
 print("✓ Each guide lists its StreamGaffer settings and gives every step a "
       "stable name")
@@ -106,7 +113,7 @@ original = {
     name: getattr(routes, name)
     for name in (
         "player_detector", "setup_profile_manager", "service_status",
-        "secure_settings_store", "jellyfin_controller",
+        "secure_settings_store", "jellyfin_controller", "emby_controller",
     )
 }
 
@@ -406,6 +413,60 @@ with tempfile.TemporaryDirectory() as raw:
         assert "Nothing useful answered at localhost:8096" in page
         print("✓ Jellyfin's page saves its address, key (encrypted store only), "
               "browser name and tick, and its checks say what they find")
+        # ---- Emby: like Jellyfin, plus a "who switches the refresh rate" choice.
+        fake_emby = FakeJellyfin()
+        fake_emby.kind = "Emby"
+        routes.emby_controller = fake_emby
+        manager.profile["media"]["playback"]["emby_host"] = ""
+        manager.profile["media"]["playback"]["emby_device_name"] = ""
+        manager.profile["media"]["playback"]["emby_display_control"] = "streamgaffer"
+        EMBY_KEY = "fedcba9876543210fedcba9876543210"
+
+        page = client.get("/players/emby/guide").get_data(as_text=True)
+        assert "Set up Emby" in page and "Emby API key" in page
+        assert "Emby desktop app: who switches the screen" in page
+        assert "Docker" in page and "Display Control" in page
+        assert "If you use pass-through, set Windows spatial audio to Guided" in page
+        # The choice defaults to StreamGaffer, so Advanced stays folded.
+        assert '<details class="advanced" >' in page
+        assert '<option value="streamgaffer" selected>' in page
+
+        client.post("/players/emby/guide/save", data={
+            "token": token, "action": "save", "address": "192.168.1.50:8096",
+            "api_key": EMBY_KEY, "browser_name": "Chrome", "monitoring": "on",
+            "display_control": "emby",
+        })
+        playback = manager.profile["media"]["playback"]
+        assert playback["emby_host"] == "192.168.1.50:8096"
+        assert playback["emby_device_name"] == "Chrome"
+        assert playback["emby_display_control"] == "emby"
+        assert "Emby" in manager.profile["providers"]
+        assert secrets.values[SecureSettingsStore.EMBY_API_KEY] == EMBY_KEY
+        page = client.get("/players/emby/guide").get_data(as_text=True)
+        assert '<option value="emby" selected>' in page
+        assert '<details class="advanced" open>' in page  # not the default now
+        assert EMBY_KEY not in page and "The API key is saved" in page
+
+        # A choice that is not on offer is refused, and nothing changes.
+        saves_before = manager.saves
+        bad = client.post("/players/emby/guide/save", data={
+            "token": token, "action": "save", "address": "192.168.1.50:8096",
+            "display_control": "something-else", "monitoring": "on",
+        })
+        assert bad.status_code == 400 and "Choose one of the options" in bad.get_data(as_text=True)
+        assert manager.saves == saves_before
+
+        # The checks: an Emby answering as Jellyfin is called out.
+        fake_emby.reachable = True
+        fake_emby.kind = "Jellyfin"
+        page = client.get("/players/emby/guide").get_data(as_text=True)
+        assert "answers as Jellyfin, not Emby" in page
+        fake_emby.kind = "Emby"
+        page = client.get("/players/emby/guide").get_data(as_text=True)
+        assert "Emby answered at 192.168.1.50:8096 and accepted the key." in page
+        print("✓ Emby's page saves its address, key, player name, tick and refresh-rate "
+              "choice, refuses an unknown choice, and calls out a swapped address")
+
     finally:
         for name, value in original.items():
             setattr(routes, name, value)

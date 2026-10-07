@@ -19,6 +19,7 @@ PROVIDER_NAMES = {
     "mpc-be": "MPC-BE",
     "vlc": "VLC",
     "jellyfin": "Jellyfin",
+    "emby": "Emby",
 }
 
 # Players Stremio can hand its films to. VLC is not one of them (yet), so its
