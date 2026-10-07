@@ -743,9 +743,134 @@ EMBY = PlayerGuide(
 )
 
 
+PLEX = PlayerGuide(
+    identifier="plex",
+    name="Plex",
+    kind="server",
+    intro=(
+        "Plex is a media server, so StreamGaffer talks to the server itself "
+        "(it can be on this PC or on another computer at home) and asks it "
+        "what is playing on this PC. It needs the server's address and your "
+        "Plex token. Plex has had less testing with StreamGaffer than "
+        "Jellyfin and Emby, so tell me if a check or a switch behaves "
+        "oddly."
+    ),
+    minimum_version=None,
+    in_player=(
+        GuideStep(
+            "Find your server's address",
+            "It is the PC or device that runs Plex Media Server. The "
+            "address looks like 192.168.1.50:32400 (or localhost:32400 on "
+            "the PC that runs Plex). It must be on your home network: "
+            "StreamGaffer refuses internet addresses so your token is never "
+            "sent out.",
+        ),
+        GuideStep(
+            "Find your Plex token",
+            "Open Plex in a web browser and sign in. Open any film or "
+            "episode, press the three dots, choose Get Info, then View XML. "
+            "A new tab opens: in its address bar find X-Plex-Token= and "
+            "copy the letters and numbers after it, up to the next & sign. "
+            "Paste them into StreamGaffer's Plex token box above. Treat the "
+            "token like a password: anyone with it can use your Plex "
+            "account.",
+        ),
+        GuideStep(
+            "Choose how you will watch",
+            "If you watch in the Plex desktop app (Plex for Windows or Plex "
+            "HTPC) on this PC, there is nothing to set: StreamGaffer "
+            "recognises it by this PC's name. If you watch in a web "
+            "browser on this PC instead, fill in the browser's name box "
+            "above (the next step shows where to find the name).",
+        ),
+        GuideStep(
+            "Find the browser's name (browser only)",
+            "Skip this if you use the desktop app. Start a film in the "
+            "browser on this PC, then in Plex open Settings, then Status, "
+            "then Dashboard, and look at the entry that is playing now. "
+            "Copy the name shown for the player exactly, for example "
+            "Chrome, and put it in the browser's name box above. Menu "
+            "names differ between Plex versions.",
+        ),
+        GuideStep(
+            "Sound to the receiver (optional)",
+            "Only if your receiver decodes Dolby and DTS itself, and only "
+            "in the desktop app (a web browser cannot do this). In the "
+            "app's settings open Audio and turn on the pass-through "
+            "options for the formats your receiver supports. Names differ "
+            "between versions and this has not been confirmed with "
+            "StreamGaffer, so treat it as a try-it option.",
+        ),
+    ),
+    in_streamgaffer=(
+        GuideStep(
+            "If you use pass-through, set Windows spatial audio to Guided",
+            "In Setup, under Windows spatial-audio switching, choose "
+            "Guided. With pass-through the receiver decodes the film "
+            "itself, so Windows' Dolby or DTS setting is not involved, and "
+            "StreamGaffer cannot see whether Plex is passing the sound "
+            "through.",
+        ),
+    ),
+    good_to_know=(
+        "Plex is a shared server: phones, tablets and TVs at home may be "
+        "playing from it at the same time. StreamGaffer ignores them on "
+        "purpose and only reacts to a film playing on this PC.",
+        "StreamGaffer has no display setting to hand over to Plex: it "
+        "always switches the screen itself.",
+        "Plex has had less testing with StreamGaffer than Jellyfin and "
+        "Emby. Treat any Plex-specific behaviour as unconfirmed until it "
+        "has been tried on your own setup.",
+    ),
+    document="plex-setup-guide.md",
+    fields=(
+        GuideField(
+            "address",
+            "Plex server address",
+            "text",
+            "Where the server is. On this PC type localhost:32400; on "
+            "another computer type its address on your home network, for "
+            "example 192.168.1.50:32400.",
+            "plex_host",
+            placeholder="e.g. localhost:32400 or 192.168.1.50:32400",
+        ),
+        GuideField(
+            "plex_token",
+            "Plex token",
+            "secret",
+            "The token from step 2. Kept encrypted for this Windows "
+            "account and never shown again. Leave empty to keep the one "
+            "already saved.",
+            secret_name="PLEX_TOKEN",
+            noun="token",
+        ),
+        GuideField(
+            "browser_name",
+            "Only if you watch in a web browser on this PC: the browser's "
+            "name as Plex shows it",
+            "text",
+            "Leave empty if you use the Plex desktop app, which "
+            "StreamGaffer recognises on its own. Steps 3 and 4 in the list "
+            "below say where to find the name.",
+            "plex_device_name",
+            placeholder="e.g. Chrome",
+            optional=True,
+        ),
+        GuideField(
+            "monitoring",
+            "Let StreamGaffer look after Plex playback: screen refresh "
+            "rate, receiver and spatial audio",
+            "monitoring",
+            "Turn this on for StreamGaffer to work. It takes effect after "
+            "StreamGaffer restarts.",
+        ),
+    ),
+)
+
+
 GUIDES = {
     guide.identifier: guide
-    for guide in (MPC_BE, MPC_HC, VLC, JELLYFIN, EMBY)
+    for guide in (MPC_BE, MPC_HC, VLC, JELLYFIN, EMBY, PLEX)
 }
 
 

@@ -16,7 +16,7 @@ print("=" * 60)
 print()
 
 # Every guide is complete and belongs to a player StreamGaffer can detect.
-assert set(GUIDES) == {"mpc-be", "mpc-hc", "vlc", "jellyfin", "emby"}
+assert set(GUIDES) == {"mpc-be", "mpc-hc", "vlc", "jellyfin", "emby", "plex"}
 
 for identifier, guide in GUIDES.items():
     # A server is not a program found on this PC, so it has no detection
@@ -37,6 +37,9 @@ for identifier, guide in GUIDES.items():
         assert "Remember file position" in text
         assert "eng" in text
         assert "13579" in text
+    elif identifier == "plex":
+        assert "X-Plex-Token" in text and "Dashboard" in text
+        assert "32400" in text and "desktop app" in text
     elif identifier == "emby":
         assert "API Keys" in text and "Devices" in text and "Docker" in text
         assert "Display Control" in text and "Video Player" in text

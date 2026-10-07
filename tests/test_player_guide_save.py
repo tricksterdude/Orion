@@ -21,6 +21,8 @@ print()
 # step has a stable name to remember it by.
 for identifier, guide in GUIDES.items():
     names = {field.name for field in guide.fields}
+    # A box must never share a name with the page's own fields (found with Plex).
+    assert not names & {"token", "action", "ticks"}, identifier
     assert "monitoring" in names
     assert names == {
         "vlc": {"address", "password", "monitoring"},
@@ -30,6 +32,7 @@ for identifier, guide in GUIDES.items():
         "emby": {
             "address", "api_key", "browser_name", "monitoring", "display_control",
         },
+        "plex": {"address", "plex_token", "browser_name", "monitoring"},
     }.get(identifier, {"port", "display", "passthrough", "monitoring"})
     keys = [step.key for step in guide.in_player]
     assert all(keys) and len(keys) == len(set(keys))
@@ -37,7 +40,7 @@ for identifier, guide in GUIDES.items():
         [] if identifier in ("vlc", "jellyfin")
         else (
             ["If you use pass-through, set Windows spatial audio to Guided"]
-            if identifier == "emby"
+            if identifier in ("emby", "plex")
             else [f"If Stremio should open its films in {guide.name}"]
         )
     )
@@ -114,6 +117,7 @@ original = {
     for name in (
         "player_detector", "setup_profile_manager", "service_status",
         "secure_settings_store", "jellyfin_controller", "emby_controller",
+        "plex_controller",
     )
 }
 
@@ -400,7 +404,7 @@ with tempfile.TemporaryDirectory() as raw:
         # The checks, shown on the page.
         fake_jf.reachable, fake_jf.playing = True, None
         page = client.get("/players/jellyfin/guide").get_data(as_text=True)
-        assert "StreamGaffer reaches Jellyfin and the key works" in page
+        assert "StreamGaffer reaches Jellyfin and the API key works" in page
         assert "Nothing from Jellyfin is playing on this PC" in page
         fake_jf.playing = {"Id": 1}
         page = client.get("/players/jellyfin/guide").get_data(as_text=True)
@@ -463,9 +467,56 @@ with tempfile.TemporaryDirectory() as raw:
         assert "answers as Jellyfin, not Emby" in page
         fake_emby.kind = "Emby"
         page = client.get("/players/emby/guide").get_data(as_text=True)
-        assert "Emby answered at 192.168.1.50:8096 and accepted the key." in page
+        assert "Emby answered at 192.168.1.50:8096 and accepted the API key." in page
         print("✓ Emby's page saves its address, key, player name, tick and refresh-rate "
               "choice, refuses an unknown choice, and calls out a swapped address")
+
+        # ---- Plex: a token (not an API key), no display or pass-through ticks.
+        fake_plex = FakeJellyfin()
+        routes.plex_controller = fake_plex
+        manager.profile["media"]["playback"]["plex_host"] = ""
+        manager.profile["media"]["playback"]["plex_device_name"] = ""
+        PLEX_TOKEN = "AbCdEf0123456789xyz"
+
+        page = client.get("/players/plex/guide").get_data(as_text=True)
+        assert "Set up Plex" in page and "Plex token" in page
+        assert "Type the token" in page and 'name="browser_name"' in page
+        assert 'name="plex_token"' in page
+        assert "X-Plex-Token" in page and "Advanced: most people" not in page
+        assert "less testing" in page  # said plainly, not hidden
+
+        # A token of the wrong shape is refused before anything is saved.
+        saves_before = manager.saves
+        bad = client.post("/players/plex/guide/save", data={
+            "token": token, "action": "save", "address": "localhost:32400",
+            "plex_token": "no", "monitoring": "on",
+        })
+        assert bad.status_code == 400
+        assert "Enter a valid Plex authentication token." in bad.get_data(as_text=True)
+        assert manager.saves == saves_before
+
+        client.post("/players/plex/guide/save", data={
+            "token": token, "action": "save", "address": "192.168.1.50:32400",
+            "plex_token": PLEX_TOKEN, "browser_name": "Chrome", "monitoring": "on",
+        })
+        playback = manager.profile["media"]["playback"]
+        assert playback["plex_host"] == "192.168.1.50:32400"
+        assert playback["plex_device_name"] == "Chrome"
+        assert "Plex" in manager.profile["providers"]
+        assert secrets.values[SecureSettingsStore.PLEX_TOKEN] == PLEX_TOKEN
+        assert PLEX_TOKEN not in str(manager.profile)
+        page = client.get("/players/plex/guide").get_data(as_text=True)
+        assert "The token is saved" in page and PLEX_TOKEN not in page
+
+        fake_plex.reachable, fake_plex.playing = True, None
+        page = client.get("/players/plex/guide").get_data(as_text=True)
+        assert "StreamGaffer reaches Plex and the token works" in page
+        assert "Nothing from Plex is playing on this PC" in page
+        fake_plex.reachable = False
+        page = client.get("/players/plex/guide").get_data(as_text=True)
+        assert "that the token is the right one" in page
+        print("✓ Plex's page saves its address, token (encrypted store only, under its own "
+              "box name), player name and tick, and its checks say 'token'")
 
     finally:
         for name, value in original.items():
