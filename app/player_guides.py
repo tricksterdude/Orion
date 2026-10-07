@@ -975,10 +975,168 @@ KODI = PlayerGuide(
 )
 
 
+MPV = PlayerGuide(
+    identifier="mpv",
+    name="mpv",
+    intro=(
+        "mpv is found on this PC. mpv does not accept remote control unless "
+        "it is started with a pipe turned on, so these steps add one line to "
+        "mpv's settings file and tell StreamGaffer its name. StreamGaffer "
+        "only reads what mpv is playing: it never changes mpv's picture or "
+        "sound."
+    ),
+    minimum_version=None,
+    in_player=(
+        GuideStep(
+            "Open mpv's settings folder",
+            "Press the Windows key and R together, type %APPDATA%\\mpv and "
+            "press Enter. If Windows says the folder is missing, create a "
+            "folder called mpv inside your Roaming AppData folder (the one "
+            "above it is called Roaming).",
+        ),
+        GuideStep(
+            "Add the pipe line",
+            "In that folder open the file mpv.conf in Notepad (create it if "
+            "it is not there, and make sure Windows has not called it "
+            "mpv.conf.txt). On a line of its own, type: "
+            "input-ipc-server=\\\\.\\pipe\\mpv  and save the file.",
+        ),
+        GuideStep(
+            "Use the same pipe name",
+            "The name after the last backslash must be the same as in the "
+            "pipe name box above. If you used the line exactly as written "
+            "here, the box already holds the right name.",
+        ),
+        GuideStep(
+            "Close mpv completely and open it again",
+            "mpv reads mpv.conf only when it starts, so nothing works until "
+            "you do this.",
+        ),
+    ),
+    in_streamgaffer=(
+        GuideStep(
+            "If Stremio should open its films in mpv",
+            "Set Stremio's external player to mpv, press \"Choose Stremio's "
+            "player in Windows\", then choose More apps, Look for another "
+            "app on this PC, and browse to mpv.exe. Choose Always if "
+            "Windows offers it. If it offers only Just once, choose that: "
+            "the check at the end of this page shows whether it took.",
+        ),
+    ),
+    good_to_know=(
+        "mpv, as normally started, decodes the sound itself and sends "
+        "ordinary sound through Windows. The receiver may then say Dolby "
+        "Surround for both a 6-channel Dolby Digital track and a Dolby Atmos "
+        "one. That label means the receiver is processing ordinary sound; it "
+        "does not mean the track was changed.",
+        "StreamGaffer does not turn on mpv's pass-through, and does not "
+        "treat mpv as owning the screen's refresh rate: it switches the "
+        "screen itself.",
+        "If you change the audio track during a film, StreamGaffer notices "
+        "and re-reads it.",
+    ),
+    document="mpv-setup-guide.md",
+    fields=(
+        GuideField(
+            "pipe",
+            "mpv pipe name",
+            "text",
+            "Leave as it is unless mpv already uses a different pipe. It "
+            "must match the input-ipc-server line in mpv.conf.",
+            "mpv_ipc",
+            placeholder="\\\\.\\pipe\\mpv",
+            optional=True,
+        ),
+        GuideField(
+            "monitoring",
+            "Let StreamGaffer look after mpv playback: screen refresh "
+            "rate, receiver and spatial audio",
+            "monitoring",
+            "Turn this on for StreamGaffer to work. It takes effect after "
+            "StreamGaffer restarts.",
+        ),
+    ),
+)
+
+
+POTPLAYER = PlayerGuide(
+    identifier="potplayer",
+    name="PotPlayer",
+    intro=(
+        "PotPlayer is found on this PC. PotPlayer has no setting to turn on: "
+        "StreamGaffer asks the PotPlayer window what it is playing. This is "
+        "experimental and fussy by design, so these steps are about keeping "
+        "PotPlayer in the one state StreamGaffer can read. StreamGaffer "
+        "never sends PotPlayer a play, pause or stop."
+    ),
+    minimum_version=None,
+    in_player=(
+        GuideStep(
+            "Check the version",
+            "Right-click PotPlayer's window and open About (or press F1). It "
+            "must be version 26.08.19 (release 260819, runtime "
+            "1.7.23122.0). StreamGaffer ignores any other version on "
+            "purpose, and updating PotPlayer can turn this off.",
+        ),
+        GuideStep(
+            "Keep exactly one PotPlayer window open",
+            "StreamGaffer refuses to guess between two. Close any extra "
+            "PotPlayer windows before you play.",
+        ),
+        GuideStep(
+            "Do not run PotPlayer as administrator",
+            "Start it normally, in the same Windows account as StreamGaffer. "
+            "If one runs as administrator and the other does not, Windows "
+            "stops them talking.",
+        ),
+    ),
+    in_streamgaffer=(),
+    good_to_know=(
+        "PotPlayer does not tell StreamGaffer which audio track is "
+        "selected, so it reports the film's default track. Switching tracks "
+        "halfway through is invisible to StreamGaffer.",
+        "The pass-through box below has only been tried with PotPlayer "
+        "decoding the sound itself. Leave it off unless you have set up "
+        "pass-through in PotPlayer.",
+        "A film path StreamGaffer cannot read as a file on this PC is "
+        "ignored.",
+    ),
+    document="potplayer-setup-guide.md",
+    fields=(
+        GuideField(
+            "monitoring",
+            "Let StreamGaffer look after PotPlayer playback: screen refresh "
+            "rate, receiver and spatial audio",
+            "monitoring",
+            "Turn this on for StreamGaffer to work. It takes effect after "
+            "StreamGaffer restarts.",
+        ),
+        GuideField(
+            "display",
+            "PotPlayer already matches the screen to each film itself",
+            "checkbox",
+            "Leave off unless you set up PotPlayer or madVR to do this. "
+            "When off, StreamGaffer does it for you.",
+            "potplayer_display_refresh_managed",
+            advanced=True,
+        ),
+        GuideField(
+            "passthrough",
+            "My receiver decodes Dolby and DTS itself (pass-through)",
+            "checkbox",
+            "Tick only if you turned on pass-through in PotPlayer. "
+            "StreamGaffer then leaves Windows' spatial-audio setting alone.",
+            "potplayer_audio_passthrough",
+            advanced=True,
+        ),
+    ),
+)
+
+
 GUIDES = {
     guide.identifier: guide
     for guide in (
-        MPC_BE, MPC_HC, VLC, JELLYFIN, EMBY, PLEX, KODI
+        MPC_BE, MPC_HC, VLC, JELLYFIN, EMBY, PLEX, KODI, MPV, POTPLAYER
     )
 }
 

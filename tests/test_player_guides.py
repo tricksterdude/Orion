@@ -18,6 +18,7 @@ print()
 # Every guide is complete and belongs to a player StreamGaffer can detect.
 assert set(GUIDES) == {
     "mpc-be", "mpc-hc", "vlc", "jellyfin", "emby", "plex", "kodi",
+    "mpv", "potplayer",
 }
 
 for identifier, guide in GUIDES.items():
@@ -26,7 +27,7 @@ for identifier, guide in GUIDES.items():
     # form at the top of the page).
     if guide.kind == "player":
         assert identifier in PLAYERS_BY_ID
-        assert guide.in_streamgaffer
+        assert guide.in_streamgaffer or identifier == "potplayer"
     assert guide.in_player and guide.good_to_know
     assert all(step.title and step.detail for step in guide.in_player)
     assert all(step.title and step.detail for step in guide.in_streamgaffer)
@@ -39,6 +40,12 @@ for identifier, guide in GUIDES.items():
         assert "Remember file position" in text
         assert "eng" in text
         assert "13579" in text
+    elif identifier == "mpv":
+        assert "mpv.conf" in text and "input-ipc-server" in text
+        assert "only when it starts" in text  # close it and open it again
+    elif identifier == "potplayer":
+        assert "26.08.19" in text and "administrator" in text
+        assert "extra PotPlayer windows" in text
     elif identifier == "kodi":
         assert "Allow remote control via HTTP" in text and "8080" in text
         assert "Adjust display refresh rate" in text
@@ -60,7 +67,7 @@ assert GUIDES["mpc-hc"].minimum_version == "2.8.2"
 assert "2.8.2" in GUIDES["mpc-hc"].in_player[0].detail
 assert guide_for("MPC-BE") is GUIDES["mpc-be"]
 assert guide_for("vlc") is GUIDES["vlc"]
-assert guide_for("potplayer") is None and guide_for("") is None and guide_for(None) is None
+assert guide_for("stremio") is None and guide_for("") is None and guide_for(None) is None
 print("✓ Each guide is complete, matches a detectable player, and names the "
       "version, port and settings that mattered")
 
@@ -267,7 +274,7 @@ with tempfile.TemporaryDirectory() as raw:
         assert routes._new_player_notices() == []
         print("✓ Opening the guide clears the notice")
 
-        assert client.get("/players/potplayer/guide").status_code == 404
+        assert client.get("/players/stremio/guide").status_code == 404
 
         # The tick fix needs the token, ticks once, and offers the restart.
         assert client.post("/players/mpc-be/guide/monitoring",
