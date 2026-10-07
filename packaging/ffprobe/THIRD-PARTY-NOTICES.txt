@@ -1,4 +1,4 @@
-﻿STREAMGAFFER FFPROBE THIRD-PARTY NOTICE
+STREAMGAFFER FFPROBE THIRD-PARTY NOTICE
 
 StreamGaffer installs ffprobe.exe and the FFmpeg shared libraries it needs, in
 the ffprobe folder next to this file. It does not install ffmpeg.exe or
@@ -39,7 +39,7 @@ Corresponding source
 The corresponding source for the FFmpeg binaries, including the build scripts,
 the edits listed below and the source of each third-party library that is
 linked into them, is available at:
-  [SOURCE ADDRESS TO BE INSERTED BEFORE RELEASE - the public source package does not exist yet]
+  https://github.com/tricksterdude/streamgaffer-third-party-source/releases/tag/ffprobe-n9.0.2-20261006
 It contains the FFmpeg 9.0.2 source archive with its signature, the BtbN build
 scripts at the revision above and the patch file with our edits, the source of
 each library listed below at the version those scripts use, a record of the

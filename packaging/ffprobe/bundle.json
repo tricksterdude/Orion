@@ -10,7 +10,7 @@
     "built": "2026-10-06",
     "release": "ffprobe-n9.0.2-20261006",
     "release_url": "https://github.com/tricksterdude/streamgaffer-third-party-source/releases/tag/ffprobe-n9.0.2-20261006",
-    "release_status": "planned: the public source repository does not exist yet"
+    "release_status": "published 7 October 2026"
   },
   "archive": {
     "filename": "ffmpeg-n9.0.2-win64-lgpl-shared-9.0-probe.zip",

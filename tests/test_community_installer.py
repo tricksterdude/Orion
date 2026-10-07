@@ -302,7 +302,7 @@ library_patches = recipe["library_patches"]
 assert library_patches["patch_files"] == {}
 assert "mingw-w64" in library_patches["in_script_edits"]
 assert "library_patches" in ffprobe_notice
-assert ffprobe_definition["provider"]["release_status"].startswith("planned")
+assert ffprobe_definition["provider"]["release_status"].startswith("published")
 for marker in ("Assert-FileMatches", "Get-FileHash", "Definition.bytes", "Definition.sha256", "exact file allowlist", "excluded_executables", "THIRD-PARTY-NOTICES.txt", "FFPROBE-BUNDLE.json"):
     assert marker in fetch_ffprobe
 assert "GNU Lesser General Public License, version 3 or later" in ffprobe_notice
@@ -335,9 +335,10 @@ assert (
     "configured with --enable-version3 and without --enable-gpl or "
     "--enable-nonfree" in " ".join(ffprobe_notice.split())
 )
-# The source address is a clearly marked placeholder until the public source
-# package exists; the notice must not state an address that is not true.
-assert "[SOURCE ADDRESS TO BE INSERTED BEFORE RELEASE" in ffprobe_notice
+# The source address is the real, published release page (7 Oct 2026), and it
+# matches the release the bundle record names.
+assert "[SOURCE ADDRESS" not in ffprobe_notice
+assert ffprobe_definition["provider"]["release_url"] in ffprobe_notice
 assert "It is not the corresponding source" in " ".join(ffprobe_notice.split())
 
 # What the binaries contain, found by reading them (6 Oct 2026): the first
