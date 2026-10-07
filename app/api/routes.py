@@ -103,7 +103,10 @@ from app.playback.analysis_status import (
 )
 from app.player_capabilities import PlayerCapabilityRegistry
 from app.windows_file_associations import m3u_default_application
-from app.player_guide_checks import run_checks as run_player_guide_checks
+from app.player_guide_checks import (
+    run_checks as run_player_guide_checks,
+    run_server_checks,
+)
 from app.player_guides import GUIDES as PLAYER_GUIDES, guide_for
 from app.player_detection import (
     PlayerDetector,
@@ -3016,6 +3019,7 @@ def _guide_controller(identifier):
         "mpc-hc": mpc_hc_controller,
         "mpc-be": mpc_be_controller,
         "vlc": vlc_controller,
+        "jellyfin": jellyfin_controller,
     }.get(identifier)
 
 
@@ -3106,7 +3110,29 @@ def _guide_field_values(guide, profile, submitted=None):
     return values
 
 
-PROVIDER_NAMES_FOR_GUIDES = {"mpc-hc": "MPC-HC", "mpc-be": "MPC-BE", "vlc": "VLC"}
+PROVIDER_NAMES_FOR_GUIDES = {
+    "mpc-hc": "MPC-HC",
+    "mpc-be": "MPC-BE",
+    "vlc": "VLC",
+    "jellyfin": "Jellyfin",
+}
+
+
+def _guide_secret_saved(guide):
+    """Whether the guide's password or key is saved (None if it has none)."""
+
+    for field in guide.fields:
+        if field.kind == "secret":
+            try:
+                return bool(
+                    secure_settings_store.configured(
+                        getattr(SecureSettingsStore, field.secret_name)
+                    )
+                )
+            except SecureSettingsError:
+                return False
+
+    return None
 
 
 def _render_player_guide(
@@ -3127,19 +3153,27 @@ def _render_player_guide(
     except Exception:
         pass
 
-    checks = run_player_guide_checks(
-        guide.identifier,
-        _detected_players(),
-        profile,
-        _guide_controller(guide.identifier),
-        minimum_version=guide.minimum_version,
-        association=m3u_default_application(),
-        password_saved=(
-            _vlc_setting_status()["configured"]
-            if guide.identifier == "vlc"
-            else None
-        ),
-    )
+    if guide.kind == "server":
+        checks = run_server_checks(
+            guide.identifier,
+            profile,
+            _guide_controller(guide.identifier),
+            key_saved=_guide_secret_saved(guide),
+        )
+    else:
+        checks = run_player_guide_checks(
+            guide.identifier,
+            _detected_players(),
+            profile,
+            _guide_controller(guide.identifier),
+            minimum_version=guide.minimum_version,
+            association=m3u_default_application(),
+            password_saved=(
+                _vlc_setting_status()["configured"]
+                if guide.identifier == "vlc"
+                else None
+            ),
+        )
     guide_row = next(
         (row for row in _detected_players() if row["id"] == guide.identifier),
         {},
@@ -3195,6 +3229,21 @@ def player_guide_route(player_id):
     )
 
 
+@home.get("/players/<player_id>/guide/save")
+def player_guide_save_page_route(player_id):
+    # A refused save is shown at the save address; reloading that page asks
+    # the browser for it again with a GET, so send it back to the guide.
+
+    guide = guide_for(player_id)
+
+    if guide is None:
+        abort(404)
+
+    return redirect(
+        url_for("home.player_guide_route", player_id=guide.identifier)
+    )
+
+
 @home.post("/players/<player_id>/guide/save")
 def player_guide_save_route(player_id):
     # One save for everything on the guide page: StreamGaffer's own settings
@@ -3237,7 +3286,7 @@ def player_guide_save_route(player_id):
         if field.kind in ("number", "text"):
             typed = str(request.form.get(field.name, "")).strip()
 
-            if not typed:
+            if not typed and not field.optional:
                 return refused(f"Fill in: {field.label}.")
 
             playback[field.profile_key] = typed
@@ -3245,6 +3294,16 @@ def player_guide_save_route(player_id):
             typed = request.form.get(field.name, "")
 
             if typed:
+                # Checked now, before anything is saved, so a mistyped key
+                # does not leave the other settings half-saved.
+                try:
+                    SecureSettingsStore.validate(
+                        getattr(SecureSettingsStore, field.secret_name),
+                        typed,
+                    )
+                except SecureSettingsError as error:
+                    return refused(str(error))
+
                 new_secrets.append((field, typed))
         elif field.kind == "monitoring":
             wanted = request.form.get(field.name) == "on"

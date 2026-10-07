@@ -16,11 +16,16 @@ print("=" * 60)
 print()
 
 # Every guide is complete and belongs to a player StreamGaffer can detect.
-assert set(GUIDES) == {"mpc-be", "mpc-hc", "vlc"}
+assert set(GUIDES) == {"mpc-be", "mpc-hc", "vlc", "jellyfin"}
 
 for identifier, guide in GUIDES.items():
-    assert identifier in PLAYERS_BY_ID
-    assert guide.in_player and guide.in_streamgaffer and guide.good_to_know
+    # A server is not a program found on this PC, so it has no detection
+    # entry and no separate "in StreamGaffer" steps (its settings are the
+    # form at the top of the page).
+    if guide.kind == "player":
+        assert identifier in PLAYERS_BY_ID
+        assert guide.in_streamgaffer
+    assert guide.in_player and guide.good_to_know
     assert all(step.title and step.detail for step in guide.in_player)
     assert all(step.title and step.detail for step in guide.in_streamgaffer)
     assert guide.document.endswith("-setup-guide.md")
@@ -32,6 +37,9 @@ for identifier, guide in GUIDES.items():
         assert "Remember file position" in text
         assert "eng" in text
         assert "13579" in text
+    elif identifier == "jellyfin":
+        assert "API Keys" in text and "Devices" in text
+        assert "desktop app" in text and "browser" in text
     else:
         # VLC: the web interface and its password are what cost the time.
         assert "Web" in text and "Lua HTTP" in text and "8080" in text
