@@ -1,0 +1,224 @@
+import copy
+import tempfile
+from pathlib import Path
+
+from app.api import routes
+from app.api.server import OrionAPIServer
+from app.mpc_be_controller import MpcBeConfigurationError, MpcBeController
+from app.player_detection import PlayerDetector, PlayerLocationStore
+from app.player_guides import GUIDES
+from app.setup_profile import SetupProfileError
+
+
+print("=" * 60)
+print("PLAYER SETUP PAGE: SAVE FROM THE GUIDE TEST")
+print("=" * 60)
+print()
+
+# Every guide declares what can be changed on its page, and each tickable
+# step has a stable name to remember it by.
+for identifier, guide in GUIDES.items():
+    assert {field.name for field in guide.fields} == {
+        "port", "display", "passthrough", "monitoring"
+    }
+    keys = [step.key for step in guide.in_player]
+    assert all(keys) and len(keys) == len(set(keys))
+    assert [step.title for step in guide.also] == [
+        f"If Stremio should open its films in {guide.name}"
+    ]
+print("✓ Each guide lists its StreamGaffer settings and gives every step a "
+      "stable name")
+
+
+class FakeProfileManager:
+    SUPPORTED_PROVIDERS = routes.SetupProfileManager.SUPPORTED_PROVIDERS
+
+    def __init__(self):
+        self.profile = {
+            "version": 1,
+            "media": {
+                "playback": {
+                    "player": "Stremio",
+                    "mpc_be_port": 24685,
+                    "mpc_be_display_refresh_managed": False,
+                    "mpc_be_audio_passthrough": True,
+                    "mpc_hc_port": 24680,
+                    "mpc_hc_display_refresh_managed": False,
+                    "mpc_hc_audio_passthrough": False,
+                },
+                "audio": {},
+                "display": {},
+            },
+            "services": [],
+            "providers": ["Nuvio"],
+            "provider_failover": {
+                "enabled": False, "preferred": "", "backup": "",
+            },
+        }
+        self.saves = 0
+
+    def snapshot(self):
+        return copy.deepcopy(self.profile)
+
+    def save(self, profile, mark_complete=True):
+        # The real manager refuses a bad port; so does this one.
+        try:
+            MpcBeController.validate_port(
+                profile["media"]["playback"]["mpc_be_port"]
+            )
+        except MpcBeConfigurationError as error:
+            raise SetupProfileError(str(error), section="Player connection settings")
+        self.saves += 1
+        self.profile = copy.deepcopy(profile)
+
+    def completed(self):
+        return True
+
+
+class FakeServiceStatus:
+    def reload(self):
+        pass
+
+
+original = {
+    name: getattr(routes, name)
+    for name in ("player_detector", "setup_profile_manager", "service_status")
+}
+
+with tempfile.TemporaryDirectory() as raw:
+    root = Path(raw)
+    program_files = root / "Program Files"
+    for folder, exe in (("MPC-BE", "mpc-be64.exe"), ("MPC-HC", "mpc-hc64.exe")):
+        (program_files / folder).mkdir(parents=True)
+        (program_files / folder / exe).write_bytes(b"x")
+    store = PlayerLocationStore(root / "loc.json")
+    routes.player_detector = PlayerDetector(
+        store=store, environment={"ProgramFiles": str(program_files)},
+        registry=False, which=lambda name: None, drives=[],
+        version_reader=lambda path: "2.8.2.0" if "mpc-hc" in str(path).lower() else None,
+    )
+    manager = FakeProfileManager()
+    routes.setup_profile_manager = manager
+    routes.service_status = FakeServiceStatus()
+
+    try:
+        client = OrionAPIServer().app.test_client()
+        token = routes.settings_management_token
+
+        # The page opens with what is saved: port, switches and the tick.
+        page = client.get("/players/mpc-be/guide").get_data(as_text=True)
+        assert "StreamGaffer's settings for MPC-BE" in page
+        assert 'name="port"' in page and 'value="24685"' in page
+        assert page.count("checked") >= 1
+        assert 'name="ticks"' in page
+        assert 'value="turn-on-the-web-interface"' in page
+        assert "Save and restart" in page and "Check again" in page
+        assert "Settings inside MPC-BE" in page
+        print("✓ The page shows the saved settings and the checklist, with Save and "
+              "restart and Check again")
+
+        # Saving changes the same saved profile Setup uses.
+        form = {
+            "token": token, "action": "save",
+            "port": "24700", "display": "on", "monitoring": "on",
+            "ticks": ["choose-a-port", "not-a-real-step"],
+        }
+        response = client.post("/players/mpc-be/guide/save", data=form)
+        assert response.status_code == 302
+        assert "saved=1" in response.headers["Location"]
+        assert "restart=1" in response.headers["Location"]
+        playback = manager.profile["media"]["playback"]
+        assert playback["mpc_be_port"] == "24700"
+        assert playback["mpc_be_display_refresh_managed"] is True
+        assert playback["mpc_be_audio_passthrough"] is False  # unticked
+        assert "MPC-BE" in manager.profile["providers"]
+        assert "Nuvio" in manager.profile["providers"]  # others untouched
+        assert playback["mpc_hc_port"] == 24680  # the other player untouched
+        assert store.ticks("mpc-be") == ["choose-a-port"]  # unknown step dropped
+        print("✓ Save writes the player's settings into the saved profile and "
+              "leaves everything else alone")
+
+        # The ticks and the typed port are there when the page is opened again.
+        page = client.get(response.headers["Location"]).get_data(as_text=True)
+        assert 'value="24700"' in page
+        assert "Saved." in page and "uses" in page  # and a restart is offered
+        assert 'value="choose-a-port"\n                                    checked' in page
+        print("✓ Saved values and ticks come back, and a restart is offered after "
+              "a change")
+
+        # Saving the same thing again changes nothing, so no restart is needed.
+        again = client.post("/players/mpc-be/guide/save", data={
+            **form, "action": "restart",
+        })
+        body = again.get_json()
+        assert again.status_code == 200 and body == {
+            "ok": True, "restart_needed": False,
+        }
+        print("✓ Saving with nothing new says no restart is needed")
+
+        # Unticking monitoring removes the player from Playback monitoring.
+        client.post("/players/mpc-be/guide/save", data={
+            "token": token, "action": "save", "port": "24700",
+        })
+        assert "MPC-BE" not in manager.profile["providers"]
+        assert manager.profile["media"]["playback"]["mpc_be_display_refresh_managed"] is False
+        print("✓ Unticking 'StreamGaffer watches it' takes it off Playback monitoring")
+
+        # A bad or empty port is refused, nothing is saved, and what was typed
+        # is shown again with the reason.
+        saves = manager.saves
+        for bad in ("abc", "70000", ""):
+            refused = client.post("/players/mpc-be/guide/save", data={
+                "token": token, "action": "save", "port": bad,
+                "display": "on", "ticks": "choose-a-port",
+            })
+            text = refused.get_data(as_text=True)
+            assert refused.status_code == 400
+            assert "Not saved." in text
+            assert (f'value="{bad}"' in text) or bad == ""
+        assert manager.saves == saves
+        assert manager.profile["media"]["playback"]["mpc_be_port"] == "24700"
+        json_refusal = client.post("/players/mpc-be/guide/save", data={
+            "token": token, "action": "restart", "port": "abc",
+        })
+        assert json_refusal.status_code == 400
+        assert json_refusal.get_json()["ok"] is False
+        assert "whole number" in json_refusal.get_json()["error"]
+        print("✓ A bad port is refused with the reason and nothing is saved; what "
+              "was typed stays on the page")
+
+        # Needs the protected token, and only for a player that has a guide.
+        assert client.post("/players/mpc-be/guide/save",
+                           data={"port": "24700"}).status_code == 403
+        assert client.post("/players/vlc/guide/save",
+                           data={"token": token}).status_code == 404
+        print("✓ Saving needs the protected token, and only players with a guide")
+
+        # MPC-HC has its own settings and its own saved ticks.
+        client.post("/players/mpc-hc/guide/save", data={
+            "token": token, "action": "save", "port": "24690",
+            "passthrough": "on", "monitoring": "on", "ticks": "check-the-version",
+        })
+        playback = manager.profile["media"]["playback"]
+        assert playback["mpc_hc_port"] == "24690"
+        assert playback["mpc_hc_audio_passthrough"] is True
+        assert "MPC-HC" in manager.profile["providers"]
+        assert store.ticks("mpc-hc") == ["check-the-version"]
+        assert store.ticks("mpc-be") == []  # its last save ticked nothing
+        print("✓ MPC-HC saves its own settings and ticks, separately from MPC-BE")
+    finally:
+        for name, value in original.items():
+            setattr(routes, name, value)
+
+# Setup and Settings reload (or ask) when a guide page saves.
+templates = Path("app/api/templates")
+for name in ("setup.html", "settings.html"):
+    assert '{% include "_settings_sync.html" %}' in (templates / name).read_text(encoding="utf-8")
+sync = (templates / "_settings_sync.html").read_text(encoding="utf-8")
+assert 'BroadcastChannel("streamgaffer-settings")' in sync
+guide_page = (templates / "player_guide.html").read_text(encoding="utf-8")
+assert 'BroadcastChannel("streamgaffer-settings")' in guide_page
+print("✓ Setup and Settings listen for a save made on a player's page")
+
+print()
+print("✓ Player setup page save test passed")

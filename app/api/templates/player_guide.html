@@ -16,10 +16,17 @@
         h2 { margin: 0 0 6px; font-size: 20px; }
         p { margin: 0; color: var(--muted); line-height: 1.5; }
         .panel { border: 1px solid var(--border); border-radius: 18px; padding: 20px; background: var(--panel, var(--surface)); display: grid; gap: 14px; }
+        form { display: grid; gap: 22px; }
         ol.steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; counter-reset: step; }
         ol.steps li { counter-increment: step; display: grid; grid-template-columns: 34px 1fr; gap: 12px; }
         ol.steps li::before { content: counter(step); display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--border); color: var(--cyan); font-weight: 750; }
-        .step-title { font-weight: 750; color: var(--text); margin-bottom: 4px; }
+        .step-title { font-weight: 750; color: var(--text); margin-bottom: 4px; display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+        .step-title input, label.choice input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; }
+        .fields { display: grid; gap: 16px; }
+        .field { display: grid; gap: 6px; }
+        .field label { font-weight: 700; color: var(--text); }
+        label.choice { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+        input[type=number] { max-width: 180px; min-height: 38px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--text); font: inherit; }
         .checks { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
         .check { display: grid; grid-template-columns: 26px 1fr; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
         .mark { font-weight: 800; }
@@ -29,7 +36,8 @@
         .check-label { font-weight: 700; }
         .actions { display: flex; flex-wrap: wrap; gap: 10px; }
         .button, button { min-height: 38px; padding: 8px 16px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
-        .button.primary { border-color: var(--cyan); color: var(--cyan); }
+        .button.primary, button.primary { border-color: var(--cyan); color: var(--cyan); }
+        button:disabled { opacity: .6; cursor: default; }
         .notice { border: 1px solid var(--yellow); border-radius: 14px; padding: 12px 14px; color: var(--text); }
         ul.know { margin: 0; padding-left: 20px; color: var(--muted); display: grid; gap: 6px; }
         .back { font-size: 14px; }
@@ -50,51 +58,106 @@
         {% elif guide.minimum_version %}
             <p class="notice">
                 {{ guide.name }} {{ guide.minimum_version }} or newer is
-                needed. Check which version you have first (step 1): an
-                older one is ignored even when every setting is right, and
-                you would need to install the newer one.
+                needed. Check which version you have first (step 1 of the
+                list inside {{ guide.name }}): an older one is ignored even
+                when every setting is right, and you would need to install
+                the newer one.
             </p>
         {% endif %}
     </header>
 
-    <section class="panel">
-        <div>
-            <h2>1. In {{ guide.name }}</h2>
-            <p>Do these inside {{ guide.name }} itself. Close its Options window with OK so the settings are saved.</p>
-        </div>
-        <ol class="steps">
-            {% for step in guide.in_player %}
-                <li>
-                    <div>
-                        <div class="step-title">{{ step.title }}</div>
-                        <p>{{ step.detail }}</p>
-                    </div>
-                </li>
-            {% endfor %}
-        </ol>
-    </section>
+    {% if form_error %}
+        <p class="notice" role="alert" style="border-color:var(--red)">
+            <strong style="color:var(--red)">Not saved.</strong>
+            {{ form_error }}
+        </p>
+    {% elif saved and not ticked_now %}
+        <p class="notice" role="status" style="border-color:var(--green)">
+            <strong style="color:var(--green)">Saved.</strong>
+        </p>
+    {% endif %}
 
-    <section class="panel">
-        <div>
-            <h2>2. In StreamGaffer</h2>
-            <p>These go in <a href="{{ url_for('home.setup_route') }}">Setup</a>.</p>
-        </div>
-        <ol class="steps">
-            {% for step in guide.in_streamgaffer %}
-                <li>
-                    <div>
-                        <div class="step-title">{{ step.title }}</div>
-                        <p>{{ step.detail }}</p>
+    <form
+        id="guide-form"
+        method="post"
+        action="{{ url_for('home.player_guide_save_route', player_id=guide.identifier) }}"
+    >
+        <input type="hidden" name="token" value="{{ settings_management_token }}">
+
+        <section class="panel" id="settings">
+            <div>
+                <h2>1. StreamGaffer's settings for {{ guide.name }}</h2>
+                <p>
+                    These are the same settings as in
+                    <a href="{{ url_for('home.setup_route') }}">Setup</a>.
+                    Change them here and press Save.
+                </p>
+            </div>
+            <div class="fields">
+                {% for field in guide.fields %}
+                    <div class="field">
+                        {% if field.kind == 'number' %}
+                            <label for="field-{{ field.name }}">{{ field.label }}</label>
+                            <input
+                                id="field-{{ field.name }}"
+                                name="{{ field.name }}"
+                                type="number"
+                                min="1"
+                                max="65535"
+                                value="{{ field_values[field.name] }}"
+                            >
+                        {% else %}
+                            <label class="choice">
+                                <input
+                                    type="checkbox"
+                                    name="{{ field.name }}"
+                                    {% if field_values[field.name] %}checked{% endif %}
+                                >
+                                <span>{{ field.label }}</span>
+                            </label>
+                        {% endif %}
+                        <p>{{ field.hint }}</p>
                     </div>
-                </li>
-            {% endfor %}
-        </ol>
-    </section>
+                {% endfor %}
+            </div>
+        </section>
+
+        <section class="panel" id="in-player">
+            <div>
+                <h2>2. Settings inside {{ guide.name }}</h2>
+                <p>
+                    Do these inside {{ guide.name }} itself and tick each one
+                    when it is done. Close its Options window with OK so the
+                    settings are saved. StreamGaffer cannot change these for
+                    you, so the ticks are your own checklist: they are
+                    remembered when you press Save.
+                </p>
+            </div>
+            <ol class="steps">
+                {% for step in guide.in_player %}
+                    <li>
+                        <div>
+                            <label class="step-title">
+                                <input
+                                    type="checkbox"
+                                    name="ticks"
+                                    value="{{ step.key }}"
+                                    {% if step.key in ticked_steps %}checked{% endif %}
+                                >
+                                <span>{{ step.title }}</span>
+                            </label>
+                            <p>{{ step.detail }}</p>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ol>
+        </section>
+    </form>
 
     <section class="panel" id="checks">
         <div>
             <h2>3. Check it works</h2>
-            <p>StreamGaffer looks at what it can. Open {{ guide.name }} and load a film first for the fullest check.</p>
+            <p>StreamGaffer looks at what it can. Open {{ guide.name }} and load a film first for the fullest check. Checking saves what is above first.</p>
         </div>
         <ul class="checks">
             {% for check in checks %}
@@ -116,8 +179,9 @@
         {% if ticked_now %}
             <div class="notice" id="restart-notice">
                 <p style="color:var(--text)">
-                    {{ guide.name }} is now ticked under Playback monitoring.
-                    StreamGaffer starts watching it the next time it starts.
+                    {% if saved %}Saved.{% endif %}
+                    {{ guide.name }}'s settings changed. StreamGaffer uses
+                    them the next time it starts.
                 </p>
                 <div class="actions" style="margin-top:10px">
                     <button type="button" class="primary" id="restart-button">Restart StreamGaffer now</button>
@@ -125,11 +189,30 @@
                 <p id="restart-status" style="margin-top:8px"></p>
             </div>
         {% endif %}
+        <p id="guide-status" role="status"></p>
         <div class="actions">
-            <a class="button primary" href="{{ url_for('home.player_guide_route', player_id=guide.identifier) }}#checks">Check again</a>
+            <button type="submit" class="primary" form="guide-form" name="action" value="restart" id="save-restart-button">Save and restart</button>
+            <button type="submit" form="guide-form" name="action" value="save">Save</button>
+            <button type="submit" form="guide-form" name="action" value="check">Check again</button>
             <a class="button" href="{{ url_for('home.setup_route') }}">Open Setup</a>
         </div>
     </section>
+
+    {% if guide.also %}
+        <section class="panel">
+            <h2>Also</h2>
+            <ol class="steps">
+                {% for step in guide.also %}
+                    <li>
+                        <div>
+                            <div class="step-title">{{ step.title }}</div>
+                            <p>{{ step.detail }}</p>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ol>
+        </section>
+    {% endif %}
 
     {% if guide.good_to_know %}
         <section class="panel">
@@ -141,29 +224,42 @@
     {% endif %}
 </main>
 
-{% if ticked_now %}
 <script>
     (function () {
-        const button = document.getElementById("restart-button");
-        const status = document.getElementById("restart-status");
+        const guideUrl = "{{ url_for('home.player_guide_route', player_id=guide.identifier) }}";
+        const restartUrl = "{{ url_for('home.setup_restart_route') }}";
+        const instanceUrl = "{{ url_for('home.runtime_instance_route') }}";
+        const token = {{ settings_management_token | tojson }};
+        const instance = {{ runtime_instance | tojson }};
+        const form = document.getElementById("guide-form");
+        let channel = null;
 
-        if (!button) return;
+        try {
+            channel = new BroadcastChannel("streamgaffer-settings");
+        } catch (error) {
+            channel = null;
+        }
 
-        button.addEventListener("click", async () => {
-            button.disabled = true;
-            button.textContent = "Restarting...";
+        function tell(restarting) {
+            // Lets Setup and Settings, if open in another window, reload
+            // so they show what was just saved.
+            if (!channel) return;
+            channel.postMessage({
+                type: "saved",
+                restarting: !!restarting,
+                previous_instance: instance,
+            });
+        }
 
+        {% if saved %}tell(false);{% endif %}
+
+        async function restartAndWait(status, button, label) {
             try {
-                const response = await fetch(
-                    "{{ url_for('home.setup_restart_route') }}",
-                    {
-                        method: "POST",
-                        headers: {"Content-Type": "application/x-www-form-urlencoded"},
-                        body: new URLSearchParams({
-                            token: {{ settings_management_token | tojson }},
-                        }),
-                    }
-                );
+                const response = await fetch(restartUrl, {
+                    method: "POST",
+                    headers: {"Content-Type": "application/x-www-form-urlencoded"},
+                    body: new URLSearchParams({token: token}),
+                });
                 const data = await response.json();
                 const previous = data.previous_instance;
                 const deadline = Date.now() + 120000;
@@ -177,18 +273,13 @@
                     await new Promise((resolve) => window.setTimeout(resolve, 500));
 
                     try {
-                        const ready = await fetch(
-                            "{{ url_for('home.runtime_instance_route') }}",
-                            {cache: "no-store"}
-                        );
+                        const ready = await fetch(instanceUrl, {cache: "no-store"});
 
                         if (ready.ok) {
                             const state = await ready.json();
 
                             if (previous && state.instance && state.instance !== previous) {
-                                window.location.replace(
-                                    "{{ url_for('home.player_guide_route', player_id=guide.identifier) }}#checks"
-                                );
+                                window.location.replace(guideUrl + "#checks");
                                 return;
                             }
                         }
@@ -199,11 +290,64 @@
             } catch (error) {
                 status.textContent = "Could not restart from here. Use the tray icon instead.";
                 button.disabled = false;
-                button.textContent = "Restart StreamGaffer now";
+                button.textContent = label;
             }
-        });
+        }
+
+        const restartButton = document.getElementById("restart-button");
+
+        if (restartButton) {
+            restartButton.addEventListener("click", () => {
+                restartButton.disabled = true;
+                restartButton.textContent = "Restarting...";
+                tell(true);
+                restartAndWait(
+                    document.getElementById("restart-status"),
+                    restartButton,
+                    "Restart StreamGaffer now"
+                );
+            });
+        }
+
+        const saveRestart = document.getElementById("save-restart-button");
+        const status = document.getElementById("guide-status");
+
+        if (saveRestart && form) {
+            saveRestart.addEventListener("click", async (event) => {
+                event.preventDefault();
+                saveRestart.disabled = true;
+                saveRestart.textContent = "Saving...";
+                status.textContent = "";
+
+                const data = new FormData(form);
+                data.set("action", "restart");
+
+                try {
+                    const response = await fetch(form.action, {
+                        method: "POST",
+                        body: new URLSearchParams(data),
+                    });
+                    const result = await response.json();
+
+                    if (!result.ok) {
+                        status.textContent = "Not saved. " + (result.error || "");
+                        saveRestart.disabled = false;
+                        saveRestart.textContent = "Save and restart";
+                        return;
+                    }
+                } catch (error) {
+                    status.textContent = "Could not save. Is StreamGaffer still running?";
+                    saveRestart.disabled = false;
+                    saveRestart.textContent = "Save and restart";
+                    return;
+                }
+
+                saveRestart.textContent = "Restarting...";
+                tell(true);
+                restartAndWait(status, saveRestart, "Save and restart");
+            });
+        }
     })();
 </script>
-{% endif %}
 </body>
 </html>

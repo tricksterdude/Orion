@@ -11,6 +11,7 @@ Wording here is written for a first-time user: plain words, menu paths as
 they appear in the player, no assumptions about what StreamGaffer knows.
 """
 
+import re
 from dataclasses import dataclass
 
 
@@ -19,6 +20,27 @@ class GuideStep:
 
     title: str
     detail: str
+
+    @property
+    def key(self):
+        """A stable name for the step, used to remember that it was ticked."""
+
+        return re.sub(r"[^a-z0-9]+", "-", self.title.casefold()).strip("-")
+
+
+@dataclass(frozen=True)
+class GuideField:
+    """One StreamGaffer setting that can be changed from the guide page.
+
+    kind is "number" or "checkbox". profile_key is the key under
+    media.playback in the saved profile; the special kind "monitoring" is the
+    player's entry under Playback monitoring instead."""
+
+    name: str
+    label: str
+    kind: str
+    hint: str
+    profile_key: str = ""
 
 
 @dataclass(frozen=True)
@@ -33,6 +55,19 @@ class PlayerGuide:
     in_streamgaffer: tuple
     good_to_know: tuple
     document: str
+    # The StreamGaffer settings the guide page lets the person change.
+    fields: tuple = ()
+
+    @property
+    def also(self):
+        """The StreamGaffer steps that are advice only: there is nothing to
+        type or tick for them on the guide page itself."""
+
+        return tuple(
+            step
+            for step in self.in_streamgaffer
+            if step.title.startswith("If Stremio")
+        )
 
 
 _PORT_STEP_TEXT = (
@@ -131,6 +166,41 @@ MPC_BE = PlayerGuide(
         "the list work.",
     ),
     document="mpc-be-setup-guide.md",
+    fields=(
+        GuideField(
+            "port",
+            "MPC-BE web-interface port",
+            "number",
+            "The same number you typed into MPC-BE's Webinterface options. "
+            "For example 24685. Avoid 13579, which Windows can reserve.",
+            "mpc_be_port",
+        ),
+        GuideField(
+            "display",
+            "MPC-BE or madVR changes the display refresh rate",
+            "checkbox",
+            "Leave this off unless MPC-BE or madVR already switches the "
+            "refresh rate itself. When on, StreamGaffer watches but does not "
+            "make a competing display change.",
+            "mpc_be_display_refresh_managed",
+        ),
+        GuideField(
+            "passthrough",
+            "MPC-BE sends compressed audio directly to the receiver",
+            "checkbox",
+            "Turn this on only if you set up pass-through in MPC-BE. "
+            "StreamGaffer then leaves the Windows spatial-audio setting "
+            "alone.",
+            "mpc_be_audio_passthrough",
+        ),
+        GuideField(
+            "monitoring",
+            "StreamGaffer watches MPC-BE (Playback monitoring)",
+            "monitoring",
+            "Without this StreamGaffer does not watch MPC-BE at all. It "
+            "takes effect after StreamGaffer restarts.",
+        ),
+    ),
 )
 
 
@@ -229,6 +299,41 @@ MPC_HC = PlayerGuide(
         "switch tracks even when Stremio started MPC-HC.",
     ),
     document="mpc-hc-setup-guide.md",
+    fields=(
+        GuideField(
+            "port",
+            "MPC-HC web-interface port",
+            "number",
+            "The same number you typed into MPC-HC's Web Interface options. "
+            "For example 24680. Avoid 13579, which Windows can reserve.",
+            "mpc_hc_port",
+        ),
+        GuideField(
+            "display",
+            "MPC-HC or madVR changes the display refresh rate",
+            "checkbox",
+            "Leave this off unless MPC-HC or madVR already switches the "
+            "refresh rate itself. When on, StreamGaffer watches but does not "
+            "make a competing display change.",
+            "mpc_hc_display_refresh_managed",
+        ),
+        GuideField(
+            "passthrough",
+            "MPC-HC sends compressed audio directly to the receiver",
+            "checkbox",
+            "Turn this on only if you set up pass-through in MPC-HC. "
+            "StreamGaffer then leaves the Windows spatial-audio setting "
+            "alone.",
+            "mpc_hc_audio_passthrough",
+        ),
+        GuideField(
+            "monitoring",
+            "StreamGaffer watches MPC-HC (Playback monitoring)",
+            "monitoring",
+            "Without this StreamGaffer does not watch MPC-HC at all. It "
+            "takes effect after StreamGaffer restarts.",
+        ),
+    ),
 )
 
 
