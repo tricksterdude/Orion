@@ -16,25 +16,51 @@ print("=" * 60)
 print()
 
 # Every guide is complete and belongs to a player StreamGaffer can detect.
-assert set(GUIDES) == {"mpc-be", "mpc-hc"}
+assert set(GUIDES) == {
+    "mpc-be", "mpc-hc", "vlc", "jellyfin", "emby", "plex", "kodi",
+}
 
 for identifier, guide in GUIDES.items():
-    assert identifier in PLAYERS_BY_ID
-    assert guide.in_player and guide.in_streamgaffer and guide.good_to_know
+    # A server is not a program found on this PC, so it has no detection
+    # entry and no separate "in StreamGaffer" steps (its settings are the
+    # form at the top of the page).
+    if guide.kind == "player":
+        assert identifier in PLAYERS_BY_ID
+        assert guide.in_streamgaffer
+    assert guide.in_player and guide.good_to_know
     assert all(step.title and step.detail for step in guide.in_player)
     assert all(step.title and step.detail for step in guide.in_streamgaffer)
     assert guide.document.endswith("-setup-guide.md")
     # The in-app guide and the document next to it say the same thing about
     # the things that cost the most time on the test PC.
     text = " ".join(step.detail for step in guide.in_player)
-    assert "Remember file position" in text
-    assert "eng" in text
-    assert "13579" in text
+
+    if identifier.startswith("mpc-"):
+        assert "Remember file position" in text
+        assert "eng" in text
+        assert "13579" in text
+    elif identifier == "kodi":
+        assert "Allow remote control via HTTP" in text and "8080" in text
+        assert "Adjust display refresh rate" in text
+    elif identifier == "plex":
+        assert "X-Plex-Token" in text and "Dashboard" in text
+        assert "32400" in text and "desktop app" in text
+    elif identifier == "emby":
+        assert "API Keys" in text and "Devices" in text and "Docker" in text
+        assert "Display Control" in text and "Video Player" in text
+    elif identifier == "jellyfin":
+        assert "API Keys" in text and "Devices" in text
+        assert "desktop app" in text and "browser" in text
+    else:
+        # VLC: the web interface and its password are what cost the time.
+        assert "Web" in text and "Lua HTTP" in text and "8080" in text
+        assert "password" in text.casefold()
 
 assert GUIDES["mpc-hc"].minimum_version == "2.8.2"
 assert "2.8.2" in GUIDES["mpc-hc"].in_player[0].detail
 assert guide_for("MPC-BE") is GUIDES["mpc-be"]
-assert guide_for("vlc") is None and guide_for("") is None and guide_for(None) is None
+assert guide_for("vlc") is GUIDES["vlc"]
+assert guide_for("potplayer") is None and guide_for("") is None and guide_for(None) is None
 print("✓ Each guide is complete, matches a detectable player, and names the "
       "version, port and settings that mattered")
 
@@ -241,7 +267,7 @@ with tempfile.TemporaryDirectory() as raw:
         assert routes._new_player_notices() == []
         print("✓ Opening the guide clears the notice")
 
-        assert client.get("/players/vlc/guide").status_code == 404
+        assert client.get("/players/potplayer/guide").status_code == 404
 
         # The tick fix needs the token, ticks once, and offers the restart.
         assert client.post("/players/mpc-be/guide/monitoring",
@@ -304,6 +330,31 @@ with tempfile.TemporaryDirectory() as raw:
         assert "2.8.1.0 is installed" in guide_page
         print("✓ A too-old MPC-HC is called out in red on the dashboard and "
               "at the top of its guide")
+
+        # ...and it is not also told "was found, set it up" about that same
+        # old version (test PC, 6 October 2026). MPC-BE, which is fine, still is.
+        assert 'data-new-player="mpc-hc"' not in home
+        assert 'data-new-player="mpc-be"' in home
+        assert [n["id"] for n in routes._new_player_notices()] == ["mpc-be"]
+        # Once MPC-HC is current the notice appears.
+        routes.player_detector = PlayerDetector(
+            store=store,
+            environment={"ProgramFiles": str(program_files)},
+            registry=False, which=lambda name: None, drives=[],
+            version_reader=lambda path: (
+                "2.8.2.0" if "mpc-hc" in str(path).lower() else None
+            ),
+        )
+        # (opening its guide above counted as seen, so reset that first)
+        data = store._read()
+        data["seen"] = []
+        store._write(data)
+        routes._detected_players(fresh=True)
+        assert sorted(n["id"] for n in routes._new_player_notices()) == [
+            "mpc-be", "mpc-hc",
+        ]
+        print("✓ A too-old player gets the red notice only; the found notice "
+              "waits until it is current")
     finally:
         for name, value in original.items():
             setattr(routes, name, value)

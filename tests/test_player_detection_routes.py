@@ -119,6 +119,28 @@ with tempfile.TemporaryDirectory() as raw:
         assert "mpc-be" not in routes.player_detector.store.manual()
         print("✓ A typed-in folder can be forgotten")
 
+        # Detect players tells the page when what it shows is out of date:
+        # the response carries a fingerprint of who is installed and who is
+        # too old, and the page was drawn with the same kind of fingerprint.
+        rows_now = routes._detected_players(fresh=True)
+        signature = routes._players_signature(rows_now)
+        assert signature and "mpc-be=" in signature
+        body = client.post(
+            "/players/detect", data={"token": token}
+        ).get_json()
+        assert body["signature"] == signature
+        shown = [dict(row) for row in rows_now]
+        shown[0] = {**shown[0], "installed": not shown[0]["installed"]}
+        assert routes._players_signature(shown) != signature
+        shown[0] = {**rows_now[0], "outdated": True}
+        assert routes._players_signature(shown) != signature
+        assert routes._player_detection_context()["detected_signature"] == signature
+        # (a fresh install is sent to the first-run page, which has the panel too)
+        home_page = client.get("/", follow_redirects=True).get_data(as_text=True)
+        assert 'data-signature="' + signature + '"' in home_page
+        print("✓ Detect players sends a fingerprint so a page that is out of "
+              "date (an uninstall, a version update) knows to refresh")
+
         # Which settings are shown.
         show = routes._player_visibility(
             {
@@ -134,15 +156,51 @@ with tempfile.TemporaryDirectory() as raw:
             }
         )
         assert show["mpc-hc"] and show["potplayer"]  # found
-        assert show["vlc"]  # chosen for monitoring, so never hidden
-        assert show["mpc-be"]  # the saved player
+        # Ticked or saved is not enough: a player that runs on this PC and is
+        # not installed has nothing left to use (test PC, 6 October 2026).
+        assert not show["vlc"] and not show["mpc-be"]
         assert not show["mpv"] and not show["kodi"]
         # A server shows because an address is saved for it, not because it
         # happens to be ticked under Playback monitoring.
         assert show["plex"] and not show["jellyfin"] and not show["emby"]
         assert show["any_server"] and show["servers_in_use"]
         assert show["servers_open"]
-        print("✓ Players already in use stay visible even if not found")
+        print("✓ An uninstalled player is not shown just because it is still "
+              "ticked or saved")
+
+        # VLC and Kodi can be on another computer, so an address that is not
+        # this PC keeps them visible without an install here.
+        remote = routes._player_visibility(
+            {
+                "providers": ["VLC", "Kodi"],
+                "media": {
+                    "playback": {
+                        "vlc_host": "192.168.1.70:8080",
+                        "kodi_host": "kodi.example.test:8080",
+                    }
+                },
+            }
+        )
+        assert remote["vlc"] and remote["kodi"] and remote["kodi_card"]
+        # The same players pointing at this PC are stale once uninstalled.
+        local = routes._player_visibility(
+            {
+                "providers": ["VLC", "Kodi"],
+                "media": {
+                    "playback": {
+                        "vlc_host": "localhost:8080",
+                        "kodi_host": "127.0.0.1:8080",
+                    }
+                },
+            }
+        )
+        assert not local["vlc"] and not local["kodi"] and not local["kodi_card"]
+        assert routes._address_is_this_pc("")
+        assert routes._address_is_this_pc("http://localhost:8080/")
+        assert routes._address_is_this_pc("[::1]:8080")
+        assert not routes._address_is_this_pc("192.168.1.70:8080")
+        print("✓ Kodi and VLC on another computer stay visible; ones pointing "
+              "at this PC go when uninstalled")
 
         # A fresh profile with nothing saved: the media-server section stays
         # closed, even with every connection ticked under monitoring.
@@ -172,8 +230,19 @@ with tempfile.TemporaryDirectory() as raw:
         # A service shows only when one is set up (or already ticked).
         assert visible["AIOStreams"] and not visible["UsenetStreamer"]
         assert visible["MPC-HC"] and visible["PotPlayer"]  # found here
-        assert visible["Kodi"]  # already ticked
+        # Ticked, but not installed and no address for another computer:
+        # nothing left to monitor.
+        assert not visible["Kodi"]
         assert not visible["VLC"] and not visible["Jellyfin"]
+        # A service that is ticked stays; so does a server.
+        ticked = routes._provider_visibility(
+            routes._player_visibility(
+                {"providers": [], "media": {"playback": {"player": "Stremio"}}}
+            ),
+            ["Jellyfin", "UsenetStreamer"],
+            [],
+        )
+        assert ticked["Jellyfin"] and ticked["UsenetStreamer"]
         print("✓ Connection menus offer only what is here or already chosen")
 
         quiet = routes._player_visibility(
@@ -185,9 +254,10 @@ with tempfile.TemporaryDirectory() as raw:
         choices = routes._stremio_external_player_choices(
             {"media": {"playback": {"stremio_external_player": "mpc-be"}}}
         )
-        assert choices == ("mpc-hc", "mpc-be")
+        # mpc-be is saved but not installed: it is not offered.
+        assert choices == ("mpc-hc",)
         print("✓ Stremio's external-player menu lists only players that are "
-              "here, plus the saved choice")
+              "installed, not an uninstalled saved choice")
         # Settings holds a box for each server's and player's key. Only the
         # ones that are here, set up, or already hold a key are shown.
         def status(configured):
@@ -205,14 +275,18 @@ with tempfile.TemporaryDirectory() as raw:
         routes._emby_setting_status = lambda: status(False)
         routes._plex_setting_status = lambda: status(True)  # a key is saved
         routes._kodi_setting_status = lambda: status(False)
-        routes._vlc_setting_status = lambda: status(False)
+        routes._vlc_setting_status = lambda: status(True)  # key kept after uninstall
 
         original_snapshot = routes.setup_profile_manager.snapshot
         routes.setup_profile_manager.snapshot = lambda: {
             "version": 1,
             "providers": [],
             "services": [],
-            "media": {"playback": {"player": "Stremio"}},
+            "media": {"playback": {
+                "player": "Stremio",
+                # VLC is gone from this PC but its key and local address stay.
+                "vlc_host": "localhost:8080",
+            }},
         }
 
         try:

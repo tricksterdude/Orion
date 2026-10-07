@@ -448,6 +448,44 @@ function Invoke-OrionPlayer {
     }
 }
 
+$script:ShownGuidedSessionId = $null
+
+function Get-OrionGuidedRecommendation {
+    # The guided spatial-audio advice for the film that is playing, or $null.
+    # Asked of the running app, and only when it is running. A short timeout
+    # because this runs on the tray's own thread.
+    if (-not (Test-OrionRuntime)) {
+        return $null
+    }
+
+    try {
+        $status = Invoke-RestMethod `
+            -Uri "$($script:OrionUrl)/audio-guidance/status" `
+            -Method Get `
+            -TimeoutSec 2
+    }
+    catch {
+        return $null
+    }
+
+    $message = [string]$status.guided_recommendation
+    $sessionId = [string]$status.session_id
+
+    if ([string]::IsNullOrWhiteSpace($message) -or
+        [string]::IsNullOrWhiteSpace($sessionId)) {
+        return $null
+    }
+
+    # The dashboard repeats the same advice on every poll, so each playback
+    # session is announced once.
+    if ($sessionId -eq $script:ShownGuidedSessionId) {
+        return $null
+    }
+
+    $script:ShownGuidedSessionId = $sessionId
+    return $message
+}
+
 function Get-PackagedTrayCommand {
     $exe = Join-Path $script:ProjectRoot "tray_app\tray_app.exe"
 
@@ -670,6 +708,7 @@ $notify = $null
 $menu = $null
 $trayIcon = $null
 $menuFont = $null
+$guidedTimer = $null
 
 try {
     Write-TrayLog ("Tray root is {0}." -f $script:ProjectRoot)
@@ -832,6 +871,31 @@ try {
         }
     })
 
+    # Shows the guided spatial-audio advice as a notification, once for
+    # each playback session. A missed or odd answer never stops the tray.
+    $guidedTimer = [System.Windows.Forms.Timer]::new()
+    $guidedTimer.Interval = 5000
+    $guidedTimer.add_Tick({
+        try {
+            $advice = Get-OrionGuidedRecommendation
+            if ($null -ne $advice) {
+                $notify.ShowBalloonTip(
+                    8000,
+                    "StreamGaffer",
+                    $advice,
+                    [System.Windows.Forms.ToolTipIcon]::Info
+                )
+            }
+        }
+        catch {
+            Write-TrayLog "Guided advice check failed: $($_.Exception.Message)"
+        }
+    })
+
+    if (-not $SmokeTest) {
+        $guidedTimer.Start()
+    }
+
     if ($SmokeTest) {
         $smokeTimer = [System.Windows.Forms.Timer]::new()
         $smokeTimer.Interval = 500
@@ -849,6 +913,10 @@ catch {
     throw
 }
 finally {
+    if ($null -ne $guidedTimer) {
+        $guidedTimer.Stop()
+        $guidedTimer.Dispose()
+    }
     if ($null -ne $notify) {
         $notify.Visible = $false
         $notify.Dispose()

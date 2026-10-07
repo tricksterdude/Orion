@@ -1838,6 +1838,7 @@
                                 VLC
                             </summary>
                         <div class="player-card-body">
+                        <p class="hint"><a href="{{ url_for('home.player_guide_route', player_id='vlc') }}" target="_blank" rel="noopener">Setup guide for VLC &rarr;</a> Step by step, with a check at the end.</p>
                         <div class="field-full">
                             <label for="vlc-host">
                                 VLC address
@@ -1846,13 +1847,15 @@
                                 id="vlc-host"
                                 name="vlc_host"
                                 type="text"
-                                placeholder="e.g. 192.168.1.70:8080"
+                                placeholder="e.g. localhost:8080 (this PC) or 192.168.1.70:8080"
                                 value="{{ profile.media.playback.vlc_host }}"
                             >
                             <p class="hint">
-                                Needed only if VLC is selected above. Must
-                                be on your local network and VLC must be
-                                started with its web interface turned on:
+                                VLC on this PC: type localhost:8080. VLC on
+                                another computer: type its address, for
+                                example 192.168.1.70:8080 (it must be on
+                                your home network). VLC must be started
+                                with its web interface turned on:
                                 Tools &rarr; Preferences &rarr; Show
                                 settings: All &rarr; Interface &rarr; Main
                                 interfaces, tick "Web", then set a password
@@ -2126,7 +2129,7 @@
                         <details class="advanced server-details" {% if player_show.servers_open %}open{% endif %}>
                         <summary>
                             <span class="toggle-arrow" data-toggle-arrow aria-hidden="true"></span>
-                            Media servers (Jellyfin, Emby, Plex) and Kodi on another device
+                            Media servers (Jellyfin, Emby, Plex) and Kodi
                         </summary>
                         {% include "_server_chooser.html" %}
                         <div class="player-card server-card{% if not player_show.jellyfin %} not-installed{% endif %}" data-server-card="jellyfin">
@@ -2140,6 +2143,7 @@
                                 Jellyfin
                             </summary>
                         <div class="player-card-body">
+                        <p class="hint"><a href="{{ url_for('home.player_guide_route', player_id='jellyfin') }}" target="_blank" rel="noopener">Setup guide for Jellyfin &rarr;</a> Step by step, with a check at the end.</p>
                         <div class="field-full">
                             <label for="jellyfin-host">
                                 Jellyfin server address
@@ -2234,6 +2238,7 @@
                                 Emby
                             </summary>
                         <div class="player-card-body">
+                        <p class="hint"><a href="{{ url_for('home.player_guide_route', player_id='emby') }}" target="_blank" rel="noopener">Setup guide for Emby &rarr;</a> Step by step, with a check at the end.</p>
                         <div class="field-full">
                             <label for="emby-display-control">Who switches refresh rate for the Emby desktop app?</label>
                             <select id="emby-display-control" name="emby_display_control">
@@ -2332,6 +2337,7 @@
                                 Plex
                             </summary>
                         <div class="player-card-body">
+                        <p class="hint"><a href="{{ url_for('home.player_guide_route', player_id='plex') }}" target="_blank" rel="noopener">Setup guide for Plex &rarr;</a> Step by step, with a check at the end.</p>
                         <div class="field-full">
                             <label for="plex-host">
                                 Plex server address
@@ -2400,6 +2406,7 @@
                                 Kodi
                             </summary>
                         <div class="player-card-body">
+                        <p class="hint"><a href="{{ url_for('home.player_guide_route', player_id='kodi') }}" target="_blank" rel="noopener">Setup guide for Kodi &rarr;</a> Step by step, with a check at the end.</p>
                         <div class="field-full">
                             <label for="kodi-host">
                                 Kodi address
@@ -2408,15 +2415,16 @@
                                 id="kodi-host"
                                 name="kodi_host"
                                 type="text"
-                                placeholder="e.g. 192.168.1.60:8080"
+                                placeholder="e.g. localhost:8080 (this PC) or 192.168.1.60:8080"
                                 value="{{ profile.media.playback.kodi_host }}"
                             >
                             <p class="hint">
-                                Needed only if Kodi is selected above.
-                                Must be on your local network and have
-                                "Allow remote control via HTTP" turned
-                                on in Kodi's own Settings &rarr;
-                                Services &rarr; Control.
+                                Kodi on this PC: type localhost:8080. Kodi
+                                on another device: type its address, for
+                                example 192.168.1.60:8080 (it must be on
+                                your home network). Either way, turn on
+                                "Allow remote control via HTTP" in Kodi's
+                                own Settings &rarr; Services &rarr; Control.
                             </p>
                             <p class="hint">
                                 Leave Kodi's Player &rarr; Videos &rarr;
@@ -3286,5 +3294,6 @@
         }).catch(function () {});
     })();
 </script>
+{% include "_settings_sync.html" %}
 </body>
 </html>

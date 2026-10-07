@@ -496,7 +496,7 @@
                                         StreamGaffer only starts watching
                                         your players and listening for your
                                         phone when it starts up, so it needs
-                                        one restart first. Windows may ask
+                                        one restart first.{% if guided_players %} Do that once you have set up your players (next).{% endif %} Windows may ask
                                         you to confirm - choose Yes.
                                     </span>
                                 </div>
@@ -509,15 +509,19 @@
 
                     {% if guided_players %}
                         <p class="hint">
-                            Next, set up your players:
-                            {% for item in guided_players %}
-                                <a href="{{ url_for('home.player_guide_route', player_id=item.id) }}">{{ item.name }}</a>{% if not loop.last %}, {% endif %}
-                            {% endfor %}.
-                            Each guide is step by step and ends with a check.
+                            Next, set up your players
+                            ({% for item in guided_players %}{{ item.name }}{% if not loop.last %}, {% endif %}{% endfor %}).
+                            A short guide for each fills in its settings and
+                            checks that it works.
                         </p>
                     {% endif %}
 
                     <div class="actions">
+                        {% if guided_players %}
+                            <a class="button" href="{{ url_for('home.first_run_players_route') }}">
+                                Set up your players
+                            </a>
+                        {% endif %}
                         <a class="button" href="{{ url_for('home.home_route') }}">
                             Go to Dashboard
                         </a>
@@ -606,16 +610,14 @@
 
                         {% if guided_players %}
                             <p class="hint">
-                                Step-by-step setup guides for the players found here:
-                                {% for item in guided_players %}
-                                    <a href="{{ url_for('home.player_guide_route', player_id=item.id) }}" target="_blank" rel="noopener">{{ item.name }}</a>{% if not loop.last %}, {% endif %}
-                                {% endfor %}.
-                                They open in a new tab, so you can follow one and come back.
+                                When you press Finish, StreamGaffer walks you
+                                through setting up each of these:
+                                {% for item in guided_players %}{{ item.name }}{% if not loop.last %}, {% endif %}{% endfor %}.
                             </p>
                         {% endif %}
 
                         <details class="server-details" {% if player_show.servers_open %}open{% endif %}>
-                        <summary>Connect a media server (Jellyfin, Emby, Plex) or Kodi on another device</summary>
+                        <summary>Connect a media server (Jellyfin, Emby, Plex) or Kodi</summary>
                         {% include "_server_chooser.html" %}
                         <div class="player-fields server-card{% if not player_show.jellyfin %} not-installed{% endif %}" data-server-card="jellyfin">
 <label for="jellyfin-host">Jellyfin server address (optional)</label>
@@ -687,7 +689,7 @@
 <label for="kodi-host">Kodi address (optional)</label>
                         <input
                             id="kodi-host" name="kodi_host" type="text"
-                            placeholder="e.g. 192.168.1.60:8080"
+                            placeholder="e.g. localhost:8080 (this PC) or 192.168.1.60:8080"
                             value="{{ profile.media.playback.kodi_host if profile else '' }}"
                         >
                         <label for="kodi-username">Kodi username (optional)</label>
@@ -725,7 +727,7 @@
                         <label for="vlc-host">VLC address (optional)</label>
                         <input
                             id="vlc-host" name="vlc_host" type="text"
-                            placeholder="e.g. 192.168.1.70:8080"
+                            placeholder="e.g. localhost:8080 (this PC) or 192.168.1.70:8080"
                             value="{{ profile.media.playback.vlc_host if profile else '' }}"
                         >
                         <p class="hint">

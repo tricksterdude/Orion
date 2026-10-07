@@ -1070,7 +1070,7 @@
                     {% elif not vlc_setting.available %}
                         Needs attention
                     {% else %}
-                        Not required
+                        Not set up yet
                     {% endif %}
                 </span>
             </summary>
@@ -1337,5 +1337,6 @@
         }).catch(function () {});
     })();
 </script>
+{% include "_settings_sync.html" %}
 </body>
 </html>

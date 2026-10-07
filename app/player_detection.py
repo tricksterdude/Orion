@@ -216,7 +216,7 @@ class PlayerLocationStore:
 
     def _read(self):
 
-        empty = {"manual": {}, "found": {}, "seen": None}
+        empty = {"manual": {}, "found": {}, "seen": None, "ticks": {}}
 
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
@@ -244,6 +244,12 @@ class PlayerLocationStore:
                 if isinstance(seen, list)
                 else None
             ),
+            # The steps a person has ticked off on a player's setup page.
+            "ticks": {
+                str(key): [str(item) for item in value]
+                for key, value in (data.get("ticks") or {}).items()
+                if isinstance(value, list)
+            },
         }
 
     def _write(self, data):
@@ -291,6 +297,19 @@ class PlayerLocationStore:
                     current.append(str(identifier))
 
             data["seen"] = current
+            self._write(data)
+
+    def ticks(self, identifier):
+        """The setup-page steps ticked off for one player."""
+
+        with self._lock:
+            return list(self._read()["ticks"].get(identifier, []))
+
+    def set_ticks(self, identifier, keys):
+
+        with self._lock:
+            data = self._read()
+            data["ticks"][identifier] = [str(key) for key in keys]
             self._write(data)
 
     def clear(self, identifier, section=None):

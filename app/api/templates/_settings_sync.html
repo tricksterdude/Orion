@@ -1,0 +1,83 @@
+<div
+    id="settings-changed-banner"
+    role="status"
+    hidden
+    style="position:fixed;left:16px;right:16px;bottom:16px;max-width:560px;margin:0 auto;padding:12px 14px;border:1px solid var(--yellow);border-radius:14px;background:var(--panel, var(--surface));color:var(--text);box-shadow:0 8px 30px rgba(0,0,0,.4);z-index:50"
+>
+    <p style="margin:0 0 8px;color:var(--text)">
+        Settings were just saved in another StreamGaffer window. Reload to
+        see them. What you have typed here and not saved will be lost.
+    </p>
+    <button type="button" id="settings-changed-reload" class="button">Reload now</button>
+</div>
+<script>
+    // A player's setup page saves into the same profile as this page. When it
+    // says so, reload this page - straight away if nothing here has been
+    // touched, or after asking when something has.
+    (function () {
+        if (!("BroadcastChannel" in window)) return;
+
+        let touched = false;
+        const banner = document.getElementById("settings-changed-banner");
+        const reload = document.getElementById("settings-changed-reload");
+        let channel;
+
+        try {
+            channel = new BroadcastChannel("streamgaffer-settings");
+        } catch (error) {
+            return;
+        }
+
+        document.addEventListener("input", () => { touched = true; }, true);
+        document.addEventListener("change", () => { touched = true; }, true);
+
+        async function reloadWhenReady(message) {
+            if (message.restarting) {
+                const deadline = Date.now() + 120000;
+
+                while (Date.now() < deadline) {
+                    await new Promise((resolve) => window.setTimeout(resolve, 1000));
+
+                    try {
+                        const ready = await fetch(
+                            "{{ url_for('home.runtime_instance_route') }}",
+                            {cache: "no-store"}
+                        );
+                        const state = ready.ok ? await ready.json() : null;
+
+                        if (
+                            state && state.instance
+                            && state.instance !== message.previous_instance
+                        ) {
+                            break;
+                        }
+                    } catch (error) {
+                        // Still restarting.
+                    }
+                }
+            }
+
+            window.location.reload();
+        }
+
+        let latest = null;
+
+        channel.onmessage = (event) => {
+            const message = event.data;
+
+            if (!message || message.type !== "saved") return;
+
+            latest = message;
+
+            if (!touched) {
+                reloadWhenReady(message);
+            } else if (banner) {
+                banner.hidden = false;
+            }
+        };
+
+        if (reload) {
+            reload.addEventListener("click", () => reloadWhenReady(latest || {}));
+        }
+    })();
+</script>

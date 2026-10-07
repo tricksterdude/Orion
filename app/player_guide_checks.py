@@ -14,7 +14,19 @@ Playback monitoring, is a separate request the person presses.
 
 from pathlib import Path
 
-PROVIDER_NAMES = {"mpc-hc": "MPC-HC", "mpc-be": "MPC-BE"}
+PROVIDER_NAMES = {
+    "mpc-hc": "MPC-HC",
+    "mpc-be": "MPC-BE",
+    "vlc": "VLC",
+    "jellyfin": "Jellyfin",
+    "emby": "Emby",
+    "plex": "Plex",
+    "kodi": "Kodi",
+}
+
+# Players Stremio can hand its films to. VLC is not one of them (yet), so its
+# guide has no "Stremio hands its films to it" line.
+STREMIO_EXTERNAL_PLAYERS = ("mpc-hc", "mpc-be")
 
 
 def _check(label, state, detail, fix=None):
@@ -37,6 +49,7 @@ def run_checks(
     controller,
     minimum_version=None,
     association=None,
+    password_saved=None,
 ):
 
     row = next((item for item in rows if item["id"] == identifier), None)
@@ -63,6 +76,29 @@ def run_checks(
     )
     playback = (profile or {}).get("media", {}).get("playback", {})
     port = playback.get(f"{identifier.replace('-', '_')}_port")
+    # VLC is found by an address (it can be on another computer), the MPC
+    # players by a port on this PC.
+    address = (
+        str(playback.get("vlc_host") or "").strip()
+        if identifier == "vlc"
+        else ""
+    )
+    where = address if identifier == "vlc" else f"port {port}"
+
+    if identifier == "vlc" and not address:
+        checks.append(
+            _check(
+                "VLC's address is set",
+                "todo",
+                "No address is saved for VLC, so StreamGaffer does not know "
+                "where to look. Type it in the first part of this page, for "
+                "example localhost:8080, then check again.",
+            )
+        )
+    elif identifier == "vlc":
+        checks.append(
+            _check("VLC's address is set", "ok", f"StreamGaffer looks for VLC at {address}.")
+        )
 
     if minimum_version:
         outdated = _safe(getattr(controller, "outdated_version", lambda: None))
@@ -106,7 +142,9 @@ def run_checks(
         checks.append(
             _check("The port is free", "todo", problem["message"])
         )
-    else:
+    elif identifier != "vlc":
+        # (VLC may be on another computer, where this PC's port does not
+        # matter, so it only ever reports a problem.)
         checks.append(
             _check(
                 "The port is free",
@@ -122,7 +160,7 @@ def run_checks(
             _check(
                 "StreamGaffer can reach the web interface",
                 "ok",
-                f"{name} answers on port {port}.",
+                f"{name} answers on {where}.",
             )
         )
     elif running:
@@ -137,6 +175,21 @@ def run_checks(
                 "was saved.",
             )
         )
+    elif identifier == "vlc":
+        # StreamGaffer cannot tell whether VLC is open (it may be on another
+        # computer), so this is advice, not a fault.
+        checks.append(
+            _check(
+                "StreamGaffer can reach the web interface",
+                "info",
+                f"Nothing answers at {address or 'VLC'}. That is normal if "
+                "VLC is closed: open VLC, then check again. If VLC is open, "
+                "check that Web is ticked under Interface, Main interfaces, "
+                "that a Lua HTTP password is set, that VLC was closed and "
+                "opened again afterwards, and that the address above is "
+                "right.",
+            )
+        )
     else:
         checks.append(
             _check(
@@ -146,6 +199,26 @@ def run_checks(
                 f"{name}, load a film, then check again.",
             )
         )
+
+    if identifier == "vlc" and password_saved is not None:
+        if password_saved:
+            checks.append(
+                _check(
+                    "The password is saved",
+                    "ok",
+                    "A VLC password is saved in StreamGaffer.",
+                )
+            )
+        else:
+            checks.append(
+                _check(
+                    "The password is saved",
+                    "todo",
+                    "VLC's web interface always needs a password, and none "
+                    "is saved in StreamGaffer. Type the one you set under "
+                    "Lua HTTP in the first part of this page.",
+                )
+            )
 
     provider = PROVIDER_NAMES.get(identifier)
     ticked = provider in (profile or {}).get("providers", [])
@@ -168,6 +241,9 @@ def run_checks(
                 fix="monitoring",
             )
         )
+
+    if identifier not in STREMIO_EXTERNAL_PLAYERS:
+        return checks
 
     external = str(playback.get("stremio_external_player") or "")
     executable = Path(row["path"]).name if row and row.get("path") else name
@@ -216,6 +292,195 @@ def run_checks(
                 "info",
                 f"Stremio's external player is not {name}. That is fine if "
                 f"you play files in {name} directly.",
+            )
+        )
+
+    return checks
+
+
+def run_server_checks(
+    identifier,
+    profile,
+    controller,
+    key_saved=None,
+    key_noun="API key",
+    key_required=True,
+    shared_server=True,
+):
+    """The same kind of list for a media server: is its address set, is the
+    key saved and accepted, is it really that server, and is anything playing
+    on this PC. Nothing here changes anything."""
+
+    name = PROVIDER_NAMES.get(identifier, identifier)
+    playback = (profile or {}).get("media", {}).get("playback", {})
+    address = str(playback.get(f"{identifier}_host") or "").strip()
+    checks = []
+
+    if not address:
+        checks.append(
+            _check(
+                f"{name}'s address is set",
+                "todo",
+                f"No address is saved for {name}, so StreamGaffer does not "
+                "know where to look. Type it in the first part of this "
+                "page, then check again.",
+            )
+        )
+    else:
+        checks.append(
+            _check(
+                f"{name}'s address is set",
+                "ok",
+                f"StreamGaffer looks for {name} at {address}.",
+            )
+        )
+
+    if key_saved is False and not key_required:
+        # e.g. Kodi with authentication off: a missing password is fine.
+        checks.append(
+            _check(
+                f"The {key_noun} is saved",
+                "info",
+                f"No {name} {key_noun} is saved. That is fine if "
+                f"{name}'s authentication is off; if it is on, type the "
+                f"{key_noun} in the box above.",
+            )
+        )
+    elif key_saved is False:
+        checks.append(
+            _check(
+                f"The {key_noun} is saved",
+                "todo",
+                f"No {name} {key_noun} is saved in StreamGaffer. Follow "
+                f"step 2 below and paste it into the {key_noun} box above.",
+            )
+        )
+    elif key_saved:
+        checks.append(
+            _check(
+                f"The {key_noun} is saved",
+                "ok",
+                f"A {name} {key_noun} is saved.",
+            )
+        )
+
+    problem = _safe(getattr(controller, "port_problem", lambda: None))
+
+    if problem:
+        checks.append(
+            _check("The port is free", "todo", problem["message"])
+        )
+
+    if address and (key_saved or not key_required):
+        # No secret in use (Kodi without authentication): say only that
+        # StreamGaffer reaches it.
+        works = f" and the {key_noun} works" if key_saved else ""
+        accepted = f" and accepted the {key_noun}" if key_saved else ""
+        right_one = (
+            f", and that the {key_noun} is the right one and has not "
+            "been deleted or changed"
+            if key_saved
+            else ""
+        )
+        reachable = bool(
+            _safe(getattr(controller, "is_reachable", lambda: False))
+        )
+
+        if reachable:
+            checks.append(
+                _check(
+                    f"StreamGaffer reaches {name}{works}",
+                    "ok",
+                    f"{name} answered at {address}{accepted}.",
+                )
+            )
+
+            server = _safe(getattr(controller, "identify_server", lambda: None))
+            kind = (server or {}).get("kind")
+
+            if kind and kind != name:
+                checks.append(
+                    _check(
+                        f"It really is {name}",
+                        "todo",
+                        f"The address {address} answers as {kind}, not "
+                        f"{name}. Both use port 8096 by default, so the two "
+                        "addresses may be swapped. Check each server's "
+                        "address in Setup.",
+                    )
+                )
+
+            playing = _safe(getattr(controller, "now_playing", lambda: None))
+
+            where = " on this PC" if shared_server else ""
+
+            if playing and not shared_server:
+                checks.append(
+                    _check(
+                        f"A film is playing in {name}",
+                        "ok",
+                        f"StreamGaffer can see what {name} is playing.",
+                    )
+                )
+            elif not playing and not shared_server:
+                checks.append(
+                    _check(
+                        f"A film is playing in {name}",
+                        "info",
+                        f"Nothing is playing in {name} right now. Start a "
+                        "film in it, then check again.",
+                    )
+                )
+            elif playing:
+                checks.append(
+                    _check(
+                        f"A film is playing{where}",
+                        "ok",
+                        f"StreamGaffer can see what {name} is playing here.",
+                    )
+                )
+            else:
+                checks.append(
+                    _check(
+                        f"A film is playing{where}",
+                        "info",
+                        f"Nothing from {name} is playing on this PC right "
+                        "now. Start a film in the desktop app (or in the "
+                        "browser you named above), then check again. A "
+                        "film playing on a phone or TV is ignored on "
+                        "purpose.",
+                    )
+                )
+        else:
+            checks.append(
+                _check(
+                    f"StreamGaffer reaches {name}{works}",
+                    "todo",
+                    f"Nothing useful answered at {address}. Check that "
+                    f"{name} is running and that the address is right"
+                    f"{right_one}.",
+                )
+            )
+
+    provider = PROVIDER_NAMES.get(identifier)
+    ticked = provider in (profile or {}).get("providers", [])
+
+    if ticked:
+        checks.append(
+            _check(
+                "StreamGaffer is watching it",
+                "ok",
+                f"{provider} is ticked under Playback monitoring.",
+            )
+        )
+    else:
+        checks.append(
+            _check(
+                "StreamGaffer is watching it",
+                "todo",
+                f"{provider} is not ticked under Playback monitoring, so "
+                "StreamGaffer ignores it.",
+                fix="monitoring",
             )
         )
 

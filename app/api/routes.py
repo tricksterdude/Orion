@@ -4,6 +4,7 @@ import io
 import json
 import re
 import secrets
+import socket
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -102,7 +103,10 @@ from app.playback.analysis_status import (
 )
 from app.player_capabilities import PlayerCapabilityRegistry
 from app.windows_file_associations import m3u_default_application
-from app.player_guide_checks import run_checks as run_player_guide_checks
+from app.player_guide_checks import (
+    run_checks as run_player_guide_checks,
+    run_server_checks,
+)
 from app.player_guides import GUIDES as PLAYER_GUIDES, guide_for
 from app.player_detection import (
     PlayerDetector,
@@ -209,10 +213,12 @@ stremio_controller = StremioController()
 nuvio_controller = NuvioController()
 mpc_hc_controller = MpcHcController()
 mpc_be_controller = MpcBeController()
+vlc_controller = VlcController()
 mpv_controller = MpvController()
 kodi_controller = KodiController()
 jellyfin_controller = JellyfinController()
 emby_controller = EmbyController()
+plex_controller = PlexController()
 jellyfin_media_player = jellyfin_media_player_launcher()
 emby_theater = emby_theater_launcher()
 nuvio_bridge = nuvio_aiostreams_bridge
@@ -430,13 +436,68 @@ def _detected_players(fresh=False):
     return rows
 
 
+# Players whose address can point at another computer. Every other player
+# runs on this PC, so once it is uninstalled nothing is left to use.
+_PLAYER_HOST_FIELDS = {"kodi": "kodi_host", "vlc": "vlc_host"}
+
+
+def _address_is_this_pc(address):
+    """True for an empty address and for any way of naming this PC."""
+
+    text = str(address or "").strip().casefold()
+
+    if not text:
+        return True
+
+    host = text.split("://", 1)[-1].split("/", 1)[0]
+
+    if host.startswith("["):
+        host = host[1:].split("]", 1)[0]
+    elif host.count(":") == 1:
+        host = host.split(":", 1)[0]
+
+    if host in {"localhost", "0.0.0.0", "::1"} or host.startswith("127."):
+        return True
+
+    try:
+        own = {socket.gethostname().casefold()}
+        own.update(
+            address[4][0]
+            for address in socket.getaddrinfo(socket.gethostname(), None)
+        )
+    except OSError:
+        return False
+
+    return host in own
+
+
+def _player_is_remote(playback, identifier):
+    """A Kodi or VLC whose saved address is another computer."""
+
+    field = _PLAYER_HOST_FIELDS.get(identifier)
+
+    return bool(field) and not _address_is_this_pc(playback.get(field))
+
+
 def _player_visibility(profile, rows=None):
     """Which players' settings to show: ones found on this PC, plus any
-    already in use, so nobody loses a setting they rely on."""
+    already in use, so nobody loses a setting they rely on.
+
+    "In use" counts only while it can still work. A player that runs on
+    this PC and has been uninstalled is not in use, even if it is still
+    ticked or saved (test PC, 6 October 2026: uninstalling VLC and MPC-HC
+    left both showing everywhere). Kodi and VLC on another computer stay,
+    because they never needed to be installed here."""
 
     rows = _detected_players() if rows is None else rows
     show = {row["id"]: bool(row["installed"]) for row in rows}
     playback = (profile or {}).get("media", {}).get("playback", {})
+    found_here = dict(show)
+
+    def can_work(identifier):
+        return bool(found_here.get(identifier)) or _player_is_remote(
+            playback, identifier
+        )
 
     in_use = set()
 
@@ -472,7 +533,8 @@ def _player_visibility(profile, rows=None):
             in_use.add(identifier)
 
     for identifier in in_use:
-        show[identifier] = True
+        if can_work(identifier):
+            show[identifier] = True
 
     # A server's own settings show only when an address is saved for it or
     # its desktop app is on this PC. Ticking it under Playback monitoring
@@ -487,7 +549,9 @@ def _player_visibility(profile, rows=None):
         show[server] = host_saved or installed.get(client, False)
         servers_in_use = servers_in_use or host_saved
 
-    kodi_card = bool(playback.get("kodi_host")) or installed.get("kodi", False)
+    kodi_card = _player_is_remote(playback, "kodi") or installed.get(
+        "kodi", False
+    )
     show["kodi_card"] = kodi_card
     show["servers_in_use"] = servers_in_use
     show["any_server"] = any(show[server] for server in _SERVER_CLIENT_IDS)
@@ -515,11 +579,26 @@ def _provider_visibility(show, providers, services=()):
                 str(name).casefold() for name in services
             }
 
-        # Something already ticked is never hidden from the person.
-        if provider in (providers or []):
+        # A service or server that is already ticked is never hidden from the
+        # person. A player is different: _player_visibility already decided
+        # whether it can still work, and an uninstalled one that is only
+        # still ticked must go.
+        if provider in (providers or []) and provider not in _PROVIDER_PLAYER_IDS:
             visible[provider] = True
 
     return visible
+
+
+def _players_signature(rows):
+    """A short fingerprint of which players are installed and which are too
+    old. The page compares it with a fresh detection, so Detect players knows
+    when the lists on the page are out of date (test PC, 6 October 2026: an
+    uninstall left a red alert up until the window was reopened by hand)."""
+
+    return "|".join(
+        f"{row['id']}={int(bool(row['installed']))}{int(bool(row.get('outdated')))}"
+        for row in sorted(rows, key=lambda row: row["id"])
+    )
 
 
 def _player_detection_context(profile=None):
@@ -528,6 +607,7 @@ def _player_detection_context(profile=None):
     show = _player_visibility(profile, rows)
     return {
         "detected_players": rows,
+        "detected_signature": _players_signature(rows),
         "player_show": show,
         "provider_visible": _provider_visibility(
             show,
@@ -606,19 +686,17 @@ def _apply_installed_player_defaults(profile):
 
 def _stremio_external_player_choices(profile):
     """The external players Stremio can hand off to, limited to ones on this
-    PC - plus the saved choice, so a saved setting never silently changes."""
+    PC. A saved choice that has since been uninstalled is not offered (test
+    PC, 6 October 2026: MPC-HC stayed the only choice after it was removed).
+    When none is installed the whole list is shown, so the menu is never
+    empty."""
 
     show = _player_visibility(profile)
-    saved = str(
-        ((profile or {}).get("media", {}).get("playback", {}))
-        .get("stremio_external_player")
-        or ""
-    )
 
     return tuple(
         choice
         for choice in STREMIO_EXTERNAL_PLAYER_CHOICES
-        if show.get(choice) or choice == saved
+        if show.get(choice)
     ) or STREMIO_EXTERNAL_PLAYER_CHOICES
 
 
@@ -1580,10 +1658,22 @@ def settings_route():
     # A box for a server's or player's key shows when that server or player
     # is here or set up, or a key is already saved. Everything else stays
     # out of sight (test PC, 6 October: five unused boxes on Settings).
+    playback_saved = (
+        (current_profile or {}).get("media", {}).get("playback", {})
+    )
     settings_show = {
         name: bool(
-            status.get("configured")
-            or visible.get("kodi_card" if name == "kodi" else name)
+            visible.get("kodi_card" if name == "kodi" else name)
+            or (
+                status.get("configured")
+                # A saved key keeps a box on show. Kodi and VLC on this PC
+                # are the exception: once the program is gone the key can
+                # do nothing.
+                and (
+                    name not in _PLAYER_HOST_FIELDS
+                    or _player_is_remote(playback_saved, name)
+                )
+            )
         )
         for name, status in settings_status.items()
     }
@@ -2825,6 +2915,7 @@ def _player_detection_response(extra=None, status=200):
     rows = _detected_players()
     body = {
         "players": rows,
+        "signature": _players_signature(rows),
         "installed_count": sum(1 for row in rows if row["installed"]),
         **(extra or {}),
     }
@@ -2925,9 +3016,15 @@ def players_location_forget_route():
 
 def _guide_controller(identifier):
 
-    return {"mpc-hc": mpc_hc_controller, "mpc-be": mpc_be_controller}.get(
-        identifier
-    )
+    return {
+        "mpc-hc": mpc_hc_controller,
+        "mpc-be": mpc_be_controller,
+        "vlc": vlc_controller,
+        "jellyfin": jellyfin_controller,
+        "emby": emby_controller,
+        "plex": plex_controller,
+        "kodi": kodi_controller,
+    }.get(identifier)
 
 
 def _guided_player_links(rows=None):
@@ -2948,7 +3045,16 @@ def _new_player_notices():
     guide for yet. An install that predates this notice is not nagged about
     what it already has: the first look records everything present as seen."""
 
-    guided = _guided_player_links()
+    rows = _detected_players()
+    # A player that is too old gets the red "needs updating" notice instead.
+    # Telling the person to set up that same old version contradicted it (test
+    # PC, 6 October 2026); the "found" notice appears once it is current.
+    too_old = {row["id"] for row in rows if row.get("outdated")}
+    guided = [
+        item
+        for item in _guided_player_links(rows)
+        if item["id"] not in too_old
+    ]
     store = player_detector.store
 
     try:
@@ -2975,13 +3081,114 @@ def _new_player_notices():
     return [item for item in guided if item["id"] not in seen]
 
 
-@home.get("/players/<player_id>/guide")
-def player_guide_route(player_id):
+def _guide_field_values(guide, profile, submitted=None):
+    """What each of the guide's StreamGaffer settings currently holds, or what
+    the person just typed when a save was refused (so nothing typed is lost)."""
 
-    guide = guide_for(player_id)
+    playback = ((profile or {}).get("media") or {}).get("playback") or {}
+    providers = list((profile or {}).get("providers") or [])
+    provider = PROVIDER_NAMES_FOR_GUIDES.get(guide.identifier)
+    values = {}
 
-    if guide is None:
-        abort(404)
+    for field in guide.fields:
+        if field.kind == "secret":
+            # Never sent back to the page: only whether one is saved.
+            try:
+                values[field.name] = secure_settings_store.configured(
+                    getattr(SecureSettingsStore, field.secret_name)
+                )
+            except SecureSettingsError:
+                values[field.name] = False
+        elif submitted is not None:
+            if field.kind in ("number", "text", "choice"):
+                values[field.name] = str(submitted.get(field.name, ""))
+            else:
+                values[field.name] = submitted.get(field.name) == "on"
+        elif field.kind in ("number", "text"):
+            values[field.name] = playback.get(field.profile_key, "")
+        elif field.kind == "choice":
+            values[field.name] = playback.get(
+                field.profile_key, field.choices[0][0]
+            )
+        elif field.kind == "monitoring":
+            values[field.name] = provider in providers
+        else:
+            values[field.name] = bool(playback.get(field.profile_key))
+
+    return values
+
+
+PROVIDER_NAMES_FOR_GUIDES = {
+    "mpc-hc": "MPC-HC",
+    "mpc-be": "MPC-BE",
+    "vlc": "VLC",
+    "jellyfin": "Jellyfin",
+    "emby": "Emby",
+    "plex": "Plex",
+    "kodi": "Kodi",
+}
+
+
+def _guide_secret_saved(guide):
+    """Whether the guide's password or key is saved (None if it has none)."""
+
+    for field in guide.fields:
+        if field.kind == "secret":
+            try:
+                return bool(
+                    secure_settings_store.configured(
+                        getattr(SecureSettingsStore, field.secret_name)
+                    )
+                )
+            except SecureSettingsError:
+                return False
+
+    return None
+
+
+def _guide_checks(guide, profile):
+    """The "does it work yet?" list for one guide, for its own page and for
+    the wizard's list of players."""
+
+    if guide.kind == "server":
+        return run_server_checks(
+            guide.identifier,
+            profile,
+            _guide_controller(guide.identifier),
+            key_saved=_guide_secret_saved(guide),
+            key_noun=next(
+                (f.noun for f in guide.fields if f.kind == "secret"),
+                "API key",
+            ),
+            key_required=not any(
+                f.optional for f in guide.fields if f.kind == "secret"
+            ),
+            shared_server=guide.shared_server,
+        )
+
+    return run_player_guide_checks(
+        guide.identifier,
+        _detected_players(),
+        profile,
+        _guide_controller(guide.identifier),
+        minimum_version=guide.minimum_version,
+        association=m3u_default_application(),
+        password_saved=(
+            _vlc_setting_status()["configured"]
+            if guide.identifier == "vlc"
+            else None
+        ),
+    )
+
+
+def _render_player_guide(
+    guide,
+    form_error=None,
+    submitted=None,
+    saved=False,
+    restart_needed=False,
+    wizard=False,
+):
 
     try:
         profile = setup_profile_manager.snapshot()
@@ -2993,18 +3200,17 @@ def player_guide_route(player_id):
     except Exception:
         pass
 
-    checks = run_player_guide_checks(
-        guide.identifier,
-        _detected_players(),
-        profile,
-        _guide_controller(guide.identifier),
-        minimum_version=guide.minimum_version,
-        association=m3u_default_application(),
-    )
+    checks = _guide_checks(guide, profile)
     guide_row = next(
         (row for row in _detected_players() if row["id"] == guide.identifier),
         {},
     )
+
+    try:
+        ticked_steps = player_detector.store.ticks(guide.identifier)
+    except Exception:
+        ticked_steps = []
+
     response = make_response(
         render_template(
             "player_guide.html",
@@ -3013,13 +3219,272 @@ def player_guide_route(player_id):
                 guide_row.get("problem") if guide_row.get("outdated") else None
             ),
             checks=checks,
-            ticked_now=request.args.get("ticked") == "1",
+            ticked_now=restart_needed or request.args.get("ticked") == "1",
+            saved=saved,
+            wizard=wizard,
+            form_error=form_error,
+            field_values=_guide_field_values(guide, profile, submitted),
+            advanced_open=any(
+                (
+                    _guide_field_values(guide, profile, submitted).get(field.name)
+                    != field.choices[0][0]
+                    if field.kind == "choice"
+                    else _guide_field_values(guide, profile, submitted).get(field.name)
+                )
+                for field in guide.fields
+                if field.advanced
+            ),
+            ticked_steps=(
+                submitted.getlist("ticks")
+                if submitted is not None
+                else ticked_steps
+            ),
+            runtime_instance=runtime_instance_id,
             settings_management_token=settings_management_token,
         )
     )
     response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 
+
+def _wizard_player_rows(profile):
+    """The players (and servers already given an address) the wizard offers
+    to set up, each with whether its checks are all clear, and the guides for
+    servers not yet set up."""
+
+    rows = []
+    shown = set()
+
+    def row_for(guide, name):
+        checks = _guide_checks(guide, profile)
+        todo = [check["label"] for check in checks if check["state"] == "todo"]
+        return {
+            "id": guide.identifier,
+            "name": name,
+            "ready": not todo,
+            "todo": todo,
+        }
+
+    for item in _guided_player_links():
+        guide = guide_for(item["id"])
+
+        if guide is not None:
+            rows.append(row_for(guide, item["name"]))
+            shown.add(guide.identifier)
+
+    playback = ((profile or {}).get("media") or {}).get("playback") or {}
+
+    for guide in PLAYER_GUIDES.values():
+        if (
+            guide.kind == "server"
+            and str(playback.get(f"{guide.identifier}_host") or "").strip()
+        ):
+            rows.append(row_for(guide, guide.name))
+            shown.add(guide.identifier)
+
+    others = [
+        {"id": guide.identifier, "name": guide.name}
+        for guide in PLAYER_GUIDES.values()
+        if guide.kind == "server" and guide.identifier not in shown
+    ]
+
+    return rows, others
+
+
+@home.get("/first-run/players")
+def first_run_players_route():
+    # The last step of the wizard: after the basics are saved, walk through
+    # each player StreamGaffer found, one guide page at a time. It comes after
+    # the save on purpose: a guide page saves into the same profile, and the
+    # wizard's own form would overwrite it if the two overlapped.
+
+    try:
+        profile = setup_profile_manager.snapshot()
+    except SetupProfileError:
+        profile = None
+
+    rows, others = _wizard_player_rows(profile)
+    response = make_response(
+        render_template(
+            "first_run_players.html",
+            rows=rows,
+            others=others,
+            settings_management_token=settings_management_token,
+        )
+    )
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return response
+
+
+@home.get("/players/<player_id>/guide")
+def player_guide_route(player_id):
+
+    guide = guide_for(player_id)
+
+    if guide is None:
+        abort(404)
+
+    return _render_player_guide(
+        guide,
+        saved=request.args.get("saved") == "1",
+        restart_needed=request.args.get("restart") == "1",
+        wizard=request.args.get("wizard") == "1",
+    )
+
+
+@home.get("/players/<player_id>/guide/save")
+def player_guide_save_page_route(player_id):
+    # A refused save is shown at the save address; reloading that page asks
+    # the browser for it again with a GET, so send it back to the guide.
+
+    guide = guide_for(player_id)
+
+    if guide is None:
+        abort(404)
+
+    return redirect(
+        url_for("home.player_guide_route", player_id=guide.identifier)
+    )
+
+
+@home.post("/players/<player_id>/guide/save")
+def player_guide_save_route(player_id):
+    # One save for everything on the guide page: StreamGaffer's own settings
+    # for the player (the same saved profile Setup writes) and which of the
+    # player-side steps the person has ticked off. "restart" answers with
+    # JSON so the page can restart StreamGaffer itself afterwards.
+
+    guide = guide_for(player_id)
+
+    if guide is None:
+        abort(404)
+
+    _require_player_detection_token()
+
+    action = request.form.get("action", "save")
+    wants_json = action == "restart"
+    wizard = request.form.get("wizard") == "1"
+
+    def refused(message):
+
+        if wants_json:
+            return jsonify({"ok": False, "error": message}), 400
+
+        return _render_player_guide(
+            guide,
+            form_error=message,
+            submitted=request.form,
+            wizard=wizard,
+        ), 400
+
+    try:
+        current = setup_profile_manager.snapshot()
+    except SetupProfileError:
+        abort(409)
+
+    before = _guide_field_values(guide, current)
+    playback = current["media"]["playback"]
+    providers = list(current.get("providers", []))
+    provider = PROVIDER_NAMES_FOR_GUIDES[guide.identifier]
+
+    new_secrets = []
+
+    for field in guide.fields:
+        if field.kind in ("number", "text"):
+            typed = str(request.form.get(field.name, "")).strip()
+
+            if not typed and not field.optional:
+                return refused(f"Fill in: {field.label}.")
+
+            playback[field.profile_key] = typed
+        elif field.kind == "choice":
+            chosen = request.form.get(field.name, "")
+
+            if chosen not in {value for value, _label in field.choices}:
+                return refused(f"Choose one of the options for: {field.label}.")
+
+            playback[field.profile_key] = chosen
+        elif field.kind == "secret":
+            typed = request.form.get(field.name, "")
+
+            if typed:
+                # Checked now, before anything is saved, so a mistyped key
+                # does not leave the other settings half-saved.
+                try:
+                    SecureSettingsStore.validate(
+                        getattr(SecureSettingsStore, field.secret_name),
+                        typed,
+                    )
+                except SecureSettingsError as error:
+                    return refused(str(error))
+
+                new_secrets.append((field, typed))
+        elif field.kind == "monitoring":
+            wanted = request.form.get(field.name) == "on"
+
+            if wanted and provider not in providers:
+                providers.append(provider)
+            elif not wanted and provider in providers:
+                providers.remove(provider)
+        else:
+            playback[field.profile_key] = request.form.get(field.name) == "on"
+
+    current["providers"] = [
+        name
+        for name in SetupProfileManager.SUPPORTED_PROVIDERS
+        if name in providers
+    ]
+
+    try:
+        setup_profile_manager.save(
+            current,
+            mark_complete=setup_profile_manager.completed(),
+        )
+        service_status.reload()
+
+        # Passwords go to the encrypted store only after the rest saved, and
+        # are never written to the profile.
+        for field, typed in new_secrets:
+            secure_settings_store.set(
+                getattr(SecureSettingsStore, field.secret_name), typed
+            )
+    except (SetupProfileError, OnboardingError, SecureSettingsError) as error:
+        return refused(str(error))
+
+    valid_steps = {step.key for step in guide.in_player}
+
+    try:
+        player_detector.store.set_ticks(
+            guide.identifier,
+            [
+                key
+                for key in request.form.getlist("ticks")
+                if key in valid_steps
+            ],
+        )
+    except Exception:
+        pass
+
+    after = _guide_field_values(guide, setup_profile_manager.snapshot())
+    restart_needed = before != after
+
+    if wants_json:
+        return jsonify({"ok": True, "restart_needed": restart_needed})
+
+    if action == "wizard":
+        return redirect(url_for("home.first_run_players_route"))
+
+    args = {"player_id": guide.identifier, "saved": "1"}
+
+    if wizard:
+        args["wizard"] = "1"
+    elif restart_needed:
+        args["restart"] = "1"
+
+    return redirect(
+        url_for("home.player_guide_route", **args)
+        + ("#checks" if action == "check" else "")
+    )
 
 @home.post("/players/<player_id>/guide/monitoring")
 def player_guide_monitoring_route(player_id):
@@ -3060,11 +3525,14 @@ def player_guide_monitoring_route(player_id):
         except SetupProfileError:
             abort(409)
 
+    wizard_args = {"wizard": "1"} if request.form.get("wizard") == "1" else {}
+
     return redirect(
         url_for(
             "home.player_guide_route",
             player_id=guide.identifier,
             ticked="1",
+            **wizard_args,
         )
         + "#checks"
     )

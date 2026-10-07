@@ -1632,10 +1632,11 @@ try:
     )
     assert "Not an mpv-specific" not in detected_page
     assert "Stremio can hand a video to an external player" in detected_page
-    assert (
-        'Media servers (Jellyfin, Emby, Plex) and Kodi on another device'
-        in detected_page
-    )
+    # Kodi and VLC can be on this PC or another one, and the page says so.
+    assert 'Media servers (Jellyfin, Emby, Plex) and Kodi' in detected_page
+    assert 'Kodi on another device' not in detected_page
+    assert 'Kodi on this PC: type localhost:8080' in detected_page
+    assert 'VLC on this PC: type localhost:8080' in detected_page
     # Hidden, not removed: the fields still post their saved values.
     assert 'name="vlc_host"' in detected_page
     assert 'name="mpc_be_port"' in detected_page

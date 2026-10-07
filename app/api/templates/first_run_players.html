@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Set up your players · StreamGaffer</title>
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/design-tokens.css') }}"
+    >
+    <style>
+        body { margin: 0; background: var(--background); color: var(--text); font-family: Inter, system-ui, sans-serif; }
+        main { max-width: 820px; margin: 0 auto; padding: 28px 20px 64px; display: grid; gap: 22px; }
+        a { color: var(--cyan); }
+        h1 { margin: 0; font-size: 30px; }
+        h2 { margin: 0 0 6px; font-size: 20px; }
+        p { margin: 0; color: var(--muted); line-height: 1.5; }
+        .panel { border: 1px solid var(--border); border-radius: 18px; padding: 20px; background: var(--panel, var(--surface)); display: grid; gap: 14px; }
+        .rows { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+        .row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; }
+        .row-name { font-weight: 750; color: var(--text); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .chip { font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border); }
+        .chip.ready { color: var(--green); border-color: var(--green); }
+        .chip.todo { color: var(--yellow); border-color: var(--yellow); }
+        .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+        .button, button { min-height: 38px; padding: 8px 16px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+        .button.primary, button.primary { border-color: var(--cyan); color: var(--cyan); }
+        button:disabled { opacity: .6; cursor: default; }
+        .links { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+    </style>
+</head>
+<body>
+<main>
+    <header class="panel">
+        <h1>Set up your players</h1>
+        <p>
+            Your first settings are saved. StreamGaffer found the players
+            below. Open each one you use: fill in its settings, tick off the
+            steps, and press <strong>Save and go back</strong>. Skip any you
+            do not use. You can come back to any of them later from Setup.
+        </p>
+    </header>
+
+    {% if rows %}
+        <section class="panel">
+            <ul class="rows">
+                {% for row in rows %}
+                    <li class="row">
+                        <div>
+                            <div class="row-name">
+                                {{ row.name }}
+                                {% if row.ready %}
+                                    <span class="chip ready">&#10003; Ready</span>
+                                {% else %}
+                                    <span class="chip todo">Needs setup</span>
+                                {% endif %}
+                            </div>
+                            {% if row.todo %}
+                                <p>Still to check: {{ row.todo | join(', ') }}.</p>
+                            {% else %}
+                                <p>Everything StreamGaffer can check is fine.</p>
+                            {% endif %}
+                        </div>
+                        <a class="button {% if not row.ready %}primary{% endif %}" href="{{ url_for('home.player_guide_route', player_id=row.id, wizard='1') }}">
+                            {% if row.ready %}Check{% else %}Set up{% endif %}
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% else %}
+        <section class="panel">
+            <p>
+                No player that has a setup guide was found on this PC. Install
+                one, then use Detect players on the dashboard.
+            </p>
+        </section>
+    {% endif %}
+
+    {% if others %}
+        <section class="panel">
+            <h2>Media servers</h2>
+            <p>If you use one of these, open its guide:</p>
+            <div class="links">
+                {% for item in others %}
+                    <a href="{{ url_for('home.player_guide_route', player_id=item.id, wizard='1') }}">{{ item.name }}</a>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
+    <section class="panel">
+        <h2>When you are done</h2>
+        <p>
+            StreamGaffer only starts watching a player after it restarts, so
+            press the button once when you have set up everything you use.
+            Windows may ask you to confirm: choose Yes.
+        </p>
+        <p id="restart-status" role="status"></p>
+        <div class="actions">
+            <button type="button" class="primary" id="restart-button">Restart StreamGaffer now</button>
+            <a class="button" href="{{ url_for('home.home_route') }}">Go to the dashboard without restarting</a>
+        </div>
+    </section>
+</main>
+
+<script>
+    (function () {
+        const restartUrl = "{{ url_for('home.setup_restart_route') }}";
+        const instanceUrl = "{{ url_for('home.runtime_instance_route') }}";
+        const homeUrl = "{{ url_for('home.home_route') }}";
+        const token = {{ settings_management_token | tojson }};
+        const button = document.getElementById("restart-button");
+        const status = document.getElementById("restart-status");
+
+        button.addEventListener("click", async () => {
+            button.disabled = true;
+            button.textContent = "Restarting...";
+
+            try {
+                const response = await fetch(restartUrl, {
+                    method: "POST",
+                    headers: {"Content-Type": "application/x-www-form-urlencoded"},
+                    body: new URLSearchParams({token: token}),
+                });
+                const data = await response.json();
+                const previous = data.previous_instance;
+                const deadline = Date.now() + 120000;
+
+                status.textContent = (
+                    "StreamGaffer is restarting. Choose Yes if Windows asks. "
+                    + "This page moves on by itself."
+                );
+
+                while (Date.now() < deadline) {
+                    await new Promise((resolve) => window.setTimeout(resolve, 500));
+
+                    try {
+                        const ready = await fetch(instanceUrl, {cache: "no-store"});
+
+                        if (ready.ok) {
+                            const state = await ready.json();
+
+                            if (previous && state.instance && state.instance !== previous) {
+                                window.location.replace(homeUrl);
+                                return;
+                            }
+                        }
+                    } catch (error) {
+                        // Still starting up.
+                    }
+                }
+
+                status.textContent = (
+                    "StreamGaffer has not come back after two minutes. Use "
+                    + "the StreamGaffer icon by the clock to start it."
+                );
+                button.disabled = false;
+                button.textContent = "Restart StreamGaffer now";
+            } catch (error) {
+                status.textContent = "Could not restart from here. Use the tray icon instead.";
+                button.disabled = false;
+                button.textContent = "Restart StreamGaffer now";
+            }
+        });
+    })();
+</script>
+</body>
+</html>
