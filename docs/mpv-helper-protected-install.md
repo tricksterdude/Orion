@@ -116,7 +116,17 @@ different ways, corrected in conversation 1 October 2026):
   pricing before choosing; rough order of magnitude discussed with
   Richard was $70-400/year for a standard certificate.
 
-## Not yet verified - real testing still needed
+## Update, 8 October 2026
+
+The build gap below is closed. The helper is compiled as its own folder
+(`mpv_elevation_helper`, program name "StreamGaffer Playback Detection
+Helper"), the MSI installs it, the installer build fails if it is missing, and
+the protected copy under Program Files is the helper's whole folder (the exe
+alone does not start). Confirmed on the test PC with 0.7.5: the button gave
+"Permission granted" and the copy appeared in
+`C:\Program Files\StreamGaffer\mpv-helper`. Still not code-signed.
+
+## Not yet verified (as written before the update above)
 
 This was built and unit-tested (`tests/test_mpv_helper_protection.py`,
 `tests/test_mpv_privilege_bridge.py`, `tests/test_setup_page.py`) but

@@ -12,6 +12,31 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- Setup guide pages say whether the player was really found on this PC (green
+  tick or an amber "was not found"), instead of always claiming it was.
+- The elevated mpv detection helper is now built into the installer (its own
+  `mpv_elevation_helper` folder) and the installer build fails if it is
+  missing. Before this, "Turn on Stremio/mpv detection" failed on every
+  installed copy (found on the test PC with 0.7.3). The protected copy under
+  Program Files is now the helper's whole folder, not one exe.
+- The compiled programs carry a product name, description and version, so the
+  taskbar shows "StreamGaffer" rather than `desktop_window.exe`.
+- VLC can be Stremio's external player: a choice in Setup and on Stremio's
+  guide, with its checks, Stop/Close Stremio support, and `VLC.m3u` counted as
+  VLC being the Windows hand-off.
+- Kodi has an Exit on the phone remote (`close_id` "kodi", Kodi's own
+  Application.Quit). Plex and VLC desktop apps have Launch (dashboard, tray,
+  phone) and Exit, like Jellyfin Media Player and Emby Theater.
+- The Jellyfin Media Player and Emby Theater desktop apps get the green "found
+  on this PC" notice and the setup link.
+- Setup pages: "Tick it for me" saves what was typed on the page, the Plex
+  token and Jellyfin/Emby API key boxes say where to get the key, and Setup
+  advises leaving Windows' spatial sound format on Off (left on DTS:X, plain
+  tracks go out as DTS:X). VLC's pass-through path and the Jellyfin phone arrow
+  pad tip are corrected/added.
+- Restarts no longer hang: after "stopped" a watchdog ends the process within
+  8 seconds and the single-instance lock is released only when it really exits
+  (an old copy used to stay alive holding ports 8765/8766).
 - The tray no longer contains any third-party tray library. The tray that
   ships in the installer was already StreamGaffer's own PowerShell tray
   (`scripts/orion-tray.ps1`); the Python tray built on pystray (LGPL) was only a
