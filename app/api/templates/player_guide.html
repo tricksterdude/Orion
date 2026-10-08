@@ -260,7 +260,12 @@
                         <p>{{ check.detail }}</p>
                         {% if check.fix == 'monitoring' %}
                             {# Part of the main form, so anything typed above is saved too. #}
-                            <button type="submit" class="primary" form="guide-form" name="action" value="tick" style="margin-top:8px">Tick it for me</button>
+                            {% if wizard %}
+                                <button type="submit" class="primary" form="guide-form" name="action" value="tick" style="margin-top:8px">Tick it for me</button>
+                            {% else %}
+                                {# Ticking only takes effect after a restart, so the button saves, ticks and restarts. #}
+                                <button type="submit" class="primary" form="guide-form" name="action" value="tick" id="tick-restart-button" style="margin-top:8px">Tick it and restart</button>
+                            {% endif %}
                         {% endif %}
                     </div>
                 </li>
@@ -320,6 +325,19 @@
     {% endif %}
 </main>
 
+<div
+    id="settings-changed-banner"
+    role="status"
+    hidden
+    style="position:fixed;left:16px;right:16px;bottom:16px;max-width:560px;margin:0 auto;padding:12px 14px;border:1px solid var(--yellow);border-radius:14px;background:var(--panel, var(--surface));color:var(--text);box-shadow:0 8px 30px rgba(0,0,0,.4);z-index:50"
+>
+    <p style="margin:0 0 8px;color:var(--text)">
+        Settings were just changed in another StreamGaffer window. Reload to
+        see them: saving this page as it is would put the old values back.
+        What you have typed here and not saved will be lost.
+    </p>
+    <button type="button" id="settings-changed-reload" class="button">Reload now</button>
+</div>
 <script>
     (function () {
         const guideUrl = "{{ url_for('home.player_guide_route', player_id=guide.identifier) }}";
@@ -365,7 +383,68 @@
             });
         }
 
-        {% if saved %}tell(false);{% endif %}
+        // Only on a fresh arrival after a save, never on a reload (two open
+        // windows would otherwise reload each other for ever).
+        const navigation = (
+            window.performance && performance.getEntriesByType
+            && performance.getEntriesByType("navigation")[0]
+        ) || {};
+        {% if saved %}if (navigation.type === "navigate") tell(false);{% endif %}
+
+        // Setup, Settings or another guide changed the saved settings while
+        // this page was open (for example a Delete). Saving this page as it
+        // is would put the old values back, so reload it - straight away when
+        // nothing here has been touched, or after asking when it has.
+        let touched = false;
+        const staleBanner = document.getElementById("settings-changed-banner");
+        const staleReload = document.getElementById("settings-changed-reload");
+        let latest = null;
+
+        document.addEventListener("input", () => { touched = true; }, true);
+        document.addEventListener("change", () => { touched = true; }, true);
+
+        async function reloadWhenReady(message) {
+            if (message && message.restarting) {
+                const deadline = Date.now() + 120000;
+
+                while (Date.now() < deadline) {
+                    await new Promise((resolve) => window.setTimeout(resolve, 1000));
+
+                    try {
+                        const ready = await fetch(instanceUrl, {cache: "no-store"});
+                        const state = ready.ok ? await ready.json() : null;
+
+                        if (state && state.instance && state.instance !== message.previous_instance) {
+                            break;
+                        }
+                    } catch (error) {
+                        // Still restarting.
+                    }
+                }
+            }
+
+            window.location.href = guideUrl + "?back=" + Date.now();
+        }
+
+        if (channel) {
+            channel.onmessage = (event) => {
+                const message = event.data;
+
+                if (!message || message.type !== "saved") return;
+
+                latest = message;
+
+                if (!touched) {
+                    reloadWhenReady(message);
+                } else if (staleBanner) {
+                    staleBanner.hidden = false;
+                }
+            };
+        }
+
+        if (staleReload) {
+            staleReload.addEventListener("click", () => reloadWhenReady(latest || {}));
+        }
 
         async function restartAndWait(status, button, label) {
             try {
@@ -439,6 +518,22 @@
 
         const saveRestart = document.getElementById("save-restart-button");
         const status = document.getElementById("guide-status");
+        const tickRestart = document.getElementById("tick-restart-button");
+
+        // "Tick it and restart": the monitoring tick only works after a restart,
+        // so this is Save and restart with the box ticked. It still works as a
+        // plain save-and-tick if the restart button is missing.
+        if (tickRestart && saveRestart && form) {
+            tickRestart.addEventListener("click", (event) => {
+                const box = form.querySelector('input[type="checkbox"][name="monitoring"]');
+
+                if (!box) return;
+
+                event.preventDefault();
+                box.checked = true;
+                saveRestart.click();
+            });
+        }
 
         if (saveRestart && form) {
             saveRestart.addEventListener("click", async (event) => {

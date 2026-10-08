@@ -28,6 +28,27 @@
             return;
         }
 
+        // Setup and Settings answer a save or a Delete with a redirect that
+        // carries "...status=updated". Tell the other open windows (a player's
+        // setup page can be sitting open with the old values and, saved again,
+        // would put back what was just deleted). Only on a fresh arrival, never
+        // on a reload, or two windows would reload each other for ever.
+        const navigation = (
+            window.performance && performance.getEntriesByType
+            && performance.getEntriesByType("navigation")[0]
+        ) || {};
+        const query = new URLSearchParams(window.location.search);
+
+        if (
+            navigation.type === "navigate"
+            && (
+                query.get("setup_status") === "updated"
+                || query.get("settings_status") === "updated"
+            )
+        ) {
+            channel.postMessage({type: "saved", restarting: false, previous_instance: ""});
+        }
+
         document.addEventListener("input", () => { touched = true; }, true);
         document.addEventListener("change", () => { touched = true; }, true);
 

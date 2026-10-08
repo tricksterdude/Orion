@@ -297,7 +297,10 @@ with tempfile.TemporaryDirectory() as raw:
         html = page.get_data(as_text=True)
         assert page.status_code == 200
         assert "Set up MPC-BE" in html and "Remember file position" in html
-        assert "Check it works" in html and "Tick it for me" in html
+        assert "Check it works" in html and "Tick it and restart" in html  # saves, ticks and restarts
+        # a guide left open must reload when Setup or Settings changes something (a Delete there
+        # used to be undone by saving the stale guide page)
+        assert 'id="settings-changed-banner"' in html and "streamgaffer-settings" in html
         print("✓ The guide page shows the steps and the checks")
 
         # Viewing the guide counts as being shown it.
