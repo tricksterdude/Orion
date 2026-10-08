@@ -1281,7 +1281,7 @@
                         </details>
                         <details
                             class="advanced"
-                            {% if profile.media.audio.receiver_adapter != 'none' %}open{% endif %}
+                            {# Starts closed like the other sections. A setup problem in it opens it through data-error-section. #}
                         >
                             <summary>
                                 <span
