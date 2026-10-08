@@ -9,6 +9,7 @@ import psutil
 from app.audio.nuvio_keepalive import AudioKeepalive
 from app.local_configuration import LocalConfiguration
 from app.mpc_be_controller import MpcBeController
+from app.vlc_controller import VlcController
 from app.mpc_hc_controller import MpcHcController
 from app.mpv_controller import MpvController
 from app.nuvio_controller import WindowsWindowActivator
@@ -37,6 +38,7 @@ class StremioController:
         mpv_controller=None,
         mpc_hc_controller=None,
         mpc_be_controller=None,
+        vlc_controller=None,
         process_terminator=None,
     ):
 
@@ -67,6 +69,10 @@ class StremioController:
         self.mpc_be = (
             mpc_be_controller
             or MpcBeController(configuration=self.configuration)
+        )
+        self.vlc = (
+            vlc_controller
+            or VlcController(configuration=self.configuration)
         )
         self.process_terminator = (
             process_terminator or self._default_terminate
@@ -119,6 +125,7 @@ class StremioController:
         "mpv": "mpv",
         "mpc-hc": "MPC-HC",
         "mpc-be": "MPC-BE",
+        "vlc": "VLC",
     }
 
     def _external_player_controller(self):
@@ -127,6 +134,7 @@ class StremioController:
             "mpv": self.mpv,
             "mpc-hc": self.mpc_hc,
             "mpc-be": self.mpc_be,
+            "vlc": self.vlc,
         }.get(self._configured_external_player())
 
     def _external_player_display_name(self):
@@ -574,6 +582,9 @@ class StremioController:
         elif configured == "mpc-be":
             player_label = "MPC-BE"
             player_closed = self.mpc_be.close().get("ok", False)
+        elif configured == "vlc":
+            player_label = "VLC"
+            player_closed = self.vlc.close().get("ok", False)
         else:
             player_label = "mpv"
             player_closed = self.mpv.close()
@@ -664,6 +675,8 @@ class StremioController:
             stopped = self.mpc_hc.close().get("ok", False)
         elif configured == "mpc-be":
             stopped = self.mpc_be.close().get("ok", False)
+        elif configured == "vlc":
+            stopped = self.vlc.close().get("ok", False)
         else:
             return {
                 "ok": False,

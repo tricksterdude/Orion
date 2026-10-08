@@ -26,9 +26,9 @@ PROVIDER_NAMES = {
     "potplayer": "PotPlayer",
 }
 
-# Players Stremio can hand its films to. VLC is not one of them (yet), so its
-# guide has no "Stremio hands its films to it" line.
-STREMIO_EXTERNAL_PLAYERS = ("mpc-hc", "mpc-be", "mpv")
+# Players Stremio can hand its films to (each one's guide shows a
+# "Stremio hands its films to it" line).
+STREMIO_EXTERNAL_PLAYERS = ("mpc-hc", "mpc-be", "mpv", "vlc")
 
 
 def _check(label, state, detail, fix=None):
@@ -65,7 +65,12 @@ def _stremio_handoff_checks(identifier, name, row, playback, association):
                     "player in Windows\", then check again.",
                 )
             )
-        elif executable.casefold() in association.casefold():
+        elif executable.casefold() in association.casefold() or (
+            # VLC registers its own file type, so Windows records "VLC.m3u"
+            # rather than "Applications\vlc.exe".
+            identifier == "vlc"
+            and association.casefold().startswith("vlc.")
+        ):
             checks.append(
                 _check(
                     "Stremio hands its films to it",
@@ -595,7 +600,12 @@ def run_server_checks(
     return checks
 
 
-EXTERNAL_PLAYER_NAMES = {"mpv": "mpv", "mpc-hc": "MPC-HC", "mpc-be": "MPC-BE"}
+EXTERNAL_PLAYER_NAMES = {
+    "mpv": "mpv",
+    "mpc-hc": "MPC-HC",
+    "mpc-be": "MPC-BE",
+    "vlc": "VLC",
+}
 
 
 def run_stremio_checks(rows, profile, status, chosen_controller, association=None):

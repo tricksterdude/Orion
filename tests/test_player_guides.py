@@ -141,6 +141,26 @@ assert "Just once" in wrong["detail"]
 print("? The Stremio hand-off check reads what Windows really opens .m3u "
       "files with")
 
+# VLC registers its own file type, so Windows records "VLC.m3u", not
+# "Applications\vlc.exe": that still counts as VLC being the .m3u player.
+vlc_profile = {
+    "providers": ["VLC"],
+    "media": {"playback": {"vlc_host": "localhost:8080", "stremio_external_player": "vlc"}},
+}
+
+def vlc_handoff(association, external="vlc"):
+    prof = {"providers": ["VLC"], "media": {"playback": {
+        "vlc_host": "localhost:8080", "stremio_external_player": external}}}
+    result = run_checks("vlc", rows("vlc"), prof, Controller(running=True, reachable=True),
+                        association=association)
+    return [c for c in result if c["label"] == "Stremio hands its films to it"][0]
+
+assert vlc_handoff("VLC.m3u")["state"] == "ok"
+assert vlc_handoff("Applications\\vlc.exe")["state"] == "ok"
+assert vlc_handoff("Applications\\mpc-hc64.exe")["state"] == "todo"
+assert vlc_handoff("VLC.m3u", external="mpv")["state"] == "info"
+print("? VLC counts as the Stremio hand-off player when Windows opens .m3u with VLC")
+
 # Reading that from the registry.
 class FakeRegistry:
     HKEY_CURRENT_USER = "HKCU"

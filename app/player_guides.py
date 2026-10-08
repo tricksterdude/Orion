@@ -1153,7 +1153,7 @@ STREMIO = PlayerGuide(
     name="Stremio",
     intro=(
         "Stremio itself shows StreamGaffer nothing. Instead Stremio hands "
-        "each film to an outside player (mpv, MPC-HC or MPC-BE), and "
+        "each film to an outside player (mpv, MPC-HC, MPC-BE or VLC), and "
         "StreamGaffer watches that player. So this page is about three "
         "things: which player Stremio uses, making that player the one "
         "Windows opens, and letting StreamGaffer watch it. Stremio's own "
@@ -1188,7 +1188,8 @@ STREMIO = PlayerGuide(
             "If you chose mpv, press \"Turn on Stremio/mpv detection\" in "
             "Setup. Windows asks once for permission: choose Yes. For MPC-HC "
             "and MPC-BE use their own setup pages to turn on their web "
-            "interface.",
+            "interface. For VLC use its setup page to turn on VLC's web "
+            "interface and set its password.",
         ),
         GuideStep(
             "Start Stremio and play a film",
@@ -1198,7 +1199,7 @@ STREMIO = PlayerGuide(
     ),
     in_streamgaffer=(),
     good_to_know=(
-        "Only mpv, MPC-HC and MPC-BE work with Stremio this way. The "
+        "Only mpv, MPC-HC, MPC-BE and VLC work with Stremio this way. The "
         "other players on this PC can still be watched when you open "
         "films in them yourself.",
         "Closing Stremio from StreamGaffer closes it hard and can lose "
@@ -1219,6 +1220,7 @@ STREMIO = PlayerGuide(
                 ("mpv", "mpv"),
                 ("mpc-hc", "MPC-HC"),
                 ("mpc-be", "MPC-BE"),
+                ("vlc", "VLC"),
             ),
         ),
         GuideField(

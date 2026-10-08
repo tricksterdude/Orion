@@ -520,7 +520,7 @@ def _player_visibility(profile, rows=None):
 
     external = str(playback.get("stremio_external_player") or "")
 
-    if external in ("mpc-hc", "mpc-be"):
+    if external in ("mpc-hc", "mpc-be", "vlc"):
         in_use.add(external)
 
     current = str(playback.get("player") or "").casefold()
@@ -3139,7 +3139,12 @@ def _guide_field_values(guide, profile, submitted=None):
 
 
 # The player a Stremio setup page watches: the one Stremio opens its films in.
-EXTERNAL_PLAYER_PROVIDERS = {"mpv": "mpv", "mpc-hc": "MPC-HC", "mpc-be": "MPC-BE"}
+EXTERNAL_PLAYER_PROVIDERS = {
+    "mpv": "mpv",
+    "mpc-hc": "MPC-HC",
+    "mpc-be": "MPC-BE",
+    "vlc": "VLC",
+}
 
 
 def _guide_provider(guide, field, choice=None):
@@ -3218,6 +3223,7 @@ def _guide_checks(guide, profile):
                 "mpv": mpv_controller,
                 "mpc-hc": mpc_hc_controller,
                 "mpc-be": mpc_be_controller,
+                "vlc": vlc_controller,
             }.get(chosen, mpv_controller),
             association=m3u_default_application(),
         )
