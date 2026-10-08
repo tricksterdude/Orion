@@ -196,6 +196,17 @@ class TrackPlayer:
         self.pause_toggles += 1
         return self.pause_ok
 
+    def quit_application(self):
+        self.quits = getattr(self, "quits", 0) + 1
+        return {
+            "ok": self.close_ok,
+            "message": (
+                f"{self.name} was closed."
+                if self.close_ok
+                else f"StreamGaffer could not close {self.name}."
+            ),
+        }
+
 
 class FakeSecureSettingsStore:
 
@@ -311,7 +322,7 @@ try:
         {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": "mpc-be", "stop_id": "mpc-be", "stop_kind": "close", "soft_stop_id": None, "close_id": None, "playing": False, "navigate_id": "pc"},
         {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "stop_kind": "stop", "soft_stop_id": None, "close_id": "jellyfin-media-player", "playing": False, "navigate_id": "pc"},
         {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": "emby", "stop_id": "emby", "stop_kind": "stop", "soft_stop_id": None, "close_id": "emby-theater", "playing": False, "navigate_id": "pc"},
-        {"id": "kodi", "name": "Kodi", "available": True, "can_open": False, "running": True, "track_switch_id": "kodi", "pause_id": "kodi", "stop_id": "kodi", "stop_kind": "stop", "soft_stop_id": None, "close_id": None, "playing": False, "navigate_id": "kodi"},
+        {"id": "kodi", "name": "Kodi", "available": True, "can_open": False, "running": True, "track_switch_id": "kodi", "pause_id": "kodi", "stop_id": "kodi", "stop_kind": "stop", "soft_stop_id": None, "close_id": "kodi", "playing": False, "navigate_id": "kodi"},
     ]
 
     print(
@@ -1068,6 +1079,26 @@ try:
     print(
         "✓ A close failure for Emby Theater reports 409 with "
         "ok=false, not a false-positive 200"
+    )
+
+    kodi.close_ok = True
+    kodi_closes_before = kodi.closes
+    kodi_exit = client.post("/api/mobile/players/kodi/close", headers=AUTH)
+    assert kodi_exit.status_code == 200, (kodi_exit.status_code, kodi_exit.get_json())
+    assert kodi_exit.get_json()["message"] == "Kodi was closed."
+    assert kodi.quits == 1
+    assert kodi.closes == kodi_closes_before, "Exit closes the app; it must not be the stop-playback call"
+
+    kodi.close_ok = False
+    failed_kodi_exit = client.post("/api/mobile/players/kodi/close", headers=AUTH)
+    assert failed_kodi_exit.status_code == 409
+    assert failed_kodi_exit.get_json()["ok"] is False
+    kodi.close_ok = True
+
+    print(
+        "✓ Kodi has an Exit: POST /api/mobile/players/kodi/close quits the Kodi "
+        "app (not just the film), reports 409 on failure, and its catalog row "
+        "carries close_id \"kodi\""
     )
 
     unsupported_close = client.post(

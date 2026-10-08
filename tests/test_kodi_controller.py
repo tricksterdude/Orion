@@ -1017,6 +1017,49 @@ print(
     "no result"
 )
 
+quit_session = SequencedSession(
+    [
+        FakeResponse(200, rpc_result("pong")),
+        FakeResponse(200, rpc_result("OK")),
+    ]
+)
+quit_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=quit_session,
+)
+
+assert quit_controller.quit_application() == {
+    "ok": True,
+    "message": "Kodi was closed.",
+}
+assert quit_session.calls[0]["json"]["method"] == "JSONRPC.Ping"
+assert quit_session.calls[1]["json"]["method"] == "Application.Quit"
+
+closed_kodi_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=FakeSession(error=OSError("connection refused")),
+)
+assert closed_kodi_controller.quit_application() == {
+    "ok": False,
+    "message": "Kodi is not running.",
+}
+
+failed_quit_controller = KodiController(
+    configuration=FakeConfiguration(host="192.168.1.60:8080"),
+    session=SequencedSession(
+        [
+            FakeResponse(200, rpc_result("pong")),
+            FakeResponse(200, payload={"jsonrpc": "2.0", "id": 1}),
+        ]
+    ),
+)
+assert failed_quit_controller.quit_application()["ok"] is False
+
+print(
+    "✓ quit_application() sends Kodi's own Application.Quit (closing Kodi "
+    "itself, unlike close()'s stop-playback), and says plainly when Kodi is "
+    "not running or does not accept it"
+)
 # ---- Local launch (Richard's own ask 2026-10-02, once he confirmed --
 # ---- his real Kodi runs on this same PC) -----------------------------
 

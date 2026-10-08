@@ -6255,9 +6255,18 @@ _SOFT_STOP_CONTROLLERS = {
 # give Jellyfin/Emby the same Pause/Stop/Close three-button shape
 # Stremio already has. Not yet live-confirmed - see
 # DesktopClientLauncher.close()'s own docstring.
+class _KodiAppCloser:
+    """Kodi's own close() only stops the film (its stop_id). The Exit
+    button needs the whole app closed, which is Application.Quit."""
+
+    def close(self):
+        return kodi_controller.quit_application()
+
+
 _CLOSE_CONTROLLERS = {
     "jellyfin-media-player": lambda: jellyfin_media_player,
     "emby-theater": lambda: emby_theater,
+    "kodi": lambda: _KodiAppCloser(),
 }
 
 
