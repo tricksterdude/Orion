@@ -29,4 +29,5 @@ The page's checks: address set, API key saved, the port free (only reported when
 - Jellyfin is a shared server: phones, tablets and TVs may play from it at the same time. StreamGaffer ignores them on purpose.
 - A session counts as this PC's if it comes from the PC itself, from a device named after this PC (the desktop app), or from the browser name you typed.
 - Pause and Stop are sent to the server, so the app stays open either way.
+- To move around the desktop app from your phone (the arrow pad), tick **Allow full control from the mobile app** in Setup, and in the Jellyfin desktop app open Settings, then Display, switch to TV mode and restart the app. Keep the app in front: the keys go to the window that is on top.
 - Jellyfin and Emby both use port 8096 by default; the check names it if the two addresses are swapped.

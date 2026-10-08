@@ -558,6 +558,11 @@ JELLYFIN = PlayerGuide(
         "so a film must be one it can read from this PC.",
         "Pause and Stop from StreamGaffer are sent to the server, so the "
         "app stays open either way.",
+        "To move around the desktop app from your phone (the arrow pad), "
+        "tick \"Allow full control from the mobile app\" in Setup, and in the "
+        "Jellyfin desktop app open Settings, then Display, switch to TV mode "
+        "and restart the app. Keep the app in front: the keys go to the "
+        "window that is on top.",
     ),
     document="jellyfin-setup-guide.md",
     fields=(
