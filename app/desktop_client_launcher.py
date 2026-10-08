@@ -411,3 +411,58 @@ def emby_theater_launcher(**kwargs):
         window_title_hint="Emby",
         **kwargs,
     )
+
+def plex_candidate_paths(environment):
+    # The Plex desktop app (Plex for Windows, or Plex HTPC). Plex for
+    # Windows was seen on the test PC at D:\Program Files\Plex\Plex\Plex.exe;
+    # player detection finds installs like that and hands the real
+    # location to this launcher (see apply_to_controllers).
+    candidates = []
+
+    for root in _program_files_roots(environment):
+        candidates.append(Path(root) / "Plex" / "Plex" / "Plex.exe")
+        candidates.append(
+            Path(root) / "Plex" / "Plex HTPC" / "Plex HTPC.exe"
+        )
+
+    local = environment.get("LOCALAPPDATA")
+
+    if local:
+        candidates.append(Path(local) / "Plex" / "Plex.exe")
+
+    return candidates
+
+
+def vlc_candidate_paths(environment):
+
+    return [
+        Path(root) / "VideoLAN" / "VLC" / "vlc.exe"
+        for root in _program_files_roots(environment)
+    ]
+
+
+def plex_desktop_launcher(**kwargs):
+
+    # The app only. Playback detection for Plex goes through the Plex
+    # server's own sessions API (PlexController), never through this app.
+    return DesktopClientLauncher(
+        name="Plex",
+        process_names={"plex.exe", "plex htpc.exe"},
+        candidate_paths=plex_candidate_paths,
+        window_title_hint="Plex",
+        **kwargs,
+    )
+
+
+def vlc_launcher(**kwargs):
+
+    # Starts, foregrounds and closes the VLC window. VLC's own web
+    # interface (VlcController) is separate and is what playback detection
+    # uses.
+    return DesktopClientLauncher(
+        name="VLC",
+        process_names={"vlc.exe"},
+        candidate_paths=vlc_candidate_paths,
+        window_title_hint="VLC",
+        **kwargs,
+    )

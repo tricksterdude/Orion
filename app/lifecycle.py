@@ -324,7 +324,39 @@ def launch_runtime():
     )
 
 
-RESTART_HELPER_TIMEOUT_SECONDS = 15.0
+RESTART_HELPER_TIMEOUT_SECONDS = 25.0
+
+# After StreamGaffer has said it stopped, the process must really end. On
+# the test PC (8 October 2026) an old copy logged "stopped" and then stayed
+# alive for minutes holding ports 8765 and 8766, so a restart could never
+# take over and the page sat on "restarting". Something left running in the
+# background kept Python from exiting. This ends the process for certain.
+EXIT_WATCHDOG_SECONDS = 8.0
+
+
+def start_exit_watchdog(
+    seconds=EXIT_WATCHDOG_SECONDS,
+    exit_function=None,
+    timer_factory=None,
+    flush=None,
+):
+    """Ends this process after a few seconds, however much is still
+    running. A normal exit comes first and this never fires."""
+
+    def end_process():
+        try:
+            if flush is not None:
+                flush()
+        except Exception:
+            pass
+
+        (exit_function or os._exit)(0)
+
+    timer = (timer_factory or threading.Timer)(float(seconds), end_process)
+    timer.daemon = True
+    timer.start()
+
+    return timer
 RESTART_HELPER_POLL_SECONDS = 0.2
 
 

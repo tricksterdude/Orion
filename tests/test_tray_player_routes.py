@@ -59,6 +59,8 @@ original_mpc_hc = routes.mpc_hc_controller
 original_mpc_be = routes.mpc_be_controller
 original_jellyfin_media_player = routes.jellyfin_media_player
 original_emby_theater = routes.emby_theater
+original_plex_desktop = routes.plex_desktop
+original_vlc_desktop = routes.vlc_desktop
 original_receiver = routes.receiver_coordinator
 
 try:
@@ -74,6 +76,8 @@ try:
     # Theater installed at one of the guessed candidate paths).
     jellyfin_media_player = Player("Jellyfin Media Player")
     emby_theater = Player("Emby Theater")
+    plex_desktop = Player("Plex")
+    vlc_desktop = Player("VLC")
     receiver = Receiver()
     routes.stremio_controller = stremio
     routes.nuvio_controller = nuvio
@@ -81,6 +85,8 @@ try:
     routes.mpc_be_controller = mpc_be
     routes.jellyfin_media_player = jellyfin_media_player
     routes.emby_theater = emby_theater
+    routes.plex_desktop = plex_desktop
+    routes.vlc_desktop = vlc_desktop
     routes.receiver_coordinator = receiver
     client = OrionAPIServer().app.test_client()
 
@@ -118,6 +124,14 @@ try:
         },
         {
             "id": "emby-theater", "name": "Emby Theater",
+            "available": True, "can_open": True, "running": False,
+        },
+        {
+            "id": "plex", "name": "Plex",
+            "available": True, "can_open": True, "running": False,
+        },
+        {
+            "id": "vlc", "name": "VLC",
             "available": True, "can_open": True, "running": False,
         },
     ]
@@ -164,8 +178,18 @@ try:
 
     print("✓ Tray launches Stremio, Nuvio, MPC-HC and MPC-BE safely")
 
+    for new_player, fake in (("plex", plex_desktop), ("vlc", vlc_desktop)):
+        launched = client.post(
+            f"/tray/players/{new_player}/launch",
+            data={"token": routes.service_control_token},
+        )
+        assert launched.status_code == 200
+        assert fake.launches == 1
+
+    print("✓ Tray also launches the Plex and VLC desktop apps")
+
     unknown = client.post(
-        "/tray/players/plex/launch",
+        "/tray/players/potplayer/launch",
         data={"token": routes.service_control_token},
     )
     assert unknown.status_code == 404
@@ -178,6 +202,8 @@ finally:
     routes.mpc_be_controller = original_mpc_be
     routes.jellyfin_media_player = original_jellyfin_media_player
     routes.emby_theater = original_emby_theater
+    routes.plex_desktop = original_plex_desktop
+    routes.vlc_desktop = original_vlc_desktop
     routes.receiver_coordinator = original_receiver
 
 print()

@@ -83,6 +83,8 @@ from app.mpc_be_controller import MpcBeController
 from app.desktop_client_launcher import (
     emby_theater_launcher,
     jellyfin_media_player_launcher,
+    plex_desktop_launcher,
+    vlc_launcher,
 )
 from app.mpv_controller import MpvController
 from app.mpv_privilege_bridge import shared_elevated_bridge
@@ -225,6 +227,8 @@ emby_controller = EmbyController()
 plex_controller = PlexController()
 jellyfin_media_player = jellyfin_media_player_launcher()
 emby_theater = emby_theater_launcher()
+plex_desktop = plex_desktop_launcher()
+vlc_desktop = vlc_launcher()
 nuvio_bridge = nuvio_aiostreams_bridge
 aiostreams_template_updates = (
     AIOStreamsTemplateUpdates()
@@ -407,6 +411,8 @@ _DETECTED_PLAYER_CONTROLLERS = {
     "kodi": kodi_controller,
     "jellyfin-media-player": jellyfin_media_player,
     "emby-theater": emby_theater,
+    "plex": plex_desktop,
+    "vlc": vlc_desktop,
 }
 
 # Setup's "playback monitoring" names -> detection ids.
@@ -737,6 +743,16 @@ def _launch_emby_theater():
     return emby_theater.launch()
 
 
+def _launch_plex():
+
+    return plex_desktop.launch()
+
+
+def _launch_vlc():
+
+    return vlc_desktop.launch()
+
+
 player_capability_registry = (
     PlayerCapabilityRegistry.for_controllers(
         stremio=lambda: stremio_controller,
@@ -745,6 +761,8 @@ player_capability_registry = (
         mpc_be=lambda: mpc_be_controller,
         jellyfin_media_player=lambda: jellyfin_media_player,
         emby_theater=lambda: emby_theater,
+        plex_desktop=lambda: plex_desktop,
+        vlc=lambda: vlc_desktop,
         launchers={
             "stremio": _launch_stremio,
             "nuvio": _launch_nuvio,
@@ -752,6 +770,8 @@ player_capability_registry = (
             "mpc-be": _launch_mpc_be,
             "jellyfin-media-player": _launch_jellyfin_media_player,
             "emby-theater": _launch_emby_theater,
+            "plex": _launch_plex,
+            "vlc": _launch_vlc,
         },
         refresh=lambda: _detected_players(),
     )
@@ -1074,6 +1094,8 @@ _DASHBOARD_PLAYER_BUTTON_ORDER = (
     "emby-theater",
     "mpc-hc",
     "mpc-be",
+    "plex",
+    "vlc",
 )
 
 
@@ -5197,6 +5219,48 @@ def emby_theater_launch_route():
     )
 
 
+@home.post("/players/plex/launch")
+def plex_launch_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        service_control_token,
+    ):
+        abort(403)
+
+    result = _launch_plex()
+
+    return redirect(
+        url_for(
+            "home.home_route",
+            update_status="updated" if result["ok"] else "failed",
+            update_message=result["message"],
+            update_player_id="plex",
+        )
+    )
+
+
+@home.post("/players/vlc/launch")
+def vlc_launch_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        service_control_token,
+    ):
+        abort(403)
+
+    result = _launch_vlc()
+
+    return redirect(
+        url_for(
+            "home.home_route",
+            update_status="updated" if result["ok"] else "failed",
+            update_message=result["message"],
+            update_player_id="vlc",
+        )
+    )
+
+
 @home.get("/tray/players")
 def tray_players_route():
 
@@ -6267,6 +6331,11 @@ _CLOSE_CONTROLLERS = {
     "jellyfin-media-player": lambda: jellyfin_media_player,
     "emby-theater": lambda: emby_theater,
     "kodi": lambda: _KodiAppCloser(),
+    # Plex's and VLC's own desktop windows. Plex's server and VLC's web
+    # interface have no stop/close of their own wired up yet, so the phone
+    # gets Launch and Exit for these two.
+    "plex": lambda: plex_desktop,
+    "vlc": lambda: vlc_desktop,
 }
 
 

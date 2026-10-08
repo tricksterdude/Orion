@@ -524,6 +524,65 @@ assert "os.chdir(USER_DATA_ROOT)" in background_source
 
 print("✓ background.py accepts the packaged restart-wait flag")
 
+# After "stopped" the process must really end, and the instance lock must
+# not be handed back early (found on the test PC, 8 October 2026: an old copy
+# said stopped, stayed alive holding the ports, and the replacement could
+# not start).
+from app.lifecycle import (
+    EXIT_WATCHDOG_SECONDS,
+    RESTART_HELPER_TIMEOUT_SECONDS,
+    start_exit_watchdog,
+)
+
+
+class FakeTimer:
+    def __init__(self, seconds, function):
+        self.seconds = seconds
+        self.function = function
+        self.daemon = False
+        self.started = False
+
+    def start(self):
+        self.started = True
+
+
+exits = []
+flushes = []
+timer = start_exit_watchdog(
+    exit_function=exits.append,
+    timer_factory=FakeTimer,
+    flush=lambda: flushes.append(True),
+)
+assert timer.started and timer.daemon is True
+assert timer.seconds == EXIT_WATCHDOG_SECONDS and EXIT_WATCHDOG_SECONDS < 15
+assert exits == []  # nothing happens until the time is up
+timer.function()
+assert exits == [0] and flushes == [True]
+
+# a flush that fails must not stop the exit
+exits.clear()
+broken = start_exit_watchdog(
+    exit_function=exits.append,
+    timer_factory=FakeTimer,
+    flush=lambda: (_ for _ in ()).throw(OSError("log closed")),
+)
+broken.function()
+assert exits == [0]
+
+assert "start_exit_watchdog(" in background_source
+assert "release_single_instance(mutex)" not in background_source, (
+    "the lock must stay held until the process really ends"
+)
+
+# the restart helper waits longer than the watchdog, so it never gives up first
+assert RESTART_HELPER_TIMEOUT_SECONDS > EXIT_WATCHDOG_SECONDS + 5
+
+print(
+    "✓ After StreamGaffer says stopped, a watchdog ends the process within "
+    "seconds and the instance lock is only let go when it really exits, so a "
+    "restart can never be left hanging behind a copy that will not quit"
+)
+
 original_argv0 = sys.argv[0]
 sys.frozen = True
 try:

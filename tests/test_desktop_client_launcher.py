@@ -337,5 +337,53 @@ print(
     "the right name, process name and window-title hint for each app"
 )
 
+# Plex's and VLC's desktop apps (8 October 2026: neither had a Launch button)
+from app.desktop_client_launcher import (
+    plex_candidate_paths,
+    plex_desktop_launcher,
+    vlc_candidate_paths,
+    vlc_launcher,
+)
+
+plex_launcher = plex_desktop_launcher(
+    environment={}, process_iter=lambda _fields: []
+)
+assert plex_launcher.name == "Plex"
+assert {"plex.exe", "plex htpc.exe"} <= plex_launcher.process_names
+assert plex_launcher.window_title_hint == "Plex"
+
+vlc_app = vlc_launcher(environment={}, process_iter=lambda _fields: [])
+assert vlc_app.name == "VLC"
+assert vlc_app.process_names == {"vlc.exe"}
+
+paths = [
+    str(path).replace("\\", "/")
+    for path in plex_candidate_paths(
+        {"ProgramFiles": r"C:\Program Files", "LOCALAPPDATA": r"C:\Users\x\AppData\Local"}
+    )
+]
+assert "C:/Program Files/Plex/Plex/Plex.exe" in paths
+assert "C:/Program Files/Plex/Plex HTPC/Plex HTPC.exe" in paths
+assert [
+    str(path).replace("\\", "/")
+    for path in vlc_candidate_paths({"ProgramFiles": r"C:\Program Files"})
+] == ["C:/Program Files/VideoLAN/VLC/vlc.exe"]
+
+# An install somewhere else (Plex for Windows was at D:\Program Files\Plex\Plex)
+# is handed over by player detection and then launches from there.
+from pathlib import Path
+from app.player_detection import apply_to_controllers
+
+apply_to_controllers(
+    [{"id": "plex", "installed": True, "path": r"D:\Program Files\Plex\Plex\Plex.exe"}],
+    {"plex": plex_launcher},
+)
+assert plex_launcher.executable == Path(r"D:\Program Files\Plex\Plex\Plex.exe")
+
+print(
+    "✓ Plex and VLC have launchers with the right names, process names and "
+    "install paths, and take a different install folder from player detection"
+)
+
 print()
 print("✓ Desktop client launcher test passed")

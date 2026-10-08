@@ -5,16 +5,13 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from app.runtime import OrionRuntime
-from app.lifecycle import RuntimeStopSignal
+from app.lifecycle import RuntimeStopSignal, start_exit_watchdog
 from app.product_identity import (
     migrate_install_folder_user_data,
     migrate_legacy_sound_volume_tools,
     prepare_user_data_root,
 )
-from app.single_instance import (
-    acquire_single_instance,
-    release_single_instance,
-)
+from app.single_instance import acquire_single_instance
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -191,7 +188,12 @@ def main():
         )
 
         stop_signal.close()
-        release_single_instance(mutex)
+
+        # The single-instance lock is deliberately NOT released here. It
+        # is let go when this process really ends, so a restart helper
+        # waiting on it cannot start a replacement while this one is
+        # still holding the ports. The watchdog makes sure it does end.
+        start_exit_watchdog(flush=sys.stderr.flush)
 
 
 if __name__ == "__main__":

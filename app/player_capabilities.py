@@ -39,6 +39,8 @@ class PlayerCapabilityRegistry:
         mpc_be=None,
         jellyfin_media_player=None,
         emby_theater=None,
+        plex_desktop=None,
+        vlc=None,
         launchers=None,
         refresh=None,
     ):
@@ -178,6 +180,35 @@ class PlayerCapabilityRegistry:
                     launch=launch_for(
                         "emby-theater", emby_theater
                     ),
+                )
+            )
+
+        # Plex's and VLC's desktop apps: a launch button only. Plex is read
+        # from its server's sessions API like Jellyfin/Emby (so no
+        # provider); VLC is a playback source in its own right.
+        if plex_desktop is not None:
+            players.append(
+                PlayerCapability(
+                    identifier="plex",
+                    name="Plex",
+                    profile_name="Plex",
+                    provider=None,
+                    launch_endpoint="home.plex_launch_route",
+                    status=status_for(plex_desktop, "Plex"),
+                    launch=launch_for("plex", plex_desktop),
+                )
+            )
+
+        if vlc is not None:
+            players.append(
+                PlayerCapability(
+                    identifier="vlc",
+                    name="VLC",
+                    profile_name="VLC",
+                    provider="VLC",
+                    launch_endpoint="home.vlc_launch_route",
+                    status=status_for(vlc, "VLC"),
+                    launch=launch_for("vlc", vlc),
                 )
             )
 
