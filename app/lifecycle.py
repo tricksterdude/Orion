@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 import webbrowser
+from datetime import datetime
 from pathlib import Path
 
 from app.product_identity import (
@@ -442,8 +443,11 @@ def arm_exit_safety_net(
                 encoding="utf-8",
             )
             handle.write(
-                "\n=== shutdown still running after "
-                f"{int(dump_seconds)} seconds: what every thread is doing ===\n"
+                "\n=== shutdown started "
+                f"{datetime.now().isoformat(timespec='seconds')}: "
+                f"if it is still running after {int(dump_seconds)} seconds, "
+                "a list of what every thread is doing follows; "
+                "nothing below this line means it finished in time ===\n"
             )
             handle.flush()
             # Kept open on purpose: the dump is written later by a native
