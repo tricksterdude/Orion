@@ -259,11 +259,8 @@
                         <div class="check-label">{{ check.label }}</div>
                         <p>{{ check.detail }}</p>
                         {% if check.fix == 'monitoring' %}
-                            <form method="post" action="{{ url_for('home.player_guide_monitoring_route', player_id=guide.identifier) }}">
-                                <input type="hidden" name="token" value="{{ settings_management_token }}">
-                                {% if wizard %}<input type="hidden" name="wizard" value="1">{% endif %}
-                                <button type="submit" class="primary" style="margin-top:8px">Tick it for me</button>
-                            </form>
+                            {# Part of the main form, so anything typed above is saved too. #}
+                            <button type="submit" class="primary" form="guide-form" name="action" value="tick" style="margin-top:8px">Tick it for me</button>
                         {% endif %}
                     </div>
                 </li>

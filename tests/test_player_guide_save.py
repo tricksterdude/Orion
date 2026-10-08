@@ -342,6 +342,30 @@ with tempfile.TemporaryDirectory() as raw:
             assert provider_name in manager.profile["providers"], guide_id
         manager.profile["providers"] = providers_before
         print("✓ 'Tick it for me' works on every setup page")
+
+        # The button on the page is part of the main form, so what was typed
+        # is saved with it (Richard retyped everything after pressing it on
+        # the Plex page, 8 Oct 2026).
+        page = client.get("/players/vlc/guide").get_data(as_text=True)
+        assert 'name="action" value="tick"' in page or "Tick it for me" not in page
+        manager.profile["providers"] = [
+            name for name in manager.profile["providers"] if name != "VLC"
+        ]
+        typed = client.post("/players/vlc/guide/save", data={
+            "token": token, "action": "tick", "address": "localhost:8085",
+            "password": "typedpass",
+        })
+        assert typed.status_code == 302 and "ticked=1" in typed.headers["Location"]
+        assert typed.headers["Location"].endswith("#checks")
+        assert manager.profile["media"]["playback"]["vlc_host"] == "localhost:8085"
+        assert "VLC" in manager.profile["providers"]
+        assert secrets.values[SecureSettingsStore.VLC_PASSWORD] == "typedpass"
+        manager.profile["providers"] = providers_before
+        client.post("/players/vlc/guide/save", data={
+            "token": token, "action": "save", "address": "localhost:8080",
+            "password": "hunter2", "monitoring": "on",
+        })
+        print("✓ Pressing 'Tick it for me' saves what was typed on the page as well")
         # ---- Jellyfin (a server): address, API key, optional browser name, tick.
         class FakeJellyfin:
             def __init__(self):

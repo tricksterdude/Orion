@@ -3057,17 +3057,36 @@ def _guide_controller(identifier):
     }.get(identifier)
 
 
+# The desktop apps of Jellyfin and Emby are detected under their own ids but
+# are set up through the server's guide. Without this the green "found on
+# this PC" notice and the setup link never appeared for them (test PC,
+# 8 October 2026: Emby Theater found, no banner).
+_CLIENT_APP_GUIDE_IDS = {
+    "jellyfin-media-player": "jellyfin",
+    "emby-theater": "emby",
+}
+
+
 def _guided_player_links(rows=None):
     """Installed players that have a setup guide, for links on cards and in
     the wizard."""
 
     rows = _detected_players() if rows is None else rows
+    links = []
+    seen = set()
 
-    return [
-        {"id": row["id"], "name": row["name"]}
-        for row in rows
-        if row["installed"] and row["id"] in PLAYER_GUIDES
-    ]
+    for row in rows:
+        guide_id = _CLIENT_APP_GUIDE_IDS.get(row["id"], row["id"])
+
+        if (
+            row["installed"]
+            and guide_id in PLAYER_GUIDES
+            and guide_id not in seen
+        ):
+            seen.add(guide_id)
+            links.append({"id": guide_id, "name": row["name"]})
+
+    return links
 
 
 def _new_player_notices():
@@ -3538,7 +3557,9 @@ def player_guide_save_route(player_id):
 
                 new_secrets.append((field, typed))
         elif field.kind == "monitoring":
-            wanted = request.form.get(field.name) == "on"
+            # "Tick it for me" is part of this same form (action "tick"), so
+            # what was typed is saved with it instead of being thrown away.
+            wanted = request.form.get(field.name) == "on" or action == "tick"
             target = provider
 
             if field.monitoring_of:
@@ -3605,14 +3626,18 @@ def player_guide_save_route(player_id):
 
     args = {"player_id": guide.identifier, "saved": "1"}
 
+    if action == "tick":
+        # The page then shows its own "Restart StreamGaffer now" notice.
+        args["ticked"] = "1"
+
     if wizard:
         args["wizard"] = "1"
-    elif restart_needed:
+    elif restart_needed and action != "tick":
         args["restart"] = "1"
 
     return redirect(
         url_for("home.player_guide_route", **args)
-        + ("#checks" if action == "check" else "")
+        + ("#checks" if action in ("check", "tick") else "")
     )
 
 @home.post("/players/<player_id>/guide/monitoring")

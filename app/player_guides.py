@@ -580,9 +580,10 @@ JELLYFIN = PlayerGuide(
             "api_key",
             "Jellyfin API key",
             "secret",
-            "The key you made in the Jellyfin dashboard. Kept encrypted for "
-            "this Windows account and never shown again. Leave empty to "
-            "keep the one already saved.",
+            "Where to get it: in the Jellyfin dashboard open Advanced, then "
+            "API Keys, press the plus button, name it StreamGaffer and copy "
+            "the key. Kept encrypted for this Windows account and never "
+            "shown again. Leave empty to keep the one already saved.",
             secret_name="JELLYFIN_API_KEY",
             noun="API key",
         ),
@@ -721,9 +722,10 @@ EMBY = PlayerGuide(
             "api_key",
             "Emby API key",
             "secret",
-            "The key you made in the Emby dashboard. Kept encrypted for "
-            "this Windows account and never shown again. Leave empty to "
-            "keep the one already saved.",
+            "Where to get it: in the Emby dashboard open Advanced, then "
+            "API Keys, choose New API Key, name it StreamGaffer and copy the "
+            "key. Kept encrypted for this Windows account and never shown "
+            "again. Leave empty to keep the one already saved.",
             secret_name="EMBY_API_KEY",
             noun="API key",
         ),
@@ -840,6 +842,11 @@ PLEX = PlayerGuide(
         "purpose and only reacts to a film playing on this PC.",
         "StreamGaffer has no display setting to hand over to Plex: it "
         "always switches the screen itself.",
+        "Choose the audio track before you press play. If you change the "
+        "track inside the Plex desktop app, Plex does not tell StreamGaffer, "
+        "so the receiver does not follow the change.",
+        "After you tick Plex under Playback monitoring, restart "
+        "StreamGaffer. Until it restarts nothing is watching Plex.",
         "Plex has had less testing with StreamGaffer than Jellyfin and "
         "Emby. Treat any Plex-specific behaviour as unconfirmed until it "
         "has been tried on your own setup.",
@@ -860,9 +867,12 @@ PLEX = PlayerGuide(
             "plex_token",
             "Plex token",
             "secret",
-            "The token from step 2. Kept encrypted for this Windows "
-            "account and never shown again. Leave empty to keep the one "
-            "already saved.",
+            "Where to get it: open Plex in a web browser and sign in, open "
+            "any film, press the three dots, choose Get Info, then View "
+            "XML. In the new tab's address bar copy what comes after "
+            "X-Plex-Token= up to the next & sign. Kept encrypted for this "
+            "Windows account and never shown again. Leave empty to keep the "
+            "one already saved.",
             secret_name="PLEX_TOKEN",
             noun="token",
         ),
