@@ -136,8 +136,10 @@ assert handoff("Applications\\mpc-hc64.exe")["state"] == "ok"
 assert handoff(None)["state"] == "info"
 wrong = handoff("Applications\\vlc.exe")
 assert wrong["state"] == "todo"
-assert "Applications\\vlc.exe" in wrong["detail"] and "mpc-hc64.exe" in wrong["detail"]
-assert "Just once" in wrong["detail"]
+assert wrong["detail"].startswith("Stremio's external player is MPC-HC, but Windows opens .m3u files with another application.")
+assert "Change the default player for .m3u files in Windows apps settings" in wrong["detail"]
+assert wrong["link"] == {"text": "here", "href": "ms-settings:defaultapps"}
+assert "Applications\\vlc.exe" not in wrong["detail"]  # no registry text quoted at the person
 print("? The Stremio hand-off check reads what Windows really opens .m3u "
       "files with")
 
@@ -215,6 +217,8 @@ class KeyedRegistry:
         return self.values[self.current], 1
 
 assert m3u_default_application(KeyedRegistry({"UserChoice": "Applications\\mpv.exe", "UserChoiceLatest": "VLC.m3u"})) == "VLC.m3u"
+# the shape actually seen on the test PC: UserChoiceLatest\ProgId (a key) holds the value
+assert m3u_default_application(KeyedRegistry({"UserChoice": "Applications\\mpv.exe", "ProgId": "VLC.m3u"})) == "VLC.m3u"
 assert m3u_default_application(KeyedRegistry({"UserChoice": "Applications\\mpv.exe"})) == "Applications\\mpv.exe"
 assert m3u_default_application(KeyedRegistry({"UserChoiceLatest": "VLC.m3u"})) == "VLC.m3u"
 assert m3u_default_application(KeyedRegistry({"UserChoice": "Applications\\mpv.exe", "UserChoiceLatest": "  "})) == "Applications\\mpv.exe"

@@ -366,6 +366,21 @@ with tempfile.TemporaryDirectory() as raw:
             "password": "hunter2", "monitoring": "on",
         })
         print("✓ Pressing 'Tick it for me' saves what was typed on the page as well")
+        # When Windows opens .m3u with another program, the check says so in
+        # plain words and ends with a link that opens Windows' Default apps.
+        original_m3u = routes.m3u_default_application
+        before_external = manager.profile["media"]["playback"].get("stremio_external_player")
+        routes.m3u_default_application = lambda: "Applications\\mpv.exe"
+        manager.profile["media"]["playback"]["stremio_external_player"] = "vlc"
+        try:
+            page = html.unescape(client.get("/players/vlc/guide").get_data(as_text=True))
+        finally:
+            routes.m3u_default_application = original_m3u
+            manager.profile["media"]["playback"]["stremio_external_player"] = before_external
+        assert "Stremio's external player is VLC, but Windows opens .m3u files with another application." in page
+        assert '<a href="ms-settings:defaultapps">here</a>' in page
+        assert "Applications\\mpv.exe" not in page.split("Check it works")[1]
+        print("✓ A wrong .m3u default says so plainly and links to Windows' Default apps")
         # ---- Jellyfin (a server): address, API key, optional browser name, tick.
         class FakeJellyfin:
             def __init__(self):

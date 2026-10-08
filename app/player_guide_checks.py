@@ -31,9 +31,16 @@ PROVIDER_NAMES = {
 STREMIO_EXTERNAL_PLAYERS = ("mpc-hc", "mpc-be", "mpv", "vlc")
 
 
-def _check(label, state, detail, fix=None):
+def _check(label, state, detail, fix=None, link=None):
 
-    return {"label": label, "state": state, "detail": detail, "fix": fix}
+    result = {"label": label, "state": state, "detail": detail, "fix": fix}
+
+    if link:
+        # A word at the end of the sentence that opens something, for example
+        # Windows' Default apps page.
+        result["link"] = link
+
+    return result
 
 
 def _safe(call, default=None):
@@ -85,13 +92,12 @@ def _stremio_handoff_checks(identifier, name, row, playback, association):
                     "Stremio hands its films to it",
                     "todo",
                     f"Stremio's external player is {name}, but Windows "
-                    f"opens .m3u files with {association}. In Setup press "
-                    "\"Choose Stremio's player in Windows\", choose More "
-                    "apps, then Look for another app on this PC, and "
-                    f"browse to {executable}. If Windows offers Always, "
-                    "choose it. If it offers only Just once, choose that "
-                    "and then check again here: the choice has taken once "
-                    "this line turns green.",
+                    "opens .m3u files with another application. Change the "
+                    "default player for .m3u files in Windows apps settings",
+                    link={
+                        "text": "here",
+                        "href": "ms-settings:defaultapps",
+                    },
                 )
             )
     else:

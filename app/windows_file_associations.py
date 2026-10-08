@@ -85,6 +85,10 @@ def open_m3u_player_picker(user_data_root, runner=None):
 # old program (test PC, 8 October 2026: Windows showed VLC, UserChoice still
 # said mpv). The newer record wins when it exists.
 _M3U_CHOICE_KEYS = (
+    # Windows 11 puts the value one level down: a key called ProgId inside
+    # UserChoiceLatest, holding a value also called ProgId (seen on the test PC).
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts"
+    r"\.m3u\UserChoiceLatest\ProgId",
     r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts"
     r"\.m3u\UserChoiceLatest",
     r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts"

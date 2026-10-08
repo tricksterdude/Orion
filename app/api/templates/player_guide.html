@@ -257,7 +257,7 @@
                     <span class="mark" aria-hidden="true">{% if check.state == 'ok' %}&#10003;{% elif check.state == 'todo' %}&#10007;{% else %}&ndash;{% endif %}</span>
                     <div>
                         <div class="check-label">{{ check.label }}</div>
-                        <p>{{ check.detail }}</p>
+                        <p>{{ check.detail }}{% if check.link %} <a href="{{ check.link.href }}">{{ check.link.text }}</a>.{% endif %}</p>
                         {% if check.fix == 'monitoring' %}
                             {# Part of the main form, so anything typed above is saved too. #}
                             {% if wizard %}
