@@ -1,5 +1,6 @@
 import ctypes
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -324,7 +325,7 @@ def launch_runtime():
     )
 
 
-RESTART_HELPER_TIMEOUT_SECONDS = 25.0
+RESTART_HELPER_TIMEOUT_SECONDS = 40.0
 
 # After StreamGaffer has said it stopped, the process must really end. On
 # the test PC (8 October 2026) an old copy logged "stopped" and then stayed
@@ -332,6 +333,129 @@ RESTART_HELPER_TIMEOUT_SECONDS = 25.0
 # take over and the page sat on "restarting". Something left running in the
 # background kept Python from exiting. This ends the process for certain.
 EXIT_WATCHDOG_SECONDS = 8.0
+
+
+def hard_exit(code=0):
+    """Ends this process at once. TerminateProcess skips the shutdown work
+    that os._exit (ExitProcess) still does, which is what can hang."""
+
+    try:
+        kernel32 = ctypes.windll.kernel32
+        kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel32.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        kernel32.TerminateProcess(kernel32.GetCurrentProcess(), int(code))
+    except Exception:
+        pass
+
+    os._exit(int(code))
+
+
+EXIT_KILL_SECONDS = 20.0
+HANG_DUMP_SECONDS = 12.0
+_exit_safety_net_armed = False
+
+
+def arm_exit_safety_net(
+    log_directory=None,
+    kill_seconds=EXIT_KILL_SECONDS,
+    dump_seconds=HANG_DUMP_SECONDS,
+    pid=None,
+    image=None,
+    popen=None,
+    dumper=None,
+):
+    """Called when StreamGaffer starts shutting down. Two safety nets for a
+    process that says "stopped" and then never ends (test PC, 8 October 2026,
+    still happening after the in-process watchdog was added):
+
+    - an outside helper that, after a few seconds, force-ends this exact
+      process if it is still there (it works even if every thread inside is
+      stuck, which an in-process timer cannot do);
+    - a dump of what every thread is doing, written to the logs folder if the
+      shutdown has not finished by then, so the cause can be read afterwards.
+
+    Safe to call more than once: it arms only the first time."""
+
+    global _exit_safety_net_armed
+
+    if _exit_safety_net_armed:
+        return False
+
+    _exit_safety_net_armed = True
+    armed = False
+
+    try:
+        number = int(pid if pid is not None else os.getpid())
+        name = image or Path(sys.executable).name
+
+        if re.fullmatch(r"[A-Za-z0-9._-]+", name or ""):
+            seconds = max(int(kill_seconds), 1)
+            process_name = name[:-4] if name.lower().endswith(".exe") else name
+            # PowerShell, not cmd: its quoting survives the way Python hands
+            # arguments over. Only ends the process if that PID is still this
+            # program (a reused PID is left alone).
+            command = (
+                f"Start-Sleep -Seconds {seconds}; "
+                f"$p = Get-Process -Id {number} -ErrorAction SilentlyContinue; "
+                f"if ($p -and $p.ProcessName -eq '{process_name}') "
+                f"{{ Stop-Process -Id {number} -Force }}"
+            )
+            flags = 0
+
+            if os.name == "nt":
+                # No DETACHED_PROCESS: PowerShell started without a console
+                # exits straight away without running its command (checked
+                # 8 October 2026). A hidden console window is what works.
+                flags = (
+                    CREATE_NEW_PROCESS_GROUP
+                    | 0x08000000  # CREATE_NO_WINDOW
+                )
+
+            (popen or subprocess.Popen)(
+                [
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-Command",
+                    command,
+                ],
+                creationflags=flags,
+                close_fds=True,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            armed = True
+    except Exception:
+        pass
+
+    try:
+        if log_directory is not None:
+            import faulthandler
+
+            Path(log_directory).mkdir(parents=True, exist_ok=True)
+            handle = open(
+                Path(log_directory) / "exit-hang-threads.txt",
+                "a",
+                encoding="utf-8",
+            )
+            handle.write(
+                "\n=== shutdown still running after "
+                f"{int(dump_seconds)} seconds: what every thread is doing ===\n"
+            )
+            handle.flush()
+            # Kept open on purpose: the dump is written later by a native
+            # timer, which works even when Python itself is stuck.
+            globals()["_hang_dump_file"] = handle
+            (dumper or faulthandler.dump_traceback_later)(
+                float(dump_seconds), file=handle
+            )
+    except Exception:
+        pass
+
+    return armed
 
 
 def start_exit_watchdog(
@@ -350,7 +474,7 @@ def start_exit_watchdog(
         except Exception:
             pass
 
-        (exit_function or os._exit)(0)
+        (exit_function or hard_exit)(0)
 
     timer = (timer_factory or threading.Timer)(float(seconds), end_process)
     timer.daemon = True

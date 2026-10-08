@@ -5,7 +5,11 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from app.runtime import OrionRuntime
-from app.lifecycle import RuntimeStopSignal, start_exit_watchdog
+from app.lifecycle import (
+    RuntimeStopSignal,
+    arm_exit_safety_net,
+    start_exit_watchdog,
+)
 from app.product_identity import (
     migrate_install_folder_user_data,
     migrate_legacy_sound_volume_tools,
@@ -168,8 +172,18 @@ def main():
 
     try:
 
+        def stop_requested():
+            # The moment a stop is asked for, arm the outside force-end and
+            # the thread dump, in case shutdown never finishes.
+            requested = stop_signal.requested()
+
+            if requested:
+                arm_exit_safety_net(LOG_DIRECTORY)
+
+            return requested
+
         runtime = OrionRuntime(
-            stop_requested=stop_signal.requested,
+            stop_requested=stop_requested,
         )
         runtime.run()
 
@@ -193,6 +207,7 @@ def main():
         # is let go when this process really ends, so a restart helper
         # waiting on it cannot start a replacement while this one is
         # still holding the ports. The watchdog makes sure it does end.
+        arm_exit_safety_net(LOG_DIRECTORY)
         start_exit_watchdog(flush=sys.stderr.flush)
 
 

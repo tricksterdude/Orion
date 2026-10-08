@@ -187,6 +187,38 @@ from app.windows_file_associations import m3u_default_application
 assert m3u_default_application(FakeRegistry("Applications\\mpc-hc64.exe")) == "Applications\\mpc-hc64.exe"
 assert m3u_default_application(FakeRegistry(None)) is None
 assert m3u_default_application(FakeRegistry("  ")) is None
+# Windows 11 keeps the newer "Open with" choice under UserChoiceLatest and can
+# leave the old UserChoice record behind (test PC, 8 October 2026: Windows
+# showed VLC while UserChoice still said mpv). The newer record must win.
+class KeyedRegistry:
+    HKEY_CURRENT_USER = "HKCU"
+
+    def __init__(self, values):
+        self.values = values
+        self.current = None
+
+    def OpenKey(self, hive, path):
+        name = path.rsplit("\\", 1)[-1]
+        if name not in self.values:
+            raise OSError("no key")
+        self.current = name
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def QueryValueEx(self, key, name):
+        assert name == "ProgId"
+        return self.values[self.current], 1
+
+assert m3u_default_application(KeyedRegistry({"UserChoice": "Applications\\mpv.exe", "UserChoiceLatest": "VLC.m3u"})) == "VLC.m3u"
+assert m3u_default_application(KeyedRegistry({"UserChoice": "Applications\\mpv.exe"})) == "Applications\\mpv.exe"
+assert m3u_default_application(KeyedRegistry({"UserChoiceLatest": "VLC.m3u"})) == "VLC.m3u"
+assert m3u_default_application(KeyedRegistry({"UserChoice": "Applications\\mpv.exe", "UserChoiceLatest": "  "})) == "Applications\\mpv.exe"
+print("✓ The newer Windows .m3u choice (UserChoiceLatest) wins over the old record, for every Stremio player's hand-off check")
 print("? The .m3u choice is read from the registry, and a missing one is None")
 
 # Not installed.

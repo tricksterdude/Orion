@@ -583,6 +583,56 @@ print(
     "restart can never be left hanging behind a copy that will not quit"
 )
 
+# An outside helper force-ends this exact process if shutdown never finishes,
+# and a thread dump is written for the logs (found on the test PC, 8 October
+# 2026: "stopped" logged, process alive for minutes, in-process timer not enough).
+import app.lifecycle as lifecycle_module
+from tempfile import TemporaryDirectory
+
+launched = []
+dumped = []
+
+lifecycle_module._exit_safety_net_armed = False
+with TemporaryDirectory() as log_folder:
+    armed = lifecycle_module.arm_exit_safety_net(
+        log_folder,
+        kill_seconds=20,
+        dump_seconds=12,
+        pid=4242,
+        image="background.exe",
+        popen=lambda command, **kwargs: launched.append((command, kwargs)),
+        dumper=lambda seconds, file=None: dumped.append((seconds, file)),
+    )
+    assert armed is True
+    command = launched[0][0]
+    assert command[0] == "powershell.exe" and command[-2] == "-Command"
+    script = command[-1]
+    assert "Start-Sleep -Seconds 20" in script and "Get-Process -Id 4242" in script
+    assert "ProcessName -eq 'background'" in script and "Stop-Process -Id 4242 -Force" in script
+    assert dumped and dumped[0][0] == 12.0
+    assert (Path(log_folder) / "exit-hang-threads.txt").is_file()
+    # only the first call arms anything
+    assert lifecycle_module.arm_exit_safety_net(
+        log_folder, popen=lambda *a, **k: launched.append(a), dumper=lambda *a, **k: None
+    ) is False
+    assert len(launched) == 1
+    dumped[0][1].close()
+
+# a strange image name is never put on a command line
+lifecycle_module._exit_safety_net_armed = False
+launched.clear()
+assert lifecycle_module.arm_exit_safety_net(
+    None, image="bad name & calc", popen=lambda *a, **k: launched.append(a)
+) is False and not launched
+lifecycle_module._exit_safety_net_armed = False
+
+assert "arm_exit_safety_net(" in background_source
+assert "def stop_requested" in background_source
+
+print(
+    "✓ When shutdown starts, an outside helper is set to force-end this exact "
+    "process and a thread dump is written if it has not finished"
+)
 original_argv0 = sys.argv[0]
 sys.frozen = True
 try:
