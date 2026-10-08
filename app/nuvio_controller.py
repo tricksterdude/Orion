@@ -470,6 +470,13 @@ class NuvioController:
         # "updateControls" and "pre-navigation dispose") are all
         # still there and none of them changed from 0.1.26-alpha.
         "1.1.27",
+        # 0.1.28-alpha (2026-10-08). Compared with 0.1.27-alpha (59
+        # commits, 46 files): none of the changed lines touches the
+        # StreamsRepo "Found N addons for stream", NativePlayerControls
+        # "attach requested" / "updateControls", or "pre-navigation
+        # dispose" console lines the telemetry reads. Not yet confirmed
+        # with a real film on 0.1.28.
+        "1.1.28",
     }
     VERSION_PATTERN = re.compile(
         r"-Djpackage\.app-version=([^\r\n]+)"
