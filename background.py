@@ -8,6 +8,7 @@ from app.runtime import OrionRuntime
 from app.lifecycle import (
     RuntimeStopSignal,
     arm_exit_safety_net,
+    hard_exit,
     start_exit_watchdog,
 )
 from app.product_identity import (
@@ -209,6 +210,14 @@ def main():
         # still holding the ports. The watchdog makes sure it does end.
         arm_exit_safety_net(LOG_DIRECTORY)
         start_exit_watchdog(flush=sys.stderr.flush)
+
+        # End the process here, now, instead of letting Python wind down.
+        # Winding down flushes the log, and that waits for the log's lock; a
+        # background thread frozen while holding it left the main thread
+        # stuck there for ever on the test PC (9 October 2026, thread dump:
+        # logging acquire <- flush <- background.py). The log is already
+        # written line by line, so nothing is lost.
+        hard_exit(1 if sys.exc_info()[0] is not None else 0)
 
 
 if __name__ == "__main__":

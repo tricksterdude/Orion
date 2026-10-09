@@ -628,6 +628,24 @@ lifecycle_module._exit_safety_net_armed = False
 
 assert "arm_exit_safety_net(" in background_source
 assert "def stop_requested" in background_source
+# The main thread ends the process itself after "stopped" instead of letting
+# Python wind down: winding down flushes the log and waits for the log lock, and
+# a frozen background thread holding it hung the shutdown for ever (test PC,
+# 9 October 2026; the thread dump showed logging acquire <- flush <- background.py).
+assert "hard_exit(" in background_source
+assert background_source.index("hard_exit(") > background_source.index("background runtime stopped")
+# the outside helper reports what it found, next to the logs
+launched.clear()
+lifecycle_module._exit_safety_net_armed = False
+with TemporaryDirectory() as log_folder2:
+    lifecycle_module.arm_exit_safety_net(
+        log_folder2, pid=77, image="background.exe",
+        popen=lambda command, **kwargs: launched.append(command),
+        dumper=lambda seconds, file=None: dumped.append((seconds, file)),
+    )
+    assert "exit-kill-helper.txt" in launched[0][-1] and "ended it" in launched[0][-1]
+    dumped[-1][1].close()
+lifecycle_module._exit_safety_net_armed = False
 
 print(
     "✓ When shutdown starts, an outside helper is set to force-end this exact "
