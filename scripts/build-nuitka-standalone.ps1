@@ -109,8 +109,19 @@ function Initialize-MsvcEnvironment {
 function Invoke-NuitkaStandaloneCompile {
     param(
         [string]$EntryPoint,
-        [string[]]$ExtraArguments = @()
+        [string[]]$ExtraArguments = @(),
+        [string]$FileDescription = ""
     )
+
+    # The description is what Windows shows as the program name (taskbar,
+    # Task Manager, and the "Do you want to allow..." box for the helper).
+    $versionInfo = @($script:VersionInfo | ForEach-Object {
+        if ($FileDescription -and $_ -like "--file-description=*") {
+            "--file-description=$FileDescription"
+        } else {
+            $_
+        }
+    })
 
     $arguments = @(
         "-m", "nuitka",
@@ -119,7 +130,7 @@ function Invoke-NuitkaStandaloneCompile {
         "--file-reference-choice=runtime",
         "--assume-yes-for-downloads",
         "--output-dir=$script:OutputRoot"
-    ) + $ExtraArguments + @($EntryPoint)
+    ) + $versionInfo + $ExtraArguments + @($EntryPoint)
 
     Push-Location $script:ProjectRoot
     try {
@@ -255,6 +266,22 @@ function Assert-DataFoldersShipped {
 }
 
 $script:AppIcon = "--windows-icon-from-ico=assets/orion.ico"
+# Without version information Windows shows the bare file name (for example
+# "desktop_window.exe") when right-clicking the taskbar icon and in Task Manager.
+$versionLine = Select-String -LiteralPath (Join-Path $script:ProjectRoot "config\version.py") `
+    -Pattern '^VERSION\s*=\s*"(\d+(?:\.\d+){0,3})"'
+if (-not $versionLine) {
+    throw "Could not read a numeric VERSION from config\version.py."
+}
+$numericVersion = $versionLine.Matches[0].Groups[1].Value
+while (($numericVersion -split "\.").Count -lt 4) { $numericVersion += ".0" }
+$script:VersionInfo = @(
+    "--company-name=StreamGaffer",
+    "--product-name=StreamGaffer",
+    "--file-description=StreamGaffer",
+    "--product-version=$numericVersion",
+    "--file-version=$numericVersion"
+)
 # The background runtime, window shell and tray icon are all launched
 # without a console attached (matching how pythonw.exe / a hidden
 # PowerShell window run them today) - 'disable' is Nuitka's free
@@ -313,11 +340,27 @@ Copy-RuntimeDataFiles -DistDirectory $trayDist -RelativePaths @(
 )
 Remove-FirstPartyPythonSource -DistDirectory $trayDist
 
+# The elevated helper that lets StreamGaffer read playback from an mpv that
+# Stremio started with administrator rights. Its own folder, because the
+# protected copy under Program Files is made from the whole folder.
+Write-Host "Compiling scripts/mpv_elevation_helper.py (elevated mpv detection helper)..."
+Invoke-NuitkaStandaloneCompile -EntryPoint "scripts/mpv_elevation_helper.py" -ExtraArguments @(
+    $script:NoConsole,
+    $script:AppIcon
+) -FileDescription "StreamGaffer Playback Detection Helper"
+
+$helperDist = Join-Path $script:OutputRoot "mpv_elevation_helper.dist"
+if (-not (Test-Path -LiteralPath (Join-Path $helperDist "mpv_elevation_helper.exe") -PathType Leaf)) {
+    throw "The compile did not produce mpv_elevation_helper.exe."
+}
+Remove-FirstPartyPythonSource -DistDirectory $helperDist
+
 Write-Host ""
 Write-Host "Standalone compile complete (unsigned payload; no first-party .py)."
 Write-Host "  Runtime: $backgroundDist\background.exe"
 Write-Host "  Window shell: $desktopDist\desktop_window.exe"
 Write-Host "  Tray: $trayDist\tray_app.exe"
+Write-Host "  Detection helper: $helperDist\mpv_elevation_helper.exe"
 Write-Host ""
 Write-Host "Not done by this script: WiX installer packaging - see" `
     "packaging/wix and scripts/build-wix-installer.ps1."

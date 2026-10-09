@@ -861,6 +861,69 @@ with TemporaryDirectory() as temporary_directory:
         "brings Stremio's window forward, same as the mpv/MPC-HC cases"
     )
 
+    vlc_soft_stop = FakeMpcBe(close_ok=True)
+    vlc_soft_stop_activator = Activator()
+    vlc_soft_stop_controller = StremioController(
+        probe=FakeProbe(),
+        process_iter=lambda attributes: [],
+        process_launcher=launch,
+        executable=executable,
+        window_activator=vlc_soft_stop_activator,
+        audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(
+            providers=["VLC"], stremio_external_player="vlc"
+        ),
+        mpv_controller=FakeMpv(close_ok=True),
+        vlc_controller=vlc_soft_stop,
+    )
+
+    assert vlc_soft_stop_controller.stop_playback() == {
+        "ok": True,
+        "message": "Playback was stopped. Stremio is still open.",
+    }
+    assert vlc_soft_stop.close_calls == 1
+
+    vlc_full_close = FakeMpcBe(close_ok=True)
+    vlc_full_close_controller = StremioController(
+        probe=FakeProbe(),
+        process_iter=lambda attributes: [],
+        process_launcher=launch,
+        executable=executable,
+        window_activator=activator,
+        audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(stremio_external_player="vlc"),
+        mpv_controller=FakeMpv(close_ok=True),
+        vlc_controller=vlc_full_close,
+    )
+
+    assert vlc_full_close_controller.close() == {
+        "ok": True,
+        "message": "VLC playback was closed.",
+    }
+    assert vlc_full_close.close_calls == 1
+
+    vlc_status_controller = StremioController(
+        probe=FakeProbe(),
+        process_iter=lambda attributes: [running_process],
+        process_launcher=launch,
+        executable=executable,
+        window_activator=activator,
+        audio_keepalive=FakeAudioKeepalive(),
+        configuration=FakeConfiguration(
+            providers=["VLC"], stremio_external_player="vlc"
+        ),
+        vlc_controller=FakeMpcBe(reachable=True),
+    )
+
+    vlc_status = vlc_status_controller.status()
+    assert vlc_status["state"] == "ready" and "VLC" in vlc_status["message"]
+    assert "mpv" not in vlc_status["message"]
+
+    print(
+        "✓ VLC as Stremio's external player: stop, full close and the health "
+        "check all go to VLC, naming VLC, never mpv"
+    )
+
     class InaccessibleExecutable:
 
         def is_file(self):

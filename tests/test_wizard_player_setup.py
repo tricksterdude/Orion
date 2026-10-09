@@ -200,5 +200,21 @@ assert "They open in a new tab" not in template
 assert "When you press Finish, StreamGaffer walks you" in template
 print("✓ The finish screen offers 'Set up your players'; no half-way links that the finish could overwrite")
 
+# The desktop apps of Jellyfin and Emby are set up through the server's guide:
+# they must get the "found on this PC" notice and the setup link too (test PC,
+# 8 October 2026: Emby Theater found, no banner).
+links = routes._guided_player_links([
+    {"id": "emby-theater", "name": "Emby Theater", "installed": True},
+    {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "installed": True},
+    {"id": "plex", "name": "Plex", "installed": True},
+    {"id": "emby", "name": "Emby", "installed": True},
+    {"id": "vlc", "name": "VLC", "installed": False},
+])
+assert links == [
+    {"id": "emby", "name": "Emby Theater"},
+    {"id": "jellyfin", "name": "Jellyfin Media Player"},
+    {"id": "plex", "name": "Plex"},
+], links
+print("✓ The Emby and Jellyfin desktop apps are offered their server's setup guide")
 print()
 print("✓ Wizard player setup test passed")

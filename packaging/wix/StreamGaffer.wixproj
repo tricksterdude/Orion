@@ -12,6 +12,7 @@
       BackgroundDistDir=$(BackgroundDistDir);
       DesktopWindowDistDir=$(DesktopWindowDistDir);
       TrayAppDistDir=$(TrayAppDistDir);
+      MpvHelperDistDir=$(MpvHelperDistDir);
       FfprobeBundleDir=$(FfprobeBundleDir)
     </DefineConstants>
     <!--

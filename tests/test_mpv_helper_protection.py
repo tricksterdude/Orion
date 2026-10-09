@@ -51,7 +51,8 @@ print("✓ protected_helper_path() names the exact file inside that directory")
 with TemporaryDirectory() as temp_directory:
 
     root = Path(temp_directory)
-    source = root / "source.exe"
+    source = root / "source" / "source.exe"
+    source.parent.mkdir()
     source.write_bytes(b"version one")
     protected = root / "protected" / "helper.exe"
 
@@ -162,5 +163,67 @@ with TemporaryDirectory() as temp_directory:
         "per-user path - which is exactly what updates it"
     )
 
+# The compiled helper is a folder (exe plus the runtime files it loads), so
+# the protected copy has to be the whole folder or the protected exe would
+# not start.
+with TemporaryDirectory() as temp_directory:
+
+    root = Path(temp_directory)
+    program_files = root / "Program Files"
+    source = root / "per-user" / "mpv_elevation_helper" / "helper.exe"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"exe A")
+    (source.parent / "python3.dll").write_bytes(b"runtime A")
+    (source.parent / "lib").mkdir()
+    (source.parent / "lib" / "ssl.pyd").write_bytes(b"library A")
+
+    protected_directory = (
+        program_files / "StreamGaffer" / "mpv-helper"
+    )
+    result = ensure_protected_copy(
+        source, "helper.exe", program_files=str(program_files)
+    )
+
+    assert result == protected_directory / "helper.exe"
+    assert (protected_directory / "python3.dll").read_bytes() == b"runtime A"
+    assert (protected_directory / "lib" / "ssl.pyd").read_bytes() == b"library A"
+    assert not list(protected_directory.rglob("*.updating"))
+
+    print(
+        "✓ The protected copy includes every runtime file next to the "
+        "helper, in subfolders too, and leaves no temp files"
+    )
+
+    # A changed runtime file alone makes the protected copy stale.
+    (source.parent / "python3.dll").write_bytes(b"runtime B")
+    assert protected_copy_is_current(source, protected_directory / "helper.exe") is False
+    chosen = resolve_helper_launch_path(
+        source, "helper.exe", program_files=str(program_files)
+    )
+    assert chosen == source
+    ensure_protected_copy(
+        source, "helper.exe", program_files=str(program_files)
+    )
+    assert (protected_directory / "python3.dll").read_bytes() == b"runtime B"
+
+    print(
+        "✓ A newer runtime file alone is noticed and refreshed, not just "
+        "a newer exe"
+    )
+
+    # Running from the protected copy itself is always current: nothing to
+    # copy over itself.
+    assert protected_copy_is_current(
+        protected_directory / "helper.exe", protected_directory / "helper.exe"
+    ) is True
+
+    # A protected copy missing a runtime file is not a complete copy.
+    (protected_directory / "lib" / "ssl.pyd").unlink()
+    assert protected_copy_is_current(source, protected_directory / "helper.exe") is False
+
+    print(
+        "✓ A protected copy with a runtime file missing is not treated as "
+        "complete"
+    )
 print()
 print("✓ Mpv helper protection test passed")

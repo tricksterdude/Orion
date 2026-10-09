@@ -1,9 +1,11 @@
 import re
 from urllib.parse import unquote, urlsplit
 
+import psutil
 import requests
 
 from app.local_configuration import local_configuration
+from app.nuvio_controller import WindowsWindowActivator
 from app.network_address import (
     PUBLIC_HOST,
     host_address_problem,
@@ -24,6 +26,8 @@ class VlcController:
 
     REQUEST_TIMEOUT = 3.0
 
+    PROCESS_NAMES = {"vlc.exe"}
+
     # Like Kodi, VLC is a single-user local player, not a shared server -
     # there is no other client's session to accidentally pick up, so no
     # local-session safety filter is needed here.
@@ -34,7 +38,14 @@ class VlcController:
         secure_settings=None,
         session=None,
         port_reservations=None,
+        window_activator=None,
+        process_iter=None,
     ):
+
+        self.window_activator = (
+            window_activator or WindowsWindowActivator()
+        )
+        self.process_iter = process_iter or psutil.process_iter
 
         self.port_reservations = (
             port_reservations
@@ -206,9 +217,18 @@ class VlcController:
     @staticmethod
     def _file_from_uri(uri):
 
-        if not uri or not str(uri).lower().startswith("file:"):
-            # A network stream or optical/disc source has no local file
-            # ffprobe can read directly.
+        text = str(uri or "")
+
+        # A film Stremio hands to VLC arrives as a web address (Stremio's own
+        # streaming server on this PC, or the service behind it). ffprobe can
+        # read that the same way it reads a file, and VLC is already playing
+        # it, so it is passed on as it is.
+        if text.lower().startswith(("http://", "https://")):
+            return text
+
+        if not text.lower().startswith("file:"):
+            # An optical/disc source or other protocol has nothing ffprobe
+            # can read directly.
             return None
 
         parsed = urlsplit(str(uri))
@@ -220,6 +240,54 @@ class VlcController:
             path = path[1:]
 
         return path or None
+
+    def _running_process_ids(self):
+
+        identifiers = set()
+
+        try:
+            for process in self.process_iter(["name", "pid"]):
+                try:
+                    name = str(process.info.get("name") or "").casefold()
+
+                    if name in self.PROCESS_NAMES and process.info.get("pid"):
+                        identifiers.add(int(process.info["pid"]))
+                except (
+                    psutil.NoSuchProcess,
+                    psutil.AccessDenied,
+                    KeyError,
+                    TypeError,
+                    ValueError,
+                ):
+                    continue
+        except (psutil.Error, OSError):
+            return set()
+
+        return identifiers
+
+    def close(self):
+        """Closes VLC the way its own X button does (WM_CLOSE), so it can
+        save its place, rather than killing it. Used when Stremio hands a
+        film to VLC and the phone or dashboard stops it."""
+
+        process_ids = self._running_process_ids()
+
+        if not process_ids:
+            return {"ok": False, "message": "VLC is not running."}
+
+        closed = self.window_activator.close(
+            process_ids=process_ids,
+            title_hint="VLC",
+            timeout=10.0,
+        )
+
+        if not closed:
+            return {
+                "ok": False,
+                "message": "StreamGaffer could not close VLC.",
+            }
+
+        return {"ok": True, "message": "VLC was closed."}
 
     @staticmethod
     def _find_playlist_item(node, item_id):

@@ -70,6 +70,8 @@ for identifier, guide in GUIDES.items():
         # VLC: the web interface and its password are what cost the time.
         assert "Web" in text and "Lua HTTP" in text and "8080" in text
         assert "password" in text.casefold()
+        # the passthrough tick is under Output modules, not on the simple Audio page
+        assert "Windows Multimedia Device output" in text and "Use S/PDIF" not in text
 
 assert GUIDES["mpc-hc"].minimum_version == "2.8.2"
 assert "2.8.2" in GUIDES["mpc-hc"].in_player[0].detail
@@ -134,10 +136,32 @@ assert handoff("Applications\\mpc-hc64.exe")["state"] == "ok"
 assert handoff(None)["state"] == "info"
 wrong = handoff("Applications\\vlc.exe")
 assert wrong["state"] == "todo"
-assert "Applications\\vlc.exe" in wrong["detail"] and "mpc-hc64.exe" in wrong["detail"]
-assert "Just once" in wrong["detail"]
+assert wrong["detail"].startswith("Stremio's external player is MPC-HC, but Windows opens .m3u files with another application.")
+assert "Change the default player for .m3u files in Windows apps settings" in wrong["detail"]
+assert wrong["link"] == {"text": "here", "href": "ms-settings:defaultapps"}
+assert "Applications\\vlc.exe" not in wrong["detail"]  # no registry text quoted at the person
 print("? The Stremio hand-off check reads what Windows really opens .m3u "
       "files with")
+
+# VLC registers its own file type, so Windows records "VLC.m3u", not
+# "Applications\vlc.exe": that still counts as VLC being the .m3u player.
+vlc_profile = {
+    "providers": ["VLC"],
+    "media": {"playback": {"vlc_host": "localhost:8080", "stremio_external_player": "vlc"}},
+}
+
+def vlc_handoff(association, external="vlc"):
+    prof = {"providers": ["VLC"], "media": {"playback": {
+        "vlc_host": "localhost:8080", "stremio_external_player": external}}}
+    result = run_checks("vlc", rows("vlc"), prof, Controller(running=True, reachable=True),
+                        association=association)
+    return [c for c in result if c["label"] == "Stremio hands its films to it"][0]
+
+assert vlc_handoff("VLC.m3u")["state"] == "ok"
+assert vlc_handoff("Applications\\vlc.exe")["state"] == "ok"
+assert vlc_handoff("Applications\\mpc-hc64.exe")["state"] == "todo"
+assert vlc_handoff("VLC.m3u", external="mpv")["state"] == "info"
+print("? VLC counts as the Stremio hand-off player when Windows opens .m3u with VLC")
 
 # Reading that from the registry.
 class FakeRegistry:
@@ -165,6 +189,40 @@ from app.windows_file_associations import m3u_default_application
 assert m3u_default_application(FakeRegistry("Applications\\mpc-hc64.exe")) == "Applications\\mpc-hc64.exe"
 assert m3u_default_application(FakeRegistry(None)) is None
 assert m3u_default_application(FakeRegistry("  ")) is None
+# Windows 11 keeps the newer "Open with" choice under UserChoiceLatest and can
+# leave the old UserChoice record behind (test PC, 8 October 2026: Windows
+# showed VLC while UserChoice still said mpv). The newer record must win.
+class KeyedRegistry:
+    HKEY_CURRENT_USER = "HKCU"
+
+    def __init__(self, values):
+        self.values = values
+        self.current = None
+
+    def OpenKey(self, hive, path):
+        name = path.rsplit("\\", 1)[-1]
+        if name not in self.values:
+            raise OSError("no key")
+        self.current = name
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def QueryValueEx(self, key, name):
+        assert name == "ProgId"
+        return self.values[self.current], 1
+
+assert m3u_default_application(KeyedRegistry({"UserChoice": "Applications\\mpv.exe", "UserChoiceLatest": "VLC.m3u"})) == "VLC.m3u"
+# the shape actually seen on the test PC: UserChoiceLatest\ProgId (a key) holds the value
+assert m3u_default_application(KeyedRegistry({"UserChoice": "Applications\\mpv.exe", "ProgId": "VLC.m3u"})) == "VLC.m3u"
+assert m3u_default_application(KeyedRegistry({"UserChoice": "Applications\\mpv.exe"})) == "Applications\\mpv.exe"
+assert m3u_default_application(KeyedRegistry({"UserChoiceLatest": "VLC.m3u"})) == "VLC.m3u"
+assert m3u_default_application(KeyedRegistry({"UserChoice": "Applications\\mpv.exe", "UserChoiceLatest": "  "})) == "Applications\\mpv.exe"
+print("✓ The newer Windows .m3u choice (UserChoiceLatest) wins over the old record, for every Stremio player's hand-off check")
 print("? The .m3u choice is read from the registry, and a missing one is None")
 
 # Not installed.
@@ -275,7 +333,10 @@ with tempfile.TemporaryDirectory() as raw:
         html = page.get_data(as_text=True)
         assert page.status_code == 200
         assert "Set up MPC-BE" in html and "Remember file position" in html
-        assert "Check it works" in html and "Tick it for me" in html
+        assert "Check it works" in html and "Tick it and restart" in html  # saves, ticks and restarts
+        # a guide left open must reload when Setup or Settings changes something (a Delete there
+        # used to be undone by saving the stale guide page)
+        assert 'id="settings-changed-banner"' in html and "streamgaffer-settings" in html
         print("✓ The guide page shows the steps and the checks")
 
         # Viewing the guide counts as being shown it.

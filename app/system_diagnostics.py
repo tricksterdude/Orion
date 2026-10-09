@@ -121,6 +121,7 @@ class SystemDiagnostics:
         mpv_controller=None,
         mpc_hc_controller=None,
         mpc_be_controller=None,
+        vlc_controller=None,
         potplayer_controller=None,
         player_connection_sources=None,
         player_port_fixes=None,
@@ -173,6 +174,10 @@ class SystemDiagnostics:
         self.mpc_be = (
             mpc_be_controller
             or MpcBeController(configuration=self.configuration)
+        )
+        self.vlc = (
+            vlc_controller
+            or VlcController(configuration=self.configuration)
         )
         # (name, controller) for each player whose own local port
         # Windows could reserve - see _connection_check().
@@ -1304,6 +1309,7 @@ class SystemDiagnostics:
         "mpv": "mpv",
         "mpc-hc": "MPC-HC",
         "mpc-be": "MPC-BE",
+        "vlc": "VLC",
     }
 
     def _stremio_configured_external_player(self):
@@ -1332,6 +1338,7 @@ class SystemDiagnostics:
             "mpv": self.mpv,
             "mpc-hc": self.mpc_hc,
             "mpc-be": self.mpc_be,
+            "vlc": self.vlc,
         }.get(self._stremio_configured_external_player())
 
     def _stremio_external_player_configured(self):

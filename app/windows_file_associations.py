@@ -80,9 +80,19 @@ def open_m3u_player_picker(user_data_root, runner=None):
         ) from error
 
 
-_M3U_CHOICE_KEY = (
+# Newer Windows 11 builds keep the choice the person made in "Open with"
+# under UserChoiceLatest and leave the old UserChoice record behind with its
+# old program (test PC, 8 October 2026: Windows showed VLC, UserChoice still
+# said mpv). The newer record wins when it exists.
+_M3U_CHOICE_KEYS = (
+    # Windows 11 puts the value one level down: a key called ProgId inside
+    # UserChoiceLatest, holding a value also called ProgId (seen on the test PC).
     r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts"
-    r"\.m3u\UserChoice"
+    r"\.m3u\UserChoiceLatest\ProgId",
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts"
+    r"\.m3u\UserChoiceLatest",
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts"
+    r"\.m3u\UserChoice",
 )
 
 
@@ -101,12 +111,18 @@ def m3u_default_application(registry=None):
     if registry is None:
         return None
 
-    try:
-        with registry.OpenKey(
-            registry.HKEY_CURRENT_USER, _M3U_CHOICE_KEY
-        ) as key:
-            value, _kind = registry.QueryValueEx(key, "ProgId")
-    except OSError:
-        return None
+    for key_path in _M3U_CHOICE_KEYS:
+        try:
+            with registry.OpenKey(
+                registry.HKEY_CURRENT_USER, key_path
+            ) as key:
+                value, _kind = registry.QueryValueEx(key, "ProgId")
+        except OSError:
+            continue
 
-    return str(value).strip() or None
+        text = str(value).strip()
+
+        if text:
+            return text
+
+    return None

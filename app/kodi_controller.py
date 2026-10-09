@@ -705,6 +705,23 @@ class KodiController:
             "message": "Kodi was stopped.",
         }
 
+    def quit_application(self):
+        """Closes Kodi itself (not just playback), for the mobile app's
+        Exit button. Kodi's own JSON-RPC Application.Quit - the same
+        thing Kodi's power menu Exit does - so it works for a Kodi on
+        another device too. close() above only stops the film."""
+
+        if not self.is_reachable():
+            return {"ok": False, "message": "Kodi is not running."}
+
+        if self._call("Application.Quit") is None:
+            return {
+                "ok": False,
+                "message": "StreamGaffer could not close Kodi.",
+            }
+
+        return {"ok": True, "message": "Kodi was closed."}
+
     @staticmethod
     def candidate_paths(environment=None):
         """Kodi's own real default install locations (confirmed

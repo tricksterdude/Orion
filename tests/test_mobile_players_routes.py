@@ -196,6 +196,17 @@ class TrackPlayer:
         self.pause_toggles += 1
         return self.pause_ok
 
+    def quit_application(self):
+        self.quits = getattr(self, "quits", 0) + 1
+        return {
+            "ok": self.close_ok,
+            "message": (
+                f"{self.name} was closed."
+                if self.close_ok
+                else f"StreamGaffer could not close {self.name}."
+            ),
+        }
+
 
 class FakeSecureSettingsStore:
 
@@ -244,6 +255,8 @@ original_jellyfin = routes.jellyfin_controller
 original_emby = routes.emby_controller
 original_jellyfin_media_player = routes.jellyfin_media_player
 original_emby_theater = routes.emby_theater
+original_plex_desktop = routes.plex_desktop
+original_vlc_desktop = routes.vlc_desktop
 original_receiver = routes.receiver_coordinator
 original_snapshot = routes.setup_profile_manager.snapshot
 original_store = routes.secure_settings_store
@@ -259,6 +272,8 @@ emby = TrackPlayer("Emby", audio_ok=False)
 
 jellyfin_media_player = Player("Jellyfin Media Player")
 emby_theater = Player("Emby Theater")
+plex_desktop = Player("Plex")
+vlc_desktop = Player("VLC")
 
 routes.stremio_controller = stremio
 routes.nuvio_controller = nuvio
@@ -274,6 +289,8 @@ routes.emby_controller = emby
 # assertion below non-deterministic.
 routes.jellyfin_media_player = jellyfin_media_player
 routes.emby_theater = emby_theater
+routes.plex_desktop = plex_desktop
+routes.vlc_desktop = vlc_desktop
 routes.receiver_coordinator = type(
     "R", (), {"begin": lambda self: {"status": "observe"}}
 )()
@@ -311,7 +328,9 @@ try:
         {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": "mpc-be", "stop_id": "mpc-be", "stop_kind": "close", "soft_stop_id": None, "close_id": None, "playing": False, "navigate_id": "pc"},
         {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "stop_kind": "stop", "soft_stop_id": None, "close_id": "jellyfin-media-player", "playing": False, "navigate_id": "pc"},
         {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": "emby", "stop_id": "emby", "stop_kind": "stop", "soft_stop_id": None, "close_id": "emby-theater", "playing": False, "navigate_id": "pc"},
-        {"id": "kodi", "name": "Kodi", "available": True, "can_open": False, "running": True, "track_switch_id": "kodi", "pause_id": "kodi", "stop_id": "kodi", "stop_kind": "stop", "soft_stop_id": None, "close_id": None, "playing": False, "navigate_id": "kodi"},
+        {"id": "plex", "name": "Plex", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None, "stop_kind": None, "soft_stop_id": None, "close_id": "plex", "playing": False, "navigate_id": "pc"},
+        {"id": "vlc", "name": "VLC", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None, "stop_kind": None, "soft_stop_id": None, "close_id": "vlc", "playing": False, "navigate_id": "pc"},
+        {"id": "kodi", "name": "Kodi", "available": True, "can_open": False, "running": True, "track_switch_id": "kodi", "pause_id": "kodi", "stop_id": "kodi", "stop_kind": "stop", "soft_stop_id": None, "close_id": "kodi", "playing": False, "navigate_id": "kodi"},
     ]
 
     print(
@@ -1070,6 +1089,38 @@ try:
         "ok=false, not a false-positive 200"
     )
 
+    kodi.close_ok = True
+    kodi_closes_before = kodi.closes
+    kodi_exit = client.post("/api/mobile/players/kodi/close", headers=AUTH)
+    assert kodi_exit.status_code == 200, (kodi_exit.status_code, kodi_exit.get_json())
+    assert kodi_exit.get_json()["message"] == "Kodi was closed."
+    assert kodi.quits == 1
+    assert kodi.closes == kodi_closes_before, "Exit closes the app; it must not be the stop-playback call"
+
+    kodi.close_ok = False
+    failed_kodi_exit = client.post("/api/mobile/players/kodi/close", headers=AUTH)
+    assert failed_kodi_exit.status_code == 409
+    assert failed_kodi_exit.get_json()["ok"] is False
+    kodi.close_ok = True
+
+    print(
+        "✓ Kodi has an Exit: POST /api/mobile/players/kodi/close quits the Kodi "
+        "app (not just the film), reports 409 on failure, and its catalog row "
+        "carries close_id \"kodi\""
+    )
+
+    for new_player, fake in (("plex", plex_desktop), ("vlc", vlc_desktop)):
+        launched = client.post(
+            f"/api/mobile/players/{new_player}/launch", headers=AUTH
+        )
+        assert launched.status_code == 200 and fake.launches == 1
+        closed = client.post(
+            f"/api/mobile/players/{new_player}/close", headers=AUTH
+        )
+        assert closed.status_code == 200 and fake.closes == 1
+
+    print("✓ Plex and VLC can be launched and exited from the phone")
+
     unsupported_close = client.post(
         "/api/mobile/players/jellyfin/close", headers=AUTH
     )
@@ -1378,6 +1429,8 @@ finally:
     routes.emby_controller = original_emby
     routes.jellyfin_media_player = original_jellyfin_media_player
     routes.emby_theater = original_emby_theater
+    routes.plex_desktop = original_plex_desktop
+    routes.vlc_desktop = original_vlc_desktop
     routes.receiver_coordinator = original_receiver
     routes.setup_profile_manager.snapshot = original_snapshot
     routes.secure_settings_store = original_store

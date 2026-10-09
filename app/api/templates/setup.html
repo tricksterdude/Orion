@@ -1281,7 +1281,7 @@
                         </details>
                         <details
                             class="advanced"
-                            {% if profile.media.audio.receiver_adapter != 'none' %}open{% endif %}
+                            {# Starts closed like the other sections. A setup problem in it opens it through data-error-section. #}
                         >
                             <summary>
                                 <span
@@ -1556,6 +1556,19 @@
                                 own setting plays no part then.
                             </p>
                             <p class="hint">
+                                Leave Windows' own Spatial sound format for
+                                your receiver on <strong>Off</strong> (Settings,
+                                System, Sound, your receiver's output).
+                                StreamGaffer puts your own setting back
+                                after a film, and for an ordinary track
+                                (stereo, 5.1, or TrueHD or Dolby Digital
+                                without Atmos) that setting is what reaches
+                                the receiver. Left on DTS:X or Dolby Atmos,
+                                every ordinary track is sent that way and the
+                                receiver never changes when you switch tracks
+                                (found on the test PC, 8 October 2026).
+                            </p>
+                            <p class="hint">
                                 Automatic mode switches and restores it for
                                 you instead, verifying every change, using
                                 two free NirSoft helpers - not bundled with
@@ -1703,7 +1716,7 @@
                                         value="{{ choice }}"
                                         {% if choice == chosen_stremio_player %}selected{% endif %}
                                     >
-                                        {{ {"mpv": "mpv", "mpc-hc": "MPC-HC", "mpc-be": "MPC-BE"}[choice] }}
+                                        {{ {"mpv": "mpv", "mpc-hc": "MPC-HC", "mpc-be": "MPC-BE", "vlc": "VLC"}[choice] }}
                                     </option>
                                 {% endfor %}
                             </select>

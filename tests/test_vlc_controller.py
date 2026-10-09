@@ -421,12 +421,63 @@ network_controller = VlcController(
     session=FakeSession(responses=[network_status, network_playlist]),
 )
 
-assert network_controller.now_playing() is None
+playing_stream = network_controller.now_playing()
+assert playing_stream is not None
+assert playing_stream["file"] == "http://example.invalid/stream.m3u8"
 
 print(
-    "✓ A non-file source (a network stream) is not reported as "
-    "playing - there is no real local file to probe"
+    "✓ A web stream (what Stremio hands to VLC) is reported as playing, "
+    "with its web address for the probe to read"
 )
+
+assert VlcController._file_from_uri("dvd:///D:/") is None
+assert VlcController._file_from_uri("") is None
+assert VlcController._file_from_uri(None) is None
+
+print("✓ A disc or other non-file, non-web source is still not reported")
+
+class FakeActivator:
+    def __init__(self, closes=True):
+        self.closes = closes
+        self.calls = []
+
+    def close(self, process_ids=None, process_id_supplier=None, title_hint="", timeout=10.0):
+        self.calls.append((set(process_ids or ()), title_hint))
+        return self.closes
+
+
+class FakeProc:
+    def __init__(self, name, pid):
+        self.info = {"name": name, "pid": pid}
+
+
+activator = FakeActivator()
+closer = VlcController(
+    configuration=FakeConfiguration(host="localhost:8080"),
+    session=FakeSession(),
+    window_activator=activator,
+    process_iter=lambda attrs: [FakeProc("explorer.exe", 1), FakeProc("vlc.exe", 42)],
+)
+assert closer.close() == {"ok": True, "message": "VLC was closed."}
+assert activator.calls == [({42}, "VLC")]
+
+not_running = VlcController(
+    configuration=FakeConfiguration(host="localhost:8080"),
+    session=FakeSession(),
+    window_activator=FakeActivator(),
+    process_iter=lambda attrs: [FakeProc("explorer.exe", 1)],
+)
+assert not_running.close()["ok"] is False
+
+refused = VlcController(
+    configuration=FakeConfiguration(host="localhost:8080"),
+    session=FakeSession(),
+    window_activator=FakeActivator(closes=False),
+    process_iter=lambda attrs: [FakeProc("vlc.exe", 7)],
+)
+assert refused.close()["ok"] is False
+
+print("✓ close() closes VLC through its window (not a kill), and says so when it is not running or will not close")
 
 failing_controller = VlcController(
     configuration=FakeConfiguration(host="192.168.1.70:8080"),

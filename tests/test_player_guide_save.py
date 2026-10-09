@@ -342,6 +342,45 @@ with tempfile.TemporaryDirectory() as raw:
             assert provider_name in manager.profile["providers"], guide_id
         manager.profile["providers"] = providers_before
         print("✓ 'Tick it for me' works on every setup page")
+
+        # The button on the page is part of the main form, so what was typed
+        # is saved with it (Richard retyped everything after pressing it on
+        # the Plex page, 8 Oct 2026).
+        page = client.get("/players/vlc/guide").get_data(as_text=True)
+        assert 'name="action" value="tick"' in page or "Tick it for me" not in page
+        manager.profile["providers"] = [
+            name for name in manager.profile["providers"] if name != "VLC"
+        ]
+        typed = client.post("/players/vlc/guide/save", data={
+            "token": token, "action": "tick", "address": "localhost:8085",
+            "password": "typedpass",
+        })
+        assert typed.status_code == 302 and "ticked=1" in typed.headers["Location"]
+        assert typed.headers["Location"].endswith("#checks")
+        assert manager.profile["media"]["playback"]["vlc_host"] == "localhost:8085"
+        assert "VLC" in manager.profile["providers"]
+        assert secrets.values[SecureSettingsStore.VLC_PASSWORD] == "typedpass"
+        manager.profile["providers"] = providers_before
+        client.post("/players/vlc/guide/save", data={
+            "token": token, "action": "save", "address": "localhost:8080",
+            "password": "hunter2", "monitoring": "on",
+        })
+        print("✓ Pressing 'Tick it for me' saves what was typed on the page as well")
+        # When Windows opens .m3u with another program, the check says so in
+        # plain words and ends with a link that opens Windows' Default apps.
+        original_m3u = routes.m3u_default_application
+        before_external = manager.profile["media"]["playback"].get("stremio_external_player")
+        routes.m3u_default_application = lambda: "Applications\\mpv.exe"
+        manager.profile["media"]["playback"]["stremio_external_player"] = "vlc"
+        try:
+            page = html.unescape(client.get("/players/vlc/guide").get_data(as_text=True))
+        finally:
+            routes.m3u_default_application = original_m3u
+            manager.profile["media"]["playback"]["stremio_external_player"] = before_external
+        assert "Stremio's external player is VLC, but Windows opens .m3u files with another application." in page
+        assert '<a href="ms-settings:defaultapps">here</a>' in page
+        assert "Applications\\mpv.exe" not in page.split("Check it works")[1]
+        print("✓ A wrong .m3u default says so plainly and links to Windows' Default apps")
         # ---- Jellyfin (a server): address, API key, optional browser name, tick.
         class FakeJellyfin:
             def __init__(self):
@@ -553,6 +592,7 @@ with tempfile.TemporaryDirectory() as raw:
 
         page = client.get("/players/kodi/guide").get_data(as_text=True)
         assert "Set up Kodi" in page and 'name="username"' in page
+        assert "found on this PC" not in page  # a server page says nothing about an app on this PC
         assert "Type the password" in page and "Advanced: most people" not in page
         assert "Allow remote control via HTTP" in page
         assert "single-user player" in page
@@ -629,6 +669,9 @@ with tempfile.TemporaryDirectory() as raw:
         assert "Set up mpv" in page and 'name="pipe"' in page
         assert "input-ipc-server" in page and "Advanced: most people" not in page
         assert "mpv is installed" in page
+        assert "mpv is found on this PC." in page and "was not found on this PC" not in page  # says what was really found
+        pot_page = client.get("/players/potplayer/guide").get_data(as_text=True)
+        assert "PotPlayer was not found on this PC" in pot_page  # nothing of it here yet
         # no port and no web page for mpv
         assert "The port is free" not in page and "web interface" not in page.split("Check it works")[1].split("Good to know")[0]
         assert "StreamGaffer can reach mpv" in page
@@ -714,10 +757,19 @@ with tempfile.TemporaryDirectory() as raw:
         # An unknown player is refused and nothing changes.
         saves_before = manager.saves
         bad = client.post("/players/stremio/guide/save", data={
-            "token": token, "action": "save", "external_player": "vlc", "monitoring": "on",
+            "token": token, "action": "save", "external_player": "winamp", "monitoring": "on",
         })
         assert bad.status_code == 400 and "Choose one of the options" in bad.get_data(as_text=True)
         assert manager.saves == saves_before
+        # VLC is a real choice: saving it ticks VLC under Playback monitoring.
+        manager.profile["providers"] = []
+        client.post("/players/stremio/guide/save", data={
+            "token": token, "action": "save", "external_player": "vlc", "monitoring": "on",
+        })
+        assert manager.profile["media"]["playback"]["stremio_external_player"] == "vlc"
+        assert manager.profile["providers"] == ["VLC"]
+        page = html.unescape(client.get("/players/stremio/guide").get_data(as_text=True))
+        assert '<option value="vlc" selected>' in page
         # Choosing another player and ticking follows the choice.
         client.post("/players/stremio/guide/save", data={
             "token": token, "action": "save", "external_player": "mpv", "monitoring": "on",
@@ -794,7 +846,7 @@ with tempfile.TemporaryDirectory() as raw:
         for name, value in original.items():
             setattr(routes, name, value)
 
-# VLC's checks: address, password, reachability, and no Stremio line.
+# VLC's checks: address, password, reachability, and the Stremio hand-off line.
 class VlcController:
     def __init__(self, reachable=False, problem=None):
         self._reachable, self._problem = reachable, problem
@@ -813,17 +865,19 @@ assert checks["VLC's address is set"]["state"] == "todo"
 assert checks["The password is saved"]["state"] == "todo"
 assert checks["StreamGaffer is watching it"]["state"] == "todo"
 assert "The port is free" not in checks  # only ever reported when a problem exists
-assert not any("Stremio" in label for label in checks)
+assert checks["Stremio hands its films to it"]["state"] == "info"  # not VLC yet
 assert checks["StreamGaffer can reach the web interface"]["state"] == "info"
 ready = {"providers": ["VLC"], "media": {"playback": {"vlc_host": "localhost:8080"}}}
 checks = {c["label"]: c for c in run_checks("vlc", vlc_rows, ready, VlcController(reachable=True), password_saved=True)}
-assert all(c["state"] == "ok" for c in checks.values()), checks
+assert all(
+    c["state"] == "ok" for label, c in checks.items() if label != "Stremio hands its films to it"
+), checks
 assert "localhost:8080" in checks["StreamGaffer can reach the web interface"]["detail"]
 blocked = {c["label"]: c for c in run_checks(
     "vlc", vlc_rows, ready, VlcController(problem={"message": "Windows has taken port 8080."}),
     password_saved=True)}
 assert blocked["The port is free"]["state"] == "todo"
-print("✓ VLC's checks cover the address, password, reachability and a blocked port, with no Stremio line")
+print("✓ VLC's checks cover the address, password, reachability and a blocked port, and a Stremio hand-off line")
 
 # Setup and Settings reload (or ask) when a guide page saves.
 templates = Path("app/api/templates")

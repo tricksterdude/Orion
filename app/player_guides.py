@@ -113,7 +113,7 @@ MPC_BE = PlayerGuide(
     identifier="mpc-be",
     name="MPC-BE",
     intro=(
-        "MPC-BE is found on this PC. These steps make StreamGaffer see what "
+        "These steps make StreamGaffer see what "
         "it is playing, switch the screen to the film's refresh rate, and "
         "keep the sound working."
     ),
@@ -240,7 +240,7 @@ MPC_HC = PlayerGuide(
     identifier="mpc-hc",
     name="MPC-HC",
     intro=(
-        "MPC-HC is found on this PC. These steps make StreamGaffer see what "
+        "These steps make StreamGaffer see what "
         "it is playing, switch the screen to the film's refresh rate, and "
         "follow audio track changes."
     ),
@@ -375,7 +375,7 @@ VLC = PlayerGuide(
     identifier="vlc",
     name="VLC",
     intro=(
-        "VLC is found on this PC. These steps make StreamGaffer see what it "
+        "These steps make StreamGaffer see what it "
         "is playing and switch the screen to the film's refresh rate. VLC "
         "only talks to StreamGaffer through its web interface, and that "
         "always needs a password."
@@ -422,9 +422,12 @@ VLC = PlayerGuide(
         GuideStep(
             "Dolby and DTS straight to the receiver (optional)",
             "Only if your receiver decodes Dolby and DTS itself. In "
-            "Preferences open Audio and tick \"Use S/PDIF when available\", "
-            "then restart VLC. This has not been confirmed on real hardware "
-            "with StreamGaffer yet, so treat it as a try-it option.",
+            "Preferences (Show settings: All) open Audio, then Output "
+            "modules, then Windows Multimedia Device output, and set "
+            "\"HDMI/SPDIF audio passthrough\" to Enabled. Click Save, quit "
+            "VLC completely and open it again. This has not been confirmed "
+            "on real hardware with StreamGaffer yet, so treat it as a "
+            "try-it option.",
         ),
     ),
     in_streamgaffer=(
@@ -471,7 +474,7 @@ VLC = PlayerGuide(
             "The place StreamGaffer finds VLC's web interface, for example "
             "localhost:8080. VLC on another home computer works too.",
             "vlc_host",
-            placeholder="localhost:8080",
+            placeholder="e.g. localhost:8080",
         ),
         GuideField(
             "password",
@@ -555,6 +558,11 @@ JELLYFIN = PlayerGuide(
         "so a film must be one it can read from this PC.",
         "Pause and Stop from StreamGaffer are sent to the server, so the "
         "app stays open either way.",
+        "To move around the desktop app from your phone (the arrow pad), "
+        "tick \"Allow full control from the mobile app\" in Setup, and in the "
+        "Jellyfin desktop app open Settings, then Display, switch to TV mode "
+        "and restart the app. Keep the app in front: the keys go to the "
+        "window that is on top.",
     ),
     document="jellyfin-setup-guide.md",
     fields=(
@@ -572,9 +580,10 @@ JELLYFIN = PlayerGuide(
             "api_key",
             "Jellyfin API key",
             "secret",
-            "The key you made in the Jellyfin dashboard. Kept encrypted for "
-            "this Windows account and never shown again. Leave empty to "
-            "keep the one already saved.",
+            "Where to get it: in the Jellyfin dashboard open Advanced, then "
+            "API Keys, press the plus button, name it StreamGaffer and copy "
+            "the key. Kept encrypted for this Windows account and never "
+            "shown again. Leave empty to keep the one already saved.",
             secret_name="JELLYFIN_API_KEY",
             noun="API key",
         ),
@@ -713,9 +722,10 @@ EMBY = PlayerGuide(
             "api_key",
             "Emby API key",
             "secret",
-            "The key you made in the Emby dashboard. Kept encrypted for "
-            "this Windows account and never shown again. Leave empty to "
-            "keep the one already saved.",
+            "Where to get it: in the Emby dashboard open Advanced, then "
+            "API Keys, choose New API Key, name it StreamGaffer and copy the "
+            "key. Kept encrypted for this Windows account and never shown "
+            "again. Leave empty to keep the one already saved.",
             secret_name="EMBY_API_KEY",
             noun="API key",
         ),
@@ -832,6 +842,11 @@ PLEX = PlayerGuide(
         "purpose and only reacts to a film playing on this PC.",
         "StreamGaffer has no display setting to hand over to Plex: it "
         "always switches the screen itself.",
+        "Choose the audio track before you press play. If you change the "
+        "track inside the Plex desktop app, Plex does not tell StreamGaffer, "
+        "so the receiver does not follow the change.",
+        "After you tick Plex under Playback monitoring, restart "
+        "StreamGaffer. Until it restarts nothing is watching Plex.",
         "Plex has had less testing with StreamGaffer than Jellyfin and "
         "Emby. Treat any Plex-specific behaviour as unconfirmed until it "
         "has been tried on your own setup.",
@@ -852,9 +867,12 @@ PLEX = PlayerGuide(
             "plex_token",
             "Plex token",
             "secret",
-            "The token from step 2. Kept encrypted for this Windows "
-            "account and never shown again. Leave empty to keep the one "
-            "already saved.",
+            "Where to get it: open Plex in a web browser and sign in, open "
+            "any film, press the three dots, choose Get Info, then View "
+            "XML. In the new tab's address bar copy what comes after "
+            "X-Plex-Token= up to the next & sign. Kept encrypted for this "
+            "Windows account and never shown again. Leave empty to keep the "
+            "one already saved.",
             secret_name="PLEX_TOKEN",
             noun="token",
         ),
@@ -990,7 +1008,7 @@ MPV = PlayerGuide(
     identifier="mpv",
     name="mpv",
     intro=(
-        "mpv is found on this PC. mpv does not accept remote control unless "
+        "mpv does not accept remote control unless "
         "it is started with a pipe turned on, so these steps add one line to "
         "mpv's settings file and tell StreamGaffer its name. StreamGaffer "
         "only reads what mpv is playing: it never changes mpv's picture or "
@@ -1075,7 +1093,7 @@ POTPLAYER = PlayerGuide(
     identifier="potplayer",
     name="PotPlayer",
     intro=(
-        "PotPlayer is found on this PC. PotPlayer has no setting to turn on: "
+        "PotPlayer has no setting to turn on: "
         "StreamGaffer asks the PotPlayer window what it is playing. This is "
         "experimental and fussy by design, so these steps are about keeping "
         "PotPlayer in the one state StreamGaffer can read. StreamGaffer "
@@ -1150,7 +1168,7 @@ STREMIO = PlayerGuide(
     name="Stremio",
     intro=(
         "Stremio itself shows StreamGaffer nothing. Instead Stremio hands "
-        "each film to an outside player (mpv, MPC-HC or MPC-BE), and "
+        "each film to an outside player (mpv, MPC-HC, MPC-BE or VLC), and "
         "StreamGaffer watches that player. So this page is about three "
         "things: which player Stremio uses, making that player the one "
         "Windows opens, and letting StreamGaffer watch it. Stremio's own "
@@ -1185,7 +1203,8 @@ STREMIO = PlayerGuide(
             "If you chose mpv, press \"Turn on Stremio/mpv detection\" in "
             "Setup. Windows asks once for permission: choose Yes. For MPC-HC "
             "and MPC-BE use their own setup pages to turn on their web "
-            "interface.",
+            "interface. For VLC use its setup page to turn on VLC's web "
+            "interface and set its password.",
         ),
         GuideStep(
             "Start Stremio and play a film",
@@ -1195,7 +1214,7 @@ STREMIO = PlayerGuide(
     ),
     in_streamgaffer=(),
     good_to_know=(
-        "Only mpv, MPC-HC and MPC-BE work with Stremio this way. The "
+        "Only mpv, MPC-HC, MPC-BE and VLC work with Stremio this way. The "
         "other players on this PC can still be watched when you open "
         "films in them yourself.",
         "Closing Stremio from StreamGaffer closes it hard and can lose "
@@ -1216,6 +1235,7 @@ STREMIO = PlayerGuide(
                 ("mpv", "mpv"),
                 ("mpc-hc", "MPC-HC"),
                 ("mpc-be", "MPC-BE"),
+                ("vlc", "VLC"),
             ),
         ),
         GuideField(

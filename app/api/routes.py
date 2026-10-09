@@ -83,6 +83,8 @@ from app.mpc_be_controller import MpcBeController
 from app.desktop_client_launcher import (
     emby_theater_launcher,
     jellyfin_media_player_launcher,
+    plex_desktop_launcher,
+    vlc_launcher,
 )
 from app.mpv_controller import MpvController
 from app.mpv_privilege_bridge import shared_elevated_bridge
@@ -225,6 +227,8 @@ emby_controller = EmbyController()
 plex_controller = PlexController()
 jellyfin_media_player = jellyfin_media_player_launcher()
 emby_theater = emby_theater_launcher()
+plex_desktop = plex_desktop_launcher()
+vlc_desktop = vlc_launcher()
 nuvio_bridge = nuvio_aiostreams_bridge
 aiostreams_template_updates = (
     AIOStreamsTemplateUpdates()
@@ -407,6 +411,8 @@ _DETECTED_PLAYER_CONTROLLERS = {
     "kodi": kodi_controller,
     "jellyfin-media-player": jellyfin_media_player,
     "emby-theater": emby_theater,
+    "plex": plex_desktop,
+    "vlc": vlc_desktop,
 }
 
 # Setup's "playback monitoring" names -> detection ids.
@@ -520,7 +526,7 @@ def _player_visibility(profile, rows=None):
 
     external = str(playback.get("stremio_external_player") or "")
 
-    if external in ("mpc-hc", "mpc-be"):
+    if external in ("mpc-hc", "mpc-be", "vlc"):
         in_use.add(external)
 
     current = str(playback.get("player") or "").casefold()
@@ -737,6 +743,16 @@ def _launch_emby_theater():
     return emby_theater.launch()
 
 
+def _launch_plex():
+
+    return plex_desktop.launch()
+
+
+def _launch_vlc():
+
+    return vlc_desktop.launch()
+
+
 player_capability_registry = (
     PlayerCapabilityRegistry.for_controllers(
         stremio=lambda: stremio_controller,
@@ -745,6 +761,8 @@ player_capability_registry = (
         mpc_be=lambda: mpc_be_controller,
         jellyfin_media_player=lambda: jellyfin_media_player,
         emby_theater=lambda: emby_theater,
+        plex_desktop=lambda: plex_desktop,
+        vlc=lambda: vlc_desktop,
         launchers={
             "stremio": _launch_stremio,
             "nuvio": _launch_nuvio,
@@ -752,6 +770,8 @@ player_capability_registry = (
             "mpc-be": _launch_mpc_be,
             "jellyfin-media-player": _launch_jellyfin_media_player,
             "emby-theater": _launch_emby_theater,
+            "plex": _launch_plex,
+            "vlc": _launch_vlc,
         },
         refresh=lambda: _detected_players(),
     )
@@ -1074,6 +1094,8 @@ _DASHBOARD_PLAYER_BUTTON_ORDER = (
     "emby-theater",
     "mpc-hc",
     "mpc-be",
+    "plex",
+    "vlc",
 )
 
 
@@ -3035,17 +3057,36 @@ def _guide_controller(identifier):
     }.get(identifier)
 
 
+# The desktop apps of Jellyfin and Emby are detected under their own ids but
+# are set up through the server's guide. Without this the green "found on
+# this PC" notice and the setup link never appeared for them (test PC,
+# 8 October 2026: Emby Theater found, no banner).
+_CLIENT_APP_GUIDE_IDS = {
+    "jellyfin-media-player": "jellyfin",
+    "emby-theater": "emby",
+}
+
+
 def _guided_player_links(rows=None):
     """Installed players that have a setup guide, for links on cards and in
     the wizard."""
 
     rows = _detected_players() if rows is None else rows
+    links = []
+    seen = set()
 
-    return [
-        {"id": row["id"], "name": row["name"]}
-        for row in rows
-        if row["installed"] and row["id"] in PLAYER_GUIDES
-    ]
+    for row in rows:
+        guide_id = _CLIENT_APP_GUIDE_IDS.get(row["id"], row["id"])
+
+        if (
+            row["installed"]
+            and guide_id in PLAYER_GUIDES
+            and guide_id not in seen
+        ):
+            seen.add(guide_id)
+            links.append({"id": guide_id, "name": row["name"]})
+
+    return links
 
 
 def _new_player_notices():
@@ -3139,7 +3180,12 @@ def _guide_field_values(guide, profile, submitted=None):
 
 
 # The player a Stremio setup page watches: the one Stremio opens its films in.
-EXTERNAL_PLAYER_PROVIDERS = {"mpv": "mpv", "mpc-hc": "MPC-HC", "mpc-be": "MPC-BE"}
+EXTERNAL_PLAYER_PROVIDERS = {
+    "mpv": "mpv",
+    "mpc-hc": "MPC-HC",
+    "mpc-be": "MPC-BE",
+    "vlc": "VLC",
+}
 
 
 def _guide_provider(guide, field, choice=None):
@@ -3218,6 +3264,7 @@ def _guide_checks(guide, profile):
                 "mpv": mpv_controller,
                 "mpc-hc": mpc_hc_controller,
                 "mpc-be": mpc_be_controller,
+                "vlc": vlc_controller,
             }.get(chosen, mpv_controller),
             association=m3u_default_application(),
         )
@@ -3309,6 +3356,8 @@ def _render_player_guide(
             ticked_now=restart_needed or request.args.get("ticked") == "1",
             saved=saved,
             wizard=wizard,
+            found_note=guide.kind == "player",
+            found_here=bool(guide_row.get("installed")),
             extras=_guide_extras(guide),
             form_error=form_error,
             field_values=_guide_field_values(guide, profile, submitted),
@@ -3508,7 +3557,9 @@ def player_guide_save_route(player_id):
 
                 new_secrets.append((field, typed))
         elif field.kind == "monitoring":
-            wanted = request.form.get(field.name) == "on"
+            # "Tick it for me" is part of this same form (action "tick"), so
+            # what was typed is saved with it instead of being thrown away.
+            wanted = request.form.get(field.name) == "on" or action == "tick"
             target = provider
 
             if field.monitoring_of:
@@ -3575,14 +3626,18 @@ def player_guide_save_route(player_id):
 
     args = {"player_id": guide.identifier, "saved": "1"}
 
+    if action == "tick":
+        # The page then shows its own "Restart StreamGaffer now" notice.
+        args["ticked"] = "1"
+
     if wizard:
         args["wizard"] = "1"
-    elif restart_needed:
+    elif restart_needed and action != "tick":
         args["restart"] = "1"
 
     return redirect(
         url_for("home.player_guide_route", **args)
-        + ("#checks" if action == "check" else "")
+        + ("#checks" if action in ("check", "tick") else "")
     )
 
 @home.post("/players/<player_id>/guide/monitoring")
@@ -5189,6 +5244,48 @@ def emby_theater_launch_route():
     )
 
 
+@home.post("/players/plex/launch")
+def plex_launch_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        service_control_token,
+    ):
+        abort(403)
+
+    result = _launch_plex()
+
+    return redirect(
+        url_for(
+            "home.home_route",
+            update_status="updated" if result["ok"] else "failed",
+            update_message=result["message"],
+            update_player_id="plex",
+        )
+    )
+
+
+@home.post("/players/vlc/launch")
+def vlc_launch_route():
+
+    if not hmac.compare_digest(
+        request.form.get("token", ""),
+        service_control_token,
+    ):
+        abort(403)
+
+    result = _launch_vlc()
+
+    return redirect(
+        url_for(
+            "home.home_route",
+            update_status="updated" if result["ok"] else "failed",
+            update_message=result["message"],
+            update_player_id="vlc",
+        )
+    )
+
+
 @home.get("/tray/players")
 def tray_players_route():
 
@@ -6247,9 +6344,23 @@ _SOFT_STOP_CONTROLLERS = {
 # give Jellyfin/Emby the same Pause/Stop/Close three-button shape
 # Stremio already has. Not yet live-confirmed - see
 # DesktopClientLauncher.close()'s own docstring.
+class _KodiAppCloser:
+    """Kodi's own close() only stops the film (its stop_id). The Exit
+    button needs the whole app closed, which is Application.Quit."""
+
+    def close(self):
+        return kodi_controller.quit_application()
+
+
 _CLOSE_CONTROLLERS = {
     "jellyfin-media-player": lambda: jellyfin_media_player,
     "emby-theater": lambda: emby_theater,
+    "kodi": lambda: _KodiAppCloser(),
+    # Plex's and VLC's own desktop windows. Plex's server and VLC's web
+    # interface have no stop/close of their own wired up yet, so the phone
+    # gets Launch and Exit for these two.
+    "plex": lambda: plex_desktop,
+    "vlc": lambda: vlc_desktop,
 }
 
 

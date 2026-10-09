@@ -1657,6 +1657,13 @@ finally:
     routes.receiver_manager = original_receiver_manager
     routes.WindowsAudioOutput = original_audio_output_class
 
+# The "Network receiver monitoring and coordination" section starts closed like
+# the other sections, even when a receiver adapter is saved (Richard, 8 October
+# 2026: it opened itself every visit). Errors still open it via data-error-section.
+from pathlib import Path as _Path
+_setup_template = (_Path(__file__).resolve().parents[1] / "app" / "api" / "templates" / "setup.html").read_text(encoding="utf-8")
+assert "receiver_adapter != 'none' %}open" not in _setup_template
+print("✓ The receiver monitoring section no longer opens itself")
 print()
 print("✓ Orion setup page test passed")
 
