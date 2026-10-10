@@ -1217,18 +1217,25 @@ class OrionRuntime:
 
         return result["switched"]
 
-    def _nudge_mpc_be_audio(self, request, result):
+    def _nudge_mpc_be_audio(self, request, result, after_link_refresh=False):
         # Found live 2026-10-05: with MPC-BE bitstreaming, the refresh-rate
         # switch at the start of a film drops the HDMI link and MPC-BE's
         # audio never comes back (heard briefly, then silence) until
         # something makes it reopen its output - a tap of fast-forward or
         # a track change. Nothing to do when the screen did not change
         # mode, so this only runs after a real switch.
+        #
+        # The same thing happens when the HDMI audio link is refreshed
+        # for a track change made from the phone (found live 2026-10-10:
+        # MPC-BE lost its sound after each phone audio-track switch, MPC-HC
+        # kept it). That refresh happens without any screen switch, so it
+        # asks for the nudge directly with after_link_refresh.
         if str(getattr(request, "source", "") or "") != "MPC-BE":
             return False
 
-        if not result.get("switched") or (
-            result.get("current") == result.get("target")
+        if not after_link_refresh and (
+            not result.get("switched")
+            or result.get("current") == result.get("target")
         ):
             return False
 
@@ -1407,6 +1414,11 @@ class OrionRuntime:
                 elif callable(reconnect) and reconnect():
                     cinema_result["audio_reconnected"] = True
                     print("✓ HDMI audio link refreshed for the next title")
+                    self._nudge_mpc_be_audio(
+                        request,
+                        cinema_result,
+                        after_link_refresh=True,
+                    )
                 else:
                     cinema_result["audio_reconnected"] = False
                     print("✗ HDMI audio link could not be refreshed")

@@ -337,6 +337,9 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   or fails with 'could not save' (one shared lock, unique temporary files).
 - A container update whose restart fails or times out after the new image was
   pulled is now rolled back to the previous image.
+- MPC-BE no longer loses its sound after an audio-track change from the phone:
+  the audio-output reopen it already got after a screen switch is now also done
+  after the HDMI audio link is refreshed for the track change.
 - Security: the local dashboard/API now refuses (HTTP 400) any request whose
   `Host` header does not name this PC, closing a DNS-rebinding hole where a
   malicious web page could point its own domain at 127.0.0.1, read pages
