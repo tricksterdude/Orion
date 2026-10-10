@@ -1159,10 +1159,14 @@ try:
 
     original_vlc_controller = routes.vlc_controller
     original_media_key_pauser = routes.media_key_pauser
+    original_plex_for_keys = routes.plex_controller
     fake_vlc = Player("VLC")
     fake_media_key = Player("Plex")
     routes.vlc_controller = fake_vlc
     routes.media_key_pauser = fake_media_key
+    routes.plex_controller = TrackPlayer(
+        "Plex", now_playing_result={"film": 1}
+    )
 
     try:
         vlc_pause = client.post(
@@ -1206,9 +1210,29 @@ try:
             ).status_code
             == 409
         )
+        # With nothing playing in Plex the media keys are never sent,
+        # so Spotify or a browser tab cannot be paused by mistake.
+        routes.plex_controller = TrackPlayer("Plex", now_playing_result=None)
+        pauses_before = fake_media_key.pause_toggles
+        stops_before = fake_media_key.stop_playback_calls
+        assert (
+            client.post(
+                "/api/mobile/players/plex/pause", headers=AUTH
+            ).status_code
+            == 409
+        )
+        assert (
+            client.post(
+                "/api/mobile/players/plex/stop", headers=AUTH
+            ).status_code
+            == 409
+        )
+        assert fake_media_key.pause_toggles == pauses_before
+        assert fake_media_key.stop_playback_calls == stops_before
     finally:
         routes.vlc_controller = original_vlc_controller
         routes.media_key_pauser = original_media_key_pauser
+        routes.plex_controller = original_plex_for_keys
 
     print(
         "✓ VLC pauses and stops (leaving VLC open) and Plex pauses "

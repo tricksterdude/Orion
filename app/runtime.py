@@ -342,6 +342,24 @@ class OrionRuntime:
         )
         return STOP_GRACE_FIELDS[field][1]
 
+    # Players that never go through Stremio. Stremio (or its background
+    # service) exiting says nothing about a film playing in these, so it
+    # must not start the stop countdown for them. Anything else - Stremio
+    # itself, its stream providers and the external players it hands
+    # films to (mpv, VLC, MPC) - keeps the old behaviour.
+    STREMIO_INDEPENDENT_SOURCES = frozenset(
+        {"plex", "jellyfin", "emby", "kodi"}
+    )
+
+    def _stremio_stop_applies(self):
+
+        source = getattr(self, "session_source", None)
+
+        return (
+            str(source or "").strip().lower()
+            not in self.STREMIO_INDEPENDENT_SOURCES
+        )
+
     def _advance_playback(
         self,
         playback,
@@ -374,11 +392,13 @@ class OrionRuntime:
             session_active = False
             cinema_active = False
             self.current_content_type = None
+            self.session_source = None
             self.pending_stop_deadline = None
             deadline = None
 
         if request is not None:
             self.pending_stop_deadline = None
+            self.session_source = getattr(request, "source", None)
 
             if not session_active:
                 self.start_playback_session()
@@ -402,7 +422,10 @@ class OrionRuntime:
             self.pending_stop_deadline = None
             return session_active, cinema_active
 
-        if session_active and (playback["stopped"] or provider_stopped):
+        if session_active and (
+            (playback["stopped"] and self._stremio_stop_applies())
+            or provider_stopped
+        ):
             if deadline is None:
                 deadline = now + self._stop_grace_seconds()
                 self.pending_stop_deadline = deadline
@@ -426,6 +449,7 @@ class OrionRuntime:
             session_active = False
             cinema_active = False
             self.current_content_type = None
+            self.session_source = None
             self.pending_stop_deadline = None
 
         return session_active, cinema_active

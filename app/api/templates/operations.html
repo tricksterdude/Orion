@@ -525,7 +525,7 @@
                         </a>
                         <div class="service-status">
                             <span class="pill {% if service.healthy %}green{% else %}red{% endif %}">{{ "Healthy" if service.healthy else "Offline" }}</span>
-                            <form method="post" action="{{ url_for('home.monitored_service_remove_route', service_slug=service.slug) }}" onsubmit="return confirm('Delete {{ service.name|capitalised_name }}?');">
+                            <form method="post" action="{{ url_for('home.monitored_service_remove_route', service_slug=service.slug) }}" onsubmit='return confirm({{ ("Delete " ~ (service.name|capitalised_name) ~ "?")|tojson }});'>
                                 <input type="hidden" name="token" value="{{ monitored_service_token }}">
                                 <input type="hidden" name="return_to" value="operations">
                                 <button class="remove" type="submit">Delete</button>
@@ -544,7 +544,7 @@
 
                         {% for optional in optional_services %}
                             {% if optional.container == service.container %}
-                                <form method="post" action="{{ url_for('home.optional_service_remove_route', service_slug=optional.slug) }}" onsubmit="return confirm('Remove {{ optional.name }}? StreamGaffer will back up its configuration first.');">
+                                <form method="post" action="{{ url_for('home.optional_service_remove_route', service_slug=optional.slug) }}" onsubmit='return confirm({{ ("Remove " ~ optional.name ~ "? StreamGaffer will back up its configuration first.")|tojson }});'>
                                     <input type="hidden" name="token" value="{{ optional_service_token }}">
                                     <button class="remove" type="submit">Remove {{ optional.name }}</button>
                                 </form>

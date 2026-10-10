@@ -292,6 +292,118 @@ with tempfile.TemporaryDirectory() as temporary:
     print("✓ Previous image restored after failure")
 
 
+with tempfile.TemporaryDirectory() as directory:
+
+    root = Path(directory)
+    compose_folder = root / "compose"
+    config_folder = root / "config"
+    compose_folder.mkdir()
+    config_folder.mkdir()
+    (compose_folder / "compose.yaml").write_text("services: {}\n")
+    (config_folder / "settings.txt").write_text("keep me\n")
+
+    failed_recreate_commands = []
+    up_calls = 0
+
+    def failed_recreate_runner(command, timeout, cwd=None):
+
+        global up_calls
+        failed_recreate_commands.append(list(command))
+
+        if (
+            _is_docker_command(command, "inspect")
+            and "{{.Image}}" in command[-1]
+        ):
+            return "sha256:" + ("d" * 64)
+
+        if (
+            _is_docker_command(command, "inspect")
+            and "{{json .State}}" in command[-1]
+        ):
+            return (
+                '{"Running": true, "Status": "running", '
+                '"Health": {"Status": "healthy"}}'
+            )
+
+        if _is_docker_command(command, "image") and command[2] == "tag":
+            return ""
+
+        if _is_docker_command(command, "compose"):
+            if "up" in command:
+                up_calls += 1
+                if up_calls == 1:
+                    raise RuntimeError("compose up timed out")
+            return ""
+
+        raise AssertionError(f"Unexpected command: {command}")
+
+    failed_recreate = ContainerUpdater(
+        command_runner=failed_recreate_runner,
+        backup_root=root / "backups",
+        containers={
+            "example": {
+                "name": "Example",
+                "slug": "example",
+                "container": "example",
+                "service": "example",
+                "image": "example/image:latest",
+                "compose_folder": compose_folder,
+                "config_folder": config_folder,
+            }
+        },
+    ).update("example")
+
+    assert failed_recreate["ok"] is False
+    assert failed_recreate["rollback_succeeded"] is True
+    assert up_calls == 2
+    assert any(
+        _is_docker_command(command, "image") and command[2] == "tag"
+        for command in failed_recreate_commands
+    )
+
+    print("✓ A recreate that fails after a successful pull is rolled back")
+
+    pull_failed_commands = []
+
+    def pull_failed_runner(command, timeout, cwd=None):
+
+        pull_failed_commands.append(list(command))
+
+        if (
+            _is_docker_command(command, "inspect")
+            and "{{.Image}}" in command[-1]
+        ):
+            return "sha256:" + ("d" * 64)
+
+        if _is_docker_command(command, "compose") and "pull" in command:
+            raise RuntimeError("network down")
+
+        raise AssertionError(f"Unexpected command: {command}")
+
+    pull_failed = ContainerUpdater(
+        command_runner=pull_failed_runner,
+        backup_root=root / "backups2",
+        containers={
+            "example": {
+                "name": "Example",
+                "slug": "example",
+                "container": "example",
+                "service": "example",
+                "image": "example/image:latest",
+                "compose_folder": compose_folder,
+                "config_folder": config_folder,
+            }
+        },
+    ).update("example")
+
+    assert pull_failed["ok"] is False
+    assert pull_failed["rollback_succeeded"] is False
+    assert not any(
+        "up" in command for command in pull_failed_commands
+    )
+
+    print("✓ A failed pull changes nothing, so nothing is rolled back")
+
 unknown_result = updater.update(
     "not-allowed"
 )
