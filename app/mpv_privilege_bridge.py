@@ -1095,9 +1095,11 @@ def _helper_command(argv0=None, packaged=None, parent_creation_time=None):
         )
         # Prefer an already-installed protected copy (see
         # app/mpv_helper_protection.py) - only the very first elevation
-        # per build ever runs the per-user-folder file; every one after
-        # that uses the copy nothing but an elevated process could have
-        # written, closing the substitution window for good.
+        # per build ever runs the per-user-folder file; later ones use
+        # the copy nothing but an elevated process could have written,
+        # for as long as it matches the per-user files (it narrows the
+        # substitution window, it does not close it: see
+        # resolve_helper_launch_path).
         try:
             launch_path = resolve_helper_launch_path(
                 per_user_path, HELPER_EXECUTABLE_NAME

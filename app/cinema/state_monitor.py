@@ -453,7 +453,7 @@ class CinemaStateMonitor:
     ):
 
         if player_managed:
-            player = "Emby" if player == "Emby" else "Kodi"
+            player = str(player or "").strip() or "Kodi"
             try:
                 observed = self._mode(self.display.current_mode())
                 observed_text = self._format_mode(observed)

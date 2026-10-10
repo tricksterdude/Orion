@@ -324,6 +324,19 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Fixed
 
+- The elevated mpv helper now asks Windows which file it is when it makes its
+  protected copy, instead of relying on sys.executable (which in a compiled
+  build is not always the helper's own exe). The comments that said the
+  substitution window was closed for good now say what it really does.
+- A Rotel input name can no longer be a command word such as power_off or
+  volume_down (a typo in Setup used to be sent at the start of every film).
+- A phone push token that Firebase reports as dead is now forgotten for good;
+  it used to be re-added from its old slot on every load.
+- The cinema state monitor names MPC-HC and PotPlayer correctly instead of
+  calling them Kodi.
+- The MPC-BE setup guide says to change the audio track in MPC-BE's own menu
+  when Stremio starts it, and that StreamGaffer reopens MPC-BE's sound after
+  a phone track change.
 - Display switching no longer switches itself off on a TV running at 59.94 Hz:
   the desktop rate is matched to the nearest listed whole-number mode when the
   exact fractional rate is not on Windows' list.

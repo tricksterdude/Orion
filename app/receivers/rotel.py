@@ -55,6 +55,23 @@ class RotelReceiver(ReceiverAdapter):
     INPUT_PATTERN = re.compile(
         r"^[a-z][a-z0-9_]{0,31}$"
     )
+    # Words that fit the pattern but are other Rotel commands (power_off,
+    # mute_on, volume_down ...). A mistyped input name must never become
+    # one of these and be sent at the start of a film.
+    COMMAND_PREFIXES = (
+        "power_",
+        "mute_",
+        "volume_",
+        "vol_",
+        "bass_",
+        "treble_",
+        "balance_",
+        "tone_",
+        "dsp_",
+        "display_",
+        "dimmer_",
+        "get_",
+    )
     # RSP-1582's own spec documents two different volume feedback
     # formats depending on firmware/HDMI generation: a dB string
     # ("-74.5db") on older HDMI 1.4 units, or a flat 00-96 numeric
@@ -184,7 +201,9 @@ class RotelReceiver(ReceiverAdapter):
 
         source = str(value or "").strip().casefold()
 
-        if not cls.INPUT_PATTERN.fullmatch(source):
+        if not cls.INPUT_PATTERN.fullmatch(source) or source.startswith(
+            cls.COMMAND_PREFIXES
+        ):
 
             raise ReceiverConfigurationError(
                 "The receiver input must be a lowercase source word "

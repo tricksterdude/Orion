@@ -190,10 +190,11 @@ MPC_BE = PlayerGuide(
     good_to_know=(
         "A short skip and a few seconds of silence right after the screen "
         "flickers at the start of a film are normal. StreamGaffer "
-        "reopens MPC-BE's sound after the screen changes mode.",
+        "reopens MPC-BE's sound after the screen changes mode, and again "
+        "after you change the audio track from the phone.",
         "If Stremio starts MPC-BE, the phone app cannot list its audio "
-        "tracks. Starting MPC-BE with StreamGaffer's Launch button makes "
-        "the list work.",
+        "tracks, so change the track in MPC-BE's own menu. Starting "
+        "MPC-BE with StreamGaffer's Launch button makes the list work.",
     ),
     document="mpc-be-setup-guide.md",
     steps_note="Close its Options window with OK so the settings are saved.",

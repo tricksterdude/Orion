@@ -223,13 +223,14 @@ def resolve_helper_launch_path(
 ):
     """Which path launch_elevated_helper() should actually elevate.
 
-    Prefers an already-installed, up-to-date protected copy - once one
-    exists, every later elevation uses only that path, never the
-    per-user one again, closing the substitution window for good. Falls
-    back to the per-user path when no current protected copy exists yet
-    (the bootstrap case: that one elevation also installs the protected
-    copy, via ensure_protected_copy() above, so this only happens once
-    per build).
+    Prefers an already-installed, up-to-date protected copy. Falls back
+    to the per-user path when no current protected copy exists: the first
+    elevation after install or an update (that elevation also installs the
+    protected copy, via ensure_protected_copy() above), and also whenever
+    the per-user files differ from the protected copy for any reason. A
+    hash cannot tell a newer build from a tampered file, so this does not
+    close the substitution window completely; only signing the helper
+    would (see the module docstring).
     """
 
     protected_path = protected_helper_path(helper_name, program_files)
