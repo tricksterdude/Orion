@@ -338,6 +338,42 @@ try:
         "PC homepage already uses"
     )
 
+    # VLC and Plex cannot switch tracks, but the phone keeps Pause/Stop
+    # greyed out until a row says "playing" - found live 2026-10-10.
+    original_vlc_for_playing = routes.vlc_controller
+    original_plex_for_playing = routes.plex_controller
+    routes.vlc_controller = TrackPlayer("VLC", now_playing_result={"file": "x"})
+    routes.plex_controller = TrackPlayer("Plex", now_playing_result={"x": 1})
+
+    try:
+        playing_rows = {
+            row["id"]: row["playing"]
+            for row in client.get(
+                "/api/mobile/players", headers=AUTH
+            ).get_json()["players"]
+        }
+        assert playing_rows["vlc"] is True
+        assert playing_rows["plex"] is True
+
+        routes.vlc_controller = TrackPlayer("VLC", now_playing_result=None)
+        routes.plex_controller = TrackPlayer("Plex", now_playing_result=None)
+        idle_rows = {
+            row["id"]: row["playing"]
+            for row in client.get(
+                "/api/mobile/players", headers=AUTH
+            ).get_json()["players"]
+        }
+        assert idle_rows["vlc"] is False
+        assert idle_rows["plex"] is False
+    finally:
+        routes.vlc_controller = original_vlc_for_playing
+        routes.plex_controller = original_plex_for_playing
+
+    print(
+        "✓ VLC and Plex rows say playing while their own now_playing() "
+        "finds a film, so the phone's Pause/Stop are no longer greyed out"
+    )
+
     assert 0.5 in jellyfin.now_playing_timeouts
     assert 0.5 in emby.now_playing_timeouts
     assert 0.5 in kodi.now_playing_timeouts

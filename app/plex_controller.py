@@ -213,7 +213,7 @@ class PlexController:
 
         return bool(self._base_url() and self._api_token())
 
-    def _get(self, path):
+    def _get(self, path, timeout=None):
 
         base_url = self._base_url()
 
@@ -230,7 +230,7 @@ class PlexController:
                     "X-Plex-Token": self._api_token(),
                     "Accept": "application/json",
                 },
-                timeout=self.REQUEST_TIMEOUT,
+                timeout=timeout or self.REQUEST_TIMEOUT,
             )
         except Exception:
             return None
@@ -265,9 +265,9 @@ class PlexController:
 
         return self._get("/status/sessions") is not None
 
-    def now_playing(self):
+    def now_playing(self, timeout=None):
 
-        payload = self._get("/status/sessions")
+        payload = self._get("/status/sessions", timeout=timeout)
 
         if not isinstance(payload, dict):
             return None

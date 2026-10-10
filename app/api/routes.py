@@ -5779,8 +5779,19 @@ def mobile_api_history_clear_route():
 # Emby can each have a genuinely slow/unreachable user-configured
 # host, so their own now_playing() needs the same short override the
 # catalog's other hot-path checks already use.
-_PLAYING_CHECK_TIMEOUT_IDS = {"kodi", "jellyfin", "emby"}
+_PLAYING_CHECK_TIMEOUT_IDS = {"kodi", "jellyfin", "emby", "vlc", "plex"}
 _PLAYING_CHECK_TIMEOUT_SECONDS = 0.5
+
+
+# Players that can pause or stop but cannot switch tracks (VLC, Plex)
+# have no entry in _TRACK_SWITCH_CONTROLLERS, so the catalog's
+# "playing" field could never come true for them and the phone kept
+# their Pause/Stop greyed out (Richard, 2026-10-10). Their own
+# now_playing() answers the same question.
+_PLAYING_CHECK_CONTROLLERS = {
+    "vlc": lambda: vlc_controller,
+    "plex": lambda: plex_controller,
+}
 
 
 def _player_has_active_session(track_switch_id):
@@ -5795,7 +5806,10 @@ def _player_has_active_session(track_switch_id):
     if not track_switch_id:
         return False
 
-    controller_factory = _TRACK_SWITCH_CONTROLLERS.get(track_switch_id)
+    controller_factory = (
+        _TRACK_SWITCH_CONTROLLERS.get(track_switch_id)
+        or _PLAYING_CHECK_CONTROLLERS.get(track_switch_id)
+    )
 
     if controller_factory is None:
         return False
@@ -5979,7 +5993,10 @@ def _players_catalog_with_track_switch_ids():
         with ThreadPoolExecutor(max_workers=len(catalog)) as executor:
             playing_results = executor.map(
                 _player_has_active_session,
-                [player["track_switch_id"] for player in catalog],
+                [
+                    player["track_switch_id"] or player["pause_id"]
+                    for player in catalog
+                ],
             )
 
         for player, playing in zip(catalog, playing_results):
