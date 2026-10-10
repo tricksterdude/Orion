@@ -714,6 +714,26 @@ try:
     assert wrong_audio_check["status"] == "warning"
 
     print("✓ Unexpected Windows audio output produces a warning")
+    # PC plugged into the TV, TV passing the sound to the receiver (ARC/eARC):
+    # Windows' default output is the TV's (test PC, 9 October 2026). Say what to
+    # do instead of just calling it a mismatch.
+    tv_audio = build_diagnostics(
+        root,
+        audio_output=FakeAudioOutput(
+            name="LG TV SSCR2 (NVIDIA High Definition Audio)"
+        ),
+    )
+    tv_audio_check = next(
+        check
+        for check in tv_audio.run(services=services)["checks"]
+        if check["id"] == "audio_output"
+    )
+    assert tv_audio_check["status"] == "warning"
+    assert "TV output" in tv_audio_check["summary"]
+    assert "ARC or eARC" in tv_audio_check["guidance"]
+    assert "LG TV SSCR2 (NVIDIA High Definition Audio)" in tv_audio_check["guidance"]
+
+    print("✓ A TV output gets a plain explanation of what to enter")
 
     child_process_snapshot = diagnostics.run(
         services=services,
