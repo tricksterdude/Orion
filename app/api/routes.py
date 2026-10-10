@@ -6297,6 +6297,14 @@ _LAUNCH_CONTROLLERS = {
 # _STOP_KINDS right below). mpc-be's own close() uses the identical
 # WM_CLOSE mechanism MPC-HC's does - see MpcBeController.close() for
 # what is and isn't yet live-confirmed about it.
+class _PlexStopper:
+    """Plex's desktop app has no remote interface, so Stop is the
+    keyboard's Stop media key; Exit (close_id) still closes it."""
+
+    def close(self):
+        return media_key_pauser.stop_playback()
+
+
 class _VlcStopper:
     """VLC's stop button ends the film and leaves VLC open; the Exit
     button (close_id) is what closes it."""
@@ -6313,6 +6321,7 @@ _STOP_CONTROLLERS = {
     "jellyfin": lambda: jellyfin_controller,
     "emby": lambda: emby_controller,
     "vlc": lambda: _VlcStopper(),
+    "plex": lambda: _PlexStopper(),
 }
 
 # Both the Android and iOS peer sessions independently proposed this
@@ -6331,6 +6340,7 @@ _STOP_KINDS = {
     "jellyfin": "stop",
     "emby": "stop",
     "vlc": "stop",
+    "plex": "stop",
 }
 
 # Deliberately its own dict, not a reuse of _TRACK_SWITCH_PLAYER_ALIASES

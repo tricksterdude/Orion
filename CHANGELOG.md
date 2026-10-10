@@ -12,6 +12,8 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- The phone can stop Plex's playback (the keyboard Stop media key; Plex stays
+  open, Exit still closes it).
 - The phone can pause and resume VLC and Plex, and stop VLC (the film ends,
   VLC stays open). VLC uses its own web-interface commands; Plex has no
   remote-control interface, so Pause presses the keyboard Play/Pause media key.
