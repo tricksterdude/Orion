@@ -289,6 +289,44 @@ class VlcController:
 
         return {"ok": True, "message": "VLC was closed."}
 
+    def _playing_state(self):
+
+        status = self._get("/requests/status.json")
+
+        if not isinstance(status, dict):
+            return None
+
+        return status.get("state")
+
+    def toggle_pause(self):
+        """Pause, or resume if already paused. VLC's own pl_pause
+        command is a toggle; it is only sent while something is playing
+        or paused, so it never starts an empty VLC playing."""
+
+        if self._playing_state() not in {"playing", "paused"}:
+            return False
+
+        return isinstance(
+            self._get("/requests/status.json?command=pl_pause"), dict
+        )
+
+    def stop_playback(self):
+        """Ends the film but leaves VLC open (VLC's own pl_stop). The
+        Exit button, close(), is what closes the app."""
+
+        if self._playing_state() not in {"playing", "paused"}:
+            return {"ok": False, "message": "VLC is not playing anything."}
+
+        if not isinstance(
+            self._get("/requests/status.json?command=pl_stop"), dict
+        ):
+            return {
+                "ok": False,
+                "message": "StreamGaffer could not stop VLC.",
+            }
+
+        return {"ok": True, "message": "VLC stopped playing."}
+
     @staticmethod
     def _find_playlist_item(node, item_id):
 

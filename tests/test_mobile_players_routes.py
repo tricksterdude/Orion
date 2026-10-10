@@ -328,8 +328,8 @@ try:
         {"id": "mpc-be", "name": "MPC-BE", "available": True, "can_open": True, "running": False, "track_switch_id": "mpc-be", "pause_id": "mpc-be", "stop_id": "mpc-be", "stop_kind": "close", "soft_stop_id": None, "close_id": None, "playing": False, "navigate_id": "pc"},
         {"id": "jellyfin-media-player", "name": "Jellyfin Media Player", "available": True, "can_open": True, "running": False, "track_switch_id": "jellyfin", "pause_id": "jellyfin", "stop_id": "jellyfin", "stop_kind": "stop", "soft_stop_id": None, "close_id": "jellyfin-media-player", "playing": False, "navigate_id": "pc"},
         {"id": "emby-theater", "name": "Emby Theater", "available": True, "can_open": True, "running": False, "track_switch_id": "emby", "pause_id": "emby", "stop_id": "emby", "stop_kind": "stop", "soft_stop_id": None, "close_id": "emby-theater", "playing": False, "navigate_id": "pc"},
-        {"id": "plex", "name": "Plex", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None, "stop_kind": None, "soft_stop_id": None, "close_id": "plex", "playing": False, "navigate_id": "pc"},
-        {"id": "vlc", "name": "VLC", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": None, "stop_id": None, "stop_kind": None, "soft_stop_id": None, "close_id": "vlc", "playing": False, "navigate_id": "pc"},
+        {"id": "plex", "name": "Plex", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": "plex", "stop_id": None, "stop_kind": None, "soft_stop_id": None, "close_id": "plex", "playing": False, "navigate_id": "pc"},
+        {"id": "vlc", "name": "VLC", "available": True, "can_open": True, "running": False, "track_switch_id": None, "pause_id": "vlc", "stop_id": "vlc", "stop_kind": "stop", "soft_stop_id": None, "close_id": "vlc", "playing": False, "navigate_id": "pc"},
         {"id": "kodi", "name": "Kodi", "available": True, "can_open": False, "running": True, "track_switch_id": "kodi", "pause_id": "kodi", "stop_id": "kodi", "stop_kind": "stop", "soft_stop_id": None, "close_id": "kodi", "playing": False, "navigate_id": "kodi"},
     ]
 
@@ -1120,6 +1120,57 @@ try:
         assert closed.status_code == 200 and fake.closes == 1
 
     print("✓ Plex and VLC can be launched and exited from the phone")
+
+    original_vlc_controller = routes.vlc_controller
+    original_media_key_pauser = routes.media_key_pauser
+    fake_vlc = Player("VLC")
+    fake_media_key = Player("Plex")
+    routes.vlc_controller = fake_vlc
+    routes.media_key_pauser = fake_media_key
+
+    try:
+        vlc_pause = client.post(
+            "/api/mobile/players/vlc/pause", headers=AUTH
+        )
+        assert vlc_pause.status_code == 200 and fake_vlc.pause_toggles == 1
+        plex_pause = client.post(
+            "/api/mobile/players/plex/pause", headers=AUTH
+        )
+        assert (
+            plex_pause.status_code == 200
+            and fake_media_key.pause_toggles == 1
+        )
+        vlc_stop = client.post(
+            "/api/mobile/players/vlc/stop", headers=AUTH
+        )
+        assert vlc_stop.status_code == 200
+        assert fake_vlc.stop_playback_calls == 1
+        assert fake_vlc.closes == 0
+        fake_vlc.stop_playback_ok = False
+        failed_vlc_stop = client.post(
+            "/api/mobile/players/vlc/stop", headers=AUTH
+        )
+        assert failed_vlc_stop.status_code == 409
+        fake_vlc.pause_ok = False
+        failed_vlc_pause = client.post(
+            "/api/mobile/players/vlc/pause", headers=AUTH
+        )
+        assert failed_vlc_pause.status_code == 409
+        # Plex has no stop of its own to offer, only Exit.
+        assert (
+            client.post(
+                "/api/mobile/players/plex/stop", headers=AUTH
+            ).status_code
+            == 404
+        )
+    finally:
+        routes.vlc_controller = original_vlc_controller
+        routes.media_key_pauser = original_media_key_pauser
+
+    print(
+        "✓ VLC pauses and stops (leaving VLC open) and Plex pauses "
+        "from the phone; Plex has no Stop, only Exit"
+    )
 
     unsupported_close = client.post(
         "/api/mobile/players/jellyfin/close", headers=AUTH

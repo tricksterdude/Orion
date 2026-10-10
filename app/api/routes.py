@@ -120,6 +120,7 @@ from app.player_detection import (
 from app.providers.failover import provider_failover_status
 from app.pc_input import (
     DIRECTIONS as PC_INPUT_DIRECTIONS,
+    media_key_pauser,
     pc_input,
     stremio_navigator,
 )
@@ -6231,6 +6232,10 @@ _PAUSE_CONTROLLERS = {
     "mpc-hc": lambda: mpc_hc_controller,
     "mpc-be": lambda: mpc_be_controller,
     "emby": lambda: emby_controller,
+    # VLC's own web interface has a pause command. Plex's desktop app
+    # has none, so it gets the keyboard's Play/Pause media key.
+    "vlc": lambda: vlc_controller,
+    "plex": lambda: media_key_pauser,
 }
 
 # The phone's D-pad (up/down/left/right/select/back) for moving
@@ -6275,6 +6280,14 @@ _LAUNCH_CONTROLLERS = {
 # _STOP_KINDS right below). mpc-be's own close() uses the identical
 # WM_CLOSE mechanism MPC-HC's does - see MpcBeController.close() for
 # what is and isn't yet live-confirmed about it.
+class _VlcStopper:
+    """VLC's stop button ends the film and leaves VLC open; the Exit
+    button (close_id) is what closes it."""
+
+    def close(self):
+        return vlc_controller.stop_playback()
+
+
 _STOP_CONTROLLERS = {
     "stremio": lambda: stremio_controller,
     "mpc-hc": lambda: mpc_hc_controller,
@@ -6282,6 +6295,7 @@ _STOP_CONTROLLERS = {
     "kodi": lambda: kodi_controller,
     "jellyfin": lambda: jellyfin_controller,
     "emby": lambda: emby_controller,
+    "vlc": lambda: _VlcStopper(),
 }
 
 # Both the Android and iOS peer sessions independently proposed this
@@ -6299,6 +6313,7 @@ _STOP_KINDS = {
     "kodi": "stop",
     "jellyfin": "stop",
     "emby": "stop",
+    "vlc": "stop",
 }
 
 # Deliberately its own dict, not a reuse of _TRACK_SWITCH_PLAYER_ALIASES
