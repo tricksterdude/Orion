@@ -477,6 +477,12 @@ class NuvioController:
         # dispose" console lines the telemetry reads. Not yet confirmed
         # with a real film on 0.1.28.
         "1.1.28",
+        # 0.1.29-alpha (2026-10-08, same day as 0.1.28). Compared with
+        # 0.1.28-alpha: two commits, touching only the release workflow
+        # (an mdblist key now required in release builds) and the version
+        # file - no application code, so the console lines the telemetry
+        # reads cannot have changed.
+        "1.1.29",
     }
     VERSION_PATTERN = re.compile(
         r"-Djpackage\.app-version=([^\r\n]+)"
