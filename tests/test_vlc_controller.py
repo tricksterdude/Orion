@@ -590,5 +590,53 @@ print(
     "never produces a broken message or a crash"
 )
 
+playing_status = FakeResponse(200, {"state": "playing"})
+ok_status = FakeResponse(200, {"state": "playing"})
+
+pausing_session = FakeSession(responses=[playing_status, ok_status])
+pausing = VlcController(
+    configuration=FakeConfiguration(host="localhost:8080"),
+    session=pausing_session,
+)
+assert pausing.toggle_pause() is True
+assert pausing_session.calls[-1]["url"].endswith(
+    "/requests/status.json?command=pl_pause"
+)
+
+idle_session = FakeSession(responses=[FakeResponse(200, {"state": "stopped"})])
+idle = VlcController(
+    configuration=FakeConfiguration(host="localhost:8080"),
+    session=idle_session,
+)
+assert idle.toggle_pause() is False
+assert len(idle_session.calls) == 1
+assert idle.stop_playback()["ok"] is False
+
+stopping_session = FakeSession(responses=[playing_status, ok_status])
+stopping = VlcController(
+    configuration=FakeConfiguration(host="localhost:8080"),
+    session=stopping_session,
+)
+assert stopping.stop_playback() == {
+    "ok": True,
+    "message": "VLC stopped playing.",
+}
+assert stopping_session.calls[-1]["url"].endswith(
+    "/requests/status.json?command=pl_stop"
+)
+
+unreachable = VlcController(
+    configuration=FakeConfiguration(host="localhost:8080"),
+    session=FakeSession(error=OSError("refused")),
+)
+assert unreachable.toggle_pause() is False
+assert unreachable.stop_playback()["ok"] is False
+
+print(
+    "✓ Pause and Stop use VLC's own pl_pause/pl_stop, only while "
+    "something is playing or paused, and fail quietly when VLC is "
+    "unreachable"
+)
+
 print()
 print("✓ VLC controller test passed")

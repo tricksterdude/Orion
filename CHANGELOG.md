@@ -12,6 +12,9 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- The phone can pause and resume VLC and Plex, and stop VLC (the film ends,
+  VLC stays open). VLC uses its own web-interface commands; Plex has no
+  remote-control interface, so Pause presses the keyboard Play/Pause media key.
 - Setup guide pages say whether the player was really found on this PC (green
   tick or an amber "was not found"), instead of always claiming it was.
 - The elevated mpv detection helper is now built into the installer (its own

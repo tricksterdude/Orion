@@ -163,7 +163,7 @@ class VlcController:
 
         return bool(self._base_url())
 
-    def _get(self, path):
+    def _get(self, path, timeout=None):
 
         base_url = self._base_url()
 
@@ -177,7 +177,7 @@ class VlcController:
             response = self.session.get(
                 f"{base_url}{path}",
                 auth=self._auth(),
-                timeout=self.REQUEST_TIMEOUT,
+                timeout=timeout or self.REQUEST_TIMEOUT,
             )
         except Exception:
             return None
@@ -289,6 +289,44 @@ class VlcController:
 
         return {"ok": True, "message": "VLC was closed."}
 
+    def _playing_state(self):
+
+        status = self._get("/requests/status.json")
+
+        if not isinstance(status, dict):
+            return None
+
+        return status.get("state")
+
+    def toggle_pause(self):
+        """Pause, or resume if already paused. VLC's own pl_pause
+        command is a toggle; it is only sent while something is playing
+        or paused, so it never starts an empty VLC playing."""
+
+        if self._playing_state() not in {"playing", "paused"}:
+            return False
+
+        return isinstance(
+            self._get("/requests/status.json?command=pl_pause"), dict
+        )
+
+    def stop_playback(self):
+        """Ends the film but leaves VLC open (VLC's own pl_stop). The
+        Exit button, close(), is what closes the app."""
+
+        if self._playing_state() not in {"playing", "paused"}:
+            return {"ok": False, "message": "VLC is not playing anything."}
+
+        if not isinstance(
+            self._get("/requests/status.json?command=pl_stop"), dict
+        ):
+            return {
+                "ok": False,
+                "message": "StreamGaffer could not stop VLC.",
+            }
+
+        return {"ok": True, "message": "VLC stopped playing."}
+
     @staticmethod
     def _find_playlist_item(node, item_id):
 
@@ -314,21 +352,21 @@ class VlcController:
 
         return None
 
-    def _current_playlist_item(self, item_id):
+    def _current_playlist_item(self, item_id, timeout=None):
 
         if item_id is None:
             return None
 
-        playlist = self._get("/requests/playlist.json")
+        playlist = self._get("/requests/playlist.json", timeout=timeout)
 
         if not isinstance(playlist, dict):
             return None
 
         return self._find_playlist_item(playlist, item_id)
 
-    def now_playing(self):
+    def now_playing(self, timeout=None):
 
-        status = self._get("/requests/status.json")
+        status = self._get("/requests/status.json", timeout=timeout)
 
         if not isinstance(status, dict):
             return None
@@ -363,7 +401,8 @@ class VlcController:
         # "currentplid", not "id" - confirmed against a real running
         # VLC 3.0.23 instance.
         item = self._current_playlist_item(
-            status.get("currentplid")
+            status.get("currentplid"),
+            timeout=timeout,
         )
 
         if item is None:

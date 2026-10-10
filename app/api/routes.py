@@ -120,6 +120,7 @@ from app.player_detection import (
 from app.providers.failover import provider_failover_status
 from app.pc_input import (
     DIRECTIONS as PC_INPUT_DIRECTIONS,
+    media_key_pauser,
     pc_input,
     stremio_navigator,
 )
@@ -5778,8 +5779,19 @@ def mobile_api_history_clear_route():
 # Emby can each have a genuinely slow/unreachable user-configured
 # host, so their own now_playing() needs the same short override the
 # catalog's other hot-path checks already use.
-_PLAYING_CHECK_TIMEOUT_IDS = {"kodi", "jellyfin", "emby"}
+_PLAYING_CHECK_TIMEOUT_IDS = {"kodi", "jellyfin", "emby", "vlc", "plex"}
 _PLAYING_CHECK_TIMEOUT_SECONDS = 0.5
+
+
+# Players that can pause or stop but cannot switch tracks (VLC, Plex)
+# have no entry in _TRACK_SWITCH_CONTROLLERS, so the catalog's
+# "playing" field could never come true for them and the phone kept
+# their Pause/Stop greyed out (Richard, 2026-10-10). Their own
+# now_playing() answers the same question.
+_PLAYING_CHECK_CONTROLLERS = {
+    "vlc": lambda: vlc_controller,
+    "plex": lambda: plex_controller,
+}
 
 
 def _player_has_active_session(track_switch_id):
@@ -5794,7 +5806,10 @@ def _player_has_active_session(track_switch_id):
     if not track_switch_id:
         return False
 
-    controller_factory = _TRACK_SWITCH_CONTROLLERS.get(track_switch_id)
+    controller_factory = (
+        _TRACK_SWITCH_CONTROLLERS.get(track_switch_id)
+        or _PLAYING_CHECK_CONTROLLERS.get(track_switch_id)
+    )
 
     if controller_factory is None:
         return False
@@ -5978,7 +5993,10 @@ def _players_catalog_with_track_switch_ids():
         with ThreadPoolExecutor(max_workers=len(catalog)) as executor:
             playing_results = executor.map(
                 _player_has_active_session,
-                [player["track_switch_id"] for player in catalog],
+                [
+                    player["track_switch_id"] or player["pause_id"]
+                    for player in catalog
+                ],
             )
 
         for player, playing in zip(catalog, playing_results):
@@ -6231,6 +6249,10 @@ _PAUSE_CONTROLLERS = {
     "mpc-hc": lambda: mpc_hc_controller,
     "mpc-be": lambda: mpc_be_controller,
     "emby": lambda: emby_controller,
+    # VLC's own web interface has a pause command. Plex's desktop app
+    # has none, so it gets the keyboard's Play/Pause media key.
+    "vlc": lambda: vlc_controller,
+    "plex": lambda: media_key_pauser,
 }
 
 # The phone's D-pad (up/down/left/right/select/back) for moving
@@ -6275,6 +6297,14 @@ _LAUNCH_CONTROLLERS = {
 # _STOP_KINDS right below). mpc-be's own close() uses the identical
 # WM_CLOSE mechanism MPC-HC's does - see MpcBeController.close() for
 # what is and isn't yet live-confirmed about it.
+class _VlcStopper:
+    """VLC's stop button ends the film and leaves VLC open; the Exit
+    button (close_id) is what closes it."""
+
+    def close(self):
+        return vlc_controller.stop_playback()
+
+
 _STOP_CONTROLLERS = {
     "stremio": lambda: stremio_controller,
     "mpc-hc": lambda: mpc_hc_controller,
@@ -6282,6 +6312,7 @@ _STOP_CONTROLLERS = {
     "kodi": lambda: kodi_controller,
     "jellyfin": lambda: jellyfin_controller,
     "emby": lambda: emby_controller,
+    "vlc": lambda: _VlcStopper(),
 }
 
 # Both the Android and iOS peer sessions independently proposed this
@@ -6299,6 +6330,7 @@ _STOP_KINDS = {
     "kodi": "stop",
     "jellyfin": "stop",
     "emby": "stop",
+    "vlc": "stop",
 }
 
 # Deliberately its own dict, not a reuse of _TRACK_SWITCH_PLAYER_ALIASES

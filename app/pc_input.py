@@ -54,6 +54,9 @@ DIRECTIONS = frozenset(KEYS)
 # Not directions: the phone cannot ask for these by name.
 _PLAYER_KEYS = {
     "backspace": (0x08, False),
+    # VK_MEDIA_PLAY_PAUSE. Windows hands it to whichever app owns the
+    # current media session, so it needs no window in front.
+    "media_play_pause": (0xB3, False),
 }
 
 
@@ -298,5 +301,19 @@ class PcInput:
         )
 
 
+class MediaKeyPauser:
+    """Play/Pause for an app with no remote-control interface of its
+    own (the Plex desktop app): the keyboard's Play/Pause media key."""
+
+    def __init__(self, pc_input):
+
+        self.pc_input = pc_input
+
+    def toggle_pause(self):
+
+        return self.pc_input.press("media_play_pause")
+
+
 pc_input = PcInput()
 stremio_navigator = StremioNavigator(pc_input)
+media_key_pauser = MediaKeyPauser(pc_input)
