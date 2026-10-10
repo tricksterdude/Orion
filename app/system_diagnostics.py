@@ -879,6 +879,40 @@ class SystemDiagnostics:
                 ),
             )
 
+        # The PC plugged into the TV, with the TV passing the sound on to the
+        # receiver (ARC or eARC), makes the TV's own output Windows' default.
+        # That is a real setup, not a fault: the person only has to say so
+        # (test PC, 9 October 2026: LG TV output, Denon receiver).
+        if re.search(
+            r"(?:^|[^a-z])tv(?:[^a-z]|$)|television",
+            str(endpoint.name or "").casefold(),
+        ):
+
+            return self._check(
+                "audio_output",
+                "Windows audio output",
+                "warning",
+                (
+                    "Windows sends the sound to a TV output "
+                    f"({endpoint.name}), not to the receiver named in "
+                    "StreamGaffer's setup."
+                ),
+                (
+                    "If the TV passes the sound on to your receiver "
+                    "(ARC or eARC), that is fine: in Setup, Playback and "
+                    "audio, put this output's name in Receiver/output "
+                    f"(\"{endpoint.name}\"). If the PC should send the "
+                    "sound straight to the receiver, choose the receiver's "
+                    "output in Windows instead."
+                ),
+                detail,
+                (
+                    "The default endpoint looks like a TV. If the TV feeds "
+                    "the receiver, name this endpoint in Receiver/output. "
+                    + processor_report
+                ),
+            )
+
         return self._check(
             "audio_output",
             "Windows audio output",
