@@ -6252,7 +6252,7 @@ _PAUSE_CONTROLLERS = {
     # VLC's own web interface has a pause command. Plex's desktop app
     # has none, so it gets the keyboard's Play/Pause media key.
     "vlc": lambda: vlc_controller,
-    "plex": lambda: media_key_pauser,
+    "plex": lambda: _PlexMediaKeys(),
 }
 
 # The phone's D-pad (up/down/left/right/select/back) for moving
@@ -6297,11 +6297,29 @@ _LAUNCH_CONTROLLERS = {
 # _STOP_KINDS right below). mpc-be's own close() uses the identical
 # WM_CLOSE mechanism MPC-HC's does - see MpcBeController.close() for
 # what is and isn't yet live-confirmed about it.
-class _PlexStopper:
-    """Plex's desktop app has no remote interface, so Stop is the
-    keyboard's Stop media key; Exit (close_id) still closes it."""
+class _PlexMediaKeys:
+    """Plex's desktop app has no remote interface, so Pause and Stop are
+    the keyboard's media keys, and Exit (close_id) still closes it.
+    Windows hands a media key to whichever app owns the media session -
+    Spotify, a browser tab - so the key is only sent while Plex itself
+    says it is playing on this PC."""
+
+    NOT_PLAYING = {"ok": False, "message": "Plex is not playing."}
+
+    @staticmethod
+    def _is_playing():
+        try:
+            return plex_controller.now_playing(timeout=0.5) is not None
+        except Exception:
+            return False
+
+    def toggle_pause(self):
+        return self._is_playing() and bool(media_key_pauser.toggle_pause())
 
     def close(self):
+        if not self._is_playing():
+            return dict(self.NOT_PLAYING)
+
         return media_key_pauser.stop_playback()
 
 
@@ -6321,7 +6339,7 @@ _STOP_CONTROLLERS = {
     "jellyfin": lambda: jellyfin_controller,
     "emby": lambda: emby_controller,
     "vlc": lambda: _VlcStopper(),
-    "plex": lambda: _PlexStopper(),
+    "plex": lambda: _PlexMediaKeys(),
 }
 
 # Both the Android and iOS peer sessions independently proposed this

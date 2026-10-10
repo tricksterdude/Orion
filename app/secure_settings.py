@@ -2,6 +2,8 @@ import base64
 import json
 import os
 import re
+import threading
+import uuid
 from pathlib import Path
 
 from app.product_identity import user_data_root
@@ -12,6 +14,14 @@ from app.security.windows_dpapi import (
 
 class SecureSettingsError(RuntimeError):
     pass
+
+
+# Many parts of the app each hold their own SecureSettingsStore, and the
+# web server runs requests on several threads, so the one lock has to be
+# shared by every instance. Without it two saves at once could each read
+# the old file and the second would silently undo the first, or collide
+# on the temporary file and fail with "could not save".
+_STORE_LOCK = threading.RLock()
 
 
 class SecureSettingsStore:
@@ -496,13 +506,19 @@ class SecureSettingsStore:
                 exist_ok=True,
             )
             temporary = self.path.with_suffix(
-                self.path.suffix + ".tmp"
+                self.path.suffix + f".{uuid.uuid4().hex}.tmp"
             )
-            temporary.write_text(
-                json.dumps(payload, indent=2) + "\n",
-                encoding="utf-8",
-            )
-            os.replace(temporary, self.path)
+            try:
+                temporary.write_text(
+                    json.dumps(payload, indent=2) + "\n",
+                    encoding="utf-8",
+                )
+                os.replace(temporary, self.path)
+            finally:
+                try:
+                    temporary.unlink()
+                except OSError:
+                    pass
         except SecureSettingsError:
             raise
         except Exception as error:
@@ -515,29 +531,34 @@ class SecureSettingsStore:
         if key not in self.ALLOWED_KEYS:
             return default
 
-        return self._read().get(key, default)
+        with _STORE_LOCK:
+            return self._read().get(key, default)
 
     def set(self, key, value):
 
-        settings = self._read()
-        settings[key] = self.validate(key, value)
-        self._write(settings)
+        value = self.validate(key, value)
+
+        with _STORE_LOCK:
+            settings = self._read()
+            settings[key] = value
+            self._write(settings)
 
     def delete(self, key):
 
-        settings = self._read()
+        with _STORE_LOCK:
+            settings = self._read()
 
-        if key not in settings:
-            return False
+            if key not in settings:
+                return False
 
-        del settings[key]
+            del settings[key]
 
-        if settings:
-            self._write(settings)
-        elif self.path.exists():
-            self.path.unlink()
+            if settings:
+                self._write(settings)
+            elif self.path.exists():
+                self.path.unlink()
 
-        return True
+            return True
 
     def configured(self, key):
 

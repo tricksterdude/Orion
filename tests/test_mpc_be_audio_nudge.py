@@ -239,6 +239,26 @@ assert switched._nudge_mpc_be_audio(
 assert wait_for(lambda: switched.mpc_be_controller.calls == 1)
 print("✓ MPC-BE is nudged after the screen really switched")
 
+refreshed = runtime()
+assert refreshed._nudge_mpc_be_audio(
+    SimpleNamespace(source="MPC-BE"),
+    {"switched": False, "current": mode_b, "target": mode_b},
+    after_link_refresh=True,
+) is True
+assert wait_for(lambda: refreshed.mpc_be_controller.calls == 1)
+print("✓ MPC-BE is also nudged after the HDMI audio link was refreshed "
+      "for a phone track change (no screen switch)")
+
+other = runtime()
+assert other._nudge_mpc_be_audio(
+    SimpleNamespace(source="MPC-HC"),
+    {"switched": False, "current": mode_b, "target": mode_b},
+    after_link_refresh=True,
+) is False
+time.sleep(0.05)
+assert other.mpc_be_controller.calls == 0
+print("✓ Other players are not nudged after a link refresh")
+
 for label, request, result in (
     ("already on the target mode", SimpleNamespace(source="MPC-BE"),
      {"switched": True, "current": mode_b, "target": mode_b}),

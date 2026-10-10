@@ -2742,7 +2742,7 @@
                             id="forget-connection-{{ connection.id }}"
                             method="post"
                             action="{{ url_for('home.playback_connection_remove_route', connection_id=connection.id) }}"
-                            onsubmit="return confirm('Delete {{ connection.label }}?');"
+                            onsubmit='return confirm({{ ("Delete " ~ connection.label ~ "?")|tojson }});'
                         >
                             <input type="hidden" name="token" value="{{ monitored_service_token }}">
                             <input type="hidden" name="return_to" value="setup">

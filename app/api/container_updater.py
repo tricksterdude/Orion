@@ -467,8 +467,13 @@ class ContainerUpdater:
             )
 
             self._pull(definition)
-            self._recreate(definition)
+
+            # From here the image tag has moved and compose may already
+            # have removed the old container, so a failed or timed-out
+            # recreate needs the same rollback as a failed health check.
             recreated = True
+
+            self._recreate(definition)
 
             self._wait_until_ready(
                 definition["container"]

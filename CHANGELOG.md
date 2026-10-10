@@ -324,6 +324,22 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Fixed
 
+- Display switching no longer switches itself off on a TV running at 59.94 Hz:
+  the desktop rate is matched to the nearest listed whole-number mode when the
+  exact fractional rate is not on Windows' list.
+- Closing Stremio (or its background service) no longer starts the stop
+  countdown for a film playing in Plex, Jellyfin, Emby or Kodi.
+- The phone's Plex Pause and Stop only send the media key while Plex itself is
+  playing, so they cannot pause Spotify or a browser tab.
+- The Delete/Remove confirmation survives a name with an apostrophe or quote
+  (it used to skip the question, and a crafted name could inject script).
+- Saving private settings from several places at once no longer loses a setting
+  or fails with 'could not save' (one shared lock, unique temporary files).
+- A container update whose restart fails or times out after the new image was
+  pulled is now rolled back to the previous image.
+- MPC-BE no longer loses its sound after an audio-track change from the phone:
+  the audio-output reopen it already got after a screen switch is now also done
+  after the HDMI audio link is refreshed for the track change.
 - Security: the local dashboard/API now refuses (HTTP 400) any request whose
   `Host` header does not name this PC, closing a DNS-rebinding hole where a
   malicious web page could point its own domain at 127.0.0.1, read pages

@@ -203,6 +203,56 @@ class DisplayRestore:
             f"at {mode.refresh} Hz"
         )
 
+    def _supported_desktop_mode(self, current):
+        """The mode to remember as the desktop's. Windows lists modes
+        with whole-number rates (60), but a TV link running at 59.94 Hz
+        is saved as 59.94, which never matches that list, so the
+        checkpoint failed on every film and display switching switched
+        itself off. When the exact rate is not listed, use the listed
+        mode at the same size and depth that is within 1 Hz of it.
+        Returns None when nothing close is listed."""
+
+        wanted = DisplayMode(
+            width=current.width,
+            height=current.height,
+            refresh=self.desktop_refresh,
+            bits=current.bits,
+        )
+
+        if self.switcher.can_switch(wanted):
+
+            return wanted
+
+        try:
+
+            listed = self.adapter.available_modes()
+
+        except Exception:
+
+            return None
+
+        close = [
+            mode
+            for mode in listed
+            if (
+                mode.width == current.width
+                and mode.height == current.height
+                and mode.bits == current.bits
+                and abs(mode.refresh - self.desktop_refresh) <= 1
+            )
+        ]
+
+        if not close:
+
+            return None
+
+        best = min(
+            close,
+            key=lambda mode: abs(mode.refresh - self.desktop_refresh),
+        )
+
+        return best if self.switcher.can_switch(best) else None
+
     def save(self):
 
         with self._lock:
@@ -225,18 +275,11 @@ class DisplayRestore:
 
                 else:
 
-                    original = DisplayMode(
-                        width=current.width,
-                        height=current.height,
-                        refresh=(
-                            self.desktop_refresh
-                        ),
-                        bits=current.bits,
+                    original = self._supported_desktop_mode(
+                        current
                     )
 
-                    if not self.switcher.can_switch(
-                        original
-                    ):
+                    if original is None:
 
                         return False
 

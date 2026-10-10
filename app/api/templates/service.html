@@ -716,7 +716,7 @@
                         class="forget-service"
                         method="post"
                         action="{{ url_for('home.monitored_service_remove_route', service_slug=service.slug) }}"
-                        onsubmit="return confirm('Delete {{ service.name|capitalised_name }}?');"
+                        onsubmit='return confirm({{ ("Delete " ~ (service.name|capitalised_name) ~ "?")|tojson }});'
                     >
                         <input
                             type="hidden"

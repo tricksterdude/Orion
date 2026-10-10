@@ -342,6 +342,24 @@ class OrionRuntime:
         )
         return STOP_GRACE_FIELDS[field][1]
 
+    # Players that never go through Stremio. Stremio (or its background
+    # service) exiting says nothing about a film playing in these, so it
+    # must not start the stop countdown for them. Anything else - Stremio
+    # itself, its stream providers and the external players it hands
+    # films to (mpv, VLC, MPC) - keeps the old behaviour.
+    STREMIO_INDEPENDENT_SOURCES = frozenset(
+        {"plex", "jellyfin", "emby", "kodi"}
+    )
+
+    def _stremio_stop_applies(self):
+
+        source = getattr(self, "session_source", None)
+
+        return (
+            str(source or "").strip().lower()
+            not in self.STREMIO_INDEPENDENT_SOURCES
+        )
+
     def _advance_playback(
         self,
         playback,
@@ -374,11 +392,13 @@ class OrionRuntime:
             session_active = False
             cinema_active = False
             self.current_content_type = None
+            self.session_source = None
             self.pending_stop_deadline = None
             deadline = None
 
         if request is not None:
             self.pending_stop_deadline = None
+            self.session_source = getattr(request, "source", None)
 
             if not session_active:
                 self.start_playback_session()
@@ -402,7 +422,10 @@ class OrionRuntime:
             self.pending_stop_deadline = None
             return session_active, cinema_active
 
-        if session_active and (playback["stopped"] or provider_stopped):
+        if session_active and (
+            (playback["stopped"] and self._stremio_stop_applies())
+            or provider_stopped
+        ):
             if deadline is None:
                 deadline = now + self._stop_grace_seconds()
                 self.pending_stop_deadline = deadline
@@ -426,6 +449,7 @@ class OrionRuntime:
             session_active = False
             cinema_active = False
             self.current_content_type = None
+            self.session_source = None
             self.pending_stop_deadline = None
 
         return session_active, cinema_active
@@ -1193,18 +1217,25 @@ class OrionRuntime:
 
         return result["switched"]
 
-    def _nudge_mpc_be_audio(self, request, result):
+    def _nudge_mpc_be_audio(self, request, result, after_link_refresh=False):
         # Found live 2026-10-05: with MPC-BE bitstreaming, the refresh-rate
         # switch at the start of a film drops the HDMI link and MPC-BE's
         # audio never comes back (heard briefly, then silence) until
         # something makes it reopen its output - a tap of fast-forward or
         # a track change. Nothing to do when the screen did not change
         # mode, so this only runs after a real switch.
+        #
+        # The same thing happens when the HDMI audio link is refreshed
+        # for a track change made from the phone (found live 2026-10-10:
+        # MPC-BE lost its sound after each phone audio-track switch, MPC-HC
+        # kept it). That refresh happens without any screen switch, so it
+        # asks for the nudge directly with after_link_refresh.
         if str(getattr(request, "source", "") or "") != "MPC-BE":
             return False
 
-        if not result.get("switched") or (
-            result.get("current") == result.get("target")
+        if not after_link_refresh and (
+            not result.get("switched")
+            or result.get("current") == result.get("target")
         ):
             return False
 
@@ -1383,6 +1414,11 @@ class OrionRuntime:
                 elif callable(reconnect) and reconnect():
                     cinema_result["audio_reconnected"] = True
                     print("✓ HDMI audio link refreshed for the next title")
+                    self._nudge_mpc_be_audio(
+                        request,
+                        cinema_result,
+                        after_link_refresh=True,
+                    )
                 else:
                     cinema_result["audio_reconnected"] = False
                     print("✗ HDMI audio link could not be refreshed")
