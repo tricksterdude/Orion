@@ -336,6 +336,22 @@ RESTART_HELPER_TIMEOUT_SECONDS = 40.0
 EXIT_WATCHDOG_SECONDS = 8.0
 
 
+def current_executable_path():
+    """The path of the running program as Windows reports it (for a compiled
+    program sys.executable is not always that)."""
+
+    try:
+        buffer = ctypes.create_unicode_buffer(1024)
+        ctypes.windll.kernel32.GetModuleFileNameW(None, buffer, 1024)
+
+        if buffer.value:
+            return buffer.value
+    except Exception:
+        pass
+
+    return sys.executable
+
+
 def hard_exit(code=0):
     """Ends this process at once. TerminateProcess skips the shutdown work
     that os._exit (ExitProcess) still does, which is what can hang."""
@@ -387,7 +403,8 @@ def arm_exit_safety_net(
 
     try:
         number = int(pid if pid is not None else os.getpid())
-        name = image or Path(sys.executable).name
+        exe_path = current_executable_path()
+        name = image or Path(exe_path).name
 
         if re.fullmatch(r"[A-Za-z0-9._-]+", name or ""):
             seconds = max(int(kill_seconds), 1)
@@ -395,11 +412,29 @@ def arm_exit_safety_net(
             # PowerShell, not cmd: its quoting survives the way Python hands
             # arguments over. Only ends the process if that PID is still this
             # program (a reused PID is left alone).
+            report = (
+                str(Path(log_directory) / "exit-kill-helper.txt")
+                if log_directory is not None
+                else None
+            )
+            quoted_report = (
+                "'" + report.replace("'", "''") + "'" if report else None
+            )
+            note = (
+                f"Add-Content -LiteralPath {quoted_report} -Value "
+                f"(\"[$(Get-Date -Format s)] pid {number} still there after "
+                f"{seconds} s: $($p.ProcessName); \" + $outcome)"
+                if quoted_report
+                else "$null"
+            )
             command = (
                 f"Start-Sleep -Seconds {seconds}; "
                 f"$p = Get-Process -Id {number} -ErrorAction SilentlyContinue; "
-                f"if ($p -and $p.ProcessName -eq '{process_name}') "
-                f"{{ Stop-Process -Id {number} -Force }}"
+                "$outcome = 'not found, nothing to do'; "
+                f"if ($p) {{ if ($p.ProcessName -eq '{process_name}') "
+                f"{{ Stop-Process -Id {number} -Force; $outcome = 'ended it' }} "
+                "else { $outcome = 'name did not match, left alone' } "
+                f"{note} }}"
             )
             flags = 0
 
