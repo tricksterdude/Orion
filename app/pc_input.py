@@ -57,6 +57,8 @@ _PLAYER_KEYS = {
     # VK_MEDIA_PLAY_PAUSE. Windows hands it to whichever app owns the
     # current media session, so it needs no window in front.
     "media_play_pause": (0xB3, False),
+    # VK_MEDIA_STOP, same route as the Play/Pause key above.
+    "media_stop": (0xB2, False),
 }
 
 
@@ -312,6 +314,19 @@ class MediaKeyPauser:
     def toggle_pause(self):
 
         return self.pc_input.press("media_play_pause")
+
+    def stop_playback(self):
+        """The Stop media key. Same caveat as toggle_pause(): it
+        reaches whichever app owns the media session, and Windows
+        gives no sign of whether that app did anything with it."""
+
+        if self.pc_input.press("media_stop"):
+            return {"ok": True, "message": "Stop was sent to the player."}
+
+        return {
+            "ok": False,
+            "message": "StreamGaffer could not send the Stop key.",
+        }
 
 
 pc_input = PcInput()

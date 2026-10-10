@@ -8,6 +8,7 @@ from app.pc_input import (
     KEYS,
     MAX_MOVE,
     MAX_SCROLL,
+    MediaKeyPauser,
     PcInput,
     StremioNavigator,
 )
@@ -239,6 +240,20 @@ print(
     "✓ Kodi is driven through its own menu commands, and an "
     "unreachable Kodi reports failure"
 )
+
+sent.clear()
+
+# Plex has no remote interface: Pause and Stop are the keyboard's
+# media keys (0xB3 and 0xB2), which the phone cannot ask for by name.
+assert MediaKeyPauser(pc).toggle_pause() is True
+assert sent == [[("key", 0xB3, 0), ("key", 0xB3, 2)]]
+sent.clear()
+assert MediaKeyPauser(pc).stop_playback()["ok"] is True
+assert sent == [[("key", 0xB2, 0), ("key", 0xB2, 2)]]
+assert pc.key("media_play_pause") is False
+assert pc.key("media_stop") is False
+
+print("✓ Plex Pause and Stop press the media keys and nothing else")
 
 print()
 print("✓ PC input test passed")
