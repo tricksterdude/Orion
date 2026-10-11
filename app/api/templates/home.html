@@ -589,8 +589,11 @@
 
             <div
                 id="audio-guidance-action"
-                class="signal-action" hidden
+                class="signal-action"
                 data-guided-only
+                {% if audio_guidance.override_available
+                      or (audio_guidance.state not in ('mismatch', 'recovery_failed')
+                          and not audio_guidance.guided_recommendation) %}hidden{% endif %}
             >
                 <p id="audio-guidance-instruction">
                     {{ audio_guidance.guided_recommendation

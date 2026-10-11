@@ -368,6 +368,11 @@ try:
         ),
     )
 
+    # A guided recommendation only ever exists in the guided setting; in
+    # Automatic mode the format buttons replace "Open sound settings".
+    original_spatial_mode = routes.spatial_audio_controller.mode
+    routes.spatial_audio_controller.mode = lambda: "guided"
+
     try:
         guided_response = client.get("/")
         guided_page = guided_response.get_data(as_text=True)
@@ -391,6 +396,7 @@ try:
         assert "hidden" not in action_opening_tag
         assert "Open sound settings" in guided_page
     finally:
+        routes.spatial_audio_controller.mode = original_spatial_mode
         audio_guidance_status.clear()
 
     print(
