@@ -324,6 +324,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Fixed
 
+- Closing the Plex desktop app while a film is playing now ends the session in
+  StreamGaffer's eyes at once, so the screen goes back to its desktop rate. The
+  Plex server keeps listing a film for about three minutes after its player
+  disappears, which used to leave the screen at the film rate for that long.
 - After an audio-track change in a film Stremio plays through mpv, the sound no
   longer waits 10 to 20 seconds for mpv to fetch the new track: StreamGaffer
   jumps one second forward and straight back (only for network streams, only

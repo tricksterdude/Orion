@@ -1,6 +1,7 @@
 import socket
 from urllib.parse import urlsplit
 
+import psutil
 import requests
 
 from app.local_configuration import local_configuration
@@ -39,8 +40,10 @@ class PlexController:
         session=None,
         hostname=None,
         port_reservations=None,
+        app_running=None,
     ):
 
+        self.app_running = app_running or self._plex_app_running
         self.port_reservations = (
             port_reservations
             if port_reservations is not None
@@ -55,6 +58,48 @@ class PlexController:
         )
         self.session = session or requests
         self.hostname = hostname or socket.gethostname
+
+    # Plex programs that are not the player: a Plex server running on this
+    # PC, and its helper processes.
+    NOT_THE_PLAYER = ("plex media server", "plexscripthost", "plextranscoder")
+
+    @classmethod
+    def _plex_app_running(cls):
+        """Whether a Plex player program (Plex.exe, Plex HTPC.exe, the older
+        Plex Media Player) is running on this PC."""
+
+        try:
+            for process in psutil.process_iter(["name"]):
+                name = str(process.info.get("name") or "").casefold()
+
+                if name.startswith("plex") and not name.startswith(
+                    cls.NOT_THE_PLAYER
+                ):
+                    return True
+        except Exception:
+            # Cannot tell: assume it is running, so a film is never
+            # reported as stopped because of a failed check.
+            return True
+
+        return False
+
+    def _desktop_app_closed(self, player):
+        """True for a session that belongs to the Windows desktop app when
+        that app is no longer running on this PC.
+
+        The Plex server keeps listing a film for about three minutes after
+        its player disappears (found 11 October 2026: closing Plex while a
+        film was playing left the screen at 23 Hz for three minutes, while
+        the Stop button ended it in seconds). Only the Windows app is
+        judged this way, so a browser or another device on this PC is never
+        affected."""
+
+        platform = str(player.get("platform") or "").strip().casefold()
+
+        if platform != "windows":
+            return False
+
+        return not self.app_running()
 
     @staticmethod
     def validate_device_name(value):
@@ -286,6 +331,9 @@ class PlexController:
             player = session.get("Player") or {}
 
             if self._is_local_session(player):
+                if self._desktop_app_closed(player):
+                    continue
+
                 return session
 
         return None
