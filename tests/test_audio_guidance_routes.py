@@ -17,7 +17,7 @@ class FakeWindowsSoundSettings:
 
         self.opens = 0
 
-    def open(self):
+    def open(self, output_name=None, recommendation=None):
 
         self.opens += 1
 

@@ -1616,7 +1616,11 @@ def audio_guidance_settings_route():
 
         abort(403)
 
-    result = windows_sound_settings.open()
+    guidance = audio_guidance_status.get()
+    result = windows_sound_settings.open(
+        output_name=guidance.get("output_name"),
+        recommendation=guidance.get("guided_recommendation"),
+    )
 
     return redirect(
         url_for(

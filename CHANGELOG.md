@@ -324,9 +324,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Fixed
 
-- The sound-settings message no longer says 'Select the Denon output'; it says to
-  select the output your receiver is connected to (with the TV in the middle
-  Windows uses the TV's output).
+- The sound-settings message no longer says 'Select the Denon output'; it names
+  the Windows output StreamGaffer is actually using and gives the recommended
+  Spatial sound setting (with the TV in the middle the receiver is not a Windows
+  output at all).
 - The MPC-BE guide explains that, when Stremio starts MPC-BE, the Live cinema
   signal can show the first track's format while a different track plays.
 - Closing the Plex desktop app while a film is playing now ends the session in
