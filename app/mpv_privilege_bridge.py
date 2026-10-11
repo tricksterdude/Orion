@@ -33,11 +33,12 @@ HELPER_FOLDER_NAME = "mpv_elevation_helper"
 
 # Any process that talks to the bridge - including a compromised
 # Medium-integrity one - can only ever ask for one of these fixed
-# operations, never a caller-supplied command. "close", "toggle_pause"
-# and the two set_*_track ops are the non-read-only entries: the worst
-# any of them lets a caller do is quit mpv, toggle its pause state, or
-# switch its current track, always the same single hardcoded IPC
-# command shape every time - every one of them except the track ops
+# operations, never a caller-supplied command. "close", "toggle_pause",
+# "nudge_audio" and the two set_*_track ops are the non-read-only
+# entries: the worst any of them lets a caller do is quit mpv, toggle its
+# pause state, jump one second forward and back in a network stream, or
+# switch its current track, always the same hardcoded IPC command shape
+# every time - every one of them except the track ops
 # takes no parameter at all, and the two track ops only ever accept a
 # plain integer index, validated (via int()) on both sides before it
 # ever reaches mpv. There is no op that lets a caller choose the mpv
@@ -54,6 +55,7 @@ WHITELISTED_OPS = frozenset(
         "now_playing",
         "close",
         "toggle_pause",
+        "nudge_audio",
         "set_audio_track",
         "set_subtitle_track",
     }
@@ -429,6 +431,9 @@ def _handle_request(raw, controller_factory):
 
         if op == "toggle_pause":
             return _json_line({"data": controller.toggle_pause()})
+
+        if op == "nudge_audio":
+            return _json_line({"data": controller.nudge_audio()})
 
         if op == "set_audio_track":
             return _json_line(

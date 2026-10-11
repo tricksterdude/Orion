@@ -324,6 +324,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Fixed
 
+- After an audio-track change in a film Stremio plays through mpv, the sound no
+  longer waits 10 to 20 seconds for mpv to fetch the new track: StreamGaffer
+  jumps one second forward and straight back (only for network streams, only
+  for mpv), the same fix a tap of fast-forward gave by hand.
 - The elevated mpv helper now asks Windows which file it is when it makes its
   protected copy, instead of relying on sys.executable (which in a compiled
   build is not always the helper's own exe). The comments that said the

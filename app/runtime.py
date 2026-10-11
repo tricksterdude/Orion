@@ -4,6 +4,7 @@ from threading import Event, Thread
 
 from app.api.routes import (
     mpc_be_controller,
+    mpv_controller,
     secure_settings_store,
     service_status,
 )
@@ -43,6 +44,7 @@ class OrionRuntime:
     def __init__(self, stop_requested=None):
 
         self.mpc_be_controller = mpc_be_controller
+        self.mpv_controller = mpv_controller
         self.detector = PlaybackDetector()
         self.media_manager = MediaManager()
 
@@ -1259,6 +1261,35 @@ class OrionRuntime:
         Thread(target=nudge, daemon=True).start()
         return True
 
+    def _nudge_mpv_audio(self, request):
+        # Found live 2026-10-11: after an audio-track change in a film
+        # Stremio plays through mpv, the sound can take 10 to 20 seconds
+        # to start (mpv fetching the stream again). A one-second jump
+        # forward and back makes it fetch at once; it does nothing for a
+        # local file (see MpvController.nudge_audio).
+        if str(getattr(request, "source", "") or "") != "mpv":
+            return False
+
+        controller = getattr(self, "mpv_controller", None)
+        nudge = getattr(controller, "nudge_audio", None)
+
+        if not callable(nudge):
+            return False
+
+        def run():
+            time.sleep(self.AUDIO_NUDGE_SETTLE_SECONDS)
+
+            try:
+                sent = nudge()
+            except Exception:
+                sent = False
+
+            if sent:
+                print("✓ mpv audio nudge: jumped 1 s forward and back")
+
+        Thread(target=run, daemon=True).start()
+        return True
+
     def _attach_audio_control(self, result):
 
         attach = getattr(
@@ -1419,6 +1450,7 @@ class OrionRuntime:
                         cinema_result,
                         after_link_refresh=True,
                     )
+                    self._nudge_mpv_audio(request)
                 else:
                     cinema_result["audio_reconnected"] = False
                     print("✗ HDMI audio link could not be refreshed")
