@@ -1661,7 +1661,10 @@ def audio_guidance_override_route():
 
         return done(False, result.get("message") or "The change failed.")
 
-    audio_guidance_status.set_override(choice)
+    if choice == "Off":
+        audio_guidance_status.clear_override()
+    else:
+        audio_guidance_status.set_override(choice)
 
     try:
         cinema_state_monitor.update_intent(audio=result)

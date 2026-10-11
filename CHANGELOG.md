@@ -12,6 +12,17 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- The Live cinema signal panel: the format buttons (Dolby Atmos, DTS:X, Off) now
+  show for the whole film while StreamGaffer switches spatial sound itself, in
+  the player-launch button style, not only on a mismatch (a player such as the
+  Plex desktop app never triggers one). Choosing a format shows 'Format
+  chosen', and the full 'Audio mismatch?' text returns only if the receiver
+  stops agreeing with the choice. 'Open sound settings' now shows only when
+  spatial sound is set to guided.
+- The panel treats a receiver listening mode in the right family (a Dolby mode
+  for a Dolby source, a DTS mode for DTS) as a match, in green, and names the
+  Windows spatial setting ('Dolby Atmos for home theater') instead of 'Dolby
+  Access'.
 - 'Audio mismatch?' buttons on the home page's Live cinema signal: when a player
   cannot tell StreamGaffer which audio track is playing (MPC-BE started by
   Stremio, VLC, PotPlayer, the Plex desktop app), choose Dolby Atmos, DTS:X or

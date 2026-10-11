@@ -186,6 +186,47 @@ print("✓ The panel shows the choice for this film only; a new film or the "
       "end of the film drops it")
 
 
+def with_receiver(label, mode):
+    panel = AudioGuidanceStatus()
+    panel.update(
+        SimpleNamespace(title="Film", immersive_audio="Dolby Atmos"),
+        session_id="film-9",
+        receiver={"available": True, "sound_mode": mode,
+                  "listening_mode_matches_source": False},
+        settled=True,
+    )
+    panel.set_override(label)
+    return panel.get()
+
+
+assert with_receiver("DTS:X", "DTS HD+NEURAL:X")["state"] == "override"
+assert with_receiver("Dolby Atmos", "DOLBY ATMOS")["state"] == "override"
+assert with_receiver("Dolby Atmos", "DOLBY AUDIO-DSUR")["state"] == "override"
+
+contradicted = with_receiver("DTS:X", "DOLBY AUDIO-DSUR")
+assert contradicted["state"] == "mismatch"
+assert contradicted["override"] == "DTS:X"
+assert with_receiver("DTS:X", "MULTI CH IN")["state"] == "mismatch"
+
+print("✓ A chosen format counts as matched while the receiver reports that "
+      "family, and the mismatch (and its buttons) comes back if it does not")
+
+panel = AudioGuidanceStatus()
+panel.update(
+    SimpleNamespace(title="Film", immersive_audio="Dolby Atmos"),
+    session_id="film-9",
+    receiver={"available": True, "sound_mode": "DTS HD+NEURAL:X",
+              "listening_mode_matches_source": False},
+    settled=True,
+)
+panel.set_override("DTS:X")
+panel.clear_override()
+assert panel.get()["override"] is None
+assert panel.get()["state"] == "mismatch"
+
+print("✓ Choosing Off drops the override and the normal reading returns")
+
+
 # ---- The route -----------------------------------------------------------
 
 class FakeSpatial:
@@ -248,6 +289,21 @@ try:
     assert 'value="Off"' in page
     assert "Audio mismatch?" in page
     assert "select Dolby Access" not in page
+    assert (
+        page.index('value="Dolby Atmos"')
+        < page.index('value="DTS:X"')
+        < page.index('value="Off"')
+    )
+    assert 'class="player-button" type="submit" name="format"' in page
+    # "Open sound settings" is only for the guided setting.
+    assert "data-guided-only" in page
+    assert "Dolby Atmos for home theater" in page
+    assert "does not verify the received signal" not in page
+
+    off = client.post("/audio-guidance/override",
+                      data={"token": token, "format": "Off"})
+    assert off.status_code == 302
+    assert audio_guidance_status.get()["override"] is None
 
 finally:
 

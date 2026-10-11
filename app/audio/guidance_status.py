@@ -7,6 +7,8 @@ class AudioGuidanceStatus:
 
         self._lock = threading.Lock()
         self._result = self._inactive()
+        # The latest reading before any user choice was applied to it.
+        self._raw = self._result
         # The format the user chose on the panel for the film now playing,
         # as (label, session_id). It lasts until the film (session) changes.
         self._override = None
@@ -190,6 +192,7 @@ class AudioGuidanceStatus:
 
         with self._lock:
 
+            self._raw = result
             self._result = self._apply_override(result)
 
         return dict(result)
@@ -207,11 +210,49 @@ class AudioGuidanceStatus:
             return result
 
         result = dict(result)
-        result["state"] = "override"
         result["override"] = label
         result["guided_recommendation"] = None
 
+        # While the receiver agrees with the chosen format the panel is
+        # content; if it stops agreeing (the user changed track again) the
+        # normal mismatch state comes back, and with it the buttons.
+        if self._receiver_agrees(label, result.get("receiver_mode")):
+            result["state"] = "override"
+        else:
+            result["state"] = "mismatch"
+
         return result
+
+    @staticmethod
+    def _receiver_agrees(label, receiver_mode):
+        # The receiver's listening-mode name says which family it is
+        # decoding. Unknown or empty means we cannot tell, so no complaint.
+        mode = str(receiver_mode or "").upper()
+
+        if not mode:
+            return True
+
+        if label == "Dolby Atmos":
+            return any(
+                word in mode
+                for word in ("DOLBY", "ATMOS", "TRUEHD", "DSUR")
+            )
+
+        if label == "DTS:X":
+            return "DTS" in mode
+
+        return True
+
+    def clear_override(self):
+        """The user chose Off: back to the normal reading of the film."""
+
+        with self._lock:
+
+            self._override = None
+            self._result = dict(self._raw)
+            self._result["override"] = None
+
+        return True
 
     def set_override(self, label):
         """Records that the user chose this format for the film playing."""
@@ -224,7 +265,7 @@ class AudioGuidanceStatus:
                 return False
 
             self._override = (self._text(label, limit=40), session_id)
-            self._result = self._apply_override(self._result)
+            self._result = self._apply_override(self._raw)
 
         return True
 
@@ -234,6 +275,7 @@ class AudioGuidanceStatus:
 
             self._override = None
             self._result = self._inactive()
+            self._raw = self._result
 
     def recovery_failed(self):
 
@@ -249,7 +291,9 @@ class AudioGuidanceStatus:
 
         with self._lock:
 
+            self._override = None
             self._result = result
+            self._raw = result
 
         return dict(result)
 
