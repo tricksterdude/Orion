@@ -12,6 +12,13 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- 'Audio mismatch?' buttons on the home page's Live cinema signal: when a player
+  cannot tell StreamGaffer which audio track is playing (MPC-BE started by
+  Stremio, VLC, PotPlayer, the Plex desktop app), choose Dolby Atmos, DTS:X or
+  Off and StreamGaffer sets Windows' Spatial sound to match. It saves the
+  setting first, so the normal end-of-film restore puts Windows back. Only in
+  Automatic mode, and only while a film is playing. The amber line no longer
+  tells the user to 'select Dolby Access', which is an app, not a setting.
 - The phone can stop Plex's playback (the keyboard Stop media key; Plex stays
   open, Exit still closes it).
 - The phone can pause and resume VLC and Plex, and stop VLC (the film ends,

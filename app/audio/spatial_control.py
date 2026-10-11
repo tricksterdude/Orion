@@ -778,6 +778,131 @@ class SpatialAudioController:
 
                 return False
 
+    OVERRIDE_CHOICES = ("Dolby Atmos", "DTS:X", "Off")
+
+    def override(self, choice):
+        """Switches Windows' Spatial sound to what the user says they are
+        playing, for the rest of this film.
+
+        Some players cannot tell StreamGaffer which audio track is playing
+        (MPC-BE when Stremio starts it, for one), so StreamGaffer's own
+        choice follows the file's first track. The user picks the right
+        format instead. A recovery checkpoint is saved first when there is
+        none, so the normal end-of-film restore puts Windows back to how it
+        was. "Off" means that: back to the saved format, the one before the
+        film. Only in Automatic mode."""
+
+        if choice not in self.OVERRIDE_CHOICES:
+
+            return {
+                "ok": False,
+                "message": "That audio format is not one StreamGaffer can set.",
+            }
+
+        if self.mode() != self.AUTOMATIC:
+
+            return {
+                "ok": False,
+                "message": (
+                    "Automatic spatial-audio switching is turned off in "
+                    "Setup."
+                ),
+            }
+
+        with self._lock:
+
+            try:
+
+                if choice == "Off":
+
+                    if not self.checkpoint_path.exists():
+
+                        return {
+                            "ok": True,
+                            "choice": choice,
+                            "status": "current",
+                            "message": (
+                                "Windows spatial sound is already as it was "
+                                "before the film."
+                            ),
+                        }
+
+                    restored = self.restore()
+
+                    return {
+                        "ok": bool(restored),
+                        "choice": choice,
+                        "status": "restored" if restored else "failed",
+                        "message": (
+                            "Windows spatial sound was put back to how it "
+                            "was before the film."
+                            if restored
+                            else "Windows did not confirm the change."
+                        ),
+                    }
+
+                target = self._normalise_guid(self.FORMAT_GUIDS[choice])
+                created = False
+
+                if self.checkpoint_path.exists():
+
+                    checkpoint = self._read_checkpoint()
+                    endpoint = self.tools.endpoint(checkpoint["device_id"])
+
+                else:
+
+                    endpoint = self.tools.default_multimedia_endpoint()
+
+                current = self._normalise_guid(endpoint.get("spatial_guid"))
+
+                if current == target:
+
+                    return {
+                        "ok": True,
+                        "choice": choice,
+                        "status": "current",
+                        "target_guid": target,
+                        "device_name": endpoint.get("name"),
+                        "message": f"{choice} is already selected.",
+                    }
+
+                if not self.checkpoint_path.exists():
+
+                    self._write_checkpoint(endpoint, target)
+                    created = True
+
+                if (
+                    not self.tools.set_spatial(endpoint["device_id"], target)
+                    or not self.tools.wait_for_guid(
+                        target, endpoint["device_id"]
+                    )
+                ):
+
+                    if created:
+
+                        self.restore()
+
+                    return {
+                        "ok": False,
+                        "choice": choice,
+                        "status": "failed",
+                        "message": "Windows did not confirm the change.",
+                    }
+
+                return {
+                    "ok": True,
+                    "choice": choice,
+                    "status": "switched",
+                    "changed": True,
+                    "target_guid": target,
+                    "device_name": endpoint.get("name"),
+                    "message": f"Windows spatial sound set to {choice}.",
+                }
+
+            except SpatialAudioControlError as error:
+
+                return {"ok": False, "message": str(error)}
+
     def heal_active_target(self, target_guid):
 
         with self._lock:

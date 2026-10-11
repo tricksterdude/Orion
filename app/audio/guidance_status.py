@@ -7,6 +7,9 @@ class AudioGuidanceStatus:
 
         self._lock = threading.Lock()
         self._result = self._inactive()
+        # The format the user chose on the panel for the film now playing,
+        # as (label, session_id). It lasts until the film (session) changes.
+        self._override = None
 
     @staticmethod
     def _inactive():
@@ -32,6 +35,7 @@ class AudioGuidanceStatus:
             "settled": False,
             "session_id": None,
             "guided_recommendation": None,
+            "override": None,
         }
 
     @staticmethod
@@ -181,18 +185,54 @@ class AudioGuidanceStatus:
                 guided_recommendation,
                 limit=400,
             ),
+            "override": None,
         }
 
         with self._lock:
 
-            self._result = result
+            self._result = self._apply_override(result)
 
         return dict(result)
+
+    def _apply_override(self, result):
+        # Caller holds the lock. A choice made for an earlier film is
+        # dropped as soon as a different session reports in.
+        if self._override is None:
+            return result
+
+        label, session_id = self._override
+
+        if result.get("session_id") != session_id:
+            self._override = None
+            return result
+
+        result = dict(result)
+        result["state"] = "override"
+        result["override"] = label
+        result["guided_recommendation"] = None
+
+        return result
+
+    def set_override(self, label):
+        """Records that the user chose this format for the film playing."""
+
+        with self._lock:
+
+            session_id = self._result.get("session_id")
+
+            if not self._result.get("active") or not session_id:
+                return False
+
+            self._override = (self._text(label, limit=40), session_id)
+            self._result = self._apply_override(self._result)
+
+        return True
 
     def clear(self):
 
         with self._lock:
 
+            self._override = None
             self._result = self._inactive()
 
     def recovery_failed(self):
