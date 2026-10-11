@@ -54,7 +54,9 @@ class WindowsSoundSettings:
         return {
             "ok": True,
             "message": (
-                "Windows sound settings opened. Select the Denon output "
-                "and choose StreamGaffer's recommended spatial format."
+                "Windows sound settings opened. Select the sound output "
+                "your receiver is connected to (the one named in "
+                "StreamGaffer's Setup) and choose StreamGaffer's "
+                "recommended spatial format."
             ),
         }

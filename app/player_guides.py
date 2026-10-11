@@ -195,6 +195,12 @@ MPC_BE = PlayerGuide(
         "If Stremio starts MPC-BE, the phone app cannot list its audio "
         "tracks, so change the track in MPC-BE's own menu. Starting "
         "MPC-BE with StreamGaffer's Launch button makes the list work.",
+        "For the same reason StreamGaffer cannot tell which track you "
+        "chose in MPC-BE when Stremio starts it. The Live cinema signal "
+        "on the home page can show the first track's format, with an "
+        "amber note, while you play a different one (a DTS track in a "
+        "Dolby Atmos file, for example). Your receiver shows the real "
+        "format.",
     ),
     document="mpc-be-setup-guide.md",
     steps_note="Close its Options window with OK so the settings are saved.",
