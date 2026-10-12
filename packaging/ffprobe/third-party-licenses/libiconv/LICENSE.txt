@@ -1,3 +1,19 @@
+GNU libiconv 1.19, statically linked into the FFmpeg DLLs.
+Built from the libiconv git commit 5e517e5bf0e1b4575ad431e81d7a4750fa2b284e, with
+the gnulib commit 09b1597470c456aeac7e7d19b214821d4526934d, both pinned by the BtbN
+build scripts (scripts.d/20-libiconv.sh).
+Source: https://git.savannah.gnu.org/git/libiconv.git (a copy of both is in the
+StreamGaffer source package, folder 03-library-sources).
+Copyright (C) 1999-2026 Free Software Foundation, Inc. Written by Bruno Haible.
+The library is licensed under the GNU Lesser General Public License, version 2.1
+or (at your option) any later version. The text below is COPYING.LIB from that
+source.
+
+
+======================================================================
+COPYING.LIB
+======================================================================
+
                   GNU LESSER GENERAL PUBLIC LICENSE
                        Version 2.1, February 1999
 

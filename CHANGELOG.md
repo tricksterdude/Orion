@@ -324,6 +324,12 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Fixed
 
+- The ffprobe third-party notice and licence folders follow the lawyer's 10
+  October corrections: xz/liblzma is labelled 0BSD, the notice no longer says
+  all encoders are switched off (only the external encoder libraries are), the
+  GCC runtime file names libgcc only, the libiconv licence file has a version,
+  holder and source header, the mingw-w64 label follows its own licence file,
+  and the build record's configuration field holds the single configure line.
 - Display switching no longer switches itself off on a TV running at 59.94 Hz:
   the desktop rate is matched to the nearest listed whole-number mode when the
   exact fractional rate is not on Windows' list.
