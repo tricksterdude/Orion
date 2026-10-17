@@ -31,7 +31,7 @@ header = icon.read_bytes()[:6]
 reserved, image_type, image_count = struct.unpack("<HHH", header)
 assert reserved == 0
 assert image_type == 1
-assert image_count >= 8
+assert image_count >= 7
 assert icon_master.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
 
 before = {

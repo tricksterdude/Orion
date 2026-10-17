@@ -260,6 +260,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Changed
 
+- The application icon is now the StreamGaffer ring-and-arrow icon in place of
+  the leftover Orion symbol (window, tray, installer and shortcuts all use the
+  same `assets\orion.ico` / `assets\orion-icon.png` files, now with the new
+  artwork).
 - Automatic spatial-audio switching now selects Windows DTS:X for a selected
   DTS codec, including DTS-HD Master Audio, not only tracks labelled DTS:X.
   The same-file Nuvio test confirmed audible DTS-HD MA and plain DTS tracks
