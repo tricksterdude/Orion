@@ -394,5 +394,166 @@ assert failing.done.wait(5)
 print("✓ A format click refreshes the HDMI link once, only while a film is "
       "tracked and StreamGaffer owns the display")
 
+
+# ---- The choice survives a blip in the player -----------------------------
+
+def fresh_panel(session="s1"):
+    panel = AudioGuidanceStatus()
+    panel.update(SimpleNamespace(immersive_audio="Dolby Atmos"),
+                 receiver={"available": True,
+                           "listening_mode_matches_source": False,
+                           "sound_mode": "DTS NEO:6"},
+                 settled=True, session_id=session)
+    assert panel.set_override("DTS:X") is True
+    return panel
+
+
+def report(panel, session):
+    return panel.update(SimpleNamespace(immersive_audio="Dolby Atmos"),
+                        receiver={"available": True,
+                                  "listening_mode_matches_source": False,
+                                  "sound_mode": "DTS NEO:6"},
+                        settled=True, session_id=session)
+
+
+panel = fresh_panel()
+assert panel.override_label() == "DTS:X"
+assert AudioGuidanceStatus().override_label() is None
+assert AudioGuidanceStatus().carry_override() is False
+
+# Without a carry, a new session id drops the choice, as before.
+report(panel, "s2")
+assert panel.get()["override"] is None and panel.override_label() is None
+
+# With a carry, the choice moves to the new session and keeps showing.
+panel = fresh_panel()
+assert panel.carry_override() is True
+report(panel, "s2")
+assert panel.get()["override"] == "DTS:X" and panel.get()["state"] == "override"
+assert panel.override_label() == "DTS:X"
+# The carry is used up: the next different session drops the choice.
+report(panel, "s3")
+assert panel.get()["override"] is None and panel.override_label() is None
+
+# The carry waits while the new session has not reported a session id yet.
+panel = fresh_panel()
+panel.carry_override()
+report(panel, None)
+assert panel.override_label() == "DTS:X"
+report(panel, "s2")
+assert panel.get()["override"] == "DTS:X"
+
+# Choosing Off (or clearing) cancels a pending carry.
+panel = fresh_panel()
+panel.carry_override()
+panel.clear_override()
+panel.set_override("Dolby Atmos")
+report(panel, "s2")
+assert panel.get()["override"] is None
+
+for ending in ("clear", "recovery_failed"):
+    panel = fresh_panel()
+    panel.carry_override()
+    getattr(panel, ending)()
+    assert panel._carry_override is False and panel.override_label() is None
+
+print("✓ A chosen format can be carried to the same film's next session")
+
+
+# ---- The runtime keeps the choice when the same film carries on -----------
+
+from app.runtime import OrionRuntime
+
+
+class RuntimeSpatial:
+
+    def __init__(self):
+        self.transitions = 0
+
+    def transition(self, request, release_plain=False):
+        self.transitions += 1
+        return {"status": "switched", "changed": True,
+                "message": "Windows spatial audio was updated for the next title"}
+
+
+class RuntimeHistory:
+
+    def __init__(self):
+        self.audio = []
+
+    def start(self):
+        pass
+
+    def finish(self, restored, continued=False):
+        pass
+
+    def attach_receiver_control(self, result):
+        pass
+
+    def attach_metadata(self, request, result=None):
+        pass
+
+    def attach_audio_control(self, result):
+        self.audio.append(result)
+
+
+def continuing_runtime():
+    instance = OrionRuntime.__new__(OrionRuntime)
+    instance.spatial_audio = RuntimeSpatial()
+    instance.history = RuntimeHistory()
+    instance.state_monitor = SimpleNamespace(update_intent=lambda **kw: None)
+    instance.display_checkpoint_ready = False
+    instance.session_request = None
+    return instance
+
+
+def film(name, codec="TrueHD", atmos="Dolby Atmos"):
+    return SimpleNamespace(source="Stremio", fps=None, filename=name,
+                           audio_codec=codec, immersive_audio=atmos)
+
+
+shared = audio_guidance_status
+shared.clear()
+try:
+    avatar = film("Avatar.mkv")
+
+    def choose_dts():
+        shared.clear()
+        shared.update(avatar, settled=True, session_id="a1")
+        assert shared.set_override("DTS:X") is True
+
+    # Same film, a format was chosen: not switched back, choice carried.
+    runtime = continuing_runtime()
+    runtime.session_request = avatar
+    choose_dts()
+    assert runtime.continue_cinema_session(film("Avatar.mkv")) is True
+    assert runtime.spatial_audio.transitions == 0
+    assert runtime.history.audio[-1]["status"] == "retained"
+    assert runtime.history.audio[-1]["changed"] is False
+    shared.update(avatar, settled=True, session_id="a2")
+    assert shared.get()["override"] == "DTS:X"
+
+    # Same film but no choice made: behaves as before.
+    shared.clear()
+    runtime = continuing_runtime()
+    runtime.session_request = avatar
+    assert runtime.continue_cinema_session(film("Avatar.mkv")) is True
+    assert runtime.spatial_audio.transitions == 1
+    assert runtime.history.audio[-1]["changed"] is True
+
+    # A different film: the choice is not kept.
+    runtime = continuing_runtime()
+    runtime.session_request = avatar
+    choose_dts()
+    assert runtime.continue_cinema_session(film("Dune.mkv")) is True
+    assert runtime.spatial_audio.transitions == 1
+    shared.update(film("Dune.mkv"), settled=True, session_id="d1")
+    assert shared.get()["override"] is None
+finally:
+    shared.clear()
+
+print("✓ The same film carrying on keeps the chosen format; another film or "
+      "no choice behaves as before")
+
 print()
 print("✓ Audio override test passed")

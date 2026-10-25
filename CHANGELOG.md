@@ -354,6 +354,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   sound mid-film, the HDMI link is refreshed once so the receiver picks up the
   new format (a Denon kept showing DSUR after an Atmos click). Skipped when no
   film is tracked or the player owns the display.
+- After a Dolby Atmos / DTS:X click, if the player blips (a brief 'stopped'
+  report) and the same film carries straight on, the format you chose is now
+  kept instead of being reset to the file's own format, and the Live cinema
+  signal panel keeps showing your choice.
 - Reading a Windows audio device's name no longer uses a buffer 8 bytes smaller
   than Windows' own PROPVARIANT on 64-bit Windows.
 - StreamGaffer's conversation with mpv no longer takes one of mpv's own event

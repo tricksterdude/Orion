@@ -12,6 +12,9 @@ class AudioGuidanceStatus:
         # The format the user chose on the panel for the film now playing,
         # as (label, session_id). It lasts until the film (session) changes.
         self._override = None
+        # Set when the same film carries straight on after a blip in the
+        # player: the choice is kept and moves to the new session.
+        self._carry_override = False
 
     @staticmethod
     def _inactive():
@@ -206,8 +209,19 @@ class AudioGuidanceStatus:
         label, session_id = self._override
 
         if result.get("session_id") != session_id:
-            self._override = None
-            return result
+
+            if self._carry_override and result.get("session_id"):
+                session_id = result.get("session_id")
+                self._override = (label, session_id)
+                self._carry_override = False
+
+            elif self._carry_override:
+                # The new session has not reported in yet: keep waiting.
+                return result
+
+            else:
+                self._override = None
+                return result
 
         result = dict(result)
         result["override"] = label
@@ -249,8 +263,28 @@ class AudioGuidanceStatus:
         with self._lock:
 
             self._override = None
+            self._carry_override = False
             self._result = dict(self._raw)
             self._result["override"] = None
+
+        return True
+
+    def override_label(self):
+        """The format the user chose for the film now playing, or None."""
+
+        with self._lock:
+
+            return self._override[0] if self._override else None
+
+    def carry_override(self):
+        """The same film carries on in a new session: keep the choice."""
+
+        with self._lock:
+
+            if self._override is None:
+                return False
+
+            self._carry_override = True
 
         return True
 
@@ -274,6 +308,7 @@ class AudioGuidanceStatus:
         with self._lock:
 
             self._override = None
+            self._carry_override = False
             self._result = self._inactive()
             self._raw = self._result
 
@@ -292,6 +327,7 @@ class AudioGuidanceStatus:
         with self._lock:
 
             self._override = None
+            self._carry_override = False
             self._result = result
             self._raw = result
 

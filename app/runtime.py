@@ -950,6 +950,25 @@ class OrionRuntime:
             or player_managed_display
         )
 
+    def _same_film_with_chosen_format(self, request):
+
+        if not audio_guidance_status.override_label():
+            return False
+
+        previous = getattr(self, "session_request", None)
+
+        if previous is None:
+            return False
+
+        previous_name = str(
+            getattr(previous, "filename", None) or ""
+        ).strip()
+        current_name = str(
+            getattr(request, "filename", None) or ""
+        ).strip()
+
+        return bool(previous_name) and previous_name == current_name
+
     def _plain_track_in_same_film(self, request):
 
         previous = getattr(self, "session_request", None)
@@ -1362,7 +1381,22 @@ class OrionRuntime:
             None,
         )
 
-        if spatial_audio is not None:
+        if (
+            spatial_audio is not None
+            and self._same_film_with_chosen_format(request)
+        ):
+            # The player blipped and the same film carried on after the user
+            # picked a format on the panel: keep their choice, do not put
+            # the file's own format back.
+            audio_control = {
+                "status": "retained",
+                "changed": False,
+                "message": (
+                    "The audio format you chose for this film was kept."
+                ),
+            }
+            audio_guidance_status.carry_override()
+        elif spatial_audio is not None:
             transition = getattr(
                 spatial_audio,
                 "transition",
