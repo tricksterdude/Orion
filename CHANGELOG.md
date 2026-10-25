@@ -346,6 +346,19 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Fixed
 
+- Reading a Windows audio device's name no longer uses a buffer 8 bytes smaller
+  than Windows' own PROPVARIANT on 64-bit Windows.
+- StreamGaffer's conversation with mpv no longer takes one of mpv's own event
+  lines (pause, seek, file-loaded) for the answer to a question, which could
+  shift every later answer by one. Each question now has its own number, a reply
+  that arrives together with an event is kept, and a missing reply fails after
+  5 seconds instead of waiting for ever.
+- A track chosen from the phone in Jellyfin is now kept for 45 seconds, not 15,
+  while the server catches up, so a slow server no longer makes StreamGaffer
+  announce the old track again.
+- Receivers now say separately whether the volume can be SET. Only Denon and
+  Marantz can; the other six brands still report the volume but no longer
+  look as if the phone could change it.
 - The sound-settings message no longer says 'Select the Denon output'; it names
   the Windows output StreamGaffer is actually using and gives the recommended
   Spatial sound setting (with the TV in the middle the receiver is not a Windows

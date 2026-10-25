@@ -29,6 +29,7 @@ class DenonMarantzReceiver(ReceiverAdapter):
         power=True,
         selected_input=True,
         volume=True,
+        set_volume=True,
         mute=True,
         sound_mode=True,
         signal_format=False,

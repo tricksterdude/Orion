@@ -53,6 +53,12 @@ class _PROPVARIANT_VALUE(ctypes.Union):
         ("unsigned_value", ctypes.c_ulong),
         ("wide_string", ctypes.c_wchar_p),
         ("pointer", ctypes.c_void_p),
+        # The real PROPVARIANT union also holds 16-byte members (BLOB and
+        # the counted-array types), which makes the whole structure 24
+        # bytes on 64-bit Windows. Without this the buffer was 8 bytes
+        # short for GetValue()/PropVariantClear() to write into. Only a
+        # string and a number are ever read from it here.
+        ("padding", ctypes.c_ubyte * 16),
     ]
 
 
