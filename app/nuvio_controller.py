@@ -483,6 +483,18 @@ class NuvioController:
         # file - no application code, so the console lines the telemetry
         # reads cannot have changed.
         "1.1.29",
+        # 0.1.30-alpha (2026-10-12), 0.1.31-alpha (2026-10-17) and
+        # 0.1.32-alpha (2026-10-22). Compared release by release
+        # (108, 157 and 70 commits; mostly the Nuvio servers feature,
+        # buffer and cache settings, party chat, badges, Esc/mouse Back
+        # routing and a few desktop player-bridge changes): no added or
+        # removed line contains any of the console lines the telemetry
+        # reads ("addons for stream", "attach requested", "updateControls",
+        # "pre-navigation dispose", toPlaybackLogKey) in any of the three
+        # steps. Not yet confirmed with a real film on these versions.
+        "1.1.30",
+        "1.1.31",
+        "1.1.32",
     }
     VERSION_PATTERN = re.compile(
         r"-Djpackage\.app-version=([^\r\n]+)"

@@ -148,6 +148,9 @@ with TemporaryDirectory() as directory:
         "1.1.27",
         "1.1.28",
         "1.1.29",
+        "1.1.30",
+        "1.1.31",
+        "1.1.32",
     }.issubset(NuvioController.SUPPORTED_TELEMETRY_VERSIONS)
 
     result = controller.launch()
