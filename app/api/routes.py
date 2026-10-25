@@ -1179,7 +1179,7 @@ def _dashboard_static_context():
         ),
         "tmdb_setting": _tmdb_setting_status(),
         "setup_profile": _setup_profile_status(),
-        "audio_guidance": audio_guidance_status.get(),
+        "audio_guidance": _audio_guidance_snapshot(),
         "cinema_state": cinema_state_monitor.get(),
         "provider_failover": provider_failover_status.get(),
         "playback_analysis": playback_analysis_status.get(),
@@ -1490,11 +1490,28 @@ def operations_route():
     )
 
 
+def _audio_guidance_snapshot():
+    # The live panel's data, plus whether its "different track?" buttons
+    # can work: only while StreamGaffer switches Windows spatial sound by
+    # itself (Automatic mode).
+    snapshot = audio_guidance_status.get()
+
+    try:
+        snapshot["override_available"] = (
+            spatial_audio_controller.mode()
+            == spatial_audio_controller.AUTOMATIC
+        )
+    except Exception:
+        snapshot["override_available"] = False
+
+    return snapshot
+
+
 @home.get("/audio-guidance/status")
 def audio_guidance_status_route():
 
     response = make_response(
-        audio_guidance_status.get()
+        _audio_guidance_snapshot()
     )
     response.headers["Cache-Control"] = "no-store"
 
@@ -1601,6 +1618,66 @@ def aiostreams_template_status_route():
     return response
 
 
+@home.post("/audio-guidance/override")
+def audio_guidance_override_route():
+    # "I am playing a different audio track than StreamGaffer can see":
+    # sets Windows' Spatial sound to the format the user picked. The normal
+    # end-of-film restore puts Windows back to how it was.
+
+    submitted_token = request.form.get(
+        "token",
+        "",
+    )
+
+    if not hmac.compare_digest(
+        submitted_token,
+        audio_guidance_token,
+    ):
+
+        abort(403)
+
+    choice = request.form.get("format", "")
+
+    def done(ok, message):
+
+        return redirect(
+            url_for(
+                "home.home_route",
+                update_status="updated" if ok else "failed",
+                update_message=message,
+            )
+        )
+
+    if not audio_guidance_status.get().get("active"):
+
+        return done(
+            False,
+            "No film is playing, so there is no audio format to change.",
+        )
+
+    result = spatial_audio_controller.override(choice)
+
+    if not result.get("ok"):
+
+        return done(False, result.get("message") or "The change failed.")
+
+    if choice == "Off":
+        audio_guidance_status.clear_override()
+    else:
+        audio_guidance_status.set_override(choice)
+
+    try:
+        cinema_state_monitor.update_intent(audio=result)
+    except Exception:
+        pass
+
+    return done(
+        True,
+        f"{result.get('message')} StreamGaffer will put Windows back to "
+        "how it was when the film stops.",
+    )
+
+
 @home.post("/audio-guidance/open-settings")
 def audio_guidance_settings_route():
 
@@ -1616,7 +1693,11 @@ def audio_guidance_settings_route():
 
         abort(403)
 
-    result = windows_sound_settings.open()
+    guidance = audio_guidance_status.get()
+    result = windows_sound_settings.open(
+        output_name=guidance.get("output_name"),
+        recommendation=guidance.get("guided_recommendation"),
+    )
 
     return redirect(
         url_for(

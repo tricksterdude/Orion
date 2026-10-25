@@ -398,6 +398,24 @@ class PushNotifier:
 
         return entry
 
+    def _forget_legacy_token(self, fcm_token):
+        # The old single-token slot is migrated into the device list but
+        # deliberately left in place. Once FCM says that token is dead,
+        # leaving it would add it straight back on the next load.
+        try:
+            if (
+                fcm_token
+                and self._secure_settings.get(
+                    SecureSettingsStore.MOBILE_PUSH_TOKEN
+                )
+                == fcm_token
+            ):
+                self._secure_settings.delete(
+                    SecureSettingsStore.MOBILE_PUSH_TOKEN
+                )
+        except Exception:
+            pass
+
     def broadcast(self, title, body, notification_type=None):
 
         devices = self._load_devices()
@@ -435,6 +453,7 @@ class PushNotifier:
                 # device stays registered so the next broadcast tries
                 # it again.
                 if error.fcm_status in self.DEAD_TOKEN_STATUSES:
+                    self._forget_legacy_token(fcm_token)
                     continue
 
                 remaining_devices.append(device)

@@ -1,5 +1,6 @@
 import json
 import re
+import time
 
 from app.local_configuration import local_configuration
 from app.windows_named_pipe import (
@@ -215,6 +216,43 @@ class MpvController:
             return self._bridge().request("toggle_pause") is True
         except Exception:
             return False
+
+        return True
+
+    def nudge_audio(self, sleep=time.sleep):
+        """Jumps one second forward and straight back, but only for a film
+        mpv is reading over the network (a Stremio stream).
+
+        After an audio-track change in such a stream mpv can sit silent for
+        10 to 20 seconds while it fetches data for the new track; a seek
+        makes it fetch again at once (found 11 October 2026: a tap of
+        fast-forward brought the sound back, and the same film played from
+        mpv on its own switched instantly). Always the same two fixed
+        commands, no parameter, so it is safe to offer through the elevated
+        helper as well. Returns True only when the nudge was sent."""
+
+        if not self.is_configured():
+            return False
+
+        try:
+            with self.opener(self.pipe_name()) as client:
+                return self._nudge(client, sleep)
+        except MpvAccessDeniedError:
+            return self._bridge().request("nudge_audio") is True
+        except Exception:
+            return False
+
+    @staticmethod
+    def _nudge(client, sleep):
+
+        path = str(client.request(["get_property", "path"]) or "")
+
+        if not path.lower().startswith(("http://", "https://")):
+            return False
+
+        client.request(["seek", 1, "relative+exact"])
+        sleep(0.5)
+        client.request(["seek", -1, "relative+exact"])
 
         return True
 

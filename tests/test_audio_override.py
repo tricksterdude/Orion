@@ -1,0 +1,317 @@
+"""'Audio mismatch? Select the correct format': the user tells StreamGaffer
+which format they are really playing; Windows spatial sound is switched for
+the rest of the film and put back when it stops."""
+
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+
+from app.api import routes
+from app.api.server import OrionAPIServer
+from app.audio.guidance_status import AudioGuidanceStatus, audio_guidance_status
+from app.audio.spatial_control import SpatialAudioController
+
+
+DOLBY = SpatialAudioController.FORMAT_GUIDS["Dolby Atmos"]
+DTS = SpatialAudioController.FORMAT_GUIDS["DTS:X"]
+
+
+class FakeConfiguration:
+
+    def __init__(self, mode="automatic"):
+        self.mode = mode
+
+    def read(self, kind):
+        return {"audio": {"spatial_control": self.mode}}
+
+
+class FakeTools:
+
+    def __init__(self, current_guid="", switch_ok=True):
+        self.current_guid = current_guid
+        self.switch_ok = switch_ok
+        self.changes = []
+
+    def available(self):
+        return True
+
+    def default_multimedia_endpoint(self):
+        return {
+            "name": "LG TV SSCR2",
+            "device_id": "NVIDIA\\Device\\LG\\Render",
+            "spatial_guid": self.current_guid,
+        }
+
+    def endpoint(self, device_id):
+        return self.default_multimedia_endpoint()
+
+    def set_spatial(self, device_id, spatial_guid):
+        self.changes.append(spatial_guid)
+        if self.switch_ok:
+            self.current_guid = spatial_guid
+        return self.switch_ok
+
+    def wait_for_guid(self, expected_guid, device_id=None):
+        return self.current_guid == expected_guid
+
+
+def controller(directory, tools, mode="automatic"):
+    return SpatialAudioController(
+        configuration=FakeConfiguration(mode),
+        tools=tools,
+        checkpoint_path=Path(directory) / "audio_recovery.json",
+    )
+
+
+# ---- The controller -----------------------------------------------------
+
+with TemporaryDirectory() as directory:
+
+    tools = FakeTools(current_guid=DOLBY)
+    spatial = controller(directory, tools)
+
+    # StreamGaffer switched to Dolby Atmos at the start (checkpoint saved
+    # with the format before the film: Off).
+    first = SimpleNamespace(immersive_audio="Dolby Atmos")
+    spatial.tools.current_guid = ""
+    assert spatial.begin(first)["status"] == "switched"
+    assert tools.current_guid == DOLBY
+
+    result = spatial.override("DTS:X")
+    assert result["ok"] is True and result["status"] == "switched"
+    assert tools.current_guid == DTS
+    assert result["target_guid"] == DTS
+
+    assert spatial.restore() is True
+    assert tools.current_guid == ""
+    assert not spatial.checkpoint_path.exists()
+
+print("✓ A chosen format replaces the one StreamGaffer picked, and the "
+      "normal end-of-film restore puts Windows back to Off")
+
+with TemporaryDirectory() as directory:
+
+    tools = FakeTools(current_guid="")
+    spatial = controller(directory, tools)
+
+    result = spatial.override("Dolby Atmos")
+    assert result["ok"] is True
+    assert spatial.checkpoint_path.exists()
+    assert tools.current_guid == DOLBY
+
+    assert spatial.restore() is True
+    assert tools.current_guid == ""
+
+print("✓ With no checkpoint yet, one is saved first so the restore still "
+      "works")
+
+with TemporaryDirectory() as directory:
+
+    tools = FakeTools(current_guid="")
+    spatial = controller(directory, tools)
+
+    assert spatial.override("DTS:X")["ok"] is True
+    result = spatial.override("Off")
+    assert result["ok"] is True and result["status"] == "restored"
+    assert tools.current_guid == ""
+    assert not spatial.checkpoint_path.exists()
+
+    again = spatial.override("Off")
+    assert again["ok"] is True and again["status"] == "current"
+
+print("✓ 'Off' puts Windows back to how it was before the film")
+
+with TemporaryDirectory() as directory:
+
+    tools = FakeTools(current_guid=DTS)
+    spatial = controller(directory, tools)
+    result = spatial.override("DTS:X")
+    assert result["ok"] is True and result["status"] == "current"
+    assert tools.changes == []
+
+print("✓ Choosing what is already selected changes nothing")
+
+with TemporaryDirectory() as directory:
+
+    tools = FakeTools(current_guid="", switch_ok=False)
+    spatial = controller(directory, tools)
+    result = spatial.override("DTS:X")
+    assert result["ok"] is False
+    assert tools.current_guid == ""
+
+print("✓ A change Windows does not confirm is reported, and the format "
+      "is left as it was")
+
+with TemporaryDirectory() as directory:
+
+    guided = controller(directory, FakeTools(), mode="guided")
+    assert guided.override("DTS:X")["ok"] is False
+
+    spatial = controller(directory, FakeTools())
+    assert spatial.override("Dolby Digital")["ok"] is False
+    assert spatial.override("")["ok"] is False
+
+print("✓ Only the three known formats, and only in Automatic mode")
+
+
+# ---- The live panel remembers the choice for this film -------------------
+
+status = AudioGuidanceStatus()
+request = SimpleNamespace(title="Film", immersive_audio="Dolby Atmos")
+
+assert status.set_override("DTS:X") is False
+
+status.update(request, session_id="film-1", receiver={"available": True,
+              "listening_mode_matches_source": False}, settled=True)
+assert status.get()["state"] == "mismatch"
+
+assert status.set_override("DTS:X") is True
+assert status.get()["state"] == "override"
+assert status.get()["override"] == "DTS:X"
+
+status.update(request, session_id="film-1", receiver={"available": True,
+              "listening_mode_matches_source": False}, settled=True)
+assert status.get()["state"] == "override"
+
+status.update(request, session_id="film-2", receiver={"available": True,
+              "listening_mode_matches_source": False}, settled=True)
+assert status.get()["state"] == "mismatch"
+assert status.get()["override"] is None
+
+status.set_override("Off")
+status.clear()
+assert status.get()["override"] is None
+
+print("✓ The panel shows the choice for this film only; a new film or the "
+      "end of the film drops it")
+
+
+def with_receiver(label, mode):
+    panel = AudioGuidanceStatus()
+    panel.update(
+        SimpleNamespace(title="Film", immersive_audio="Dolby Atmos"),
+        session_id="film-9",
+        receiver={"available": True, "sound_mode": mode,
+                  "listening_mode_matches_source": False},
+        settled=True,
+    )
+    panel.set_override(label)
+    return panel.get()
+
+
+assert with_receiver("DTS:X", "DTS HD+NEURAL:X")["state"] == "override"
+assert with_receiver("Dolby Atmos", "DOLBY ATMOS")["state"] == "override"
+assert with_receiver("Dolby Atmos", "DOLBY AUDIO-DSUR")["state"] == "override"
+
+contradicted = with_receiver("DTS:X", "DOLBY AUDIO-DSUR")
+assert contradicted["state"] == "mismatch"
+assert contradicted["override"] == "DTS:X"
+assert with_receiver("DTS:X", "MULTI CH IN")["state"] == "mismatch"
+
+print("✓ A chosen format counts as matched while the receiver reports that "
+      "family, and the mismatch (and its buttons) comes back if it does not")
+
+panel = AudioGuidanceStatus()
+panel.update(
+    SimpleNamespace(title="Film", immersive_audio="Dolby Atmos"),
+    session_id="film-9",
+    receiver={"available": True, "sound_mode": "DTS HD+NEURAL:X",
+              "listening_mode_matches_source": False},
+    settled=True,
+)
+panel.set_override("DTS:X")
+panel.clear_override()
+assert panel.get()["override"] is None
+assert panel.get()["state"] == "mismatch"
+
+print("✓ Choosing Off drops the override and the normal reading returns")
+
+
+# ---- The route -----------------------------------------------------------
+
+class FakeSpatial:
+
+    AUTOMATIC = "automatic"
+
+    def __init__(self):
+        self.chosen = []
+
+    def mode(self):
+        return "automatic"
+
+    def override(self, choice):
+        self.chosen.append(choice)
+        return {"ok": True, "choice": choice, "status": "switched",
+                "target_guid": DTS, "message": f"Windows spatial sound set to {choice}."}
+
+
+original_spatial = routes.spatial_audio_controller
+fake = FakeSpatial()
+routes.spatial_audio_controller = fake
+
+try:
+
+    client = OrionAPIServer().app.test_client()
+    token = routes.audio_guidance_token
+
+    audio_guidance_status.clear()
+
+    assert client.post("/audio-guidance/override",
+                       data={"format": "DTS:X"}).status_code == 403
+    assert client.post("/audio-guidance/override",
+                       data={"token": "wrong", "format": "DTS:X"}).status_code == 403
+
+    idle = client.post("/audio-guidance/override",
+                       data={"token": token, "format": "DTS:X"})
+    assert idle.status_code == 302 and "failed" in idle.headers["Location"]
+    assert fake.chosen == []
+
+    audio_guidance_status.update(
+        SimpleNamespace(title="Film", immersive_audio="Dolby Atmos"),
+        session_id="film-1",
+        receiver={"available": True, "listening_mode_matches_source": False},
+        settled=True,
+    )
+
+    ok = client.post("/audio-guidance/override",
+                     data={"token": token, "format": "DTS:X"})
+    assert ok.status_code == 302 and "updated" in ok.headers["Location"]
+    assert fake.chosen == ["DTS:X"]
+    assert audio_guidance_status.get()["state"] == "override"
+
+    document = client.get("/audio-guidance/status").get_json()
+    assert document["override_available"] is True
+    assert document["override"] == "DTS:X"
+
+    page = client.get("/").get_data(as_text=True)
+    assert 'id="audio-guidance-override"' in page
+    assert 'value="Dolby Atmos"' in page and 'value="DTS:X"' in page
+    assert 'value="Off"' in page
+    assert "Audio mismatch?" in page
+    assert "select Dolby Access" not in page
+    assert (
+        page.index('value="Dolby Atmos"')
+        < page.index('value="DTS:X"')
+        < page.index('value="Off"')
+    )
+    assert 'class="player-button" type="submit" name="format"' in page
+    # "Open sound settings" is only for the guided setting.
+    assert "data-guided-only" in page
+    assert "Dolby Atmos for home theater" in page
+    assert "does not verify the received signal" not in page
+
+    off = client.post("/audio-guidance/override",
+                      data={"token": token, "format": "Off"})
+    assert off.status_code == 302
+    assert audio_guidance_status.get()["override"] is None
+
+finally:
+
+    routes.spatial_audio_controller = original_spatial
+    audio_guidance_status.clear()
+
+print("✓ The override route needs the token, refuses when nothing is "
+      "playing, switches the format, and the home page has the buttons")
+
+print()
+print("✓ Audio override test passed")

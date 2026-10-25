@@ -306,6 +306,23 @@
             font-weight: 850;
         }
 
+        .signal-override {
+            display: block;
+            padding: 18px 22px;
+            border-top: 1px solid var(--border);
+            color: var(--muted);
+        }
+
+        .signal-override[hidden] { display: none; }
+        .signal-override p { margin: 0 0 14px; line-height: 1.5; }
+
+        .signal-override form {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin: 0;
+        }
+
         .controls {
             display: grid;
             grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -565,7 +582,7 @@
                     <span id="audio-guidance-receiver" class="signal-value">{{ audio_guidance.receiver_mode or "Checking" }}</span>
                 </div>
                 <div class="signal-detail">
-                    <span class="label">Processor</span>
+                    <span class="label">Windows spatial sound</span>
                     <span id="audio-guidance-processor" class="signal-value">{{ audio_guidance.processor or "Automatic" }}</span>
                 </div>
             </div>
@@ -573,8 +590,10 @@
             <div
                 id="audio-guidance-action"
                 class="signal-action"
-                {% if audio_guidance.state not in ('mismatch', 'recovery_failed')
-                      and not audio_guidance.guided_recommendation %}hidden{% endif %}
+                data-guided-only
+                {% if audio_guidance.override_available
+                      or (audio_guidance.state not in ('mismatch', 'recovery_failed')
+                          and not audio_guidance.guided_recommendation) %}hidden{% endif %}
             >
                 <p id="audio-guidance-instruction">
                     {{ audio_guidance.guided_recommendation
@@ -583,6 +602,22 @@
                 <form method="post" action="{{ url_for('home.audio_guidance_settings_route') }}">
                     <input type="hidden" name="token" value="{{ audio_guidance_token }}">
                     <button type="submit">Open sound settings</button>
+                </form>
+            </div>
+
+            <div id="audio-guidance-override" class="signal-override" hidden>
+                <p id="audio-guidance-override-text">
+                    <strong>Audio mismatch?</strong> StreamGaffer can only see the
+                    default audio track when Stremio starts the player. If you are
+                    playing a different track, select the correct format below.
+                    StreamGaffer will put Windows back to how it was when the film
+                    stops.
+                </p>
+                <form method="post" action="{{ url_for('home.audio_guidance_override_route') }}">
+                    <input type="hidden" name="token" value="{{ audio_guidance_token }}">
+                    <button class="player-button" type="submit" name="format" value="Dolby Atmos">Dolby Atmos</button>
+                    <button class="player-button" type="submit" name="format" value="DTS:X">DTS:X</button>
+                    <button class="player-button" type="submit" name="format" value="Off">Off</button>
                 </form>
             </div>
         </section>
@@ -888,11 +923,15 @@
             const processor = document.getElementById("audio-guidance-processor");
             const action = document.getElementById("audio-guidance-action");
             const instruction = document.getElementById("audio-guidance-instruction");
+            const overrideBox = document.getElementById("audio-guidance-override");
+            const overrideText = document.getElementById("audio-guidance-override-text");
+            const overrideDefault = overrideText.innerHTML;
 
             const labels = {
+                override: "Format chosen",
                 checking: "Checking receiver",
-                matched: "Listening mode observed",
-                compatible: "Listening mode observed",
+                matched: "Receiver matches",
+                compatible: "Receiver matches",
                 mismatch: "Attention needed",
                 unavailable: "Receiver unavailable",
                 recovery_failed: "Restoration required",
@@ -900,22 +939,34 @@
             };
 
             const stateClass = (value) => {
-                if (value === "matched" || value === "compatible") return "state-amber";
+                if (["matched", "compatible", "override"].includes(value)) return "state-green";
                 if (value === "mismatch" || value === "checking") return "state-amber";
                 if (value === "unavailable" || value === "recovery_failed") return "state-red";
                 return "state-amber";
+            };
+
+            // The names Windows shows under Spatial sound, not the name of
+            // the app behind them.
+            const windowsFormat = (data) => {
+                const kind = data.override || data.expected_audio || "";
+                if (/atmos/i.test(kind)) return "Dolby Atmos for home theater";
+                if (/dts/i.test(kind)) return "DTS:X for home theater";
+                return data.processor || "";
             };
 
             const describe = (data) => {
                 const expected = data.expected_audio || "the stream audio";
                 const receiverName = data.receiver_name || "The receiver";
                 const receiverMode = data.receiver_mode || "an unknown mode";
+                const format = windowsFormat(data);
                 let automatic = "";
-                if (data.control_status === "switched") automatic = `StreamGaffer automatically selected ${data.processor || expected}. `;
-                if (data.control_status === "current") automatic = `${data.processor || expected} was already selected. `;
-                if (data.state === "matched") return `${automatic}${receiverName}'s listening-mode label is ${receiverMode}; that label does not verify the received signal.`;
-                if (data.state === "compatible") return `${automatic}${receiverName}'s listening-mode label is consistent with ${expected}; that label does not verify the received signal.`;
-                if (data.state === "mismatch") return `The ${expected} source and ${receiverName}'s listening-mode label differ; the label alone cannot verify an audio mismatch.`;
+                if (data.control_status === "switched" && format) automatic = `StreamGaffer selected ${format}. `;
+                if (data.control_status === "current" && format) automatic = `${format} was already selected. `;
+                if (data.state === "matched") return `${automatic}${receiverName} reports ${receiverMode}, which matches ${expected}.`;
+                if (data.state === "compatible") return `${automatic}${receiverName} reports ${receiverMode}, which fits ${expected}.`;
+                if (data.state === "override") return `You chose ${data.override}. StreamGaffer set Windows spatial sound to match, ${receiverName} reports ${receiverMode}, and Windows goes back to how it was when the film stops.`;
+                if (data.state === "mismatch" && data.override) return `You chose ${data.override}, but ${receiverName} reports ${receiverMode}.`;
+                if (data.state === "mismatch") return `The ${expected} source and ${receiverName}'s listening mode (${receiverMode}) differ.`;
                 if (data.state === "unavailable") return "StreamGaffer cannot currently read the configured receiver.";
                 if (data.state === "recovery_failed") return "StreamGaffer could not restore the saved Windows spatial-audio format.";
                 if (data.state === "checking") return "StreamGaffer is waiting for the receiver mode to settle.";
@@ -931,15 +982,36 @@
                 stream.textContent = data.stream_audio || "Analysing";
                 picture.textContent = data.stream_picture || "Analysing";
                 receiver.textContent = data.receiver_mode || "Checking";
-                processor.textContent = data.processor || "Automatic";
+                processor.textContent = windowsFormat(data) || "Automatic";
+                // "Open sound settings" is for the guided setting only. When
+                // StreamGaffer switches spatial sound itself, the buttons
+                // below take its place.
                 action.hidden = !(
-                    ["mismatch", "recovery_failed"].includes(data.state)
-                    || data.guided_recommendation
+                    !data.override_available
+                    && (
+                        ["mismatch", "recovery_failed"].includes(data.state)
+                        || data.guided_recommendation
+                    )
                 );
+                // The format buttons are there for the whole film (a player
+                // that cannot report its audio track would never trigger a
+                // mismatch, Plex for one). The full "Audio mismatch?" text
+                // shows when there is a mismatch; otherwise a short line.
+                overrideBox.hidden = !(
+                    data.override_available
+                    && data.state !== "recovery_failed"
+                );
+                if (data.state === "mismatch") {
+                    overrideText.innerHTML = overrideDefault;
+                } else if (data.override) {
+                    overrideText.textContent = `Format chosen: ${data.override}. Choose another below if that is not right. StreamGaffer will put Windows back to how it was when the film stops.`;
+                } else {
+                    overrideText.textContent = "Not the right format for the track you are playing? Select it below. StreamGaffer will put Windows back to how it was when the film stops.";
+                }
                 if (data.state === "recovery_failed") {
                     instruction.textContent = "Restore the intended Windows spatial format before the next session.";
                 } else if (data.state === "mismatch") {
-                    instruction.textContent = `If playback sounds wrong, review ${data.output_name || "the active output"} and select ${data.processor || data.expected_audio}.`;
+                    instruction.textContent = `If playback sounds wrong, check Spatial sound for ${data.output_name || "the active output"} in Windows sound settings.`;
                 } else if (data.guided_recommendation) {
                     // A real detected mismatch above is stronger evidence
                     // than this upfront, unverified recommendation, so it

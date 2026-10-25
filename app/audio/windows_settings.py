@@ -18,7 +18,33 @@ class WindowsSoundSettings:
             else getattr(os, "startfile", None)
         )
 
-    def open(self):
+    @staticmethod
+    def _message(output_name, recommendation):
+        # Written for any setup. With a TV in the middle the receiver is not
+        # a Windows output at all; the only output is the one StreamGaffer
+        # is already using, so name that one.
+        output_name = str(output_name or "").strip()
+        recommendation = str(recommendation or "").strip()
+
+        if output_name and recommendation:
+            return (
+                "Windows sound settings opened. StreamGaffer is using "
+                f"{output_name}. {recommendation}"
+            )
+
+        if output_name:
+            return (
+                "Windows sound settings opened. StreamGaffer is using "
+                f"{output_name}; its Spatial sound setting is on that "
+                "output's page."
+            )
+
+        return (
+            "Windows sound settings opened. Choose the output StreamGaffer "
+            "is using; its Spatial sound setting is on that output's page."
+        )
+
+    def open(self, output_name=None, recommendation=None):
 
         if self.platform_name != "nt":
 
@@ -53,8 +79,5 @@ class WindowsSoundSettings:
 
         return {
             "ok": True,
-            "message": (
-                "Windows sound settings opened. Select the Denon output "
-                "and choose StreamGaffer's recommended spatial format."
-            ),
+            "message": self._message(output_name, recommendation),
         }

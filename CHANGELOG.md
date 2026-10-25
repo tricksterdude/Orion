@@ -12,6 +12,24 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Added
 
+- The Live cinema signal panel: the format buttons (Dolby Atmos, DTS:X, Off) now
+  show for the whole film while StreamGaffer switches spatial sound itself, in
+  the player-launch button style, not only on a mismatch (a player such as the
+  Plex desktop app never triggers one). Choosing a format shows 'Format
+  chosen', and the full 'Audio mismatch?' text returns only if the receiver
+  stops agreeing with the choice. 'Open sound settings' now shows only when
+  spatial sound is set to guided.
+- The panel treats a receiver listening mode in the right family (a Dolby mode
+  for a Dolby source, a DTS mode for DTS) as a match, in green, and names the
+  Windows spatial setting ('Dolby Atmos for home theater') instead of 'Dolby
+  Access'.
+- 'Audio mismatch?' buttons on the home page's Live cinema signal: when a player
+  cannot tell StreamGaffer which audio track is playing (MPC-BE started by
+  Stremio, VLC, PotPlayer, the Plex desktop app), choose Dolby Atmos, DTS:X or
+  Off and StreamGaffer sets Windows' Spatial sound to match. It saves the
+  setting first, so the normal end-of-film restore puts Windows back. Only in
+  Automatic mode, and only while a film is playing. The amber line no longer
+  tells the user to 'select Dolby Access', which is an app, not a setting.
 - The phone can stop Plex's playback (the keyboard Stop media key; Plex stays
   open, Exit still closes it).
 - The phone can pause and resume VLC and Plex, and stop VLC (the film ends,
@@ -328,6 +346,33 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Fixed
 
+- The sound-settings message no longer says 'Select the Denon output'; it names
+  the Windows output StreamGaffer is actually using and gives the recommended
+  Spatial sound setting (with the TV in the middle the receiver is not a Windows
+  output at all).
+- The MPC-BE guide explains that, when Stremio starts MPC-BE, the Live cinema
+  signal can show the first track's format while a different track plays.
+- Closing the Plex desktop app while a film is playing now ends the session in
+  StreamGaffer's eyes at once, so the screen goes back to its desktop rate. The
+  Plex server keeps listing a film for about three minutes after its player
+  disappears, which used to leave the screen at the film rate for that long.
+- After an audio-track change in a film Stremio plays through mpv, the sound no
+  longer waits 10 to 20 seconds for mpv to fetch the new track: StreamGaffer
+  jumps one second forward and straight back (only for network streams, only
+  for mpv), the same fix a tap of fast-forward gave by hand.
+- The elevated mpv helper now asks Windows which file it is when it makes its
+  protected copy, instead of relying on sys.executable (which in a compiled
+  build is not always the helper's own exe). The comments that said the
+  substitution window was closed for good now say what it really does.
+- A Rotel input name can no longer be a command word such as power_off or
+  volume_down (a typo in Setup used to be sent at the start of every film).
+- A phone push token that Firebase reports as dead is now forgotten for good;
+  it used to be re-added from its old slot on every load.
+- The cinema state monitor names MPC-HC and PotPlayer correctly instead of
+  calling them Kodi.
+- The MPC-BE setup guide says to change the audio track in MPC-BE's own menu
+  when Stremio starts it, and that StreamGaffer reopens MPC-BE's sound after
+  a phone track change.
 - The ffprobe third-party notice and licence folders follow the lawyer's 10
   October corrections: xz/liblzma is labelled 0BSD, the notice no longer says
   all encoders are switched off (only the external encoder libraries are), the

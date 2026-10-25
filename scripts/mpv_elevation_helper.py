@@ -4,6 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app.lifecycle import current_executable_path
 from app.mpv_helper_protection import ensure_protected_copy
 from app.mpv_privilege_bridge import (
     BridgeServerError,
@@ -29,8 +30,11 @@ def main():
     # Must never block serving the bridge even if it fails.
     if running_packaged_install():
         try:
+            # Not sys.executable: in a compiled build that is not always
+            # the helper's own exe, and the copy is made from whatever
+            # folder this path sits in.
             ensure_protected_copy(
-                sys.executable, HELPER_EXECUTABLE_NAME
+                current_executable_path(), HELPER_EXECUTABLE_NAME
             )
         except Exception:
             pass

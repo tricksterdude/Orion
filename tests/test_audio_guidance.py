@@ -155,6 +155,19 @@ result = settings.open()
 
 assert result["ok"] is True
 assert opened == ["ms-settings:sound"]
+assert "Denon" not in result["message"]
+assert "receiver is connected to" not in result["message"]
+
+named = settings.open(
+    output_name="LG TV SSCR2 (NVIDIA High Definition Audio)",
+    recommendation="Set Spatial sound to Dolby Atmos for Home Theater.",
+)
+assert "LG TV SSCR2" in named["message"]
+assert "Dolby Atmos for Home Theater" in named["message"]
+assert "Denon" not in named["message"]
+
+only_output = settings.open(output_name="LG TV SSCR2")
+assert "LG TV SSCR2" in only_output["message"]
 
 unsupported = WindowsSoundSettings(
     launcher=opened.append,
