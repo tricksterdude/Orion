@@ -84,6 +84,9 @@ class CinemaStateMonitor:
         self.configuration = configuration or local_configuration
         self.healing_enabled = healing_enabled
         self.display_restore = display_restore
+        # Called after refresh_hdmi_link bounces the link, so the runtime can
+        # make a player (MPC-BE, mpv) reopen its audio output.
+        self.link_refreshed_hook = None
         self.receiver_coordinator = receiver_coordinator
         self.clock = clock or time.monotonic
         self.mismatch_observations = int(
@@ -135,6 +138,11 @@ class CinemaStateMonitor:
                 self._observers["audio"].spatial_audio = spatial_audio
             self.receiver_coordinator = receiver_coordinator
 
+    def configure_link_refresh(self, hook):
+
+        with self._lock:
+            self.link_refreshed_hook = hook
+
     def refresh_hdmi_link(self):
         """Bounces the HDMI link once, in the background, so the receiver
         re-reads the audio format Windows is now sending. Used after the
@@ -147,6 +155,7 @@ class CinemaStateMonitor:
 
         with self._lock:
             restore = self.display_restore
+            hook = self.link_refreshed_hook
             allowed = (
                 self._state["active"]
                 and not self._intent["display_player_managed"]
@@ -162,6 +171,12 @@ class CinemaStateMonitor:
             try:
                 if reconnect():
                     print("✓ HDMI audio link refreshed after a format change")
+
+                    if callable(hook):
+                        try:
+                            hook()
+                        except Exception:
+                            pass
                 else:
                     print("✗ HDMI audio link could not be refreshed")
             except Exception:

@@ -353,7 +353,9 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 - After the home page's Dolby Atmos / DTS:X / Off buttons change Windows' spatial
   sound mid-film, the HDMI link is refreshed once so the receiver picks up the
   new format (a Denon kept showing DSUR after an Atmos click). Skipped when no
-  film is tracked or the player owns the display.
+  film is tracked or the player owns the display. MPC-BE (and mpv) are then
+  asked to reopen their audio output, so the sound comes back by itself instead
+  of needing a tap on fast-forward.
 - After a Dolby Atmos / DTS:X click, if the player blips (a brief 'stopped'
   report) and the same film carries straight on, the format you chose is now
   kept instead of being reset to the file's own format, and the Live cinema

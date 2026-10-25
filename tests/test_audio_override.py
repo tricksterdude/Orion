@@ -405,6 +405,51 @@ assert failing.done.wait(5)
 print("✓ A format click refreshes the HDMI link once, only while a film is "
       "tracked and StreamGaffer owns the display")
 
+# The link-refreshed hook runs once after a successful bounce only.
+def hooked(restore_result=True, active=True, player_managed=False, hook=None):
+    called = threading.Event()
+    calls = []
+
+    def default_hook():
+        calls.append(1)
+        called.set()
+
+    restore = Restore(result=restore_result)
+    monitor = monitor_with(restore, active=active,
+                           player_managed=player_managed)
+    monitor.configure_link_refresh(hook or default_hook)
+    started = monitor.refresh_hdmi_link()
+    return monitor, restore, calls, called, started
+
+
+_, restore, calls, called, started = hooked()
+assert started and called.wait(5) and calls == [1]
+
+_, restore, calls, called, started = hooked(restore_result=False)
+assert started and restore.done.wait(5)
+time.sleep(0.2)
+assert calls == []
+
+_, restore, calls, called, started = hooked(active=False)
+assert started is False
+_, restore, calls, called, started = hooked(player_managed=True)
+assert started is False
+time.sleep(0.2)
+assert calls == []
+
+
+def raising_hook():
+    raising_hook.ran.set()
+    raise RuntimeError("hook broke")
+
+
+raising_hook.ran = threading.Event()
+_, restore, calls, called, started = hooked(hook=raising_hook)
+assert started and raising_hook.ran.wait(5)
+
+print("✓ After a successful link refresh the hook runs once; a failed or "
+      "skipped refresh does not run it, and a broken hook is harmless")
+
 
 # ---- The choice survives a blip in the player -----------------------------
 
@@ -599,6 +644,57 @@ try:
     assert shared.get()["override"] is None
 finally:
     shared.clear()
+
+# The manual link refresh makes MPC-BE (and mpv) reopen their audio output.
+class Controller:
+
+    def __init__(self):
+        self.restarts = 0
+        self.nudges = 0
+        self.done = threading.Event()
+
+    def restart_audio_output(self):
+        self.restarts += 1
+        self.done.set()
+        return {"ok": True, "message": "reopened"}
+
+    def nudge_audio(self):
+        self.nudges += 1
+        self.done.set()
+        return True
+
+
+def nudging_runtime(source):
+    instance = OrionRuntime.__new__(OrionRuntime)
+    instance.AUDIO_NUDGE_SETTLE_SECONDS = 0
+    instance.mpc_be_controller = Controller()
+    instance.mpv_controller = Controller()
+    instance.session_request = (
+        None if source is None else SimpleNamespace(source=source)
+    )
+    return instance
+
+
+instance = nudging_runtime("MPC-BE")
+assert instance._nudge_after_manual_link_refresh() is True
+assert instance.mpc_be_controller.done.wait(5)
+assert instance.mpc_be_controller.restarts == 1
+assert instance.mpv_controller.nudges == 0
+
+instance = nudging_runtime("mpv")
+instance._nudge_after_manual_link_refresh()
+assert instance.mpv_controller.done.wait(5)
+assert instance.mpv_controller.nudges == 1 and instance.mpc_be_controller.restarts == 0
+
+for source in ("VLC", None):
+    instance = nudging_runtime(source)
+    instance._nudge_after_manual_link_refresh()
+    time.sleep(0.2)
+    assert instance.mpc_be_controller.restarts == 0
+    assert instance.mpv_controller.nudges == 0
+
+print("✓ The manual link refresh reopens MPC-BE's (and mpv's) audio and "
+      "leaves other players alone")
 
 print("✓ The same film carrying on keeps the chosen format; another film or "
       "no choice behaves as before")

@@ -124,6 +124,17 @@ class OrionRuntime:
                 receiver_coordinator=self.receiver_coordinator,
             )
 
+        configure_link_refresh = getattr(
+            self.state_monitor,
+            "configure_link_refresh",
+            None,
+        )
+
+        if callable(configure_link_refresh):
+            configure_link_refresh(
+                self._nudge_after_manual_link_refresh
+            )
+
         configure_display = getattr(
             self.state_monitor,
             "configure_display",
@@ -1278,6 +1289,25 @@ class OrionRuntime:
             print(f"{mark} MPC-BE audio nudge: {outcome.get('message')}")
 
         Thread(target=nudge, daemon=True).start()
+        return True
+
+    def _nudge_after_manual_link_refresh(self):
+        # The home page's format buttons bounce the HDMI link mid-film. As
+        # after a film-start or phone track-change refresh, MPC-BE then
+        # keeps a dead audio output until it reopens it (found live
+        # 2026-10-25: sound only returned after tapping fast-forward).
+        request = getattr(self, "session_request", None)
+
+        if request is None:
+            return False
+
+        self._nudge_mpc_be_audio(
+            request,
+            {},
+            after_link_refresh=True,
+        )
+        self._nudge_mpv_audio(request)
+
         return True
 
     def _nudge_mpv_audio(self, request):
