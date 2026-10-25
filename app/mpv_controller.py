@@ -8,7 +8,7 @@ from app.windows_named_pipe import (
     PipeIpcError,
     close_pipe,
     open_pipe,
-    read_line,
+    read_chunk,
     write_pipe,
 )
 
@@ -355,10 +355,15 @@ class MpvController:
 
 class NamedPipeClient:
 
+    # How long to wait for mpv's answer to one request.
+    REPLY_TIMEOUT_SECONDS = 5.0
+
     def __init__(self, name):
 
         self.name = name
         self._handle = None
+        self._pending = b""
+        self._next_request_id = 0
 
     def __enter__(self):
 
@@ -377,33 +382,71 @@ class NamedPipeClient:
         self._handle = None
         return False
 
+    def _read_reply(self, request_id):
+        """The reply to `request_id`. mpv also pushes its own event lines
+        (pause, seek, file-loaded ...) to every client at any time, and
+        a reply can arrive in the same read as an event; an event, or a
+        late answer to an earlier request, is skipped, never taken for
+        this reply (code review B2, 10 October 2026)."""
+
+        deadline = time.monotonic() + self.REPLY_TIMEOUT_SECONDS
+
+        while True:
+
+            while b"\n" in self._pending:
+
+                line, _separator, self._pending = self._pending.partition(
+                    b"\n"
+                )
+
+                if not line.strip():
+                    continue
+
+                try:
+                    payload = json.loads(line.decode("utf-8"))
+                except (UnicodeError, json.JSONDecodeError) as error:
+                    raise MpvIpcError(
+                        "mpv returned an unreadable reply."
+                    ) from error
+
+                if not isinstance(payload, dict):
+                    raise MpvIpcError(
+                        "mpv returned an unreadable reply."
+                    )
+
+                if "event" in payload:
+                    continue
+
+                if payload.get("request_id") != request_id:
+                    continue
+
+                return payload
+
+            remaining = deadline - time.monotonic()
+
+            if remaining <= 0:
+                raise MpvIpcError("mpv did not answer in time.")
+
+            self._pending += read_chunk(self._handle, remaining)
+
     def request(self, command):
+
+        self._next_request_id += 1
+        request_id = self._next_request_id
 
         message = json.dumps(
             {
                 "command": command,
-                "request_id": 1,
+                "request_id": request_id,
             },
             ensure_ascii=False,
         ).encode("utf-8") + b"\n"
 
         try:
             write_pipe(self._handle, message)
-            raw = read_line(self._handle)
+            payload = self._read_reply(request_id)
         except PipeIpcError as error:
             raise MpvIpcError(str(error)) from error
-
-        try:
-            payload = json.loads(raw.decode("utf-8"))
-        except (UnicodeError, json.JSONDecodeError) as error:
-            raise MpvIpcError(
-                "mpv returned an unreadable reply."
-            ) from error
-
-        if not isinstance(payload, dict):
-            raise MpvIpcError(
-                "mpv returned an unreadable reply."
-            )
 
         if payload.get("error") not in (None, "success"):
             raise MpvIpcError(

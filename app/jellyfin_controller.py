@@ -76,7 +76,13 @@ class JellyfinController:
     # amount of polling from a mobile app fixes this, since the server's
     # own session cache is what's behind, not the app. See
     # _effective_index() below.
-    PENDING_SELECTION_SECONDS = 15.0
+    #
+    # Still bounded (a request that never applies must not win for ever),
+    # but long enough that a server that is late by 10+ seconds is not
+    # read as "the switch never happened", which re-announced the old
+    # track about 15 seconds after the phone's change (code review,
+    # 10 October 2026).
+    PENDING_SELECTION_SECONDS = 45.0
 
     def __init__(
         self,

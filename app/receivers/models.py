@@ -7,6 +7,10 @@ class ReceiverCapabilities:
     power: bool = False
     selected_input: bool = False
     volume: bool = False
+    # True only where the adapter can SET the volume. "volume" above means
+    # the receiver reports it; six brands report it but have no
+    # set_volume(), so the phone's volume action got a 400.
+    set_volume: bool = False
     mute: bool = False
     sound_mode: bool = False
     signal_format: bool = False

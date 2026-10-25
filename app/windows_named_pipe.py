@@ -291,6 +291,49 @@ def read_line(
     return line
 
 
+def read_chunk(handle, timeout, clock=None, sleep=None, max_bytes=8192):
+    """Returns whatever bytes are waiting on a byte-mode pipe (at least
+    one), waiting up to `timeout` seconds for the first. Raises
+    PipeTimeoutError if nothing arrives in time and PipeIpcError if the
+    other end has gone. Unlike read_line() it keeps nothing back: the
+    caller owns every byte, so a second message that arrives in the same
+    read is not thrown away."""
+
+    kernel32 = _kernel32()
+    clock = clock or time.monotonic
+    sleep = sleep or time.sleep
+    deadline = clock() + timeout
+    buffer = ctypes.create_string_buffer(max_bytes)
+    read = wintypes.DWORD()
+
+    while True:
+
+        available = _bytes_available(kernel32, handle)
+
+        if available is None:
+            raise PipeIpcError("The pipe closed.")
+
+        if available:
+
+            ok = kernel32.ReadFile(
+                handle,
+                buffer,
+                min(available, max_bytes),
+                ctypes.byref(read),
+                None,
+            )
+
+            if not ok or read.value == 0:
+                raise PipeIpcError("The pipe closed.")
+
+            return buffer.raw[: read.value]
+
+        if clock() >= deadline:
+            raise PipeTimeoutError("The pipe did not answer in time.")
+
+        sleep(READ_POLL_SECONDS)
+
+
 def close_pipe(handle):
 
     if handle:
