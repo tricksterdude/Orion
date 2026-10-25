@@ -346,6 +346,14 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Fixed
 
+- A DTS track in a file whose name says "Atmos" (for example
+  `...Atmos.DTS-HD.MA...`) is no longer announced as Dolby Atmos: the stream's
+  own codec decides, so the Live cinema signal panel and the receiver check
+  expect DTS, and a DTS:X name is likewise ignored for a Dolby track.
+- After the home page's Dolby Atmos / DTS:X / Off buttons change Windows' spatial
+  sound mid-film, the HDMI link is refreshed once so the receiver picks up the
+  new format (a Denon kept showing DSUR after an Atmos click). Skipped when no
+  film is tracked or the player owns the display.
 - Reading a Windows audio device's name no longer uses a buffer 8 bytes smaller
   than Windows' own PROPVARIANT on 64-bit Windows.
 - StreamGaffer's conversation with mpv no longer takes one of mpv's own event

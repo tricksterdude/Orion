@@ -2,6 +2,8 @@
 which format they are really playing; Windows spatial sound is switched for
 the rest of the film and put back when it stops."""
 
+import threading
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -245,9 +247,26 @@ class FakeSpatial:
                 "target_guid": DTS, "message": f"Windows spatial sound set to {choice}."}
 
 
+class FakeMonitor:
+
+    def __init__(self, real):
+        self.real = real
+        self.refreshes = 0
+
+    def __getattr__(self, name):
+        return getattr(self.real, name)
+
+    def refresh_hdmi_link(self):
+        self.refreshes += 1
+        return True
+
+
 original_spatial = routes.spatial_audio_controller
+original_monitor = routes.cinema_state_monitor
 fake = FakeSpatial()
+fake_monitor = FakeMonitor(original_monitor)
 routes.spatial_audio_controller = fake
+routes.cinema_state_monitor = fake_monitor
 
 try:
 
@@ -277,6 +296,11 @@ try:
                      data={"token": token, "format": "DTS:X"})
     assert ok.status_code == 302 and "updated" in ok.headers["Location"]
     assert fake.chosen == ["DTS:X"]
+    # A real change of Windows' format bounces the HDMI link once so the
+    # receiver reads the new format (it kept showing DSUR after an Atmos
+    # click).
+    assert fake_monitor.refreshes == 1
+    assert "HDMI+link" in ok.headers["Location"] or "HDMI%20link" in ok.headers["Location"]
     assert audio_guidance_status.get()["state"] == "override"
 
     document = client.get("/audio-guidance/status").get_json()
@@ -308,10 +332,67 @@ try:
 finally:
 
     routes.spatial_audio_controller = original_spatial
+    routes.cinema_state_monitor = original_monitor
     audio_guidance_status.clear()
 
 print("✓ The override route needs the token, refuses when nothing is "
       "playing, switches the format, and the home page has the buttons")
+
+
+
+# ---- The link refresh itself ---------------------------------------------
+
+from app.cinema.state_monitor import CinemaStateMonitor
+
+
+class Restore:
+
+    def __init__(self, result=True):
+        self.calls = 0
+        self.result = result
+        self.done = threading.Event()
+
+    def reconnect(self):
+        self.calls += 1
+        self.done.set()
+        return self.result
+
+
+def monitor_with(restore, active=True, player_managed=False):
+    monitor = CinemaStateMonitor(
+        display=SimpleNamespace(current_mode=lambda: None),
+        audio_output=SimpleNamespace(),
+        receiver_manager=SimpleNamespace(observe=lambda: None),
+        television_manager=SimpleNamespace(observe=lambda: None),
+        healing_enabled=False,
+        display_restore=restore,
+    )
+    if active:
+        monitor.begin(background=False)
+        monitor.update_intent(display_player_managed=player_managed)
+    return monitor
+
+
+restore = Restore()
+assert monitor_with(restore).refresh_hdmi_link() is True
+assert restore.done.wait(5) and restore.calls == 1
+
+# Nothing playing, or the player owns the display: no bounce.
+idle_restore = Restore()
+assert monitor_with(idle_restore, active=False).refresh_hdmi_link() is False
+managed_restore = Restore()
+assert monitor_with(managed_restore, player_managed=True).refresh_hdmi_link() is False
+assert monitor_with(None).refresh_hdmi_link() is False
+time.sleep(0.2)
+assert idle_restore.calls == 0 and managed_restore.calls == 0
+
+# A failed refresh never raises into the page.
+failing = Restore(result=False)
+assert monitor_with(failing).refresh_hdmi_link() is True
+assert failing.done.wait(5)
+
+print("✓ A format click refreshes the HDMI link once, only while a film is "
+      "tracked and StreamGaffer owns the display")
 
 print()
 print("✓ Audio override test passed")

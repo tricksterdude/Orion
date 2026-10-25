@@ -133,14 +133,22 @@ def _audio_label(stream, filename):
 
     immersive = None
 
-    if (
+    # A release name often lists both ("Atmos.DTS-HD.MA"), so the stream's
+    # own codec decides which family it can belong to: Atmos only rides on
+    # Dolby codecs and DTS:X only on DTS. Otherwise a DTS track in an
+    # "Atmos" named file was announced as Dolby Atmos. An unknown codec
+    # keeps the old filename-only reading.
+    dolby_family = codec in {"truehd", "eac3", "ac3", ""}
+    dts_family = codec in {"dts", "dca", ""}
+
+    if dolby_family and (
         "atmos" in markers
         or re.search(r"\bjoc\b", markers)
     ):
 
         immersive = "Dolby Atmos"
 
-    elif any(
+    elif dts_family and any(
         marker in markers
         for marker in (
             "dts:x",
