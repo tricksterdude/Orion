@@ -278,6 +278,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Changed
 
+- The application icon is now the StreamGaffer ring-and-arrow icon in place of
+  the leftover Orion symbol (window, tray, installer and shortcuts all use the
+  same `assets\orion.ico` / `assets\orion-icon.png` files, now with the new
+  artwork).
 - Automatic spatial-audio switching now selects Windows DTS:X for a selected
   DTS codec, including DTS-HD Master Audio, not only tracks labelled DTS:X.
   The same-file Nuvio test confirmed audible DTS-HD MA and plain DTS tracks
@@ -369,6 +373,12 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 - The MPC-BE setup guide says to change the audio track in MPC-BE's own menu
   when Stremio starts it, and that StreamGaffer reopens MPC-BE's sound after
   a phone track change.
+- The ffprobe third-party notice and licence folders follow the lawyer's 10
+  October corrections: xz/liblzma is labelled 0BSD, the notice no longer says
+  all encoders are switched off (only the external encoder libraries are), the
+  GCC runtime file names libgcc only, the libiconv licence file has a version,
+  holder and source header, the mingw-w64 label follows its own licence file,
+  and the build record's configuration field holds the single configure line.
 - Display switching no longer switches itself off on a TV running at 59.94 Hz:
   the desktop rate is matched to the nearest listed whole-number mode when the
   exact fractional rate is not on Windows' list.

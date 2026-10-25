@@ -26,7 +26,8 @@ FFmpeg was configured with --enable-version3 and without --enable-gpl or
 "ffprobe -version" and "ffprobe -L", which report the GNU Lesser General Public
 License, version 3 or later. The program reads files and reports facts about
 them. The build switches off every library that is not needed for that,
-including audio fingerprinting, teletext decoding and all encoders.
+including audio fingerprinting and teletext decoding, and every external
+encoder library. FFmpeg's own built-in encoders are still compiled in.
 
 Build record
 FFPROBE-BUNDLE.json, installed alongside this file, is the build record of the
@@ -71,7 +72,7 @@ libiconv" -> third-party-licenses/libiconv/).
   dav1d                           BSD 2-Clause
   GNU libiconv                    LGPL 2.1 or later
   libxml2                         MIT
-  xz / liblzma                    Public domain and LGPL components
+  xz / liblzma                    0BSD (BSD Zero Clause)
   zlib                            Zlib
 
 Compiler runtime and C library
@@ -80,7 +81,9 @@ copyright notices are in third-party-licenses/gcc-runtime/,
 third-party-licenses/mingw-w64/ and third-party-licenses/winpthreads/.
 
   GCC runtime (libgcc)                    GPL 3.0 with GCC Runtime Library Exception 3.1
-  mingw-w64 runtime and headers           ZPL 2.1, public domain and BSD-style
+  mingw-w64 runtime and headers           BSD-style, with other permissive licences
+                                          listed in its licence file (it also notes
+                                          imported Wine headers under the LGPL)
   winpthreads                             MIT-style and BSD-style
 
 Windows system libraries, Schannel and the Universal C Runtime are supplied by
