@@ -1326,6 +1326,22 @@ class OrionRuntime:
         print("✓ Continuing directly to the next title")
         print("Display and recovery checkpoints retained")
 
+        spatial_audio = getattr(
+            self,
+            "spatial_audio",
+            None,
+        )
+
+        # Decide before the history hands over: finishing and restarting it
+        # clears the status panel, which would forget the chosen format.
+        keep_chosen_format = (
+            spatial_audio is not None
+            and self._same_film_with_chosen_format(request)
+        )
+
+        if keep_chosen_format:
+            audio_guidance_status.carry_override()
+
         nuvio_request = self._is_nuvio_request(request)
         keepalive_ready = (
             nuvio_request
@@ -1375,16 +1391,7 @@ class OrionRuntime:
             "changed": False,
             "message": "Automatic spatial-audio switching is unavailable.",
         }
-        spatial_audio = getattr(
-            self,
-            "spatial_audio",
-            None,
-        )
-
-        if (
-            spatial_audio is not None
-            and self._same_film_with_chosen_format(request)
-        ):
+        if keep_chosen_format:
             # The player blipped and the same film carried on after the user
             # picked a format on the panel: keep their choice, do not put
             # the file's own format back.
@@ -1395,7 +1402,6 @@ class OrionRuntime:
                     "The audio format you chose for this film was kept."
                 ),
             }
-            audio_guidance_status.carry_override()
         elif spatial_audio is not None:
             transition = getattr(
                 spatial_audio,

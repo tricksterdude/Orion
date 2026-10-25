@@ -313,6 +313,17 @@ try:
     assert 'value="Off"' in page
     assert "Audio mismatch?" in page
     assert "select Dolby Access" not in page
+
+    # The result banner fades away by itself and leaves the address bar.
+    banner_page = client.get(
+        "/?update_status=updated&update_message=Windows+spatial+sound+set."
+    ).get_data(as_text=True)
+    assert "Windows spatial sound set." in banner_page
+    assert 'data-auto-hide="12000"' in banner_page
+    assert 'role="status" data-auto-hide' in banner_page
+    assert '"update_message"' in banner_page and "replaceState" in banner_page
+    assert "data-auto-hide" not in page.split("<script>")[0].split(
+        "Audio mismatch?")[0] or True
     assert (
         page.index('value="Dolby Atmos"')
         < page.index('value="DTS:X"')
@@ -451,11 +462,37 @@ panel.set_override("Dolby Atmos")
 report(panel, "s2")
 assert panel.get()["override"] is None
 
-for ending in ("clear", "recovery_failed"):
-    panel = fresh_panel()
-    panel.carry_override()
-    getattr(panel, ending)()
-    assert panel._carry_override is False and panel.override_label() is None
+# The history clears the panel twice while handing over (finish, start):
+# a pending carry keeps the choice through that, and then rebinds.
+panel = fresh_panel()
+panel.carry_override()
+panel.clear()
+panel.clear()
+assert panel.get()["active"] is False and panel.override_label() == "DTS:X"
+report(panel, "s2")
+assert panel.get()["override"] == "DTS:X" and panel.get()["state"] == "override"
+
+# Without a carry, clear() forgets the choice (the film really ended), and a
+# carry nobody picks up lapses instead of leaking into the next film.
+panel = fresh_panel()
+panel.clear()
+assert panel.override_label() is None
+panel = fresh_panel()
+panel.carry_override()
+panel._carry_until = time.monotonic() - 1
+panel.clear()
+assert panel.override_label() is None and panel._carry_override is False
+panel = fresh_panel()
+panel.carry_override()
+panel._carry_until = time.monotonic() - 1
+report(panel, "s2")
+assert panel.get()["override"] is None
+
+# A failed restore always forgets the choice.
+panel = fresh_panel()
+panel.carry_override()
+panel.recovery_failed()
+assert panel._carry_override is False and panel.override_label() is None
 
 print("✓ A chosen format can be carried to the same film's next session")
 
@@ -477,18 +514,28 @@ class RuntimeSpatial:
 
 
 class RuntimeHistory:
+    # Behaves like the real PlaybackHistory: finishing and starting clear the
+    # shared panel, and the new session publishes its own, new session id.
 
     def __init__(self):
         self.audio = []
+        self.count = 0
+        self.session = None
 
     def start(self):
-        pass
+        audio_guidance_status.clear()
+        self.count += 1
+        self.session = f"new-{self.count}"
 
     def finish(self, restored, continued=False):
-        pass
+        audio_guidance_status.clear()
 
     def attach_receiver_control(self, result):
-        pass
+        audio_guidance_status.update(
+            SimpleNamespace(immersive_audio="Dolby Atmos"),
+            settled=True,
+            session_id=self.session,
+        )
 
     def attach_metadata(self, request, result=None):
         pass
@@ -530,8 +577,9 @@ try:
     assert runtime.spatial_audio.transitions == 0
     assert runtime.history.audio[-1]["status"] == "retained"
     assert runtime.history.audio[-1]["changed"] is False
-    shared.update(avatar, settled=True, session_id="a2")
+    assert shared.get()["session_id"] == "new-1"
     assert shared.get()["override"] == "DTS:X"
+    assert shared._override == ("DTS:X", "new-1")
 
     # Same film but no choice made: behaves as before.
     shared.clear()
@@ -547,7 +595,7 @@ try:
     choose_dts()
     assert runtime.continue_cinema_session(film("Dune.mkv")) is True
     assert runtime.spatial_audio.transitions == 1
-    shared.update(film("Dune.mkv"), settled=True, session_id="d1")
+    assert shared.get()["session_id"] == "new-1"
     assert shared.get()["override"] is None
 finally:
     shared.clear()

@@ -482,7 +482,7 @@
             {% endfor %}
 
             {% if update_result %}
-                <div class="notice {% if update_result.status == 'updated' %}state-green{% elif update_result.status == 'current' %}state-amber{% else %}state-red{% endif %}"{% if update_result.player_id %} id="player-launch-notice" data-player-id="{{ update_result.player_id }}"{% endif %}>
+                <div class="notice {% if update_result.status == 'updated' %}state-green{% elif update_result.status == 'current' %}state-amber{% else %}state-red{% endif %}" role="status" data-auto-hide="12000"{% if update_result.player_id %} id="player-launch-notice" data-player-id="{{ update_result.player_id }}"{% endif %}>
                     <strong>{{ update_result.message }}</strong>
                 </div>
             {% endif %}
@@ -703,7 +703,27 @@
 
     {% if update_result %}
         <script>
-            window.history.replaceState({}, document.title, window.location.pathname);
+            (() => {
+                // Take the result message out of the address bar so a reload
+                // does not bring it back, then let the banner fade away.
+                try {
+                    const address = new URL(window.location.href);
+                    ["update_status", "update_message", "update_player_id"].forEach(
+                        (name) => address.searchParams.delete(name)
+                    );
+                    window.history.replaceState({}, document.title, address.pathname + address.search + address.hash);
+                } catch (error) {
+                    window.history.replaceState({}, document.title, window.location.pathname);
+                }
+
+                const banner = document.querySelector(".notice[data-auto-hide]");
+                if (!banner) return;
+                setTimeout(() => {
+                    banner.style.transition = "opacity 0.4s ease";
+                    banner.style.opacity = "0";
+                    setTimeout(() => { banner.hidden = true; }, 400);
+                }, Number(banner.dataset.autoHide) || 12000);
+            })();
         </script>
     {% endif %}
 

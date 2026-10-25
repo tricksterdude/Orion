@@ -358,6 +358,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
   report) and the same film carries straight on, the format you chose is now
   kept instead of being reset to the file's own format, and the Live cinema
   signal panel keeps showing your choice.
+- The green / amber / red result message that appears at the top of the home
+  page after a button press (such as choosing a format) now fades away by itself
+  after about 12 seconds, and the message is removed from the address bar so a
+  reload does not bring it back.
 - Reading a Windows audio device's name no longer uses a buffer 8 bytes smaller
   than Windows' own PROPVARIANT on 64-bit Windows.
 - StreamGaffer's conversation with mpv no longer takes one of mpv's own event

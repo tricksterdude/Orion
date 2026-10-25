@@ -1,7 +1,12 @@
 import threading
+import time
 
 
 class AudioGuidanceStatus:
+
+    # How long a carried choice may wait for the same film's new session to
+    # report in. The history clears this status twice while it hands over.
+    CARRY_SECONDS = 60
 
     def __init__(self):
 
@@ -15,6 +20,7 @@ class AudioGuidanceStatus:
         # Set when the same film carries straight on after a blip in the
         # player: the choice is kept and moves to the new session.
         self._carry_override = False
+        self._carry_until = 0.0
 
     @staticmethod
     def _inactive():
@@ -210,12 +216,14 @@ class AudioGuidanceStatus:
 
         if result.get("session_id") != session_id:
 
-            if self._carry_override and result.get("session_id"):
+            carrying = self._carrying()
+
+            if carrying and result.get("session_id"):
                 session_id = result.get("session_id")
                 self._override = (label, session_id)
                 self._carry_override = False
 
-            elif self._carry_override:
+            elif carrying:
                 # The new session has not reported in yet: keep waiting.
                 return result
 
@@ -236,6 +244,13 @@ class AudioGuidanceStatus:
             result["state"] = "mismatch"
 
         return result
+
+    def _carrying(self):
+        # Caller holds the lock. A carry that was never picked up lapses.
+        if self._carry_override and time.monotonic() > self._carry_until:
+            self._carry_override = False
+
+        return self._carry_override
 
     @staticmethod
     def _receiver_agrees(label, receiver_mode):
@@ -285,6 +300,7 @@ class AudioGuidanceStatus:
                 return False
 
             self._carry_override = True
+            self._carry_until = time.monotonic() + self.CARRY_SECONDS
 
         return True
 
@@ -307,8 +323,11 @@ class AudioGuidanceStatus:
 
         with self._lock:
 
-            self._override = None
-            self._carry_override = False
+            # The same film handing over to its next session keeps the
+            # user's choice through the history's clear-and-restart.
+            if not self._carrying():
+                self._override = None
+
             self._result = self._inactive()
             self._raw = self._result
 
