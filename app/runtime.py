@@ -124,6 +124,17 @@ class OrionRuntime:
                 receiver_coordinator=self.receiver_coordinator,
             )
 
+        configure_link_refresh = getattr(
+            self.state_monitor,
+            "configure_link_refresh",
+            None,
+        )
+
+        if callable(configure_link_refresh):
+            configure_link_refresh(
+                self._nudge_after_manual_link_refresh
+            )
+
         configure_display = getattr(
             self.state_monitor,
             "configure_display",
@@ -950,6 +961,25 @@ class OrionRuntime:
             or player_managed_display
         )
 
+    def _same_film_with_chosen_format(self, request):
+
+        if not audio_guidance_status.override_label():
+            return False
+
+        previous = getattr(self, "session_request", None)
+
+        if previous is None:
+            return False
+
+        previous_name = str(
+            getattr(previous, "filename", None) or ""
+        ).strip()
+        current_name = str(
+            getattr(request, "filename", None) or ""
+        ).strip()
+
+        return bool(previous_name) and previous_name == current_name
+
     def _plain_track_in_same_film(self, request):
 
         previous = getattr(self, "session_request", None)
@@ -1261,6 +1291,25 @@ class OrionRuntime:
         Thread(target=nudge, daemon=True).start()
         return True
 
+    def _nudge_after_manual_link_refresh(self):
+        # The home page's format buttons bounce the HDMI link mid-film. As
+        # after a film-start or phone track-change refresh, MPC-BE then
+        # keeps a dead audio output until it reopens it (found live
+        # 2026-10-25: sound only returned after tapping fast-forward).
+        request = getattr(self, "session_request", None)
+
+        if request is None:
+            return False
+
+        self._nudge_mpc_be_audio(
+            request,
+            {},
+            after_link_refresh=True,
+        )
+        self._nudge_mpv_audio(request)
+
+        return True
+
     def _nudge_mpv_audio(self, request):
         # Found live 2026-10-11: after an audio-track change in a film
         # Stremio plays through mpv, the sound can take 10 to 20 seconds
@@ -1306,6 +1355,22 @@ class OrionRuntime:
 
         print("✓ Continuing directly to the next title")
         print("Display and recovery checkpoints retained")
+
+        spatial_audio = getattr(
+            self,
+            "spatial_audio",
+            None,
+        )
+
+        # Decide before the history hands over: finishing and restarting it
+        # clears the status panel, which would forget the chosen format.
+        keep_chosen_format = (
+            spatial_audio is not None
+            and self._same_film_with_chosen_format(request)
+        )
+
+        if keep_chosen_format:
+            audio_guidance_status.carry_override()
 
         nuvio_request = self._is_nuvio_request(request)
         keepalive_ready = (
@@ -1356,13 +1421,18 @@ class OrionRuntime:
             "changed": False,
             "message": "Automatic spatial-audio switching is unavailable.",
         }
-        spatial_audio = getattr(
-            self,
-            "spatial_audio",
-            None,
-        )
-
-        if spatial_audio is not None:
+        if keep_chosen_format:
+            # The player blipped and the same film carried on after the user
+            # picked a format on the panel: keep their choice, do not put
+            # the file's own format back.
+            audio_control = {
+                "status": "retained",
+                "changed": False,
+                "message": (
+                    "The audio format you chose for this film was kept."
+                ),
+            }
+        elif spatial_audio is not None:
             transition = getattr(
                 spatial_audio,
                 "transition",

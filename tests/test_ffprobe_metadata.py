@@ -328,5 +328,40 @@ assert named_ac3["audio_codec"] == "Dolby Digital"
 assert named_ac3["immersive_audio"] is None
 
 print("✓ The release filename only labels the default track, never a different playing track")
+
+
+# A DTS stream is never announced as Dolby Atmos because the release name
+# says "Atmos" (and a Dolby stream is never announced as DTS:X).
+DTS_FIRST = {
+    "streams": [
+        {"codec_type": "video", "codec_name": "hevc",
+         "avg_frame_rate": "24000/1001"},
+        {
+            "codec_type": "audio",
+            "codec_name": "dts",
+            "profile": "DTS-HD MA",
+            "channels": 8,
+            "disposition": {"default": 1},
+        },
+    ]
+}
+
+dts_in_atmos_name = analyse_ffprobe_document(
+    DTS_FIRST, filename=ATMOS_NAME
+)
+assert dts_in_atmos_name["audio_codec"] == "DTS-HD Master Audio"
+assert dts_in_atmos_name["immersive_audio"] is None
+
+dts_x_name = analyse_ffprobe_document(
+    DTS_FIRST, filename="Film.2025.UHD.BluRay.DTS-X.7.1-GRP.mkv"
+)
+assert dts_x_name["immersive_audio"] == "DTS:X"
+
+dolby_in_dtsx_name = analyse_ffprobe_document(
+    MULTI_AUDIO, filename="Film.2025.UHD.BluRay.DTS-X.TrueHD-GRP.mkv"
+)
+assert dolby_in_dtsx_name["immersive_audio"] != "DTS:X"
+
+print("✓ A DTS stream is not labelled Dolby Atmos from the filename, and the other way round")
 print()
 print("✓ FFprobe audio metadata test passed")

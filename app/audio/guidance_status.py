@@ -1,7 +1,12 @@
 import threading
+import time
 
 
 class AudioGuidanceStatus:
+
+    # How long a carried choice may wait for the same film's new session to
+    # report in. The history clears this status twice while it hands over.
+    CARRY_SECONDS = 60
 
     def __init__(self):
 
@@ -12,6 +17,10 @@ class AudioGuidanceStatus:
         # The format the user chose on the panel for the film now playing,
         # as (label, session_id). It lasts until the film (session) changes.
         self._override = None
+        # Set when the same film carries straight on after a blip in the
+        # player: the choice is kept and moves to the new session.
+        self._carry_override = False
+        self._carry_until = 0.0
 
     @staticmethod
     def _inactive():
@@ -206,8 +215,21 @@ class AudioGuidanceStatus:
         label, session_id = self._override
 
         if result.get("session_id") != session_id:
-            self._override = None
-            return result
+
+            carrying = self._carrying()
+
+            if carrying and result.get("session_id"):
+                session_id = result.get("session_id")
+                self._override = (label, session_id)
+                self._carry_override = False
+
+            elif carrying:
+                # The new session has not reported in yet: keep waiting.
+                return result
+
+            else:
+                self._override = None
+                return result
 
         result = dict(result)
         result["override"] = label
@@ -222,6 +244,13 @@ class AudioGuidanceStatus:
             result["state"] = "mismatch"
 
         return result
+
+    def _carrying(self):
+        # Caller holds the lock. A carry that was never picked up lapses.
+        if self._carry_override and time.monotonic() > self._carry_until:
+            self._carry_override = False
+
+        return self._carry_override
 
     @staticmethod
     def _receiver_agrees(label, receiver_mode):
@@ -249,8 +278,29 @@ class AudioGuidanceStatus:
         with self._lock:
 
             self._override = None
+            self._carry_override = False
             self._result = dict(self._raw)
             self._result["override"] = None
+
+        return True
+
+    def override_label(self):
+        """The format the user chose for the film now playing, or None."""
+
+        with self._lock:
+
+            return self._override[0] if self._override else None
+
+    def carry_override(self):
+        """The same film carries on in a new session: keep the choice."""
+
+        with self._lock:
+
+            if self._override is None:
+                return False
+
+            self._carry_override = True
+            self._carry_until = time.monotonic() + self.CARRY_SECONDS
 
         return True
 
@@ -273,7 +323,11 @@ class AudioGuidanceStatus:
 
         with self._lock:
 
-            self._override = None
+            # The same film handing over to its next session keeps the
+            # user's choice through the history's clear-and-restart.
+            if not self._carrying():
+                self._override = None
+
             self._result = self._inactive()
             self._raw = self._result
 
@@ -292,6 +346,7 @@ class AudioGuidanceStatus:
         with self._lock:
 
             self._override = None
+            self._carry_override = False
             self._result = result
             self._raw = result
 

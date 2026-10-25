@@ -1671,10 +1671,25 @@ def audio_guidance_override_route():
     except Exception:
         pass
 
+    refreshing = False
+
+    if result.get("status") in {"switched", "restored"}:
+        try:
+            refreshing = cinema_state_monitor.refresh_hdmi_link()
+        except Exception:
+            pass
+
     return done(
         True,
-        f"{result.get('message')} StreamGaffer will put Windows back to "
-        "how it was when the film stops.",
+        f"{result.get('message')} "
+        + (
+            "The HDMI link is being refreshed so the receiver picks it "
+            "up; the screen may blink for a second. "
+            if refreshing
+            else ""
+        )
+        + "StreamGaffer will put Windows back to how it was when the film "
+        "stops.",
     )
 
 
