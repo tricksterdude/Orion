@@ -495,6 +495,12 @@ class NuvioController:
         "1.1.30",
         "1.1.31",
         "1.1.32",
+        # 0.1.33-alpha (2026-10-27): 116 commits, mostly automatic subtitle
+        # sync, chapters and desktop player-control changes. No added or
+        # removed line contains any of the console lines the telemetry
+        # reads (same five strings as above). Not yet confirmed with a real
+        # film on this version.
+        "1.1.33",
     }
     VERSION_PATTERN = re.compile(
         r"-Djpackage\.app-version=([^\r\n]+)"
