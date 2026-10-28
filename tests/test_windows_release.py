@@ -19,6 +19,18 @@ nuitka_lock_path = (
 tray_path = root / "scripts" / "orion-tray.ps1"
 
 assert builder.is_file()
+
+# Windows PowerShell 5.1 treats a native command's stderr as a terminating
+# error under $ErrorActionPreference = "Stop" even with 2>$null, so the
+# Python version probe must go through the helper that relaxes it.
+builder_text = builder.read_text(encoding="utf-8-sig")
+assert "function Test-NativeCommandSucceeds" in builder_text
+assert builder_text.count("Test-NativeCommandSucceeds") >= 3
+assert sum(
+    "2>$null" in line
+    for line in builder_text.splitlines()
+    if not line.lstrip().startswith("#")
+) == 1, "only the helper may use 2>$null"
 assert definition_path.is_file()
 assert lock_path.is_file()
 assert nuitka_lock_path.is_file()

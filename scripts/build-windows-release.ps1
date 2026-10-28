@@ -169,18 +169,45 @@ function Copy-TrackedRuntimeFiles {
     }
 }
 
+function Test-NativeCommandSucceeds {
+    param(
+        [string]$Executable,
+        [string[]]$Arguments
+    )
+
+    # Under $ErrorActionPreference = "Stop", Windows PowerShell 5.1 turns
+    # anything a native command writes to stderr into a terminating error
+    # even with 2>$null, so a missing or odd Python would crash this
+    # script instead of reaching its own friendly message. Relax the
+    # preference for just this call and judge by the exit code.
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $Executable @Arguments 2>$null | Out-Null
+        return $LASTEXITCODE -eq 0
+    }
+    catch {
+        return $false
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+    }
+}
+
 function Get-BuildPythonCommand {
     $launcher = Get-Command "py.exe" -ErrorAction SilentlyContinue
     if ($null -ne $launcher) {
-        & $launcher.Source -3.12 -c "import sys; assert sys.version_info[:2] == (3, 12)" 2>$null
-        if ($LASTEXITCODE -eq 0) {
+        if (Test-NativeCommandSucceeds $launcher.Source @(
+            "-3.12", "-c", "import sys; assert sys.version_info[:2] == (3, 12)"
+        )) {
             return @($launcher.Source, "-3.12")
         }
     }
     $python = Get-Command "python.exe" -ErrorAction SilentlyContinue
     if ($null -ne $python) {
-        & $python.Source -c "import sys; assert sys.version_info[:2] == (3, 12)" 2>$null
-        if ($LASTEXITCODE -eq 0) {
+        if (Test-NativeCommandSucceeds $python.Source @(
+            "-c", "import sys; assert sys.version_info[:2] == (3, 12)"
+        )) {
             return @($python.Source)
         }
     }

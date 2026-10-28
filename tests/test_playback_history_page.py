@@ -36,6 +36,29 @@ original_history_store = (
 original_history_token = (
     routes.history_management_token
 )
+original_secure_settings_store = (
+    routes.secure_settings_store
+)
+
+
+class InMemorySecureSettings:
+
+    # Keeps the history form's signing secret out of the real private
+    # settings file while this test runs.
+    def __init__(self):
+
+        self.values = {}
+
+    def get(self, key, default=None):
+
+        return self.values.get(key, default)
+
+    def set(self, key, value):
+
+        self.values[key] = value
+
+
+routes.secure_settings_store = InMemorySecureSettings()
 
 try:
 
@@ -219,8 +242,6 @@ try:
             test_history
         )
 
-        page_token = routes.history_management_token
-
         server = OrionAPIServer()
         client = server.app.test_client()
 
@@ -233,6 +254,10 @@ try:
         page = response.get_data(
             as_text=True
         )
+
+        page_token = client.get_cookie(
+            routes.history_token_cookie, path="/history"
+        ).value
 
         assert "Playback History" in page
         assert 'aria-label="Playback history summary"' in page
@@ -348,6 +373,90 @@ try:
 
         print("✓ Individual history deletion secured")
         print("✓ Open history forms survive an Orion restart")
+
+        # Another web app on localhost can plant its own cookie (cookies
+        # are shared across ports) and post a matching form value; only
+        # a token StreamGaffer signed itself is accepted.
+        assert test_history._append(
+            {
+                **session,
+                "session_id": "forged-target",
+            }
+        )
+        before_forgery = len(test_history.read())
+
+        for forged in (
+            "attacker-chosen-value",
+            "nonce.not-a-real-signature",
+            "nonce." + "0" * 64,
+            ".",
+            "caf\u00e9.caf\u00e9",
+        ):
+            forging_client = server.app.test_client()
+            forging_client.set_cookie(
+                routes.history_token_cookie,
+                forged,
+                path="/history",
+            )
+            forged_response = forging_client.post(
+                "/history/forged-target/delete",
+                data={"token": forged},
+            )
+            assert forged_response.status_code == 403, forged
+            assert forging_client.post(
+                "/history/delete-all",
+                data={"token": forged},
+            ).status_code == 403, forged
+
+        assert len(test_history.read()) == before_forgery
+
+        # A token signed with a different secret is refused too.
+        other_nonce = "abc"
+        other_signature = routes.hmac.new(
+            b"some-other-secret", other_nonce.encode(), "sha256"
+        ).hexdigest()
+        foreign_token = other_nonce + "." + other_signature
+        foreign_client = server.app.test_client()
+        foreign_client.set_cookie(
+            routes.history_token_cookie,
+            foreign_token,
+            path="/history",
+        )
+        assert foreign_client.post(
+            "/history/forged-target/delete",
+            data={"token": foreign_token},
+        ).status_code == 403
+
+        # A real token in the cookie but a different value in the form
+        # is refused as well.
+        assert client.post(
+            "/history/forged-target/delete",
+            data={"token": routes._new_signed_history_token()},
+        ).status_code == 403
+        assert len(test_history.read()) == before_forgery
+
+        # An invalid cookie is replaced by a fresh signed one on the
+        # next page view, so a stale or planted cookie fixes itself.
+        stale_client = server.app.test_client()
+        stale_client.set_cookie(
+            routes.history_token_cookie,
+            "planted-by-another-app",
+            path="/history",
+        )
+        stale_page = stale_client.get("/history/view")
+        refreshed = stale_client.get_cookie(
+            routes.history_token_cookie, path="/history"
+        ).value
+        assert refreshed != "planted-by-another-app"
+        assert routes._history_token_is_signed(refreshed)
+        assert refreshed in stale_page.get_data(as_text=True)
+
+        assert test_history.delete("forged-target") is True
+
+        print(
+            "✓ Planted, forged and foreign-signed history tokens are "
+            "refused; a stale cookie is replaced"
+        )
 
         assert test_history._append(
             {
@@ -586,6 +695,9 @@ finally:
     )
     routes.history_management_token = (
         original_history_token
+    )
+    routes.secure_settings_store = (
+        original_secure_settings_store
     )
 
 print()

@@ -103,6 +103,36 @@ assert "secure-settings" not in source.casefold()
 assert "Remove-Item -LiteralPath $script:VenvDirectory" not in source
 assert "source, local profile and private settings were preserved" in source
 
+# Shortcuts carry the product name; the old "Orion Home Cinema" ones are
+# only ever removed (or replaced), never created. The startup task and
+# registry value keep their old names so existing installs still find them.
+assert 'Join-Path $script:Programs "StreamGaffer"' in source
+assert '"StreamGaffer.lnk"' in source
+assert '$shortcut.Description = "Open StreamGaffer"' in source
+assert 'Join-Path $script:Programs "Orion Home Cinema"' in source
+assert "Remove-LegacyShortcuts" in source
+assert source.count("Remove-LegacyShortcuts") >= 3
+assert "Open Orion Home Cinema" not in source
+# Only the three old-name path definitions mention the old name.
+assert source.count("Orion Home Cinema") == 3
+install_docs = (root / "docs" / "installation.md").read_text(
+    encoding="utf-8-sig"
+)
+assert "creates a **StreamGaffer** Start Menu shortcut" in install_docs
+
+# Windows PowerShell 5.1 turns a native command's stderr into a
+# terminating error under $ErrorActionPreference = "Stop" even with
+# 2>$null, so the Python probes go through a helper that relaxes that.
+assert "Test-NativeCommandSucceeds" in source
+assert "ErrorActionPreference = \"Continue\"" in source
+code_lines = [
+    line for line in source.splitlines()
+    if not line.lstrip().startswith("#")
+]
+assert sum("2>$null" in line for line in code_lines) == 1, (
+    "only the helper may use 2>$null"
+)
+
 for wrapper, action in (
     (install, "Install"),
     (repair, "Repair"),

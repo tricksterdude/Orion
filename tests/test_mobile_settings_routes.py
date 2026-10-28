@@ -247,6 +247,32 @@ try:
 
     print("✓ The fallback-notify route refuses a non-loopback caller")
 
+    # A web page open in the user's browser can make the browser POST
+    # to loopback too, but the browser always labels such a request;
+    # the desktop window's own plain-Python helper never does.
+    fake_push_notifier.has_devices = True
+
+    for browser_headers in (
+        {"Origin": "http://evil.example"},
+        {"Origin": "null"},
+        {"Sec-Fetch-Site": "cross-site"},
+        {"Sec-Fetch-Site": "same-site"},
+        {"Sec-Fetch-Site": "same-origin"},
+        {"Origin": "http://evil.example", "Sec-Fetch-Site": "cross-site"},
+    ):
+        browser_request = client.post(
+            "/window/fallback-notify",
+            headers=browser_headers,
+        )
+        assert browser_request.status_code == 403, browser_headers
+
+    assert fake_push_notifier.sent == []
+
+    print(
+        "✓ The fallback-notify route refuses a request a browser "
+        "labelled with an Origin or a non-direct Sec-Fetch-Site"
+    )
+
     fake_push_notifier.has_devices = False
 
     response = client.post("/window/fallback-notify")

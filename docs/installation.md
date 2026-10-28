@@ -40,7 +40,8 @@ The setup process:
 1. finds Python 3.12 or newer;
 2. creates Orion's private `.venv` environment when needed;
 3. installs and verifies the Python requirements;
-4. creates an **Orion Home Cinema** Start Menu shortcut;
+4. creates a **StreamGaffer** Start Menu shortcut (and removes the old
+   **Orion Home Cinema** one if an earlier setup made it);
 5. installs Orion's multi-resolution application and tray icon;
 6. enables the reversible per-user **Start with Windows** entry by default;
 7. records a non-secret installation receipt under `%LOCALAPPDATA%\Orion`;

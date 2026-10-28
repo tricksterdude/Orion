@@ -1,9 +1,9 @@
-import hmac
 import secrets
 import time
 
 from app.local_configuration import local_configuration
 from app.secure_settings import SecureSettingsStore
+from app.security_compare import tokens_match
 from app.televisions.android_tv import AndroidTVTelevision
 from app.televisions.base import (
     TelevisionConfigurationError,
@@ -181,7 +181,7 @@ class TelevisionManager:
 
     def verify_access_token(self, token):
         current = self.access_token()
-        return bool(current) and hmac.compare_digest(
+        return bool(current) and tokens_match(
             current,
             str(token or ""),
         )

@@ -278,6 +278,10 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Changed
 
+- The developer install script (`install-orion.cmd` / `repair-orion.cmd`) now
+  names its Start Menu and Desktop shortcuts "StreamGaffer", like the
+  installer does, and removes the old "Orion Home Cinema" ones so there are
+  not two. (A Desktop shortcut you already had is kept under the new name.)
 - The application icon is now the StreamGaffer ring-and-arrow icon in place of
   the leftover Orion symbol (window, tray, installer and shortcuts all use the
   same `assets\orion.ico` / `assets\orion-icon.png` files, now with the new
@@ -346,6 +350,23 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 
 ### Fixed
 
+- A web page open in your browser can no longer make StreamGaffer send a
+  "opened in your browser instead of its usual window" notification to your
+  phone: the window-fallback alert now refuses requests that come from a
+  browser page and only accepts StreamGaffer's own window launcher.
+- Sending a token with unusual (non-English) characters to a StreamGaffer
+  action no longer causes an internal error; it is refused cleanly like any
+  other wrong token.
+- The Playback history delete buttons now use a signed, StreamGaffer-issued
+  token, so another web app running on this PC (for example a Docker
+  service's page) cannot plant a matching cookie and form value to delete
+  history. A delete form left open across a restart still works.
+- The Setup "Detect" button for the receiver's current input now needs
+  Setup's own token and is a POST, so a web page cannot trigger the receiver
+  check just by loading an image.
+- The developer install and release-build scripts no longer crash with a raw
+  PowerShell error when Python is missing or prints a warning while being
+  checked; they reach their own plain-English message instead.
 - A DTS track in a file whose name says "Atmos" (for example
   `...Atmos.DTS-HD.MA...`) is no longer announced as Dolby Atmos: the stream's
   own codec decides, so the Live cinema signal panel and the receiver check
