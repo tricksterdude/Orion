@@ -1453,12 +1453,13 @@ recheckButton.disabled = false;
 
                         try {
                             const params = new URLSearchParams({
+                                token: {{ settings_management_token | tojson }},
                                 receiver_adapter: receiverAdapter.value,
                                 receiver_host: receiverHost.value,
                             });
                             const response = await fetch(
-                                "{{ url_for('home.receiver_input_check_route') }}?" + params,
-                                { cache: "no-store" }
+                                "{{ url_for('home.receiver_input_check_route') }}",
+                                { method: "POST", body: params, cache: "no-store" }
                             );
                             const data = await response.json();
 

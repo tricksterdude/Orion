@@ -39,6 +39,10 @@ class SecureSettingsStore:
     KODI_PASSWORD = "kodi.password"
     VLC_PASSWORD = "vlc.password"
     MOBILE_API_TOKEN = "mobile_api.token"
+    # Random signing secret for the Playback history delete forms, so
+    # a form opened before a restart still works after it (see
+    # app/api/routes.py, _history_signing_key). Not user-entered.
+    HISTORY_FORM_SECRET = "history.form_secret"
     MOBILE_PUSH_TOKEN = "mobile_api.push_token"
     # The registered-devices list that replaced the single push token
     # above (kept, unused for new writes, so an existing Android install
@@ -148,6 +152,7 @@ class SecureSettingsStore:
     # instead. The range below is wide enough to also accept an older
     # secrets.token_urlsafe(32) token already stored before this change.
     MOBILE_API_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{32,64}$")
+    HISTORY_FORM_SECRET_PATTERN = re.compile(r"^[A-Za-z0-9_-]{32,64}$")
     MOBILE_API_CONNECTED = "mobile_api.connected"
     # Same fixed, non-secret marker idiom as Roku/PJLink above, but for
     # "has a real app ever successfully used the current token" rather
@@ -176,6 +181,7 @@ class SecureSettingsStore:
         KODI_PASSWORD,
         VLC_PASSWORD,
         MOBILE_API_TOKEN,
+        HISTORY_FORM_SECRET,
         MOBILE_API_CONNECTED,
         MOBILE_PUSH_TOKEN,
         MOBILE_PUSH_DEVICES,
@@ -357,6 +363,14 @@ class SecureSettingsStore:
         ):
             raise SecureSettingsError(
                 "The mobile app token is invalid."
+            )
+
+        if (
+            key == cls.HISTORY_FORM_SECRET
+            and not cls.HISTORY_FORM_SECRET_PATTERN.fullmatch(value)
+        ):
+            raise SecureSettingsError(
+                "The history form secret is invalid."
             )
 
         if (

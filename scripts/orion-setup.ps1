@@ -24,9 +24,20 @@ $script:VenvPython = Join-Path $script:VenvDirectory "Scripts\python.exe"
 $script:VenvPythonw = Join-Path $script:VenvDirectory "Scripts\pythonw.exe"
 $script:Programs = [Environment]::GetFolderPath("Programs")
 $script:Desktop = [Environment]::GetFolderPath("DesktopDirectory")
-$script:ShortcutDirectory = Join-Path $script:Programs "Orion Home Cinema"
-$script:StartMenuShortcut = Join-Path $script:ShortcutDirectory "Orion Home Cinema.lnk"
+$script:ShortcutDirectory = Join-Path $script:Programs "StreamGaffer"
+$script:StartMenuShortcut = Join-Path $script:ShortcutDirectory "StreamGaffer.lnk"
 $script:DesktopShortcutPath = if ([string]::IsNullOrWhiteSpace($script:Desktop)) {
+    ""
+}
+else {
+    Join-Path $script:Desktop "StreamGaffer.lnk"
+}
+# Shortcuts made by earlier versions of this script, before the product
+# was renamed. Install and Repair replace them with the StreamGaffer ones
+# and Uninstall removes them, so nobody ends up with two.
+$script:LegacyShortcutDirectory = Join-Path $script:Programs "Orion Home Cinema"
+$script:LegacyStartMenuShortcut = Join-Path $script:LegacyShortcutDirectory "Orion Home Cinema.lnk"
+$script:LegacyDesktopShortcutPath = if ([string]::IsNullOrWhiteSpace($script:Desktop)) {
     ""
 }
 else {
@@ -87,15 +98,40 @@ function Test-CommandAvailable {
     return $null -ne (Get-Command $Name -ErrorAction SilentlyContinue)
 }
 
+function Test-NativeCommandSucceeds {
+    param(
+        [string]$Executable,
+        [string[]]$Arguments
+    )
+
+    # Under $ErrorActionPreference = "Stop", Windows PowerShell 5.1 turns
+    # anything a native command writes to stderr into a terminating error
+    # even with 2>$null, so a missing or odd Python would crash this
+    # script instead of reaching its own friendly message. Relax the
+    # preference for just this call and judge by the exit code.
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $Executable @Arguments 2>$null | Out-Null
+        return $LASTEXITCODE -eq 0
+    }
+    catch {
+        return $false
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+    }
+}
+
 function Test-PythonDependencies {
     if (-not (Test-Path -LiteralPath $script:VenvPython -PathType Leaf)) {
         return $false
     }
 
-    & $script:VenvPython `
-        -c "import flask, psutil, requests, websocket" `
-        2>$null
-    return $LASTEXITCODE -eq 0
+    return Test-NativeCommandSucceeds $script:VenvPython @(
+        "-c",
+        "import flask, psutil, requests, websocket"
+    )
 }
 
 function Test-SoundVolumeHelper {
@@ -136,12 +172,16 @@ function Get-InstallStatus {
             -LiteralPath $script:VenvPython `
             -PathType Leaf
         dependencies_ready = Test-PythonDependencies
-        start_menu_shortcut = Test-Path `
-            -LiteralPath $script:StartMenuShortcut `
-            -PathType Leaf
+        start_menu_shortcut = (
+            (Test-Path -LiteralPath $script:StartMenuShortcut -PathType Leaf) -or
+            (Test-Path -LiteralPath $script:LegacyStartMenuShortcut -PathType Leaf)
+        )
         desktop_shortcut = (
             -not [string]::IsNullOrWhiteSpace($script:DesktopShortcutPath) -and
-            (Test-Path -LiteralPath $script:DesktopShortcutPath -PathType Leaf)
+            (
+                (Test-Path -LiteralPath $script:DesktopShortcutPath -PathType Leaf) -or
+                (Test-Path -LiteralPath $script:LegacyDesktopShortcutPath -PathType Leaf)
+            )
         )
         start_with_windows = Test-StartupEnabled
         optional = [ordered]@{
@@ -160,9 +200,9 @@ function Resolve-BasePython {
     $launcher = Get-Command "py.exe" -ErrorAction SilentlyContinue
 
     if ($null -ne $launcher) {
-        & $launcher.Source -3.12 -c "import sys; assert sys.version_info >= (3, 12)" 2>$null
-
-        if ($LASTEXITCODE -eq 0) {
+        if (Test-NativeCommandSucceeds $launcher.Source @(
+            "-3.12", "-c", "import sys; assert sys.version_info >= (3, 12)"
+        )) {
             return @($launcher.Source, "-3.12")
         }
     }
@@ -170,9 +210,9 @@ function Resolve-BasePython {
     $python = Get-Command "python.exe" -ErrorAction SilentlyContinue
 
     if ($null -ne $python) {
-        & $python.Source -c "import sys; assert sys.version_info >= (3, 12)" 2>$null
-
-        if ($LASTEXITCODE -eq 0) {
+        if (Test-NativeCommandSucceeds $python.Source @(
+            "-c", "import sys; assert sys.version_info >= (3, 12)"
+        )) {
             return @($python.Source)
         }
     }
@@ -222,9 +262,23 @@ function New-OrionShortcut {
     $shortcut.TargetPath = Join-Path $env:SystemRoot "System32\wscript.exe"
     $shortcut.Arguments = '//B //Nologo "{0}" open' -f $script:LauncherScript
     $shortcut.WorkingDirectory = $script:ProjectRoot
-    $shortcut.Description = "Open Orion Home Cinema"
+    $shortcut.Description = "Open StreamGaffer"
     $shortcut.IconLocation = "$script:IconPath,0"
     $shortcut.Save()
+}
+
+function Remove-LegacyShortcuts {
+    Remove-Item -LiteralPath $script:LegacyStartMenuShortcut -Force -ErrorAction SilentlyContinue
+    if (-not [string]::IsNullOrWhiteSpace($script:LegacyDesktopShortcutPath)) {
+        Remove-Item -LiteralPath $script:LegacyDesktopShortcutPath -Force -ErrorAction SilentlyContinue
+    }
+
+    if (
+        (Test-Path -LiteralPath $script:LegacyShortcutDirectory -PathType Container) -and
+        -not (Get-ChildItem -LiteralPath $script:LegacyShortcutDirectory -Force)
+    ) {
+        Remove-Item -LiteralPath $script:LegacyShortcutDirectory -Force
+    }
 }
 
 function Set-OrionStartup {
@@ -301,12 +355,21 @@ function Invoke-InstallOrRepair {
     Install-OrionDependencies
     New-OrionShortcut $script:StartMenuShortcut
 
-    if ($CreateDesktopShortcut) {
+    # Keep a Desktop shortcut the user already had under the old name,
+    # now under the new one.
+    $hadLegacyDesktopShortcut = (
+        -not [string]::IsNullOrWhiteSpace($script:LegacyDesktopShortcutPath) -and
+        (Test-Path -LiteralPath $script:LegacyDesktopShortcutPath -PathType Leaf)
+    )
+
+    if ($CreateDesktopShortcut -or $hadLegacyDesktopShortcut) {
         if ([string]::IsNullOrWhiteSpace($script:DesktopShortcutPath)) {
             throw "Windows did not provide a Desktop folder for this account."
         }
         New-OrionShortcut $script:DesktopShortcutPath
     }
+
+    Remove-LegacyShortcuts
 
     $startupChoice = $Startup
 
@@ -333,6 +396,7 @@ function Invoke-InstallOrRepair {
 
 function Invoke-Uninstall {
     Set-OrionStartup $false
+    Remove-LegacyShortcuts
     Remove-Item -LiteralPath $script:StartMenuShortcut -Force -ErrorAction SilentlyContinue
     if (-not [string]::IsNullOrWhiteSpace($script:DesktopShortcutPath)) {
         Remove-Item -LiteralPath $script:DesktopShortcutPath -Force -ErrorAction SilentlyContinue

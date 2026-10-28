@@ -1510,17 +1510,40 @@ try:
     )
     routes.receiver_manager = fake_detect_manager
 
-    detected = client.get(
+    def detect_input(adapter, host, token=routes.settings_management_token):
+
+        data = {"receiver_adapter": adapter, "receiver_host": host}
+
+        if token is not None:
+            data["token"] = token
+
+        return client.post("/setup/receiver-input-check", data=data)
+
+    # The check opens a connection to the typed address, so it needs the
+    # Setup token and must not be reachable as a plain GET (an <img> tag
+    # on any web page could trigger that).
+    assert client.get(
         "/setup/receiver-input-check"
         "?receiver_adapter=denon_marantz&receiver_host=192.168.1.50"
-    )
+        f"&token={routes.settings_management_token}"
+    ).status_code == 405
+    assert detect_input(
+        "denon_marantz", "192.168.1.50", token=None
+    ).status_code == 403
+    assert detect_input(
+        "denon_marantz", "192.168.1.50", token="wrong"
+    ).status_code == 403
+    assert detect_input(
+        "denon_marantz", "192.168.1.50", token="caf\u00e9"
+    ).status_code == 403
+    assert fake_detect_manager.calls == []
+
+    detected = detect_input("denon_marantz", "192.168.1.50")
     assert detected.status_code == 200
     assert detected.get_json() == {"selected_input": "AUX1"}
     assert fake_detect_manager.calls == [("denon_marantz", "192.168.1.50")]
 
-    no_selection = client.get(
-        "/setup/receiver-input-check?receiver_adapter=none&receiver_host="
-    )
+    no_selection = detect_input("none", "")
     assert "error" in no_selection.get_json()
 
     fake_detect_manager.adapter_instance = FakeDetectAdapter(
@@ -1529,20 +1552,14 @@ try:
             "status request."
         )
     )
-    unreachable = client.get(
-        "/setup/receiver-input-check"
-        "?receiver_adapter=denon_marantz&receiver_host=192.168.1.50"
-    )
+    unreachable = detect_input("denon_marantz", "192.168.1.50")
     assert unreachable.status_code == 200
     assert "error" in unreachable.get_json()
 
     fake_detect_manager.configuration_error = ReceiverConfigurationError(
         "The selected receiver family is not supported."
     )
-    unsupported = client.get(
-        "/setup/receiver-input-check"
-        "?receiver_adapter=made-up&receiver_host=192.168.1.50"
-    )
+    unsupported = detect_input("made-up", "192.168.1.50")
     assert "error" in unsupported.get_json()
 
     print(

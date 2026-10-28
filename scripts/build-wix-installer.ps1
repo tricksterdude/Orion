@@ -288,8 +288,18 @@ if ($leakedMsi.Count -gt 0) {
 }
 
 $pythonVersion = (& $script:BuildPython -c "import platform; print(platform.python_version())").Trim()
-$nuitkaOutput = @(& $script:BuildPython -m nuitka --version 2>$null)
-if ($LASTEXITCODE -ne 0) {
+# Windows PowerShell 5.1 treats a native command's stderr as a terminating
+# error under "Stop" even with 2>$null, so relax it for this one call.
+$previousPreference = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+try {
+    $nuitkaOutput = @(& $script:BuildPython -m nuitka --version 2>$null)
+    $nuitkaExitCode = $LASTEXITCODE
+}
+finally {
+    $ErrorActionPreference = $previousPreference
+}
+if ($nuitkaExitCode -ne 0) {
     throw "Could not record the pinned Nuitka version."
 }
 $nuitkaVersion = ([string]$nuitkaOutput[0]).Trim()

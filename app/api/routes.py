@@ -146,6 +146,7 @@ from app.secure_settings import (
     SecureSettingsError,
     SecureSettingsStore,
 )
+from app.security_compare import tokens_match
 from app.setup_profile import (
     SetupProfileError,
     SetupProfileManager,
@@ -366,6 +367,25 @@ def _require_loopback_request():
         "127.0.0.1",
         "::1",
     }:
+        abort(403)
+
+
+def _refuse_browser_cross_site_request():
+
+    # Loopback alone does not prove the caller is StreamGaffer's own
+    # helper: any web page open in the user's browser can make the
+    # browser POST to 127.0.0.1, and that request arrives from
+    # loopback too. A browser always labels such a request - Origin on
+    # a form or fetch POST, Sec-Fetch-Site on every request - and a
+    # page cannot remove or forge those headers. The desktop window's
+    # helper is plain Python (urllib) and sends neither, so a request
+    # carrying either label is a web page, not the helper.
+    if request.headers.get("Origin") is not None:
+        abort(403)
+
+    fetch_site = request.headers.get("Sec-Fetch-Site")
+
+    if fetch_site is not None and fetch_site.strip().lower() != "none":
         abort(403)
 
 
@@ -1629,7 +1649,7 @@ def audio_guidance_override_route():
         "",
     )
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         submitted_token,
         audio_guidance_token,
     ):
@@ -1701,7 +1721,7 @@ def audio_guidance_settings_route():
         "",
     )
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         submitted_token,
         audio_guidance_token,
     ):
@@ -1735,7 +1755,7 @@ def recovery_status_acknowledge_route():
         "",
     )
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         submitted_token,
         recovery_status_token,
     ):
@@ -1854,7 +1874,7 @@ def first_run_route():
 @home.post("/first-run/finish")
 def first_run_finish_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -2154,7 +2174,7 @@ def first_run_finish_route():
 @home.post("/first-run/skip")
 def first_run_skip_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -2175,7 +2195,7 @@ def first_run_skip_route():
 @home.post("/settings/first-run/rerun")
 def first_run_rerun_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -2375,7 +2395,7 @@ def setup_route():
 @home.post("/setup/tools-folder/open")
 def setup_tools_folder_open_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -2399,7 +2419,7 @@ def setup_mpv_bridge_enable_route():
     # app/mpv_helper_protection.py and ElevatedMpvBridge.setup_now() for
     # why this must never happen silently in the background instead.
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -2446,7 +2466,7 @@ def setup_stremio_player_windows_association_route():
     # different player for Stremio's handoff. StreamGaffer never
     # writes the file-association registry itself.
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -2476,7 +2496,7 @@ def setup_stremio_player_windows_association_route():
 @home.post("/setup/save")
 def setup_save_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -2939,21 +2959,32 @@ def server_address_check_route():
     return response
 
 
-@home.get("/setup/receiver-input-check")
+@home.post("/setup/receiver-input-check")
 def receiver_input_check_route():
 
-    # Read-only. Asks the receiver, live, which input it's currently
-    # on - typed adapter/host values from the form itself, not the
-    # saved profile, so this works before the user has saved anything.
-    # If the PC is already the thing showing on screen right now (the
-    # normal case while running Setup), that's almost always the right
-    # cinema input, saving a trip to the receiver's own remote/display.
+    # Changes nothing on the receiver, but it does open a connection
+    # to the typed address, so it needs the Setup page's token like
+    # the other Setup actions - otherwise any web page could make the
+    # browser trigger that probe (a POST also keeps it out of reach of
+    # a plain <img> tag). Asks the receiver, live, which input it's
+    # currently on - typed adapter/host values from the form itself,
+    # not the saved profile, so this works before the user has saved
+    # anything. If the PC is already the thing showing on screen right
+    # now (the normal case while running Setup), that's almost always
+    # the right cinema input, saving a trip to the receiver's own
+    # remote/display.
     _require_loopback_request()
+
+    if not tokens_match(
+        request.form.get("token", ""),
+        settings_management_token,
+    ):
+        abort(403)
 
     try:
         adapter_id, host = ReceiverManager.validate_configuration(
-            request.args.get("receiver_adapter"),
-            request.args.get("receiver_host"),
+            request.form.get("receiver_adapter"),
+            request.form.get("receiver_host"),
         )
 
         if adapter_id == "none":
@@ -3050,7 +3081,7 @@ def _player_detection_response(extra=None, status=200):
 
 def _require_player_detection_token():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -3816,7 +3847,7 @@ def player_guide_dismiss_route(player_id):
 @home.post("/setup/restart")
 def setup_restart_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -3842,7 +3873,7 @@ def setup_restart_route():
 @home.post("/setup/television/pair")
 def television_pair_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -3885,7 +3916,7 @@ def television_pair_route():
 @home.post("/setup/television/pair/code")
 def television_pair_code_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -3968,7 +3999,7 @@ def television_pair_link_code_route():
 @home.post("/setup/receiver/share/import")
 def receiver_share_import_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -3999,7 +4030,7 @@ def receiver_share_import_route():
 @home.post("/setup/player/share/import")
 def player_share_import_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -4030,7 +4061,7 @@ def player_share_import_route():
 @home.post("/settings/profile/export")
 def profile_export_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -4063,7 +4094,7 @@ def profile_export_route():
 @home.post("/settings/profile/import")
 def profile_import_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -4103,7 +4134,7 @@ def profile_import_route():
 @home.post("/settings/tmdb")
 def tmdb_settings_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -4150,7 +4181,7 @@ def tmdb_settings_route():
 @home.post("/settings/jellyfin")
 def jellyfin_settings_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -4197,7 +4228,7 @@ def jellyfin_settings_route():
 @home.post("/settings/emby")
 def emby_settings_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -4244,7 +4275,7 @@ def emby_settings_route():
 @home.post("/settings/plex")
 def plex_settings_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -4291,7 +4322,7 @@ def plex_settings_route():
 @home.post("/settings/kodi")
 def kodi_settings_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -4338,7 +4369,7 @@ def kodi_settings_route():
 @home.post("/settings/vlc")
 def vlc_settings_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -4423,7 +4454,7 @@ def diagnostics_protect_connections_route():
         "",
     )
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         submitted_token,
         service_control_token,
     ):
@@ -4450,7 +4481,7 @@ def diagnostics_restart_route():
     # Same mechanism as Setup's own restart (/setup/restart), offered
     # here so finishing connection protection never means leaving the
     # page to find the tray icon.
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         service_control_token,
     ):
@@ -4476,7 +4507,7 @@ def diagnostics_fix_player_connection_route():
         "",
     )
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         submitted_token,
         service_control_token,
     ):
@@ -4596,7 +4627,7 @@ def cinema_checkup_route():
 @home.post("/checkup/run")
 def cinema_checkup_run_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         cinema_checkup_token,
     ):
@@ -4635,7 +4666,7 @@ def cinema_checkup_run_route():
 @home.post("/checkup/acknowledge-notes")
 def cinema_checkup_acknowledge_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         cinema_checkup_token,
     ):
@@ -4670,7 +4701,7 @@ def container_update_route(container_slug):
         "",
     )
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         submitted_token,
         container_update_token,
     ):
@@ -4739,7 +4770,7 @@ def optional_service_remove_route(service_slug):
         "",
     )
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         submitted_token,
         optional_service_token,
     ):
@@ -4861,7 +4892,7 @@ def monitored_service_remove_route(service_slug):
         "",
     )
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         submitted_token,
         monitored_service_token,
     ):
@@ -4885,7 +4916,7 @@ def playback_connection_remove_route(connection_id):
         "",
     )
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         submitted_token,
         monitored_service_token,
     ):
@@ -4971,7 +5002,7 @@ def service_view_route(service_slug):
 
 def _valid_template_token():
 
-    return hmac.compare_digest(
+    return tokens_match(
         request.form.get("token", ""),
         template_update_token,
     )
@@ -5148,7 +5179,7 @@ def stremio_launch_route():
         "",
     )
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         submitted_token,
         service_control_token,
     ):
@@ -5198,7 +5229,7 @@ def nuvio_launch_route():
         "",
     )
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         submitted_token,
         service_control_token,
     ):
@@ -5229,7 +5260,7 @@ def mpc_hc_launch_route():
         "",
     )
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         submitted_token,
         service_control_token,
     ):
@@ -5259,7 +5290,7 @@ def mpc_be_launch_route():
         "",
     )
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         submitted_token,
         service_control_token,
     ):
@@ -5289,7 +5320,7 @@ def jellyfin_media_player_launch_route():
         "",
     )
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         submitted_token,
         service_control_token,
     ):
@@ -5319,7 +5350,7 @@ def emby_theater_launch_route():
         "",
     )
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         submitted_token,
         service_control_token,
     ):
@@ -5344,7 +5375,7 @@ def emby_theater_launch_route():
 @home.post("/players/plex/launch")
 def plex_launch_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         service_control_token,
     ):
@@ -5365,7 +5396,7 @@ def plex_launch_route():
 @home.post("/players/vlc/launch")
 def vlc_launch_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         service_control_token,
     ):
@@ -5409,7 +5440,7 @@ def tray_player_launch_route(player_id):
 
     _require_loopback_request()
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         service_control_token,
     ):
@@ -5429,7 +5460,7 @@ def tray_player_launch_route(player_id):
 @home.post("/players/nuvio/bridge/enable")
 def nuvio_bridge_enable_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         service_control_token,
     ):
@@ -5484,7 +5515,7 @@ def nuvio_bridge_enable_route():
 @home.post("/operations/mobile-api/generate-token")
 def mobile_api_token_generate_route():
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         request.form.get("token", ""),
         settings_management_token,
     ):
@@ -5554,7 +5585,7 @@ def _require_mobile_api_token():
         else ""
     )
 
-    if not hmac.compare_digest(presented, stored_token):
+    if not tokens_match(presented, stored_token):
         abort(403)
 
     # First real, authenticated call from an app using this token -
@@ -6915,6 +6946,7 @@ def mobile_api_push_test_route():
 def window_fallback_notify_route():
 
     _require_loopback_request()
+    _refuse_browser_cross_site_request()
 
     # Called only by the native desktop window's own separate helper
     # process (app/desktop_window.py) right when it falls back to an
@@ -7520,7 +7552,7 @@ def service_control_route(requested_slug, action):
         "",
     )
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         submitted_token,
         service_control_token,
     ):
@@ -7757,8 +7789,8 @@ def history_view_route():
         history_token_cookie
     )
 
-    if not browser_token or len(browser_token) > 200:
-        browser_token = history_management_token
+    if not _history_token_is_signed(browser_token):
+        browser_token = _new_signed_history_token()
 
     response = make_response(
         render_template(
@@ -7784,6 +7816,65 @@ def history_view_route():
     return response
 
 
+def _history_signing_key():
+
+    # Kept in the private settings store rather than made up afresh
+    # each run, so a delete form that was already open when
+    # StreamGaffer restarted still works afterwards. If the store
+    # cannot be used, fall back to this run's own random token (forms
+    # opened before a restart then simply need a page refresh).
+    try:
+        key = secure_settings_store.get(
+            SecureSettingsStore.HISTORY_FORM_SECRET
+        )
+
+        if not key:
+            key = secrets.token_urlsafe(32)
+            secure_settings_store.set(
+                SecureSettingsStore.HISTORY_FORM_SECRET,
+                key,
+            )
+
+        return key
+    except (SecureSettingsError, OSError):
+        return history_management_token
+
+
+def _history_token_signature(nonce):
+
+    return hmac.new(
+        _history_signing_key().encode("utf-8"),
+        nonce.encode("utf-8"),
+        "sha256",
+    ).hexdigest()
+
+
+def _new_signed_history_token():
+
+    # The delete forms use a double-submit cookie: the same value in
+    # the cookie and in the form. Cookies are shared between every
+    # port on localhost, so another local web page (a Docker service's
+    # own page, say) could plant its own cookie and form value that
+    # match each other. Signing the value with a private secret means
+    # only a token StreamGaffer itself issued is accepted.
+    nonce = secrets.token_urlsafe(24)
+
+    return nonce + "." + _history_token_signature(nonce)
+
+
+def _history_token_is_signed(token):
+
+    if not token or len(token) > 200 or "." not in token:
+        return False
+
+    nonce, _, signature = token.partition(".")
+
+    return bool(nonce) and tokens_match(
+        signature,
+        _history_token_signature(nonce),
+    )
+
+
 def _valid_history_token():
 
     submitted_token = request.form.get(
@@ -7800,7 +7891,8 @@ def _valid_history_token():
         and browser_token
         and len(submitted_token) <= 200
         and len(browser_token) <= 200
-        and hmac.compare_digest(
+        and _history_token_is_signed(browser_token)
+        and tokens_match(
             submitted_token,
             browser_token,
         )
@@ -7884,7 +7976,7 @@ def discovered_service_add_route(candidate_id):
         "",
     )
 
-    if not hmac.compare_digest(
+    if not tokens_match(
         submitted_token,
         service_registration_token,
     ):

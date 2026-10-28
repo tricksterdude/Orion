@@ -625,12 +625,16 @@ with tempfile.TemporaryDirectory() as temp:
 print("✓ The window log appends reasons and never raises when it cannot write")
 
 notify_requests = []
+notify_header_names = []
 
 
 def recording_notify_fetch(request, timeout=None):
 
     notify_requests.append(
         (request.full_url, request.data, request.get_method(), timeout)
+    )
+    notify_header_names.extend(
+        name.lower() for name, _value in request.header_items()
     )
     return True
 
@@ -649,6 +653,16 @@ assert notify_requests == [
 ]
 
 print("✓ The fallback push notification POSTs to the loopback-only endpoint")
+
+# The endpoint refuses anything a web browser labelled with an Origin or
+# Sec-Fetch-Site header (see tests/test_mobile_settings_routes.py), so
+# this plain-Python caller must never send either.
+assert "origin" not in notify_header_names
+assert not any(
+    name.startswith("sec-fetch-") for name in notify_header_names
+)
+
+print("✓ The fallback push notification carries no browser-only headers")
 
 
 def failing_notify_fetch(_request, timeout=None):
