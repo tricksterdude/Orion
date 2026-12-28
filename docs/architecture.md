@@ -54,8 +54,10 @@ updates with configuration backups.
 ### Playback providers
 
 Provider adapters translate player-specific observations into Orion’s common
-playback model. AIOStreams/Stremio, UsenetStreamer and version-gated Nuvio
-Desktop playback through Orion's local AIOStreams bridge are supported. The
+playback model. AIOStreams/Stremio, UsenetStreamer and Nuvio
+Desktop playback through Orion's local AIOStreams bridge are supported.
+Nuvio detection is attempted for every installed version, and StreamGaffer
+remembers which versions have actually been seen to report playback. The
 Nuvio bridge registers exact response URL fingerprints briefly in memory and
 combines them with captured native-player lifecycle events; the application
 process alone is never treated as proof of playback. NuvioTV's Android
@@ -64,7 +66,8 @@ and are not a Windows playback API.
 
 Bridge readiness is derived without exposing credentials from four explicit
 facts: a configured local AIOStreams service, a protected linked configuration,
-a verified Nuvio Desktop version and the enabled Nuvio provider. The dashboard
+an installed Nuvio Desktop (detection is attempted for every installed
+version) and the enabled Nuvio provider. The dashboard
 can enable only the provider; credential linking and final add-on installation
 remain explicit user actions.
 

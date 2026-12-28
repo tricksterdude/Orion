@@ -770,24 +770,33 @@ def run_nuvio_checks(rows, profile, status, readiness):
             )
         )
 
-    if installed and readiness.get("nuvio_supported"):
-        checks.append(
-            _check(
-                "This Nuvio version has been checked",
-                "ok",
-                "StreamGaffer has checked this version of Nuvio.",
+    if installed:
+        confirmed = bool(status.get("telemetry_confirmed"))
+
+        if confirmed:
+            checks.append(
+                _check(
+                    "Playback detection for this Nuvio",
+                    "ok",
+                    "StreamGaffer has seen playback signals from this "
+                    "version, so automatic cinema switching works with "
+                    "it.",
+                )
             )
-        )
-    elif installed:
-        checks.append(
-            _check(
-                "This Nuvio version has been checked",
-                "todo",
-                f"Nuvio {version or '(unknown version)'} is not a version "
-                "StreamGaffer has checked yet, so detection stays off for "
-                "your protection until it is added.",
+        else:
+            checks.append(
+                _check(
+                    "Playback detection for this Nuvio",
+                    "info",
+                    "StreamGaffer is trying playback detection with "
+                    f"Nuvio {version or '(unknown version)'}, but has not "
+                    "seen playback signals from it yet. Detection stays "
+                    "on: play something in Nuvio once, and StreamGaffer "
+                    "confirms this version automatically the first time "
+                    "it sees playback signals. If cinema switching still "
+                    "does not start, update StreamGaffer.",
+                )
             )
-        )
 
     if readiness.get("service_configured"):
         checks.append(

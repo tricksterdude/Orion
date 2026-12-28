@@ -1514,19 +1514,22 @@ class SystemDiagnostics:
         return check
 
     def _nuvio_version_check(self):
-        """Only present when Nuvio has updated past the versions
-        StreamGaffer has been checked against. Playback detection for
-        Nuvio is switched off for an unchecked version (see
-        NuvioController.SUPPORTED_TELEMETRY_VERSIONS), and until this
-        row existed nothing said so: Richard's PC updated to Nuvio
-        0.1.27-alpha on 2026-10-03 and detection silently stopped."""
+        """Only present when Nuvio is installed and StreamGaffer has not
+        yet seen playback signals from that version. Detection is
+        attempted for every installed version (there is no
+        supported-version list any more), so this row is the on-screen
+        note for a version that has not been seen to work yet - Richard's
+        PC updating to Nuvio 0.1.27-alpha on 2026-10-03 and detection
+        silently stopping is what this replaces."""
 
         if self.nuvio_controller is None:
             return None
 
         status = self.nuvio_controller.status()
 
-        if not status.get("installed") or status.get("playback_detection"):
+        if not status.get("installed") or status.get(
+            "telemetry_confirmed"
+        ):
             return None
 
         version = status.get("version")
@@ -1537,22 +1540,27 @@ class SystemDiagnostics:
             "warning",
             (
                 (
-                    f"Nuvio has updated to version {version}, which "
-                    "StreamGaffer has not been checked against yet."
+                    f"Nuvio {version}: StreamGaffer is trying playback "
+                    "detection, but has not seen playback signals from "
+                    "this version yet, so cinema mode may not start for "
+                    "Nuvio."
                     if version
                     else (
                         "StreamGaffer could not read which version of "
-                        "Nuvio is installed."
+                        "Nuvio is installed, and has not seen playback "
+                        "signals from it, so cinema mode may not start "
+                        "for Nuvio."
                     )
                 )
-                + " Until it has, StreamGaffer cannot tell when Nuvio "
-                "is playing, so cinema mode will not start for Nuvio. "
-                "Nuvio itself still works normally."
+                + " Detection stays on, and Nuvio itself still works "
+                "normally."
             ),
             (
-                "Update StreamGaffer to the latest version. If you "
-                "already have it, send the safe diagnostic report so "
-                "this Nuvio version can be checked and added."
+                "Play something in Nuvio once - StreamGaffer confirms the "
+                "version automatically the first time it sees playback "
+                "signals. If cinema switching still does not start, "
+                "update StreamGaffer and send the safe diagnostic report "
+                "so this Nuvio version can be checked."
             ),
         )
 

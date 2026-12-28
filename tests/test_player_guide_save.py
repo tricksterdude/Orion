@@ -797,12 +797,13 @@ with tempfile.TemporaryDirectory() as raw:
         # ---- Nuvio: the address to copy, the tick, and the chain of checks.
         class FakeNuvio:
             def __init__(self):
-                self.version, self.capture = "1.1.27", False
+                self.version, self.capture, self.confirmed = "1.1.27", False, True
 
             def status(self):
                 return {
                     "installed": True, "version": self.version,
                     "playback_capture_active": self.capture,
+                    "telemetry_confirmed": self.confirmed,
                 }
 
         fake_nuvio = FakeNuvio()
@@ -835,12 +836,19 @@ with tempfile.TemporaryDirectory() as raw:
         assert "Nuvio" in manager.profile["providers"]
         assert manager.profile["media"]["playback"]["nuvio_audio_keepalive_enabled"] is True
         assert manager.profile["media"]["playback"].get("manifest") is None  # copy boxes save nothing
-        readiness.update(provider_enabled=True, nuvio_supported=False)
-        fake_nuvio.version = "9.9.9"
+        # A version StreamGaffer has not seen report playback yet gets a
+        # clear on-screen note - detection stays on, nothing is gated.
+        readiness.update(provider_enabled=True, nuvio_supported=True)
+        fake_nuvio.confirmed = False
         page = html.unescape(client.get("/players/nuvio/guide").get_data(as_text=True))
-        assert "9.9.9" in page and "is not a version StreamGaffer has checked yet" in page
+        assert "1.1.27" in page
+        assert "has not seen playback signals" in page
+        assert "Detection stays on" in page
+        fake_nuvio.confirmed = True
+        page = html.unescape(client.get("/players/nuvio/guide").get_data(as_text=True))
+        assert "Playback detection for this Nuvio" in page
         print("✓ Nuvio's page offers the address to copy once linked, saves its tick and "
-              "advanced box, and explains an unchecked Nuvio version")
+              "advanced box, and notes a Nuvio version not seen to work yet")
 
     finally:
         for name, value in original.items():

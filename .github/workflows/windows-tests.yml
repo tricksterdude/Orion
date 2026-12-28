@@ -189,6 +189,7 @@ jobs:
             "tests/test_player_detection_routes.py",
             "tests/test_mpc_be_audio_nudge.py",
             "tests/test_msi_product_code.py",
+            "tests/test_player_guide_save.py",
             "tests/test_player_guides.py",
             "tests/test_push_guard.py",
             "tests/test_pc_input.py",

@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import subprocess
@@ -457,51 +458,12 @@ class NuvioController:
     TRACE_MAX_LENGTH = 800
 
     PROCESS_NAME = "nuvio.exe"
-    SUPPORTED_TELEMETRY_VERSIONS = {
-        "1.1.22",
-        "1.1.23",
-        "1.1.24",
-        "1.1.25",
-        "1.1.26",
-        # 0.1.27-alpha (2026-10-03). Checked against Nuvio's own
-        # source before adding: the four console lines
-        # NuvioPlaybackTelemetry reads (StreamsRepo "Found N addons
-        # for stream", NativePlayerControls "attach requested",
-        # "updateControls" and "pre-navigation dispose") are all
-        # still there and none of them changed from 0.1.26-alpha.
-        "1.1.27",
-        # 0.1.28-alpha (2026-10-08). Compared with 0.1.27-alpha (59
-        # commits, 46 files): none of the changed lines touches the
-        # StreamsRepo "Found N addons for stream", NativePlayerControls
-        # "attach requested" / "updateControls", or "pre-navigation
-        # dispose" console lines the telemetry reads. Not yet confirmed
-        # with a real film on 0.1.28.
-        "1.1.28",
-        # 0.1.29-alpha (2026-10-08, same day as 0.1.28). Compared with
-        # 0.1.28-alpha: two commits, touching only the release workflow
-        # (an mdblist key now required in release builds) and the version
-        # file - no application code, so the console lines the telemetry
-        # reads cannot have changed.
-        "1.1.29",
-        # 0.1.30-alpha (2026-10-12), 0.1.31-alpha (2026-10-17) and
-        # 0.1.32-alpha (2026-10-22). Compared release by release
-        # (108, 157 and 70 commits; mostly the Nuvio servers feature,
-        # buffer and cache settings, party chat, badges, Esc/mouse Back
-        # routing and a few desktop player-bridge changes): no added or
-        # removed line contains any of the console lines the telemetry
-        # reads ("addons for stream", "attach requested", "updateControls",
-        # "pre-navigation dispose", toPlaybackLogKey) in any of the three
-        # steps. Not yet confirmed with a real film on these versions.
-        "1.1.30",
-        "1.1.31",
-        "1.1.32",
-        # 0.1.33-alpha (2026-10-27): 116 commits, mostly automatic subtitle
-        # sync, chapters and desktop player-control changes. No added or
-        # removed line contains any of the console lines the telemetry
-        # reads (same five strings as above). Not yet confirmed with a real
-        # film on this version.
-        "1.1.33",
-    }
+    # Nuvio versions this PC's StreamGaffer has actually seen report
+    # playback the way it reads telemetry. Evidence, not a gate: every
+    # installed version is attempted (see playback_detection_supported);
+    # this saved list only powers the "not yet confirmed" on-screen note
+    # and disappears by itself after the first confirmed playback.
+    CONFIRMED_VERSIONS_FILENAME = "nuvio_telemetry_confirmed.json"
     VERSION_PATTERN = re.compile(
         r"-Djpackage\.app-version=([^\r\n]+)"
     )
@@ -524,6 +486,7 @@ class NuvioController:
         environment=None,
         window_activator=None,
         telemetry=None,
+        confirmed_versions_path=None,
     ):
 
         self.process_iter = (
@@ -551,6 +514,12 @@ class NuvioController:
         )
         self._recent_launch_process = None
         self._recent_launch_at = None
+        self.confirmed_versions_path = (
+            Path(confirmed_versions_path)
+            if confirmed_versions_path is not None
+            else None
+        )
+        self._confirmed_versions = self._load_confirmed_versions()
 
     def _recently_launched_process(self):
 
@@ -774,12 +743,91 @@ class NuvioController:
 
         return match.group(1).strip() or None
 
-    def playback_detection_supported(self):
+    def _load_confirmed_versions(self):
 
-        return (
-            self.installed_version()
-            in self.SUPPORTED_TELEMETRY_VERSIONS
+        if self.confirmed_versions_path is None:
+            return set()
+
+        try:
+            document = json.loads(
+                self.confirmed_versions_path.read_text(
+                    encoding="utf-8"
+                )
+            )
+        except (OSError, ValueError):
+            return set()
+
+        versions = (
+            document.get("versions")
+            if isinstance(document, dict)
+            else None
         )
+
+        if not isinstance(versions, list):
+            return set()
+
+        return {
+            str(version)
+            for version in versions
+            if version
+        }
+
+    def _save_confirmed_versions(self):
+
+        if self.confirmed_versions_path is None:
+            return
+
+        try:
+            self.confirmed_versions_path.parent.mkdir(
+                parents=True,
+                exist_ok=True,
+            )
+            self.confirmed_versions_path.write_text(
+                json.dumps(
+                    {
+                        "versions": sorted(
+                            self._confirmed_versions
+                        )
+                    },
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
+
+    def telemetry_confirmed(self):
+        """Whether StreamGaffer has seen the installed Nuvio version
+        report playback. Detection is attempted for every installed
+        version; this only says whether the attempt has been seen to
+        work on this PC, and it is what the on-screen notes ask about."""
+
+        version = self.installed_version()
+
+        return bool(version) and version in self._confirmed_versions
+
+    def _note_telemetry_evidence(self):
+        """One captured console line containing a telemetry marker is
+        direct evidence that the installed version reports playback the
+        way StreamGaffer reads it, so remember that version as
+        confirmed. Called from the capture thread only."""
+
+        version = self.installed_version()
+
+        if not version or version in self._confirmed_versions:
+            return
+
+        self._confirmed_versions.add(version)
+        self._save_confirmed_versions()
+
+    def playback_detection_supported(self):
+        """Detection is attempted for every installed Nuvio version.
+        StreamGaffer no longer keeps a hard list of supported versions;
+        it learns which versions actually report playback (see
+        telemetry_confirmed()) and says so on screen while the installed
+        version has not been seen to work yet."""
+
+        return self.is_installed()
 
     def status(self):
 
@@ -813,9 +861,10 @@ class NuvioController:
                 if installed
                 else None
             ),
-            "playback_detection": (
-                version
-                in self.SUPPORTED_TELEMETRY_VERSIONS
+            "playback_detection": installed,
+            "telemetry_confirmed": (
+                bool(version)
+                and version in self._confirmed_versions
             ),
             "playback_capture_active": (
                 self._capture_active
@@ -935,6 +984,9 @@ class NuvioController:
             try:
                 for line in output:
                     trace = self._safe_telemetry_trace(line)
+
+                    if trace is not None:
+                        self._note_telemetry_evidence()
 
                     if trace and "updateControls" in trace:
                         update = re.search(

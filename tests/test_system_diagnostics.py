@@ -1582,14 +1582,16 @@ try:
 
     print("✓ Pressing Protect runs it and throws away the old results")
 
-    # ---- Nuvio updated past the checked versions ---------------------
+    # ---- Nuvio not yet seen to report playback ----------------------
 
     class FakeNuvio:
 
-        def __init__(self, installed=True, detection=True, version="1.1.27"):
+        def __init__(
+            self, installed=True, confirmed=True, version="1.1.27"
+        ):
             self._status = {
                 "installed": installed,
-                "playback_detection": detection,
+                "telemetry_confirmed": confirmed,
                 "version": version,
             }
 
@@ -1604,7 +1606,7 @@ try:
 
     assert nuvio_check(None) is None
     assert nuvio_check(FakeNuvio()) is None
-    assert nuvio_check(FakeNuvio(installed=False, detection=False)) is None
+    assert nuvio_check(FakeNuvio(installed=False, confirmed=False)) is None
     assert not any(
         check["id"] == "nuvio_version"
         for check in build_diagnostics(root).run(
@@ -1612,26 +1614,27 @@ try:
         )["checks"]
     )
 
-    unchecked = nuvio_check(FakeNuvio(detection=False, version="1.1.28"))
+    unconfirmed = nuvio_check(FakeNuvio(confirmed=False, version="1.1.28"))
 
-    assert unchecked["status"] == "warning"
-    assert "version 1.1.28" in unchecked["summary"]
-    assert "cannot tell when Nuvio is playing" in unchecked["summary"]
-    assert "Nuvio itself still works normally" in unchecked["summary"]
-    assert "Update StreamGaffer" in unchecked["guidance"]
+    assert unconfirmed["status"] == "warning"
+    assert "nuvio 1.1.28" in unconfirmed["summary"].casefold()
+    assert "has not seen playback signals" in unconfirmed["summary"]
+    assert "Detection stays on" in unconfirmed["summary"]
+    assert "Nuvio itself still works normally" in unconfirmed["summary"]
+    assert "update streamgaffer" in unconfirmed["guidance"].casefold()
 
-    unreadable = nuvio_check(FakeNuvio(detection=False, version=None))
+    unreadable = nuvio_check(FakeNuvio(confirmed=False, version=None))
 
     assert unreadable["status"] == "warning"
     assert "could not read which version" in unreadable["summary"]
 
     # The safe report must still say which version, or it is no use
     # for getting that version checked.
-    assert "1.1.28" in SystemDiagnostics._redact(unchecked["summary"])
+    assert "1.1.28" in SystemDiagnostics._redact(unconfirmed["summary"])
 
     print(
-        "✓ A Nuvio newer than the checked versions gets a plain "
-        "warning instead of detection silently stopping - what "
+        "✓ A Nuvio version not seen to report playback yet gets a plain "
+        "on-screen note instead of detection silently stopping - what "
         "happened on Richard's PC on 2026-10-03"
     )
 

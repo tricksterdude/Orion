@@ -1,3 +1,4 @@
+import json
 import threading
 import time
 from pathlib import Path
@@ -138,21 +139,10 @@ with TemporaryDirectory() as directory:
     assert status["installed"] is True
     assert status["can_launch"] is True
     assert status["version"] == "1.1.23"
+    # Detection is attempted with every installed version: this one has
+    # never been seen to report playback yet, so it is not confirmed.
     assert status["playback_detection"] is True
-    assert {
-        "1.1.22",
-        "1.1.23",
-        "1.1.24",
-        "1.1.25",
-        "1.1.26",
-        "1.1.27",
-        "1.1.28",
-        "1.1.29",
-        "1.1.30",
-        "1.1.31",
-        "1.1.32",
-        "1.1.33",
-    }.issubset(NuvioController.SUPPORTED_TELEMETRY_VERSIONS)
+    assert status["telemetry_confirmed"] is False
 
     result = controller.launch()
     assert result["ok"] is True
@@ -204,38 +194,47 @@ with TemporaryDirectory() as directory:
         "java-options=-Djpackage.app-version=1.1.25\n",
         encoding="utf-8",
     )
-    tested_update = NuvioController(
+    # A Nuvio update keeps detection on: StreamGaffer tries the new
+    # version and says so on screen until it has seen it report
+    # playback. This replaces the old silent switch-off for an
+    # unlisted version - Richard's PC updating to Nuvio 0.1.27-alpha
+    # on 2026-10-03 is what that was about.
+    configuration.write_text(
+        "java-options=-Djpackage.app-version=1.1.25\n",
+        encoding="utf-8",
+    )
+    updated = NuvioController(
         executable=executable,
         process_iter=lambda fields: [],
     )
-    assert tested_update.status()["version"] == "1.1.25"
-    assert tested_update.status()["playback_detection"] is True
+    assert updated.status()["version"] == "1.1.25"
+    assert updated.status()["playback_detection"] is True
+    assert updated.status()["telemetry_confirmed"] is False
 
-    # Nuvio 0.1.27-alpha, the version Richard's PC updated to on
-    # 2026-10-03 - before this it read as untested and detection was
-    # silently off.
     configuration.write_text(
         "java-options=-Djpackage.app-version=1.1.27\n",
         encoding="utf-8",
     )
-    latest = NuvioController(
+    newer = NuvioController(
         executable=executable,
         process_iter=lambda fields: [],
     )
-    assert latest.status()["version"] == "1.1.27"
-    assert latest.status()["playback_detection"] is True
+    assert newer.status()["version"] == "1.1.27"
+    assert newer.status()["playback_detection"] is True
+    assert newer.status()["telemetry_confirmed"] is False
 
     configuration.write_text(
         "java-options=-Djpackage.app-version=9.9.9\n",
         encoding="utf-8",
     )
-    untested = NuvioController(
+    invented = NuvioController(
         executable=executable,
         process_iter=lambda fields: [],
     )
-    assert untested.status()["playback_detection"] is False
+    assert invented.status()["playback_detection"] is True
+    assert invented.status()["telemetry_confirmed"] is False
 
-    print("✓ Untested Nuvio versions keep playback detection disabled")
+    print("✓ A Nuvio update keeps detection on until it has been seen to work")
 
     missing = NuvioController(
         executable=root / "missing" / "Nuvio.exe",
@@ -259,6 +258,126 @@ with TemporaryDirectory() as directory:
     )
 
     print("✓ Machine-wide and per-user installs are supported")
+
+with TemporaryDirectory() as directory:
+    root = Path(directory)
+    executable = root / "Nuvio" / "Nuvio.exe"
+    executable.parent.mkdir(parents=True)
+    executable.write_bytes(b"nuvio")
+    configuration = executable.parent / "app" / "nuvio.cfg"
+    configuration.parent.mkdir()
+    configuration.write_text(
+        "java-options=-Djpackage.app-version=9.9.9\n",
+        encoding="utf-8",
+    )
+
+    # --- the first playback StreamGaffer sees confirms the version,
+    # on this PC, without a list in the code (the user's "I should not
+    # need a list in the code" request). ---
+
+    class Output:
+        def __init__(self, lines):
+            self.lines = list(lines)
+
+        def __iter__(self):
+            return iter(self.lines)
+
+        def close(self):
+            pass
+
+    class FakeLauncher:
+        pid = 42
+
+        def __init__(self, lines):
+            self.stdout = Output(lines)
+
+    class FakeTelemetry:
+        """Keeps the test off the real global telemetry singleton."""
+
+        def consume(self, line):
+            pass
+
+        def process_stopped(self):
+            pass
+
+    lines = [
+        "(NativePlayerControls) attach requested",
+        "(NativePlayerControls) updateControls title=Example pos=1",
+    ]
+    launcher = FakeLauncher(lines)
+    activator = Activator()
+    confirmed_path = root / "data" / "nuvio_telemetry_confirmed.json"
+    confirmed = NuvioController(
+        executable=executable,
+        process_iter=lambda fields: [],
+        process_launcher=lambda command, **options: launcher,
+        window_activator=activator,
+        telemetry=FakeTelemetry(),
+        confirmed_versions_path=confirmed_path,
+    )
+    assert confirmed.status()["telemetry_confirmed"] is False
+
+    confirmed.launch()
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        if confirmed.status()["telemetry_confirmed"]:
+            break
+        time.sleep(0.05)
+
+    assert confirmed.status()["telemetry_confirmed"] is True
+
+    # The saved note lands a moment after the in-memory confirmation -
+    # wait for it so the restart check below sees the real file.
+    saved_deadline = time.monotonic() + 5.0
+    while time.monotonic() < saved_deadline:
+        if confirmed_path.is_file():
+            break
+        time.sleep(0.05)
+
+    # It is remembered on this PC, so a restart of StreamGaffer keeps
+    # knowing: a brand-new controller instance loads the saved file.
+    restarted = NuvioController(
+        executable=executable,
+        process_iter=lambda fields: [],
+        window_activator=activator,
+        confirmed_versions_path=confirmed_path,
+    )
+    assert restarted.status()["telemetry_confirmed"] is True
+    assert json.loads(
+        confirmed_path.read_text(encoding="utf-8")
+    )["versions"] == ["9.9.9"]
+
+    # Without a saved path nothing is written to disk - the note still
+    # works in memory for this session, but no file appears anywhere.
+    data_files = sorted(
+        path.name for path in (root / "data").iterdir()
+    )
+    ephemeral = NuvioController(
+        executable=executable,
+        process_iter=lambda fields: [],
+        process_launcher=lambda command, **options: FakeLauncher(lines),
+        window_activator=activator,
+        telemetry=FakeTelemetry(),
+    )
+    ephemeral.launch()
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        if ephemeral.status()["telemetry_confirmed"]:
+            break
+        time.sleep(0.05)
+    assert ephemeral.status()["telemetry_confirmed"] is True
+    assert sorted(
+        path.name for path in (root / "data").iterdir()
+    ) == data_files
+    assert json.loads(
+        confirmed_path.read_text(encoding="utf-8")
+    )["versions"] == ["9.9.9"]
+
+    print(
+        "✓ The first playback StreamGaffer sees confirms the Nuvio "
+        "version on this PC, and restarts remember it"
+    )
+
 
 class FakeProcess:
 

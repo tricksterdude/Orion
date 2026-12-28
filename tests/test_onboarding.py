@@ -80,7 +80,8 @@ class Nuvio:
             "ready": True,
             "can_launch": True,
             "version": "1.1.22",
-            "playback_detection": False,
+            "playback_detection": True,
+            "telemetry_confirmed": True,
             "message": "Nuvio Desktop is installed.",
         }
 

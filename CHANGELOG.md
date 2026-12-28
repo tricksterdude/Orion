@@ -9,6 +9,21 @@ The format is based on **Keep a Changelog** and follows **Semantic Versioning** 
 ---
 
 ## [Unreleased]
+## [Unreleased]
+
+### Changed
+
+- Nuvio playback detection no longer switches off for a new Nuvio version.
+  StreamGaffer now tries every installed Nuvio version, and remembers
+  automatically - on your own PC - which versions have been seen to report
+  playback. The fixed list of "verified" versions that lived in the code is
+  gone. While the installed version has not been seen to work yet, the Nuvio
+  guide page, Cinema Diagnostics and Cinema Checkup show a plain-language
+  note instead of silently dropping detection: play something in Nuvio once
+  and StreamGaffer confirms the version by itself; if cinema switching still
+  does not start, update StreamGaffer.
+
+### Added
 
 ### Added
 

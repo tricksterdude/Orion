@@ -178,20 +178,23 @@ class CinemaCheckup:
         version = status.get("version")
         detail = f"Installed version: {version}." if version else None
 
-        if not status.get("playback_detection"):
+        if not status.get("telemetry_confirmed"):
             return self._check(
                 "nuvio",
                 "Playback",
                 "Nuvio Desktop",
                 "warning",
                 (
-                    "This Nuvio Desktop version has not yet been verified "
-                    "for safe playback detection."
+                    "StreamGaffer has not seen playback signals from this "
+                    "Nuvio version yet, so it cannot confirm automatic "
+                    "cinema switching works with it."
                 ),
                 (
-                    "Automatic stream, refresh-rate and audio analysis "
-                    "remains off until this version is confirmed "
-                    "supported."
+                    "Detection stays on - StreamGaffer tries every version. "
+                    "Play something in Nuvio once and run Cinema Checkup "
+                    "again; the first playback StreamGaffer sees confirms "
+                    "this version automatically. If cinema switching still "
+                    "does not start after that, update StreamGaffer."
                 ),
                 detail,
             )
@@ -214,8 +217,8 @@ class CinemaCheckup:
 
         # Installed but not open is the normal resting state between films,
         # not something to act on, so it is plain Ready. The two real
-        # problems (unverified version, running without detection) are
-        # handled above.
+        # problems (a version not seen to work yet, running without
+        # detection) are handled above.
         return self._check(
             "nuvio",
             "Playback",

@@ -422,7 +422,7 @@
                     <ol class="steps">
                         <li class="step {% if not nuvio_bridge_status.service_configured %}missing{% endif %}"><strong>Local AIOStreams service</strong><span>{{ "Ready" if nuvio_bridge_status.service_configured else "Missing" }}</span></li>
                         <li class="step {% if not nuvio_bridge_status.linked %}missing{% endif %}"><strong>Existing configuration linked</strong><span>{% if nuvio_bridge_status.linked %}{% if nuvio_bridge_status.template_version %}Linked · last checked {{ nuvio_bridge_status.template_version }}{% else %}Ready{% endif %}{% else %}Link required{% endif %}</span></li>
-                        <li class="step {% if not (nuvio_bridge_status.nuvio_installed and nuvio_bridge_status.nuvio_supported) %}missing{% endif %}"><strong>Nuvio Desktop compatibility</strong><span>{% if not nuvio_bridge_status.nuvio_installed %}Not installed{% elif nuvio_bridge_status.nuvio_supported %}Version verified{% else %}Needs verification{% endif %}</span></li>
+                        <li class="step {% if not nuvio_bridge_status.nuvio_installed %}missing{% endif %}"><strong>Nuvio Desktop compatibility</strong><span>{% if not nuvio_bridge_status.nuvio_installed %}Not installed{% else %}Detection enabled{% endif %}</span></li>
                         <li class="step {% if not nuvio_bridge_status.provider_enabled %}missing{% endif %}"><strong>Nuvio playback monitoring</strong><span>{{ "Enabled" if nuvio_bridge_status.provider_enabled else "Disabled" }}</span></li>
                     </ol>
 

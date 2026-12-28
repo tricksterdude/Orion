@@ -133,11 +133,12 @@ version numbers.
 ### 4. More playback providers
 
 - ✅ Detect and safely launch an installed Nuvio Desktop for Windows
-- ✅ Add version-gated Nuvio/AIOStreams detection through a credential-free
-  local bridge manifest and short-lived in-memory URL fingerprints
+- StreamGaffer tries playback detection with every installed Nuvio version;
+  it remembers on this PC which versions have been seen to work, and says so
+  on screen while one has not been yet (no more version list in the code)
 - ✅ Consolidate existing-instance linking, provider enablement, bridge
   installation and template-update guidance into one readiness-driven flow
-- Replace the version-gated Nuvio event parser when its Windows app exposes a
+- Replace the Nuvio event parser when its Windows app exposes a
   stable, supported playback signal
 - Retain Stremio/AIOStreams and UsenetStreamer as independent providers
 - ✅ Stremio/AIOStreams detection confirmed working again (2026-09-13),

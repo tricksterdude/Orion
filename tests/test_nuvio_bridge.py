@@ -187,6 +187,29 @@ with TemporaryDirectory() as directory:
 
     print("✓ Existing AIOStreams links produce a safe setup checklist")
 
+    # There is no verified-version allowlist any more: any installed
+    # Nuvio is supported, and the running app says on screen when one
+    # has not been seen to report playback yet.
+    unconfirmed = bridge.readiness(
+        nuvio_status={
+            "installed": True,
+            "telemetry_confirmed": False,
+        },
+        enabled_providers=["AIOStreams", "Nuvio"],
+    )
+    assert unconfirmed["ready"] is True
+    assert unconfirmed["nuvio_supported"] is True
+
+    not_installed = bridge.readiness(
+        nuvio_status={"installed": False},
+        enabled_providers=["AIOStreams", "Nuvio"],
+    )
+    assert not_installed["ready"] is False
+    assert not_installed["nuvio_supported"] is False
+    assert "Install Nuvio Desktop" in not_installed["message"]
+
+    print("✓ Installed Nuvio is supported with no version gate, not installed fails closed")
+
     manifest = bridge.fetch("manifest.json")
     manifest_document = json.loads(manifest.body)
     assert manifest.status_code == 200

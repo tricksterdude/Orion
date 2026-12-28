@@ -919,9 +919,11 @@ class NuvioAIOStreamsBridge:
             )
 
         installed = bool(nuvio_status.get("installed"))
-        supported = bool(
-            nuvio_status.get("playback_detection")
-        )
+        # There is no verified-version allowlist any more: detection is
+        # attempted for every installed Nuvio version, and the running
+        # app says on screen when one has not been seen to work yet (see
+        # NuvioController.telemetry_confirmed()).
+        supported = installed
         provider_enabled = (
             "nuvio" in enabled_providers
         )
@@ -949,11 +951,6 @@ class NuvioAIOStreamsBridge:
             )
         elif not installed:
             message = "Install Nuvio Desktop to continue."
-        elif not supported:
-            message = (
-                "This Nuvio Desktop version has not yet been verified "
-                "for safe playback detection."
-            )
         elif not provider_enabled:
             message = (
                 "Enable Nuvio playback monitoring, then restart StreamGaffer."

@@ -260,6 +260,7 @@ class FakeOnboarding:
                 "running": False,
                 "version": "1.1.22",
                 "playback_detection": True,
+                "telemetry_confirmed": True,
             },
             "areas": [
                 {

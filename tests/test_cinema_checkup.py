@@ -152,7 +152,7 @@ class FakeNuvio:
         self.installed = True
         self.running = False
         self.capture_active = False
-        self.supported = True
+        self.confirmed = True
 
     def status(self):
 
@@ -160,7 +160,7 @@ class FakeNuvio:
             "installed": self.installed,
             "running": self.running,
             "playback_capture_active": self.capture_active,
-            "playback_detection": self.supported,
+            "telemetry_confirmed": self.confirmed,
             "version": "1.1.22",
         }
 
@@ -370,9 +370,9 @@ with TemporaryDirectory() as directory:
 
     print("✓ Nuvio installed but not open is plain Ready on every run")
 
-    # A version StreamGaffer has not verified is a real note, and is what
-    # "Mark notes as read" clears.
-    nuvio.supported = False
+    # A version StreamGaffer has not seen report playback yet is a real
+    # note, and is what "Mark notes as read" clears.
+    nuvio.confirmed = False
     result = checkup.run(services=services)
 
     assert result["status"] == "warning"
@@ -390,7 +390,7 @@ with TemporaryDirectory() as directory:
 
     print("✓ Marking real notes as read returns the headline to Ready")
 
-    nuvio.supported = True
+    nuvio.confirmed = True
     nuvio.running = True
     result = checkup.run(services=services)
 
@@ -413,19 +413,20 @@ with TemporaryDirectory() as directory:
         "actionable warning, and clears once capture is confirmed active"
     )
 
-    nuvio.supported = False
+    nuvio.confirmed = False
     result = checkup.run(services=services)
 
     unsupported_check = find_check(result, "nuvio")
     assert unsupported_check["status"] == "warning"
-    assert "not yet been verified" in unsupported_check["summary"]
+    assert "has not seen playback signals" in unsupported_check["summary"]
+    assert "Detection stays on" in unsupported_check["guidance"]
 
-    nuvio.supported = True
+    nuvio.confirmed = True
     nuvio.running = False
     nuvio.capture_active = False
 
     print(
-        "✓ An unverified Nuvio version is flagged even while running"
+        "✓ A Nuvio version not seen to work yet is flagged even while running"
     )
 
     nuvio.installed = False

@@ -74,11 +74,12 @@ The bridge is loopback-only and works only while Orion is running. The manifest
 URL contains no AIOStreams UUID or credential. Raw Nuvio output is consumed and
 discarded because unrelated debug lines may contain private add-on URLs.
 
-Nuvio's player-event format is not a documented public API. Orion therefore
-enables the provider only for explicitly tested Nuvio Desktop versions and
-fails closed after an unknown Nuvio update until compatibility is verified.
-The currently verified Windows package versions are 1.1.22, 1.1.23, 1.1.24
-and 1.1.25.
+Nuvio's player-event format is not a documented public API. StreamGaffer
+therefore tries the provider with every installed Nuvio Desktop version,
+remembers on this PC which versions have actually been seen to report
+playback, and shows a plain-language note while the installed version has
+not been seen to work yet (the note clears by itself after the first
+confirmed playback). There is no version list in the code any more.
 
 Windows HDMI audio must also remain evidence-based. The current public Nuvio
 Desktop work tracks native Dolby/DTS bitstream passthrough separately; Orion

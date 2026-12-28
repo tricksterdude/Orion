@@ -96,6 +96,7 @@ from app.onboarding import OnboardingAssistant, OnboardingError
 from app.output_signal import OutputSignalReadModel
 from app.now_playing_status import now_playing_status
 from app.playback.history import PlaybackHistory
+from app.product_identity import local_data_directory
 from app.push_notifications import (
     PushNotificationError,
     push_notifier,
@@ -218,7 +219,12 @@ service_discovery = ContainerServiceDiscovery()
 service_registry = ServiceRegistry()
 service_controller = ServiceController()
 stremio_controller = StremioController()
-nuvio_controller = NuvioController()
+nuvio_controller = NuvioController(
+    confirmed_versions_path=(
+        local_data_directory()
+        / NuvioController.CONFIRMED_VERSIONS_FILENAME
+    ),
+)
 mpc_hc_controller = MpcHcController()
 mpc_be_controller = MpcBeController()
 vlc_controller = VlcController()
