@@ -22,7 +22,9 @@ licence text and copyright notices of each library built into it. FFmpeg and
 FFprobe are not licensed under the GNU General Public License version 3.
 The corresponding source for the FFmpeg binaries, including applicable build
 scripts, patches and source material for enabled libraries, is available at:
-  [SOURCE ADDRESS TO BE INSERTED BEFORE RELEASE - the public source package does not exist yet]
+  https://github.com/tricksterdude/streamgaffer-third-party-source/releases/tag/ffprobe-n9.0.2-20261006
+It is the published source release for the exact build described by the
+notice and build record in the ffprobe folder.
 
 NirSoft utilities (optional)
 StreamGaffer can work with SoundVolumeView and SoundVolumeCommandLine, which

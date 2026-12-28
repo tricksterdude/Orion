@@ -82,7 +82,14 @@ assert (
     "License version 3" in notice_text
 )
 assert "does not load these libraries itself" in notice_text
-assert "[SOURCE ADDRESS TO BE INSERTED BEFORE RELEASE" in notice_text
+# The source address is the real, published release page, and it matches the
+# release the bundle record names (the same check test_community_installer.py
+# makes for the ffprobe folder's own notice).
+assert "[SOURCE ADDRESS" not in notice_text
+ffprobe_definition = json.loads(
+    (root / "packaging" / "ffprobe" / "bundle.json").read_text(encoding="utf-8")
+)
+assert ffprobe_definition["provider"]["release_url"] in notice_text
 assert "fetched verbatim" not in notice_text
 # StreamGaffer's own third-party components are described separately from
 # the FFmpeg bundle, and the generated list says so.
