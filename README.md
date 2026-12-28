@@ -2,10 +2,12 @@
 
 ## Licence
 
-StreamGaffer is proprietary software made available only for authorised private
-testing. See [LICENSE](LICENSE) for the first-party terms. Dependencies,
-including any future bundled FFmpeg or FFprobe files, remain under their own
-separate licences and notices; see
+StreamGaffer is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. See [LICENSE](LICENSE) for the full terms. Dependencies, including
+any bundled FFmpeg or FFprobe files, remain under their own separate licences
+and notices; see
 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 > A local-first Home Cinema Operations Centre for Windows.

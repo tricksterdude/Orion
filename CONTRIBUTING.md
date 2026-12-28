@@ -2,7 +2,7 @@
 
 Thank you for your interest in Orion.
 
-StreamGaffer is a proprietary Home Cinema Operations Centre for Windows. Repository access and participation do not make the project open source or grant redistribution rights. See `LICENSE` for the terms that apply to StreamGaffer's first-party materials. Third-party components remain under their own licences.
+StreamGaffer is a free and open source Home Cinema Operations Centre for Windows, released under the GNU General Public License version 3 (or any later version). See `LICENSE` for the terms that apply to StreamGaffer's first-party materials. Third-party components remain under their own licences.
 
 ---
 
