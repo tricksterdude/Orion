@@ -5,9 +5,9 @@
 StreamGaffer is free software: you can redistribute it and/or modify it under
 the terms of the GNU General Public License as published by the Free Software
 Foundation, either version 3 of the License, or (at your option) any later
-version. See [LICENSE](LICENSE) for the full terms. Dependencies, including
-any bundled FFmpeg or FFprobe files, remain under their own separate licences
-and notices; see
+version. Copyright (c) 2026 Richard Nelson. See [LICENSE](LICENSE) for the
+full terms. Dependencies, including any bundled FFmpeg or FFprobe files,
+remain under their own separate licences and notices; see
 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 > A local-first Home Cinema Operations Centre for Windows.
