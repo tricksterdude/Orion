@@ -263,10 +263,16 @@ class FakeMonitor:
 
 original_spatial = routes.spatial_audio_controller
 original_monitor = routes.cinema_state_monitor
+original_completed = routes.setup_profile_manager.completed
+# Without the completed stub below, home_route() falls through to its own
+# "setup not finished yet" redirect whenever the real on-disk profile
+# hasn't been marked complete, which has nothing to do with the override
+# flow this file exercises.
 fake = FakeSpatial()
 fake_monitor = FakeMonitor(original_monitor)
 routes.spatial_audio_controller = fake
 routes.cinema_state_monitor = fake_monitor
+routes.setup_profile_manager.completed = lambda: True
 
 try:
 
@@ -344,6 +350,7 @@ finally:
 
     routes.spatial_audio_controller = original_spatial
     routes.cinema_state_monitor = original_monitor
+    routes.setup_profile_manager.completed = original_completed
     audio_guidance_status.clear()
 
 print("✓ The override route needs the token, refuses when nothing is "

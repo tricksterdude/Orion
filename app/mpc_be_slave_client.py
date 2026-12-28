@@ -2,7 +2,6 @@ import ctypes
 import os
 import subprocess
 import threading
-import time
 from ctypes import wintypes
 from pathlib import Path
 

@@ -2,7 +2,6 @@
 (section 5) to the ffprobe notice, licence folders and build record."""
 
 import json
-import re
 from pathlib import Path
 
 ROOT = Path("packaging/ffprobe")

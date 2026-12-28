@@ -3,7 +3,6 @@ command word, a dead legacy push token stays gone, the cinema state monitor
 names the real player, and the mpv helper asks Windows which file it is."""
 
 from pathlib import Path
-from types import SimpleNamespace
 
 from app.push_notifications import (
     PushNotifier,

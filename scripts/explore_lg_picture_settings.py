@@ -28,7 +28,7 @@ logged, or written anywhere by this script.
 
 How to run it (from a StreamGaffer checkout, with StreamGaffer's own venv):
 
-    C:\\Projects\\Orion\\.venv\\Scripts\\python.exe explore_lg_picture_settings.py
+    C:\\Projects\\Orion\\.venv\\Scripts\\python.exe scripts/explore_lg_picture_settings.py
 
 It prints what it's doing as it goes, and also writes a plain-text copy of
 the same output to lg_picture_settings_probe.log next to this script (also
@@ -40,7 +40,7 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.televisions.manager import TelevisionManager  # noqa: E402
 from app.televisions.base import (  # noqa: E402

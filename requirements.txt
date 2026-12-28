@@ -1,10 +1,11 @@
 androidtvremote2>=0.3.2
 cryptography>=42.0.0
 Flask>=3.1.0
-Pillow>=11.0.0
+pillow>=12.3.0
 psutil>=7.0.0
 PyJWT>=2.15.0
 pywebview>=5.4
 qrcode>=8.2
 requests>=2.32.0
+urllib3>=2.0.0
 websocket-client>=1.8.0

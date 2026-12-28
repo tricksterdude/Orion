@@ -84,9 +84,9 @@ Every significant feature should include an isolated test before being integrate
 Examples:
 
 ```
-tests/test_detector.py
+tests/test_player_detection.py
 tests/test_display_controller.py
-tests/test_health.py
+tests/test_health_manager.py
 ```
 
 ---

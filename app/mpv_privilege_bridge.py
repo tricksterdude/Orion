@@ -10,7 +10,6 @@ from ctypes import wintypes
 from pathlib import Path
 
 from app.mpv_helper_protection import (
-    ensure_protected_copy,
     protected_copy_exists,
     resolve_helper_launch_path,
 )

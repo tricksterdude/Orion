@@ -20,7 +20,7 @@ from app.mobile_tls import (
     set_mobile_tls_listener_active,
     set_mobile_tls_listener_problem,
 )
-from app.secure_settings import SecureSettingsError, SecureSettingsStore
+from app.secure_settings import SecureSettingsStore
 
 
 print("=" * 60)

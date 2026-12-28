@@ -1,5 +1,4 @@
 import ctypes
-from ctypes import wintypes
 
 from app.display.constants import ENUM_CURRENT_SETTINGS
 from app.display.devmode import DEVMODE

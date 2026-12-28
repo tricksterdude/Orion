@@ -1,7 +1,6 @@
 import copy
 import tempfile
 from pathlib import Path
-from types import SimpleNamespace
 
 from app.api import routes
 from app.api.server import OrionAPIServer

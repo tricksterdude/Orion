@@ -29,7 +29,7 @@ running at the same time.
 How to run it (from a StreamGaffer checkout, with StreamGaffer's own venv),
 while a movie with multiple audio tracks is playing:
 
-    C:\\Projects\\Orion\\.venv\\Scripts\\python.exe explore_mpv_track_switch.py
+    C:\\Projects\\Orion\\.venv\\Scripts\\python.exe scripts/explore_mpv_track_switch.py
 
 It prints continuously until you press Ctrl+C, and also writes a plain-text
 copy of the same output to mpv_track_switch_probe.log next to this script
@@ -43,7 +43,7 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.mpv_controller import MpvController  # noqa: E402
 from app.providers.playback.mpv import MpvPlaybackProvider  # noqa: E402

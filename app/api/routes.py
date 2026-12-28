@@ -2,6 +2,7 @@ import base64
 import hmac
 import io
 import json
+import logging
 import re
 import secrets
 import socket
@@ -461,6 +462,16 @@ def _detected_players(fresh=False):
     try:
         rows = player_detector.detect(fresh=fresh)
     except Exception:
+
+        # Detection must never take the dashboard down, but a broken
+        # detector must not look identical to "no players installed"
+        # either. Record why it failed, so the log can explain an empty
+        # player list instead of it looking like a quiet PC.
+        logging.getLogger(
+            "orion.api"
+        ).exception(
+            "Player detection failed; reporting no players."
+        )
         return []
 
     apply_to_controllers(rows, _DETECTED_PLAYER_CONTROLLERS)

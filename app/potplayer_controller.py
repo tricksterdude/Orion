@@ -6,7 +6,6 @@ from pathlib import Path, PureWindowsPath
 from app.local_configuration import local_configuration
 from app.potplayer_protocol import (
     POT_GET_CURRENT_TIME,
-    POT_GET_PLAYFILE_NAME,
     POT_GET_PLAY_STATUS,
     POT_GET_PROGRESS_TIME,
     POT_GET_TOTAL_TIME,

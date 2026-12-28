@@ -22,3 +22,9 @@
   media players, the display, HDMI audio, or the receiver.
 - Do not publish an implementation branch as complete until both its automated
   and applicable real-world checks have passed.
+
+## Communication
+
+- The user is not a coder. Keep every explanation, summary, and instruction
+  plain and simple: short sentences, no jargon, and say what the user needs to
+  do in everyday terms. Technical detail belongs in code and docs, not in chat.

@@ -223,13 +223,17 @@ class OrionRuntime:
         except Exception:
             return False
 
-    def _nuvio_keepalive_active(self):
+    def _nuvio_keepalive(self):
 
-        keepalive = getattr(
+        return getattr(
             self,
             "nuvio_audio_keepalive",
             None,
         )
+
+    def _nuvio_keepalive_active(self):
+
+        keepalive = self._nuvio_keepalive()
 
         try:
             return bool(
@@ -239,73 +243,61 @@ class OrionRuntime:
         except Exception:
             return False
 
-    def _start_nuvio_keepalive(self, request):
+    def _nuvio_keepalive_call(self, request, action):
+        """Run one start or restart call on the keepalive controller.
+
+        The guards, the callable check and the failure handling are
+        shared here, so both request-driven methods below stay one line
+        each. Stop is separate because it must also run when keepalive is
+        disabled or the request is not Nuvio's, and it clears the
+        recorded audio format.
+        """
 
         if (
             not self._is_nuvio_request(request)
             or not self._nuvio_keepalive_enabled()
         ):
+            if action == "restart":
+                self._stop_nuvio_keepalive()
             return False
 
-        keepalive = getattr(
-            self,
-            "nuvio_audio_keepalive",
-            None,
-        )
-        start = getattr(keepalive, "start", None)
+        keepalive = self._nuvio_keepalive()
+        call = getattr(keepalive, action, None)
 
         try:
-            started = callable(start) and start() is True
-            if started:
+            result = callable(call) and call() is True
+
+            if result:
                 self._nuvio_keepalive_audio_format = str(
                     getattr(request, "immersive_audio", None) or ""
                 ).strip()
-            return started
+
+            return result
         except Exception:
             return False
 
+    def _start_nuvio_keepalive(self, request):
+
+        return self._nuvio_keepalive_call(request, "start")
+
     def _stop_nuvio_keepalive(self):
 
-        keepalive = getattr(
-            self,
-            "nuvio_audio_keepalive",
-            None,
-        )
+        keepalive = self._nuvio_keepalive()
         stop = getattr(keepalive, "stop", None)
 
         try:
             stopped = not callable(stop) or stop() is True
+
             if stopped:
                 self._nuvio_keepalive_audio_format = None
+
             return stopped
         except Exception:
             return False
 
     def _restart_nuvio_keepalive(self, request):
 
-        if (
-            not self._is_nuvio_request(request)
-            or not self._nuvio_keepalive_enabled()
-        ):
-            self._stop_nuvio_keepalive()
-            return False
-
-        keepalive = getattr(
-            self,
-            "nuvio_audio_keepalive",
-            None,
-        )
-        restart = getattr(keepalive, "restart", None)
-
-        try:
-            restarted = callable(restart) and restart() is True
-            if restarted:
-                self._nuvio_keepalive_audio_format = str(
-                    getattr(request, "immersive_audio", None) or ""
-                ).strip()
-            return restarted
-        except Exception:
-            return False
+        return self._nuvio_keepalive_call(request, "restart")
 
     def next_playback_request(self):
 

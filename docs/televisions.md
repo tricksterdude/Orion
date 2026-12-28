@@ -79,7 +79,7 @@ sets, or reports this setting on any television family, and cannot warn a
 user about it.
 
 This isn't a scope choice - a live investigation (2026-09-28, see
-`explore_lg_picture_settings.py` and
+`scripts/explore_lg_picture_settings.py` and
 `C:\SharedFolder\lg-picture-settings-motion-probe-2026-09-28.md`) confirmed
 it's a real limitation of the LG's own read API, not a missing feature:
 LG's `getSystemSettings` call can genuinely return real picture values

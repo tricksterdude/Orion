@@ -6,8 +6,6 @@ import re
 from html import unescape
 from pathlib import Path
 
-from jinja2 import Environment
-
 TEMPLATES = Path("app/api/templates")
 
 # Same flask-style tojson (escapes ' < > &) the app's templates rely on.
