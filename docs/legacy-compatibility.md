@@ -26,7 +26,7 @@ Source-tree profiles, encrypted settings, pairing keys, history and recovery
 files remain beside the application in `data\`. Those files are not AppData
 and are not relocated by this change.
 
-The unsigned private-test MSI is different: the program stays in the chosen
+The unsigned test MSI is different: the program stays in the chosen
 Programs folder (or a Browse location), and that packaged copy stores its
 live profile under `%LOCALAPPDATA%\Orion`. Uninstall removes the program
 and this MSI's registry values; it leaves the Orion AppData profile in

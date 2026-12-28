@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 print("=" * 60)
-print("PROPRIETARY LICENSING TEST")
+print("GPL-3.0 LICENSING TEST")
 print("=" * 60)
 print()
 
@@ -17,108 +17,41 @@ installer = (root / "packaging" / "wix" / "License.rtf").read_text(
 )
 notice = (root / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8")
 contributing = (root / "CONTRIBUTING.md").read_text(encoding="utf-8")
+readme = (root / "README.md").read_text(encoding="utf-8")
 
-for text in (first_party, installer):
-    assert "All rights reserved" in text
-    assert "private test" in text.lower() or "private-test" in text.lower()
+# The licence file is the verbatim GNU General Public License version 3
+# with the standard closing notice naming the copyright holder.
+assert "GNU GENERAL PUBLIC LICENSE" in first_party
+assert "Version 3, 29 June 2007" in first_party
+assert "Copyright (C) 2026 Richard Nelson" in first_party
+assert "redistribute it and/or modify" in first_party
+assert "<https://www.gnu.org/licenses/>" in first_party
+
+# Nothing from the old private-testing terms survives in any first-party
+# text. "proprietary" is checked everywhere except LICENSE and the
+# installer licence, because the GPL's own text uses that word.
+for text in (first_party, installer, notice, contributing, readme):
+    assert "private test" not in text.lower()
+    assert "private-test" not in text.lower()
+    assert "All rights reserved" not in text
     assert "MIT License" not in text
     assert "Permission is hereby granted, free of charge" not in text
+for text in (notice, contributing, readme):
+    assert "proprietary" not in text.lower()
 
-assert "proprietary" in first_party.lower()
-assert "redistribute" in first_party
-assert "FFmpeg" in first_party
-assert "ffprobe" in first_party
-assert "third-party" in notice.lower()
-assert "is an open-source" not in contributing
-
-# ---- The revisions from the legal opinion of 3 October 2026 ------------
+# ---- The move to GPL-3.0 (28 December 2026) ------------------------------
 #
 # Whitespace is folded so these do not depend on where lines happen to wrap.
 licence_text = " ".join(first_party.split())
 notice_text = " ".join(notice.split())
 installer_text = " ".join(installer.split())
+contributing_text = " ".join(contributing.split())
 
-# UK spelling throughout the first-party terms; "License" survives only in
-# the proper name of the GNU licence.
-assert first_party.startswith("StreamGaffer Private Test Licence\n")
-assert licence_text.count("License") == licence_text.count(
-    "GNU Lesser General Public License"
-)
-
-# Clause 3: rights the law gives a lawful user cannot be signed away.
-assert (
-    "Nothing in this clause limits any right you have under applicable law "
-    "that cannot lawfully be excluded or restricted by agreement"
-    in licence_text
-)
-assert (
-    "sections 50A, 50B and 50BA of the Copyright, Designs and Patents Act "
-    "1988" in licence_text
-)
-
-# Clause 5: FFmpeg named, not owned, and its own licence left untouched.
-assert "GNU Lesser General Public License version 3 or later" in licence_text
-assert "Richard Nelson does not own them" in licence_text
-assert (
-    "nothing in this licence restricts any right you have under them"
-    in licence_text
-)
-
-# Clause 11: Scots law, with the consumer carve-out.
-assert "is governed by Scots law" in licence_text
-assert "the Scottish courts have exclusive jurisdiction" in licence_text
-assert (
-    "If you are a consumer, nothing in this clause removes any protection"
-    in licence_text
-)
-
-# All fourteen clauses of the lawyer's final licence (6 October 2026), each
-# a numbered heading so none can be mistaken for a drafting note.
-for heading in (
-    "1. Ownership",
-    "2. Limited private-testing permission",
-    "3. Restrictions",
-    "4. No commercial entitlement or support",
-    "5. Third-party components",
-    "6. Confidentiality",
-    "7. Feedback",
-    "8. No warranty",
-    "9. Limitation of liability",
-    "10. End of permission",
-    "11. Governing law and jurisdiction",
-    "12. Entire agreement",
-    "13. Severability",
-    "14. Reservation of rights",
-):
-    assert f"\n{heading}\n" in first_party, heading
-
-# Clause 5.1: the licence names ffprobe and the LGPL.
-assert (
-    "including the FFmpeg ffprobe program and its libraries, which are "
-    "licensed under the GNU Lesser General Public License version 3 or later"
-    in licence_text
-)
-# Clauses 6 to 9: confidentiality, feedback, no warranty, liability.
-assert '"Confidential Information" means non-public information' in licence_text
-assert (
-    "This clause does not apply to the third-party components or to the "
-    "information in THIRD-PARTY-NOTICES.txt" in licence_text
-)
-assert "You are not required to give feedback." in licence_text
-assert "perpetual, irrevocable, worldwide, royalty-free, non-exclusive licence" in licence_text
-assert "is limited to GBP 100" in licence_text
-assert "death or personal injury caused by negligence" in licence_text
-# Clause 10 keeps 6, 7, 9 and 11 alive after permission ends.
-assert (
-    "Clauses 6 (Confidentiality), 7 (Feedback), 9 (Limitation of liability) "
-    "and 11 (Governing law and jurisdiction) continue to apply" in licence_text
-)
-assert "Subject to clause 5 and to any written terms" in licence_text
-assert (
-    "Subject to clause 5, no rights are granted except those stated "
-    "expressly in this licence." in licence_text
-)
-assert "Note -" not in first_party
+# The project describes itself as free and open source under GPL-3.0.
+assert "GNU General Public License version 3" in contributing_text
+assert "free and open source" in contributing_text
+assert "GNU General Public License" in readme
+assert "Richard Nelson" in readme
 
 # The installer shows the whole licence, so a tester accepts exactly what
 # is in LICENSE and the clause numbers cannot drift apart. Strip the RTF
@@ -140,16 +73,13 @@ folded_installer = [
     word for word in rtf_words.rstrip("} \r\n").split() if word != "-"
 ]
 assert folded_installer == folded_licence
-assert "StreamGaffer Private Test Licence" in installer_text
-assert "14. Reservation of rights" in installer_text
-assert "11. Governing law and jurisdiction" in installer_text
-assert "11. Reservation of rights" not in installer_text
-assert "GBP 100" in installer_text
+assert "GNU GENERAL PUBLIC LICENSE" in installer_text
+assert "Copyright (C) 2026 Richard Nelson" in installer_text
 
 # The notice: FFprobe is now really bundled, and NirSoft is not.
 assert (
-    "FFmpeg and FFprobe are not licensed under the StreamGaffer Private "
-    "Test Licence" in notice_text
+    "FFmpeg and FFprobe are not licensed under the GNU General Public "
+    "License version 3" in notice_text
 )
 assert "does not load these libraries itself" in notice_text
 assert "[SOURCE ADDRESS TO BE INSERTED BEFORE RELEASE" in notice_text
@@ -167,23 +97,33 @@ assert (
 )
 assert "not affiliated with or endorsed by NirSoft" in notice_text
 
-print(
-    "✓ The licence carries the legal opinion's revisions: statutory rights, "
-    "named FFmpeg terms, Scots law, entire agreement, severability and a "
-    "numbered reservation of rights"
-)
+print("✓ The licence file is the verbatim GPL-3.0 and names the copyright holder")
+print("✓ The installer shows exactly the same licence words as LICENSE")
 print("✓ The notice says FFprobe is bundled and NirSoft's tools are not")
 
 pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
-assert 'license = { file = "LICENSE" }' in pyproject
+assert 'license = "GPL-3.0-or-later"' in pyproject
 
 wix_builder = (root / "scripts" / "build-wix-installer.ps1").read_text(
     encoding="utf-8-sig"
 )
 assert 'distribution = "private-test-unsigned"' in wix_builder
-assert 'license = "proprietary-private-test"' in wix_builder
+assert 'license = "GPL-3.0-or-later"' in wix_builder
 assert "source_dirty = $sourceDirty" in wix_builder
 assert "Assert-LicensePolicyInDist" in wix_builder
+
+release_builder = (root / "scripts" / "build-windows-release.ps1").read_text(
+    encoding="utf-8-sig"
+)
+assert 'distribution = "internal-only"' in release_builder
+assert 'license = "GPL-3.0-or-later"' in release_builder
+assert "Assert-FirstPartyLicensePolicy" in release_builder
+
+nuitka_builder = (root / "scripts" / "build-nuitka-standalone.ps1").read_text(
+    encoding="utf-8-sig"
+)
+assert "Assert-FirstPartyLicensePolicy" in nuitka_builder
+assert "GPL-3.0" in nuitka_builder
 
 collector = root / "scripts" / "collect_third_party_licenses.py"
 with tempfile.TemporaryDirectory() as temporary:
@@ -275,9 +215,9 @@ proxy_fallback = root / "packaging" / "third-party" / "proxy_tools-0.1.0"
 assert (proxy_fallback / "LICENSE.txt").is_file()
 assert "70b751e" in (proxy_fallback / "SOURCE.txt").read_text(encoding="utf-8")
 
-print("✓ StreamGaffer's first-party terms are proprietary private-test terms")
+print("✓ StreamGaffer's first-party terms are GPL-3.0")
 print("✓ Third-party projects are expressly kept under separate licences")
 print("✓ Package builds collect dependency and CPython licence material")
 print("✓ Licensing metadata and stale-payload build guards are present")
 print()
-print("✓ Proprietary licensing test passed")
+print("✓ GPL-3.0 licensing test passed")

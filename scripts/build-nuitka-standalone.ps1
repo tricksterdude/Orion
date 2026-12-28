@@ -31,7 +31,7 @@ $script:BuildPython = if ([string]::IsNullOrWhiteSpace($BuildPython)) {
 }
 
 # JSON/assets/licence only - never first-party .py. Nuitka compiles
-# Python; the private-test MSI must not ship readable StreamGaffer source.
+# Python; the packaged MSI must not ship readable StreamGaffer source.
 # main.exe resolves config/ and data/ relative to its own install
 # directory (confirmed by running the compiled exe directly), not the
 # current working directory, so this is exactly what a real installed
@@ -166,10 +166,11 @@ function Assert-FirstPartyLicensePolicy {
     param([string]$Path)
 
     $text = Get-Content -LiteralPath $Path -Raw
-    if ($text -notmatch "All rights reserved" -or
+    if ($text -notmatch "GNU GENERAL PUBLIC LICENSE" -or
+        $text -notmatch "Version 3" -or
         $text -match "MIT License" -or
         $text -match "Permission is hereby granted, free of charge") {
-        throw "StreamGaffer's first-party licence is not the proprietary private-test licence: $Path"
+        throw "StreamGaffer's first-party licence is not GPL-3.0: $Path"
     }
 }
 

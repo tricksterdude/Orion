@@ -9,7 +9,7 @@ hash-pinned Windows wheels, verifies dependency imports and produces a
 deterministic ZIP with `SHA256SUMS.txt`.
 
 The build is deliberately marked **internal-only** and **unsigned**. It is not
-the private-test installer. Native-window, first-run walkthrough, privacy-safe
+the MSI installer. Native-window, first-run walkthrough, privacy-safe
 diagnostics and the complete installed new-user test remain release gates.
 Normal builds require a clean Git tree; `-AllowDirty` is only for local
 development previews. Downloaded inputs stay under ignored `build/` folders.
@@ -109,7 +109,7 @@ This workflow is the safe installation foundation. A later signed package can
 call the same contracts while adding release downloads, application icons,
 upgrade rollback and a conventional Windows uninstaller.
 
-## Private-test MSI (unsigned)
+## Test MSI (unsigned)
 
 Run `scripts/prepare-nuitka-build-environment.ps1` before the first MSI
 build. It verifies the pinned official Python installer, creates an isolated
@@ -138,7 +138,7 @@ not represent the normal user experience.
 `StreamGaffer.msi`. The release manifest records the build Python version,
 Nuitka version and lock-file hash as well as the source and MSI hashes.
 It is deliberately unsigned. Windows SmartScreen warnings are expected.
-The installer shows the private-test licence, lets the user keep the
+The installer shows the GPL-3.0 licence, lets the user keep the
 default folder (`%LOCALAPPDATA%\Programs\StreamGaffer`) or **Browse**
 to another folder on the Windows drive, then shows progress and launches
 StreamGaffer when it finishes. Running the same MSI while StreamGaffer

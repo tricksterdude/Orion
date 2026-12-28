@@ -113,10 +113,11 @@ function Assert-LicensePolicyInDist {
         }
     }
     $license = Get-Content -LiteralPath $licensePath -Raw
-    if ($license -notmatch "All rights reserved" -or
+    if ($license -notmatch "GNU GENERAL PUBLIC LICENSE" -or
+        $license -notmatch "Version 3" -or
         $license -match "MIT License" -or
         $license -match "Permission is hereby granted, free of charge") {
-        throw "The compiled payload does not contain StreamGaffer's proprietary private-test licence."
+        throw "The compiled payload does not contain StreamGaffer's GPL-3.0 licence."
     }
     if (@(Get-ChildItem -LiteralPath $thirdPartyRoot -Recurse -File).Count -eq 0) {
         throw "The compiled payload has no separate third-party licence files."
@@ -327,7 +328,7 @@ $manifest = [ordered]@{
     version = $script:ProductVersion
     product_code = $script:ProductCode
     distribution = "private-test-unsigned"
-    license = "proprietary-private-test"
+    license = "GPL-3.0-or-later"
     license_file = "LICENSE.txt"
     third_party_notice = "THIRD-PARTY-NOTICES.txt"
     signed = $false
@@ -357,7 +358,7 @@ $manifest | ConvertTo-Json -Depth 8 |
     Set-Content -LiteralPath $manifestPath -Encoding utf8
 
 Write-Host ""
-Write-Host "UNSIGNED private-test MSI (SmartScreen warnings expected)"
+Write-Host "UNSIGNED test MSI (SmartScreen warnings expected)"
 Write-Host "MSI: $msiPath"
 Write-Host "SHA256: $sha256"
 Write-Host "Manifest: $manifestPath"

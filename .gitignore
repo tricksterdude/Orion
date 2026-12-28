@@ -46,6 +46,7 @@ logs/
 # IDE
 .vscode/
 .idea/
+.clineignore
 
 # OS
 .DS_Store
@@ -53,6 +54,7 @@ Thumbs.db
 
 # Test / temporary files
 old_aiostreams.pygit
+scripts/tmp_run_test.cmd
 
 # Local release builds and downloaded packaging inputs
 build/

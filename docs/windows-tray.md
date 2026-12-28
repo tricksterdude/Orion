@@ -47,6 +47,6 @@ catalog is deliberately structured so more adapters can be added later.
 
 The optional Start with Windows item creates only a per-user Run entry under
 `HKEY_CURRENT_USER`. Clearing the item removes it. Administrator access is not
-required. The unsigned private-test MSI uses that same `OrionHomeCinema` value
+required. The unsigned test MSI uses that same `OrionHomeCinema` value
 for new testers. If a source-install cinema launcher is already registered,
 the MSI and the packaged tray leave it alone.

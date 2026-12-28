@@ -133,14 +133,14 @@ Before any external test or commercial release:
 - Include Flask templates, static assets, icons, required native libraries, licences, and third-party notices deliberately. Do not harvest the source checkout directly into the public installer.
 - Run the full regression suite against the source baseline, then test the compiled executable and installed copy separately: startup, dashboard rendering, live updates, player detection, display selection, TV/AVR connections, close-to-tray, restart, repair, upgrade, rollback, and uninstall.
 - Keep Nuitka compilation reproducible and version-pinned. Record the source commit, compiler version, dependency lock, artifact checksum, and unsigned/signed status in the release manifest.
-- Treat compilation as a barrier to casually reading the original source, not as an absolute defence against reverse engineering. Proprietary licence terms and code signing remain separate requirements.
+- Treat compilation as a barrier to casually reading the original source, not as an absolute defence against reverse engineering. The GPL-3.0 terms and code signing remain separate requirements.
 
 Nuitka one-file mode is deferred until standalone packaging is proven. It may add extraction/startup complexity and antivirus noise without improving the first tester release.
 
 Commercial decisions can follow broader hardware and player validation:
 
-- Freemium split: free core switching for one player; paid Pro tier for multi-player support, TV control, and remote/Docker diagnostics
-- One-time price or “pay what you want,” rather than a subscription
+- Split decided 28 December 2026: the Windows application is free and open source under GPL-3.0; the Android and Apple companion apps stay closed and carry the paid side
+- One-time price or “pay what you want” for the companion apps, rather than a subscription; donations and paid support stay optional
 
 ## 6. Longer-term
 

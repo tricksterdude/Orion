@@ -337,10 +337,11 @@ function Assert-FirstPartyLicensePolicy {
     param([string]$Path)
 
     $text = Get-Content -LiteralPath $Path -Raw
-    if ($text -notmatch "All rights reserved" -or
+    if ($text -notmatch "GNU GENERAL PUBLIC LICENSE" -or
+        $text -notmatch "Version 3" -or
         $text -match "MIT License" -or
         $text -match "Permission is hereby granted, free of charge") {
-        throw "StreamGaffer's first-party licence is not the proprietary private-test licence: $Path"
+        throw "StreamGaffer's first-party licence is not GPL-3.0: $Path"
     }
 }
 
@@ -384,7 +385,7 @@ function Write-ReleaseMetadata {
         version = $Version
         architecture = $Definition.architecture
         distribution = "internal-only"
-        license = "proprietary-private-test"
+        license = "GPL-3.0-or-later"
         license_file = "LICENSE"
         third_party_notice = "THIRD-PARTY-NOTICES.txt"
         signed = $false

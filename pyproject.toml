@@ -7,7 +7,7 @@ name = "streamgaffer"
 version = "0.7.0-alpha"
 description = "Intelligent Windows Home Cinema Runtime"
 readme = "README.md"
-license = { file = "LICENSE" }
+license = "GPL-3.0-or-later"
 requires-python = ">=3.12"
 
 # Kept in step with requirements.txt. Every entry here is imported by

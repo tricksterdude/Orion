@@ -2,7 +2,7 @@ STREAMGAFFER THIRD-PARTY NOTICE
 
 StreamGaffer includes third-party software. Those components are owned by
 their respective copyright holders and remain subject to their own licences
-and notices. The StreamGaffer Private Test Licence applies only to
+and notices. The GNU General Public License version 3 applies only to
 StreamGaffer's first-party materials and does not replace, restrict, or extend
 the terms granted by a third-party licence.
 
@@ -19,7 +19,7 @@ contains no FFmpeg code. That folder carries its own notice
 (THIRD-PARTY-NOTICES.txt), the record of the exact build
 (FFPROBE-BUNDLE.json), the GNU Lesser General Public License text, and the
 licence text and copyright notices of each library built into it. FFmpeg and
-FFprobe are not licensed under the StreamGaffer Private Test Licence.
+FFprobe are not licensed under the GNU General Public License version 3.
 The corresponding source for the FFmpeg binaries, including applicable build
 scripts, patches and source material for enabled libraries, is available at:
   [SOURCE ADDRESS TO BE INSERTED BEFORE RELEASE - the public source package does not exist yet]

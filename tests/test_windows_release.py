@@ -112,7 +112,7 @@ assert '"^logs/"' in source
 assert '"^config/local\\.json$"' in source
 assert "source_dirty = $Dirty" in source
 assert 'distribution = "internal-only"' in source
-assert 'license = "proprietary-private-test"' in source
+assert 'license = "GPL-3.0-or-later"' in source
 assert 'license_file = "LICENSE"' in source
 assert 'third_party_notice = "THIRD-PARTY-NOTICES.txt"' in source
 assert "Assert-FirstPartyLicensePolicy" in source
@@ -184,7 +184,7 @@ def verify_source_only_payload():
     expected_dirty = bool(status.stdout.strip())
     assert manifest["product"] == "StreamGaffer"
     assert manifest["distribution"] == "internal-only"
-    assert manifest["license"] == "proprietary-private-test"
+    assert manifest["license"] == "GPL-3.0-or-later"
     assert manifest["license_file"] == "LICENSE"
     assert manifest["third_party_notice"] == "THIRD-PARTY-NOTICES.txt"
     assert manifest["signed"] is False

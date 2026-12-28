@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 print("=" * 60)
-print("PRIVATE-TEST INSTALLER PACKAGING TEST")
+print("INSTALLER PACKAGING TEST")
 print("=" * 60)
 print()
 
@@ -234,7 +234,7 @@ print("✓ Start with Windows is on for new testers and skipped when cinema star
 
 assert "signed = $false" in wix
 assert "private-test-unsigned" in wix
-assert 'license = "proprietary-private-test"' in wix
+assert 'license = "GPL-3.0-or-later"' in wix
 assert 'license_file = "LICENSE.txt"' in wix
 assert 'third_party_notice = "THIRD-PARTY-NOTICES.txt"' in wix
 assert 'build_python_version = "$pythonVersion"' in wix
@@ -435,4 +435,4 @@ print(
     "real licence text file, and the fetch script ships them"
 )
 print()
-print("✓ Private-test installer packaging test passed")
+print("✓ Installer packaging test passed")
