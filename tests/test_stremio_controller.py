@@ -190,19 +190,26 @@ with TemporaryDirectory() as temporary_directory:
     )
     assert launches[0][0] == [str(executable)]
     # The new Stremio shell (stremio-shell-ng) hangs on launch if
-    # StreamGaffer injects the old debug-port environment variable, or
-    # passes CREATE_NO_WINDOW/a forced-maximize STARTUPINFO - confirmed
-    # live for all three. Launch stays completely plain: no kwargs at
-    # all beyond the executable path.
-    assert launches[0][1] == {}
+    # StreamGaffer passes CREATE_NO_WINDOW or a forced-maximize
+    # STARTUPINFO - confirmed live 2026-09-25. The debug-port
+    # environment alone, on an otherwise plain launch, is confirmed
+    # live 2026-12-28 not to hang and to open the port playback
+    # detection needs, so it is passed now - and nothing else is.
+    options = launches[0][1]
+    assert options.get("env", {}).get(
+        "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
+    ) == StremioController.DEBUG_BROWSER_ARGUMENTS
+    assert "creationflags" not in options
+    assert "startupinfo" not in options
     assert (
-        "isn't currently available"
+        "automatically"
         in result["message"]
     )
 
     print(
-        "✓ Stremio launches completely plain, with no environment or "
-        "creation flags that would hang the new shell"
+        "✓ Stremio launches plain with only the debug-port environment "
+        "that playback detection needs - no window flags that would "
+        "hang the new shell"
     )
 
     assert audio_keepalive.starts == 1

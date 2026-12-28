@@ -1325,10 +1325,13 @@ class SystemDiagnostics:
             "action_required",
             "Stremio is open without StreamGaffer playback detection.",
             (
-                "The current version of Stremio has no built-in playback "
-                "detection. In Stremio's settings, turn on External "
-                "Player, set mpv as your Windows default for .m3u files, "
-                "and enable mpv in Setup's player connections."
+                "StreamGaffer detects playback for the Stremio it "
+                "opened with its own Launch button. If Stremio was "
+                "opened another way, close it and launch it from "
+                "StreamGaffer - or, to keep detecting either way, turn "
+                "on External Player in Stremio's settings, set mpv as "
+                "your Windows default for .m3u files, and enable mpv in "
+                "Setup's player connections."
             ),
         )
 

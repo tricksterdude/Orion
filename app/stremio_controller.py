@@ -26,6 +26,16 @@ class StremioController:
     # WindowsWindowActivator, same process-scan detection gap.
     LAUNCH_SETTLE_SECONDS = 15
 
+    # WebView2 environment that opens the shell's Chrome DevTools port
+    # on 127.0.0.1 only, which StremioProbe needs for playback
+    # detection. Both flags are required: --remote-allow-origins=*
+    # avoids the Edge WebSocket 403. Live-verified 2026-12-28: passing
+    # this on an otherwise plain launch starts Stremio cleanly (no
+    # hang) and opens port 9222 with live mpv playback events flowing.
+    DEBUG_BROWSER_ARGUMENTS = (
+        "--remote-debugging-port=9222 --remote-allow-origins=*"
+    )
+
     def __init__(
         self,
         probe=None,
@@ -404,9 +414,8 @@ class StremioController:
                 )
                 if self._external_player_provider_configured()
                 else (
-                    "Launch Stremio. Automatic playback detection "
-                    "isn't currently available for this version of "
-                    "Stremio."
+                    "Launch Stremio. StreamGaffer will detect its "
+                    "playback automatically."
                 )
             ),
         }
@@ -476,29 +485,29 @@ class StremioController:
                 "message": status["message"],
             }
 
-        # Stremio's desktop shell was rewritten (the Electron app
-        # replaced by stremio-shell-ng, a WebView2/mpv-based Rust
-        # rewrite). The old --remote-debugging-port trick this used to
-        # rely on no longer opens a usable debug port on the new shell,
-        # and passing it now reliably hangs stremio-shell-ng on launch
-        # instead - confirmed live (2026-09-25): every launch through
-        # StreamGaffer with these flags froze the app, while a plain
-        # launch with no extra environment worked immediately. So this
-        # now launches Stremio exactly as if the user opened it
-        # themselves - see status()'s messaging for what that means for
-        # playback detection.
-        # Removed CREATE_NO_WINDOW and a forced-maximize STARTUPINFO
-        # here too (2026-09-25) - neither is needed, since _activate()
-        # below already finds the real window after launch and
-        # maximizes/forgrounds it there. Left in place, both survived
-        # the debug-flag removal above and still hung the new shell on
-        # every launch through StreamGaffer - a genuinely plain
-        # subprocess.Popen([exe]) is the only thing confirmed live not
-        # to hang it.
+        # Stremio's desktop shell (stremio-shell-ng) plays through an
+        # in-process WebView2/mpv stack, so playback detection rides on
+        # the shell's own Chrome DevTools port. Passing
+        # DEBUG_BROWSER_ARGUMENTS opens that port on 127.0.0.1 only -
+        # live-verified 2026-12-28: a plain launch with this environment
+        # started cleanly (Responding=True), opened port 9222, and
+        # streamed live mpv playback events to StremioProbe. The
+        # September hangs (ee12ac0) came from combining the same
+        # environment with CREATE_NO_WINDOW and a forced-maximize
+        # STARTUPINFO; both stay removed - the plain launch plus the
+        # environment below is the only shape confirmed live not to
+        # hang the shell. _activate() below still finds and maximizes
+        # the real window after launch.
+        env = dict(os.environ)
+        env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (
+            self.DEBUG_BROWSER_ARGUMENTS
+        )
+
         try:
 
             process = self.process_launcher(
                 [str(self.executable)],
+                env=env,
             )
 
         except (OSError, subprocess.SubprocessError):
@@ -537,14 +546,12 @@ class StremioController:
                 )
                 if player_configured
                 else (
-                    "Stremio launched in the foreground. Automatic "
-                    "playback detection isn't currently available for "
-                    "this version of Stremio."
+                    "Stremio launched in the foreground. StreamGaffer "
+                    "will detect its playback automatically."
                     if foregrounded
                     else (
-                        "Stremio launched. Automatic playback "
-                        "detection isn't currently available for "
-                        "this version of Stremio."
+                        "Stremio launched. StreamGaffer will detect "
+                        "its playback automatically."
                     )
                 )
             ),
